@@ -128,9 +128,10 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
     /// <summary>Schriftfarbe auf einer Kachel der Adresskarte, lesbar auf <see cref="IpStatusColor"/>.</summary>
     public static string IpStatusTextColor(IpAddressStatus status) => status switch
     {
-        IpAddressStatus.DnsOnly or IpAddressStatus.Stale or IpAddressStatus.Excluded => "#1f2937",
-        // Hausfarbe und Grün sind hell dunkel, dunkel hell: die Flächenfarbe (weiß bzw. fast schwarz) ist auf beiden lesbar.
-        IpAddressStatus.Reserved or IpAddressStatus.Free => "var(--mud-palette-surface)",
+        // Fast schwarz erreicht auf Orange, Gelb, Grau und dem Grün beider Themes mindestens 4,5:1; weiß auf dem hellen Grün nur 3,8:1.
+        IpAddressStatus.DnsOnly or IpAddressStatus.Stale or IpAddressStatus.Excluded or IpAddressStatus.Free => "#111827",
+        // Die Hausfarbe ist hell dunkelblau, dunkel hellblau: die Flächenfarbe (weiß bzw. fast schwarz) ist auf beiden lesbar.
+        IpAddressStatus.Reserved => "var(--mud-palette-surface)",
         _ => "#ffffff",
     };
 
