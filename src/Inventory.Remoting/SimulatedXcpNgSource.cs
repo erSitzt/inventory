@@ -22,7 +22,7 @@ public sealed class SimulatedXcpNgSource(HypervisorKind kind = HypervisorKind.Xc
         };
         var vms = Guests.Select((name, i) => new HypervisorVmInfo(SimulatedInventory.XenUuid(name), name, SimulatedInventory.XenUuid(name),
                 name.Contains("SQL", StringComparison.Ordinal) ? 8 : 4, hosts[i % 2].Id, true, name.ToLowerInvariant(), "Microsoft Windows Server 2022 Standard"))
-            .Append(new HypervisorVmInfo("7a7a7a7a-0000-4000-8000-000000000099", "xo-appliance", "7a7a7a7a-0000-4000-8000-000000000099", 2, hosts[0].Id, true, "xoa", "Debian GNU/Linux 12"))
+            .Append(new HypervisorVmInfo("7a7a7a7a-0000-4000-8000-000000000099", "xo-appliance", "7a7a7a7a-0000-4000-8000-000000000099", 2, hosts[0].Id, true, "xoa", "Debian GNU/Linux 12", ["10.50.33.30"]))
             .ToList();
         return Task.FromResult(new HypervisorInventory(hosts, vms, "XCP-ng 8.3.0 (simulated)"));
     }

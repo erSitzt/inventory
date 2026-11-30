@@ -8,16 +8,17 @@
         <MudStack Spacing="3">
             @if (Subnet is null && _suggestions.Count > 0)
             {
-                <MudSelect T="IpSubnetSuggestion" Value="_suggestion" ValueChanged="Suggest" Label="@L["Known networks"]" Variant="Variant.Outlined" Clearable="true"
-                           ToStringFunc="@(s => s is null ? "" : $"{s.Cidr} – {s.Source}")" HelperText="@L["Networks the inventory already knows, from the network adapters of the computers, the network map and the device scan ranges."]">
+                <MudSelect T="IpSubnetSuggestion" Value="_suggestion" ValueChanged="Suggest" Label="@L["Suggestion (optional)"]" Variant="Variant.Outlined" Clearable="true"
+                           ToStringFunc="@(s => s is null ? "" : $"{s.Cidr} – {s.Source}")"
+                           HelperText="@L["Networks the inventory already knows: from the network adapters of the computers, the network map, the device scan ranges and the virtual machines in vCenter and XCP-ng. Enter any other network below."]">
                     @foreach (var s in _suggestions)
                     {
                         <MudSelectItem T="IpSubnetSuggestion" Value="s">@s.Cidr – @s.Source (@L["{0} known addresses", s.Hosts])</MudSelectItem>
                     }
                 </MudSelect>
             }
-            <MudTextField @bind-Value="_name" Label="@L["Name"]" Variant="Variant.Outlined" Required="true" AutoFocus="true" Immediate="true" />
-            <MudTextField @bind-Value="_cidr" Label="@L["Network (CIDR)"]" Variant="Variant.Outlined" Required="true" Immediate="true" Placeholder="10.0.1.0/24"
+            <MudTextField @bind-Value="_name" Label="@L["Name"]" Variant="Variant.Outlined" Required="true" RequiredError="@L["Name is missing"]" AutoFocus="true" Immediate="true" />
+            <MudTextField @bind-Value="_cidr" Label="@L["Network (CIDR)"]" Variant="Variant.Outlined" Required="true" RequiredError="@L["Enter the network as CIDR, e.g. 10.0.1.0/24."]" Immediate="true" Placeholder="10.0.1.0/24"
                           HelperText="@(_check.Error ?? (_check.Count > 0 ? L["{0} usable addresses", _check.Count] : L["From /20 (4094 addresses) to /30."]))" Error="@(_check.Error is not null)" />
             <MudStack Row="true" Spacing="3">
                 <MudNumericField T="int?" @bind-Value="_vlan" Label="@L["VLAN"]" Variant="Variant.Outlined" Min="1" Max="4094" Clearable="true" Style="max-width: 160px" />

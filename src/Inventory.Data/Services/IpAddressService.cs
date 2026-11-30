@@ -25,7 +25,7 @@ public sealed record IpFreeResult(IReadOnlyList<string> Addresses, IReadOnlyList
 
 /// <summary>
 /// Verwaltet die Subnetze der IP-Verwaltung: prüft ihre Adressen (Ping, ARP, DNS aus dem AD oder über den Resolver), führt
-/// die Hinweise mit dem Inventar zusammen, sucht freie Adressen und hält Reservierungen.
+/// die Hinweise mit dem Inventar und den VMs aus vCenter und XCP-ng zusammen, sucht freie Adressen und hält Reservierungen.
 /// </summary>
 public sealed class IpAddressService(IDbContextFactory<InventoryDbContext> dbFactory, IAddressProbe probe, IDnsZoneSource dns, SettingsService settings,
     CredentialService credentials, TimeProvider? clock = null, IStringLocalizer<SharedResource>? localizer = null)
@@ -142,14 +142,18 @@ public sealed class IpAddressService(IDbContextFactory<InventoryDbContext> dbFac
         await db.IpSubnets.Where(s => s.Id == id).ExecuteDeleteAsync(ct);
     }
 
-    /// <summary>Netze, die das Inventar kennt und die noch kein Subnetz sind: aus den Netzwerkkarten der Rechner, der Netzwerkkarte und den Scanbereichen.</summary>
+    /// <summary>
+    /// Netze, die das Inventar kennt und die noch kein Subnetz sind: aus den Netzwerkkarten der Rechner, der Netzwerkkarte, den
+    /// Scanbereichen und den Adressen, die VMs über ihre Gastwerkzeuge melden.
+    /// </summary>
     public async Task<List<IpSubnetSuggestion>> SuggestSubnetsAsync(CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var existing = await db.IpSubnets.AsNoTracking().Select(s => s.Cidr).ToListAsync(ct);
         var adapters = await db.NetworkAdapters.AsNoTracking().Where(a => a.IpAddresses != null).Select(a => new { a.IpAddresses, a.SubnetMasks }).ToListAsync(ct);
         var ranges = await db.NetworkRanges.AsNoTracking().Select(r => r.Addresses).ToListAsync(ct);
-        var known = await KnownAddressesAsync(db, ct);
+        var vms = await VirtualMachinesAsync(db, ct);
+        var known = await KnownAddressesAsync(db, vms, ct);
 
         var found = new Dictionary<string, string>();
         void Add(string? cidr, string source)
@@ -170,6 +174,10 @@ public sealed class IpAddressService(IDbContextFactory<InventoryDbContext> dbFac
         foreach (var token in ranges.SelectMany(r => r.Split([',', ';', '\n', '\r', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries)))
             if (token.Split('/') is [var ip, var bits] && int.TryParse(bits, out var prefix))
                 Add(IpRanges.Network(ip, prefix), L["Device scan ranges"]);
+        // VMs, die kein Rechner im Inventar sind (etwa Server außerhalb des AD): ihr Netz kennt nur die Virtualisierung.
+        foreach (var vm in vms)
+            if (vm.Prefix is { } prefix)
+                Add(IpRanges.Network(vm.Address, prefix), L["Virtual machines in {0}", vm.Manager]);
 
         // Überlappende Vorschläge (z. B. /24 aus den Karten und /22 aus dem Scanbereich): der mit den meisten Hosts bleibt.
         var result = new List<IpSubnetSuggestion>();
@@ -205,6 +213,7 @@ public sealed class IpAddressService(IDbContextFactory<InventoryDbContext> dbFac
         var observations = await db.IpObservations.AsNoTracking().Where(o => ids.Contains(o.SubnetId)).ToListAsync(ct);
         var reservations = await db.IpReservations.AsNoTracking().Where(r => ids.Contains(r.SubnetId)).ToListAsync(ct);
         var (computers, devices, interfaces) = await InventoryAsync(db, ct);
+        var vms = await VirtualMachinesAsync(db, ct);
 
         var evidence = new Dictionary<string, List<IpEvidence>>();
         void Add(string address, IpEvidence item)
@@ -219,6 +228,10 @@ public sealed class IpAddressService(IDbContextFactory<InventoryDbContext> dbFac
             Add(device.Address, new IpEvidence(IpEvidenceKind.Device, device.Name, device.SeenUtc, IpAddressRules.BySighting(device.SeenUtc, now), device.Id));
         foreach (var router in interfaces)
             Add(router.Address, new IpEvidence(IpEvidenceKind.RouterInterface, router.Name, router.SeenUtc, IpAddressRules.BySighting(router.SeenUtc, now), router.Id));
+        // Eine inventarisierte VM nennt ihre Adresse schon als Rechner; die VM zählt nur, wo der Scan des Rechners sie nicht kennt.
+        var byComputer = computers.Select(c => (c.Id, c.Address)).ToHashSet();
+        foreach (var vm in vms.Where(v => v.ComputerId is not { } id || !byComputer.Contains((id, v.Address))))
+            Add(vm.Address, new IpEvidence(IpEvidenceKind.VirtualMachine, $"{vm.Name} ({vm.Manager})", vm.SeenUtc, IpAddressRules.BySighting(vm.SeenUtc, now), vm.ComputerId));
         foreach (var o in observations)
         {
             if (o.LastReplyUtc is { } reply)
@@ -287,10 +300,26 @@ public sealed class IpAddressService(IDbContextFactory<InventoryDbContext> dbFac
         return (hosts, [.. devices.Select(d => new KnownHost(d.Id, d.Name, d.IpAddress, d.LastSeenUtc))], interfaces);
     }
 
-    private static async Task<List<string>> KnownAddressesAsync(InventoryDbContext db, CancellationToken ct)
+    private static async Task<List<string>> KnownAddressesAsync(InventoryDbContext db, List<KnownVm> vms, CancellationToken ct)
     {
         var (computers, devices, interfaces) = await InventoryAsync(db, ct);
-        return [.. computers.Concat(devices).Concat(interfaces).Select(h => h.Address).Distinct()];
+        return [.. computers.Concat(devices).Concat(interfaces).Select(h => h.Address).Concat(vms.Select(v => v.Address)).Distinct()];
+    }
+
+    /// <param name="Manager">Name der Virtualisierungsverwaltung, z. B. vcenter2.</param>
+    /// <param name="Prefix">Präfix laut Gastwerkzeugen; null, wenn die Quelle ihn nicht meldet (XCP-ng).</param>
+    /// <param name="SeenUtc">Wann die Gastwerkzeuge die Adresse zuletzt gemeldet haben.</param>
+    /// <param name="ComputerId">Der inventarisierte Rechner der VM, falls zugeordnet.</param>
+    private sealed record KnownVm(string Name, string Manager, string Address, int? Prefix, DateTime? SeenUtc, int? ComputerId);
+
+    /// <summary>Adressen, die VMs aus vCenter und XCP-ng über ihre Gastwerkzeuge melden.</summary>
+    private static async Task<List<KnownVm>> VirtualMachinesAsync(InventoryDbContext db, CancellationToken ct)
+    {
+        var managers = await db.HypervisorManagers.AsNoTracking().ToDictionaryAsync(m => m.Id, m => m.Name, ct);
+        var vms = await db.HypervisorVms.AsNoTracking().Where(v => v.GuestAddresses != null)
+            .Select(v => new { v.Name, v.ManagerId, v.GuestAddresses, v.GuestAddressesUtc, v.GuestComputerId }).ToListAsync(ct);
+        return [.. vms.SelectMany(v => GuestAddressList.Parse(v.GuestAddresses)
+            .Select(a => new KnownVm(v.Name, managers.GetValueOrDefault(v.ManagerId) ?? "", a.Address, a.Prefix, v.GuestAddressesUtc, v.GuestComputerId)))];
     }
 
     private static string[] Split(string? text) => (text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

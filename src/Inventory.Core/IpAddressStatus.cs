@@ -26,13 +26,15 @@ public enum IpEvidenceKind
     PtrRecord,
     Excluded,
     Reservation,
+    /// <summary>Eine VM meldet die Adresse über ihre Gastwerkzeuge (vCenter, XCP-ng).</summary>
+    VirtualMachine,
 }
 
 /// <summary>Ein Hinweis darauf, dass eine Adresse belegt ist oder war.</summary>
 /// <param name="Text">Name, MAC-Adresse oder Notiz.</param>
 /// <param name="TimeUtc">Wann der Hinweis zuletzt galt (Antwort, Sichtung, DNS-Aktualisierung).</param>
 /// <param name="Status">Was dieser Hinweis allein bedeutet.</param>
-/// <param name="LinkId">Rechner oder Gerät, zu dem der Hinweis gehört.</param>
+/// <param name="LinkId">Rechner oder Gerät, zu dem der Hinweis gehört; bei einer VM der inventarisierte Rechner, falls zugeordnet.</param>
 public sealed record IpEvidence(IpEvidenceKind Kind, string? Text, DateTime? TimeUtc, IpAddressStatus Status, int? LinkId = null);
 
 /// <summary>Bewertet die Hinweise zu einer Adresse und sucht freie Adressen.</summary>

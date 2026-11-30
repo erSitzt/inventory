@@ -3233,9 +3233,6 @@
   <data name="Keys for scripts and other systems that use the REST API." xml:space="preserve">
     <value>Schlüssel für Skripte und andere Systeme, die die REST-API nutzen.</value>
   </data>
-  <data name="Known networks" xml:space="preserve">
-    <value>Bekannte Netze</value>
-  </data>
   <data name="Label" xml:space="preserve">
     <value>Bezeichnung</value>
   </data>
@@ -3818,8 +3815,8 @@
   <data name="Networks outside the relevant networks, and networks of computers that the server reaches through another address (VPN)" xml:space="preserve">
     <value>Netze außerhalb der relevanten Netze und Netze von Rechnern, die der Server über eine andere Adresse (VPN) erreicht</value>
   </data>
-  <data name="Networks the inventory already knows, from the network adapters of the computers, the network map and the device scan ranges." xml:space="preserve">
-    <value>Netze, die das Inventar schon kennt: aus den Netzwerkkarten der Rechner, der Netzwerkkarte und den Bereichen des Gerätescans.</value>
+  <data name="Networks the inventory already knows: from the network adapters of the computers, the network map, the device scan ranges and the virtual machines in vCenter and XCP-ng. Enter any other network below." xml:space="preserve">
+    <value>Netze, die das Inventar schon kennt: aus den Netzwerkkarten der Rechner, der Netzwerkkarte, den Bereichen des Gerätescans und den VMs in vCenter und XCP-ng. Jedes andere Netz unten selbst eintragen.</value>
   </data>
   <data name="never" xml:space="preserve">
     <value>nie</value>
@@ -6542,6 +6539,9 @@
   <data name="Success exit codes" xml:space="preserve">
     <value>Erfolgs-Exitcodes</value>
   </data>
+  <data name="Suggestion (optional)" xml:space="preserve">
+    <value>Vorschlag (optional)</value>
+  </data>
   <data name="Summary" xml:space="preserve">
     <value>Zusammenfassung</value>
   </data>
@@ -7712,6 +7712,9 @@
   <data name="Virtual machines counted on this host ({0})" xml:space="preserve">
     <value>Auf diesem Host gezählte virtuelle Maschinen ({0})</value>
   </data>
+  <data name="Virtual machines in {0}" xml:space="preserve">
+    <value>VMs in {0}</value>
+  </data>
   <data name="Virtual machines on this host" xml:space="preserve">
     <value>Virtuelle Maschinen auf diesem Host</value>
   </data>
@@ -7732,6 +7735,9 @@
   </data>
   <data name="VM without known host" xml:space="preserve">
     <value>VM ohne bekannten Host</value>
+  </data>
+  <data name="VM {0}" xml:space="preserve">
+    <value>VM {0}</value>
   </data>
   <data name="VMs covered" xml:space="preserve">
     <value>Abgedeckte VMs</value>

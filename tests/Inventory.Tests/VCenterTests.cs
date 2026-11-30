@@ -54,6 +54,18 @@ public class VCenterTests
 
         private static string Val(string type, string value) => $"<val xsi:type=\"{type}\">{value}</val>";
 
+        /// <summary>
+        /// Zwei Netzwerkkarten wie von VMware Tools: die erste mit Präfix in ipConfig (dazu IPv6), die zweite wie bei älteren Tools
+        /// nur mit bloßen Adressen, darunter eine APIPA-Adresse.
+        /// </summary>
+        private const string GuestNet = "<val xsi:type=\"ArrayOfGuestNicInfo\">"
+            + "<GuestNicInfo xsi:type=\"GuestNicInfo\"><network>Server-LAN</network><ipAddress>10.0.1.21</ipAddress><ipAddress>fe80::1</ipAddress>"
+            + "<macAddress>00:50:56:aa:bb:cc</macAddress><connected>true</connected><deviceConfigId>4000</deviceConfigId>"
+            + "<ipConfig><ipAddress><ipAddress>fe80::1</ipAddress><prefixLength>64</prefixLength></ipAddress>"
+            + "<ipAddress><ipAddress>10.0.1.21</ipAddress><prefixLength>24</prefixLength><state>preferred</state></ipAddress></ipConfig></GuestNicInfo>"
+            + "<GuestNicInfo xsi:type=\"GuestNicInfo\"><network>Backup</network><ipAddress>10.0.2.5</ipAddress><ipAddress>169.254.3.4</ipAddress>"
+            + "<connected>true</connected></GuestNicInfo></val>";
+
         private static string Page(string type, bool first) => type switch
         {
             "ClusterComputeResource" => Object(type, "domain-c7", ("name", Val("xsd:string", "PROD")),
@@ -67,7 +79,7 @@ public class VCenterTests
             "VirtualMachine" when first => Object(type, "vm-1", ("name", Val("xsd:string", "VM-SQL01")), ("config.uuid", Val("xsd:string", "421c4d6e-1234-5678-9abc-def012345678")),
                     ("config.hardware.numCPU", Val("xsd:int", "8")), ("config.template", Val("xsd:boolean", "false")), ("runtime.host", "<val type=\"HostSystem\" xsi:type=\"ManagedObjectReference\">host-11</val>"),
                     ("runtime.powerState", Val("VirtualMachinePowerState", "poweredOn")), ("guest.hostName", Val("xsd:string", "vm-sql01.corp.example")),
-                    ("config.guestFullName", Val("xsd:string", "Microsoft Windows Server 2022 (64-bit)")))
+                    ("config.guestFullName", Val("xsd:string", "Microsoft Windows Server 2022 (64-bit)")), ("guest.net", GuestNet))
                 + Object(type, "vm-2", ("name", Val("xsd:string", "Template-2022")), ("config.template", Val("xsd:boolean", "true")))
                 + "<token>next</token>",
             "VirtualMachine" => Object(type, "vm-3", ("name", Val("xsd:string", "VM-OFF")), ("config.hardware.numCPU", Val("xsd:int", "2")),
@@ -93,6 +105,9 @@ public class VCenterTests
         Assert.Equal(["VM-SQL01", "VM-OFF"], inventory.VirtualMachines.Select(v => v.Name));
         var sql = inventory.VirtualMachines[0];
         Assert.Equal(("421c4d6e-1234-5678-9abc-def012345678", 8, "host-11", true, "vm-sql01.corp.example"), (sql.BiosUuid, sql.VirtualCpus!.Value, sql.HostId, sql.PoweredOn, sql.GuestHostName));
+        // Adressen der Gastwerkzeuge: IPv4 mit Präfix, wo bekannt; kein IPv6, kein APIPA. Ohne VMware Tools keine.
+        Assert.Equal(["10.0.1.21/24", "10.0.2.5"], sql.GuestAddresses);
+        Assert.Empty(inventory.VirtualMachines[1].GuestAddresses!);
         Assert.False(inventory.VirtualMachines[1].PoweredOn);
         Assert.Contains("ContinueRetrievePropertiesEx", fake.Calls);
         Assert.Equal("Logout", fake.Calls[^1]);
@@ -203,6 +218,41 @@ public class VCenterTests
     }
 
     [Fact]
+    public async Task Guest_addresses_are_kept_while_the_vm_is_off_and_replaced_when_it_reports_new_ones()
+    {
+        using var db = new TestDb();
+        var credentials = new CredentialService(db, new ReversingProtector());
+        var clock = new Clock(new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc));
+        var source = new FixedSource(new HypervisorInventory([new("host-1", "esx01", null, 2, 32, null, true)],
+            [new("vm-1", "dmz-proxy", Guid.NewGuid().ToString(), 2, "host-1", true, null, null, ["10.50.33.10/24"])], null));
+        var credential = await credentials.SaveAsync(null, "vCenter", "reader@vsphere.local", "secret", null);
+        var sync = new HypervisorSyncService(db, [source], new SettingsService(db), credentials, clock);
+        var manager = await sync.SaveAsync(new HypervisorManager { Kind = HypervisorKind.VCenter, Name = "vcenter2", Url = "https://vcenter2", CredentialId = credential.Id });
+        await sync.SyncAsync(manager.Id);
+
+        async Task<(string? Addresses, DateTime? Utc)> StoredAsync()
+        {
+            await using var context = db.CreateDbContext();
+            var vm = context.HypervisorVms.Single();
+            return (vm.GuestAddresses, vm.GuestAddressesUtc);
+        }
+        Assert.Equal(("10.50.33.10/24", clock.Now), await StoredAsync());
+
+        // Ausgeschaltet melden die VMware Tools nichts: die letzten Adressen bleiben mit ihrer Zeit stehen.
+        var reported = clock.Now;
+        clock.Now = clock.Now.AddHours(6);
+        source.Inventory = source.Inventory with { VirtualMachines = [source.Inventory.VirtualMachines[0] with { PoweredOn = false, GuestAddresses = [] }] };
+        await sync.SyncAsync(manager.Id);
+        Assert.Equal(("10.50.33.10/24", reported), await StoredAsync());
+        Assert.Equal(["10.50.33.10"], (await new VirtualizationService(db).HostsAsync()).Single().VirtualMachines.Single().Addresses);
+
+        // Wieder an, mit neuer Adresse: die alte gilt nicht mehr.
+        source.Inventory = source.Inventory with { VirtualMachines = [source.Inventory.VirtualMachines[0] with { PoweredOn = true, GuestAddresses = ["10.50.33.11/24", "10.50.34.11/24"] }] };
+        await sync.SyncAsync(manager.Id);
+        Assert.Equal(("10.50.33.11/24, 10.50.34.11/24", clock.Now), await StoredAsync());
+    }
+
+    [Fact]
     public async Task A_failed_synchronization_is_recorded_and_keeps_the_previous_data()
     {
         using var db = new TestDb();
@@ -215,6 +265,12 @@ public class VCenterTests
         Assert.StartsWith("Failed:", Assert.Single(await sync.ListAsync()).LastResult);
         // Ausgeschaltet läuft nichts von selbst.
         Assert.Empty(await sync.SyncDueAsync());
+    }
+
+    private sealed class Clock(DateTime now) : TimeProvider
+    {
+        public DateTime Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => new(Now);
     }
 
     private sealed class FailingSource : IHypervisorSource
@@ -290,7 +346,10 @@ public class VCenterTests
                      "OpaqueRef:v3":{"uuid":"d-0","name_label":"Control domain","is_control_domain":true},
                      "OpaqueRef:v4":{"uuid":"5d5d","name_label":"XEN-OFF","power_state":"Halted","resident_on":"OpaqueRef:NULL","VCPUs_max":"2","guest_metrics":"OpaqueRef:NULL"}}
                     """),
-                "VM_guest_metrics.get_all_records" => Result("""{"OpaqueRef:g1":{"os_version":{"name":"Microsoft Windows Server 2022 Standard|C:\\Windows|\\Device\\Harddisk0\\Partition2","hostname":"XEN-APP01"}}}"""),
+                "VM_guest_metrics.get_all_records" => Result("""
+                    {"OpaqueRef:g1":{"os_version":{"name":"Microsoft Windows Server 2022 Standard|C:\\Windows|\\Device\\Harddisk0\\Partition2","hostname":"XEN-APP01"},
+                       "networks":{"0/ip":"10.0.3.7","0/ipv4/0":"10.0.3.7","0/ipv6/0":"fe80::2","1/ipv4/0":"10.0.4.7"}}}
+                    """),
                 _ => throw new InvalidOperationException(method),
             };
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer, Encoding.UTF8, "application/json") };
@@ -312,6 +371,8 @@ public class VCenterTests
         var app = inventory.VirtualMachines[0];
         Assert.Equal(("4c4c4544-0042-3510-8052-b4c04f4e3732", 4, "aaaa-1", true, "XEN-APP01", "Microsoft Windows Server 2022 Standard"),
             (app.BiosUuid, app.VirtualCpus!.Value, app.HostId, app.PoweredOn, app.GuestHostName, app.GuestOs));
+        // Der Xen-Gastagent meldet die Adressen ohne Präfix, dieselbe unter mehreren Schlüsseln.
+        Assert.Equal(["10.0.3.7", "10.0.4.7"], app.GuestAddresses);
         Assert.Equal((null, false), (inventory.VirtualMachines[1].HostId, inventory.VirtualMachines[1].PoweredOn));
         // Weitergeleitet zum Master, dort angemeldet, nur lesende Aufrufe, am Ende abgemeldet.
         Assert.Equal("xcp02.corp.example:session.login_with_password", fake.Calls[0]);
@@ -412,7 +473,8 @@ public class VCenterTests
                     """,
                 "/rest/v0/vms" => """
                     [{"id":"4c4c4544-0042-3510-8052-b4c04f4e3732","name_label":"XEN-APP01","power_state":"Running","$container":"aaaa-1",
-                      "CPUs":{"max":4,"number":4},"os_version":{"name":"Microsoft Windows Server 2022 Standard|C:\\Windows"}},
+                      "CPUs":{"max":4,"number":4},"os_version":{"name":"Microsoft Windows Server 2022 Standard|C:\\Windows"},
+                      "addresses":{"0/ipv4/0":"10.0.3.7","0/ipv6/0":"fe80::2"}},
                      {"id":"5d5d","name_label":"XEN-OFF","power_state":"Halted","$container":"pool-1","CPUs":{"max":2,"number":2}}]
                     """,
                 _ => "[]",
@@ -433,6 +495,8 @@ public class VCenterTests
         var app = inventory.VirtualMachines[0];
         Assert.Equal(("XEN-APP01", "4c4c4544-0042-3510-8052-b4c04f4e3732", 4, "aaaa-1", true, "Microsoft Windows Server 2022 Standard"),
             (app.Name, app.BiosUuid, app.VirtualCpus!.Value, app.HostId, app.PoweredOn, app.GuestOs));
+        Assert.Equal(["10.0.3.7"], app.GuestAddresses);
+        Assert.Contains(fake.Requests, r => r.StartsWith("GET /rest/v0/vms?fields=", StringComparison.Ordinal) && r.Contains("addresses", StringComparison.Ordinal));
         // Eine angehaltene VM hängt am Pool, nicht an einem Host.
         Assert.Equal((null, false), (inventory.VirtualMachines[1].HostId, inventory.VirtualMachines[1].PoweredOn));
         Assert.All(fake.Requests, r => Assert.StartsWith("GET /rest/v0/", r));
@@ -461,7 +525,7 @@ public class VCenterTests
                 new("host-13", "esx03", "PROD", 2, 32, null, true, ClusterDrs: true, ClusterHa: true)],
             [
                 new("vm-1", "VM-SQL01", uuid, 8, "host-11", true, "vm-sql01.corp.example", "Microsoft Windows Server 2022"),
-                new("vm-2", "k8s-agent-2", Guid.NewGuid().ToString(), 4, "host-12", true, null, "Ubuntu Linux (64-bit)"),
+                new("vm-2", "k8s-agent-2", Guid.NewGuid().ToString(), 4, "host-12", true, null, "Ubuntu Linux (64-bit)", ["10.50.33.12/24"]),
                 new("vm-3", "db-linux", Guid.NewGuid().ToString(), 4, "host-12", false, null, null),
             ], "test"));
         var credential = await credentials.SaveAsync(null, "vCenter", "reader@vsphere.local", "secret", null);
@@ -499,6 +563,10 @@ public class VCenterTests
         Assert.Equal(("esx02", "VCenter", "vcenter1"), ((string)esx02["name"]!, (string)esx02["source"]!, (string)esx02["managedBy"]!));
         var agent = Assert.Single(esx02["virtualMachines"]!.AsArray())!;
         Assert.Equal(("k8s-agent-2", true, null), ((string)agent["name"]!, (bool)agent["running"]!, (string?)agent["inventoriedAs"]));
+        Assert.Equal(["10.50.33.12"], agent["addresses"]!.AsArray().Select(a => (string)a!));
+        // Welche VM hat diese Adresse? Auch ohne Agent und außerhalb der Domäne.
+        var byAddress = Assert.Single(Call(await tools.ListVirtualHosts("10.50.33.12"))["hosts"]!["items"]!.AsArray())!;
+        Assert.Equal("k8s-agent-2", (string)Assert.Single(byAddress["virtualMachines"]!.AsArray())!["name"]!);
 
         var inventoried = Call(await tools.ListVirtualHosts("vm-sql01"));
         Assert.Equal(ids["vm-sql01"], (int)Assert.Single(Assert.Single(inventoried["hosts"]!["items"]!.AsArray())!["virtualMachines"]!.AsArray())!["computerId"]!);

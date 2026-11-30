@@ -147,6 +147,8 @@ else if (_view is { } view)
     {
         IpEvidenceKind.Computer => $"computers/{e.LinkId}",
         IpEvidenceKind.Device or IpEvidenceKind.RouterInterface => $"devices/{e.LinkId}",
+        // Eine VM ohne inventarisierten Rechner steht nur in der Virtualisierung.
+        IpEvidenceKind.VirtualMachine => e.LinkId is { } computerId ? $"computers/{computerId}" : "virtualization",
         _ => null,
     };
 

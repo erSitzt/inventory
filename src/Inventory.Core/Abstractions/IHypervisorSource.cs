@@ -32,7 +32,34 @@ public sealed record HypervisorHostInfo(string Id, string Name, string? Cluster,
 /// <summary>Virtuelle Maschine, wie sie die Verwaltung führt; Vorlagen zählen nicht.</summary>
 /// <param name="BiosUuid">SMBIOS-UUID, wie der Gast sie meldet (beim vCenter config.uuid, bei XCP-ng die UUID der VM).</param>
 /// <param name="GuestHostName">Rechnername laut Gastwerkzeugen (VMware Tools, Xen-Gastagent), falls bekannt.</param>
-public sealed record HypervisorVmInfo(string Id, string Name, string? BiosUuid, int? VirtualCpus, string? HostId, bool PoweredOn, string? GuestHostName, string? GuestOs);
+/// <param name="GuestAddresses">
+/// IPv4-Adressen laut Gastwerkzeugen, mit Präfix ("10.0.1.5/24"), wenn die Quelle ihn kennt, sonst ohne. Leer, wenn die VM aus ist
+/// oder die Gastwerkzeuge nichts melden.
+/// </param>
+public sealed record HypervisorVmInfo(string Id, string Name, string? BiosUuid, int? VirtualCpus, string? HostId, bool PoweredOn, string? GuestHostName, string? GuestOs,
+    IReadOnlyList<string>? GuestAddresses = null);
+
+/// <summary>Adressen der Gastwerkzeuge in der Form von <see cref="HypervisorVmInfo.GuestAddresses"/> und <see cref="Model.HypervisorVm.GuestAddresses"/>.</summary>
+public static class GuestAddressList
+{
+    /// <summary>Nur nutzbare IPv4-Adressen (kein Loopback, kein APIPA), jede einmal; mit Präfix, wenn er bekannt und gültig ist.</summary>
+    public static List<string> From(IEnumerable<(string? Address, int? Prefix)> addresses) =>
+    [
+        .. addresses.Where(a => IpRanges.IsUsable(a.Address))
+            .Select(a => (Address: a.Address!.Trim(), Prefix: a.Prefix is >= 1 and <= 32 ? a.Prefix : null))
+            // Dieselbe Adresse mit und ohne Präfix: die mit Präfix gilt.
+            .OrderBy(a => a.Prefix is null)
+            .DistinctBy(a => a.Address)
+            .OrderBy(a => IpRanges.SortKey(a.Address))
+            .Select(a => a.Prefix is { } prefix ? $"{a.Address}/{prefix}" : a.Address),
+    ];
+
+    /// <summary>Die gespeicherte Liste ("10.0.1.5/24, 10.0.2.5") als Adressen mit Präfix, falls bekannt.</summary>
+    public static IEnumerable<(string Address, int? Prefix)> Parse(string? stored) =>
+        (stored ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(e => e.Split('/') is [var address, var bits] && int.TryParse(bits, out var prefix) ? (Address: address, Prefix: (int?)prefix) : (Address: e, Prefix: (int?)null))
+            .Where(a => IpRanges.IsUsable(a.Address));
+}
 
 public sealed record HypervisorInventory(IReadOnlyList<HypervisorHostInfo> Hosts, IReadOnlyList<HypervisorVmInfo> VirtualMachines, string? Version);
 

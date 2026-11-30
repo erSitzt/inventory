@@ -5,7 +5,7 @@ namespace Inventory.Remoting;
 /// <summary>
 /// vCenter der Simulation: ein Cluster mit drei ESXi-Hosts (2 × 16 Kerne) und Server-VMs, deren UUIDs zu den simulierten
 /// Rechnern VM-* passen (wie ein echter Gast in vertauschter Bytefolge), dazu ein einzelner Host außerhalb des Clusters
-/// und VMs ohne Eintrag im Inventar.
+/// und VMs ohne Eintrag im Inventar, zwei davon in einem Netz, das kein inventarisierter Rechner kennt (10.50.33.0/24).
 /// </summary>
 public sealed class SimulatedHypervisorSource : IHypervisorSource
 {
@@ -26,8 +26,8 @@ public sealed class SimulatedHypervisorSource : IHypervisorSource
                 name.StartsWith("VM-SQL", StringComparison.Ordinal) ? 8 : 4, hosts[i % 3].Id, true, name.ToLowerInvariant() + ".corp.example", "Microsoft Windows Server 2022 (64-bit)"))
             .Concat(
             [
-                new("vm-200", "VM-DMZ-PROXY", Guid.NewGuid().ToString(), 2, "host-21", true, "dmz-proxy", "Microsoft Windows Server 2019 (64-bit)"),
-                new("vm-201", "appliance-backup", Guid.NewGuid().ToString(), 4, "host-11", true, null, "Other 4.x or later Linux (64-bit)"),
+                new("vm-200", "VM-DMZ-PROXY", Guid.NewGuid().ToString(), 2, "host-21", true, "dmz-proxy", "Microsoft Windows Server 2019 (64-bit)", ["10.50.33.10/24"]),
+                new("vm-201", "appliance-backup", Guid.NewGuid().ToString(), 4, "host-11", true, null, "Other 4.x or later Linux (64-bit)", ["10.0.1.50/24", "10.50.33.20/24"]),
                 new("vm-202", "VM-OLD-TEST", Guid.NewGuid().ToString(), 2, "host-12", false, null, "Microsoft Windows Server 2016 (64-bit)"),
             ])
             .ToList();

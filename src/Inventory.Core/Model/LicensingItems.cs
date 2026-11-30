@@ -102,6 +102,13 @@ public class HypervisorVm
     public bool PoweredOn { get; set; }
     public string? GuestHostName { get; set; }
     public string? GuestOs { get; set; }
+    /// <summary>
+    /// IPv4-Adressen laut Gastwerkzeugen, durch Komma getrennt, mit Präfix, wenn bekannt ("10.0.1.5/24, 10.0.2.5"). Bleibt stehen,
+    /// wenn die VM aus ist oder die Gastwerkzeuge schweigen.
+    /// </summary>
+    public string? GuestAddresses { get; set; }
+    /// <summary>Wann die Gastwerkzeuge <see cref="GuestAddresses"/> zuletzt gemeldet haben.</summary>
+    public DateTime? GuestAddressesUtc { get; set; }
     /// <summary>Der inventarisierte Rechner, der diese VM ist; null = nicht inventarisiert oder nicht zugeordnet.</summary>
     public int? GuestComputerId { get; set; }
     public DateTime SeenUtc { get; set; }

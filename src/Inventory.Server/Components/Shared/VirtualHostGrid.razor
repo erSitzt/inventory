@@ -30,7 +30,7 @@
     </Columns>
     <ChildRowContent>
         <MudSimpleTable Dense="true" Elevation="0">
-            <thead><tr><th>@L["Name"]</th><th>@L["Virtual processors"]</th><th>@L["State"]</th><th>@L["Guest operating system"]</th><th>@L["Inventoried as"]</th></tr></thead>
+            <thead><tr><th>@L["Name"]</th><th>@L["Virtual processors"]</th><th>@L["State"]</th><th>@L["Guest operating system"]</th><th>@L["IP addresses"]</th><th>@L["Inventoried as"]</th></tr></thead>
             <tbody>
                 @foreach (var vm in context.Item.VirtualMachines)
                 {
@@ -39,6 +39,7 @@
                         <td>@vm.VirtualCpus</td>
                         <td>@(vm.Running switch { true => L["running"], false => L["off"], null => "–" })</td>
                         <td>@vm.GuestOs</td>
+                        <td>@string.Join(", ", vm.Addresses ?? [])</td>
                         <td>
                             @if (vm.GuestComputerId is { } guestId)
                             {

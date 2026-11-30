@@ -211,19 +211,22 @@ ships with the server.
 ![One subnet with its address map](docs/screenshots/en/ip-subnet.png)
 
 Used and free addresses per subnet, for the moment a new server needs an IP. Administrators add the subnets
-(/20 to /30) with name, VLAN, gateway and excluded ranges such as the DHCP pool; the dialog suggests the networks the
-inventory already knows from the computers' network adapters, the network map and the device scan ranges. Every
+(/20 to /30) with name, VLAN, gateway and excluded ranges such as the DHCP pool. Any network can be entered as CIDR;
+the dialog also suggests the networks the inventory already knows from the computers' network adapters, the network
+map, the device scan ranges and the virtual machines of a connected vCenter – so the VLANs of servers outside the
+domain show up as well, as long as VMware Tools report their addresses. Every
 subnet is checked regularly (every 12 hours by default, or with *Scan now*): ping, the server's ARP table, and the
 A and PTR records of the DNS zones stored in Active Directory, read over LDAP with the domain controller and
 credentials of the [Active Directory synchronization](#active-directory) – read-only. If the directory cannot be read,
 the server's resolver supplies the reverse names instead. Added to that is everything the inventory knows: all
-addresses of the computers' network adapters, the network devices and the interfaces of routers.
+addresses of the computers' network adapters, the network devices, the interfaces of routers, and the addresses that
+virtual machines in vCenter and XCP-ng report through their guest tools – also for servers that are not inventoried.
 
 Each address gets one status, and the evidence behind it is listed next to it:
 
 | Status | Meaning |
 |---|---|
-| In use | answered ping or appeared in the ARP table within the last 30 days, is the gateway, or a computer or device seen within 30 days has it |
+| In use | answered ping or appeared in the ARP table within the last 30 days, is the gateway, a computer or device seen within 30 days has it, or a virtual machine reported it within 30 days |
 | DNS only | an A record (or a PTR whose name points back here) exists, but nothing answered – switched off, or ping is blocked as on Windows by default |
 | Stale | only old traces: a PTR whose name no longer resolves to this address (the typical leftover in reverse zones), a dynamic DNS record not refreshed for 30 days, a last answer or inventory sighting older than 30 days |
 | Free | nothing at all |
@@ -245,15 +248,15 @@ The page *Virtualization* lists the physical hosts with their virtual machines, 
 the inventory scan and ESXi hosts from a VMware **vCenter**. Under *Settings → Virtualization* any number of systems can be set up – several vCenters, pool masters or Xen
 Orchestra instances, each with a short name such as vcenter1 – and the page groups the hosts by platform, system and
 cluster. For a vCenter, enter its address and a read-only account; the server reads hosts (sockets, physical cores, model, cluster) and virtual machines (BIOS UUID,
-vCPUs, power state, guest name) through the vSphere API on a schedule or on demand and never changes anything there. A
+vCPUs, power state, guest name, IPv4 addresses from VMware Tools) through the vSphere API on a schedule or on demand and never changes anything there. A
 self-signed certificate is accepted only by its SHA-256 thumbprint, which a failed run shows. Each virtual machine is
 matched to its inventoried computer by the BIOS UUID, otherwise by its name; inventoried virtual machines that no host
 lists are shown separately, because the licence calculation cannot place them.
 
 **XCP-ng** (and Citrix Hypervisor) works the same way: enter the address of the pool master and an account – the
 read-only role is enough – under *Settings*; the server reads the hosts (sockets, physical cores where the XAPI reports
-them, model), the pool and the virtual machines (UUID, vCPUs, host, power state, guest name and OS from the guest
-agent) through the XAPI (JSON-RPC), read-only. A Xen guest reports the VM's UUID as its BIOS UUID, so matching works as
+them, model), the pool and the virtual machines (UUID, vCPUs, host, power state, guest name, OS and IPv4 addresses
+from the guest agent) through the XAPI (JSON-RPC), read-only. A Xen guest reports the VM's UUID as its BIOS UUID, so matching works as
 with VMware.
 
 With **Xen Orchestra** the same pools can be read through its REST API instead, with an authentication token in place

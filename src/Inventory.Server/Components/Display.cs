@@ -124,6 +124,7 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         IpEvidenceKind.Computer => T("Computer {0}", e.Text ?? ""),
         IpEvidenceKind.Device => T("Device {0}", e.Text ?? ""),
         IpEvidenceKind.RouterInterface => T("Router interface of {0}", e.Text ?? ""),
+        IpEvidenceKind.VirtualMachine => T("VM {0}", e.Text ?? ""),
         IpEvidenceKind.ARecord => e.Status == IpAddressStatus.Stale ? T("A record {0} (outdated)", e.Text ?? "") : T("A record {0}", e.Text ?? ""),
         IpEvidenceKind.PtrRecord => e.Status == IpAddressStatus.Stale ? T("PTR {0} (outdated)", e.Text ?? "") : T("PTR {0}", e.Text ?? ""),
         IpEvidenceKind.Excluded => T("Excluded range"),

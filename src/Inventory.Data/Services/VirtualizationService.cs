@@ -17,7 +17,9 @@ public enum VirtualHostSource
 }
 
 /// <param name="GuestComputerId">Der inventarisierte Rechner dieser VM; null = nicht inventarisiert.</param>
-public sealed record VirtualMachineView(string Name, int? VirtualCpus, bool? Running, string? GuestOs, int? GuestComputerId, string? GuestName);
+/// <param name="Addresses">IPv4-Adressen laut Gastwerkzeugen (vCenter, XCP-ng), zuletzt gemeldet; leer bei Hyper-V.</param>
+public sealed record VirtualMachineView(string Name, int? VirtualCpus, bool? Running, string? GuestOs, int? GuestComputerId, string? GuestName,
+    IReadOnlyList<string>? Addresses = null);
 
 /// <param name="ComputerId">Bei Hyper-V der inventarisierte Host.</param>
 /// <param name="CpuCores">Physische Kerne insgesamt.</param>
@@ -55,7 +57,8 @@ public sealed class VirtualizationService(IDbContextFactory<InventoryDbContext> 
                 _ => VirtualHostSource.VCenter,
             }, host.Id, host.Name, host.Cluster, host.CpuSockets, host.CpuCores, host.Model, null,
                 host.VirtualMachines.OrderBy(v => v.Name)
-                    .Select(v => new VirtualMachineView(v.Name, v.VirtualCpus, v.PoweredOn, v.GuestOs, v.GuestComputerId, Name(v.GuestComputerId))).ToList(),
+                    .Select(v => new VirtualMachineView(v.Name, v.VirtualCpus, v.PoweredOn, v.GuestOs, v.GuestComputerId, Name(v.GuestComputerId),
+                        [.. Inventory.Core.Abstractions.GuestAddressList.Parse(v.GuestAddresses).Select(a => a.Address)])).ToList(),
                 host.ManagerId, managers.GetValueOrDefault(host.ManagerId), host.ClusterDrs, host.ClusterHa));
 
         // Hyper-V: Rechner, die VMs melden oder denen sich Gäste über die Gastdienste zuordnen.

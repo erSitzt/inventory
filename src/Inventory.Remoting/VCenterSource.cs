@@ -59,10 +59,11 @@ public sealed class VCenterSource(Func<HttpMessageHandler, HttpMessageHandler>? 
                         o.Ref("parent") is { Type: "ClusterComputeResource" } haParent && automation.TryGetValue(haParent.Id, out var ha) ? ha.Ha : null))
                     .ToList();
                 var vms = (await RetrieveAsync(session, viewManager, rootFolder, propertyCollector, "VirtualMachine",
-                        ["name", "config.uuid", "config.hardware.numCPU", "config.template", "config.guestFullName", "runtime.host", "runtime.powerState", "guest.hostName"], ct))
+                        ["name", "config.uuid", "config.hardware.numCPU", "config.template", "config.guestFullName", "runtime.host", "runtime.powerState", "guest.hostName", "guest.net"], ct))
                     .Where(o => o.Text("config.template") != "true")
                     .Select(o => new HypervisorVmInfo(o.Id, o.Text("name") ?? o.Id, o.Text("config.uuid"), o.Int("config.hardware.numCPU"), o.Ref("runtime.host")?.Id,
-                        o.Text("runtime.powerState") == "poweredOn", o.Text("guest.hostName"), o.Text("config.guestFullName")))
+                        o.Text("runtime.powerState") == "poweredOn", o.Text("guest.hostName"), o.Text("config.guestFullName"),
+                        GuestAddresses(o.Properties.GetValueOrDefault("guest.net"))))
                     .ToList();
                 return new HypervisorInventory(hosts, vms, version);
             }
@@ -91,6 +92,16 @@ public sealed class VCenterSource(Func<HttpMessageHandler, HttpMessageHandler>? 
             throw new RemoteException("The vCenter did not answer in time.", ex);
         }
     }
+
+    /// <summary>
+    /// IPv4-Adressen aus guest.net (je Netzwerkkarte ein GuestNicInfo): mit Präfix aus ipConfig, ältere VMware Tools melden nur
+    /// die bloßen Adressen. Ohne laufende VMware Tools fehlt die Eigenschaft.
+    /// </summary>
+    internal static List<string> GuestAddresses(XElement? net) => GuestAddressList.From(
+        (net?.Elements(Vim + "GuestNicInfo") ?? []).SelectMany(nic =>
+            (nic.Element(Vim + "ipConfig")?.Elements(Vim + "ipAddress") ?? [])
+                .Select(a => (a.Element(Vim + "ipAddress")?.Value, int.TryParse(a.Element(Vim + "prefixLength")?.Value, out var prefix) ? prefix : (int?)null))
+                .Concat(nic.Elements(Vim + "ipAddress").Select(a => ((string?)a.Value, (int?)null)))));
 
     private static XElement This(string type, string id) => new(Vim + "_this", new XAttribute("type", type), id);
 

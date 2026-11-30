@@ -61,11 +61,12 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
     [McpServerTool(Name = "list_virtual_hosts", Title = "Virtualization hosts and their VMs", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Physical virtualization hosts (ESXi hosts read from vCenter, XCP-ng hosts, inventoried Hyper-V hosts) with cluster, cores, DRS/HA and "
         + "the virtual machines on each, including VMs without an agent such as Linux servers. Answers which host a VM runs on. "
-        + "query matches host, cluster or VM name (substring, case-insensitive): a host or cluster match lists all its VMs, otherwise only the matching VMs. "
+        + "query matches host, cluster or VM name (substring, case-insensitive) or a VM's IP address (exact): a host or cluster match lists all its VMs, otherwise only the matching VMs. "
+        + "addresses = IPv4 addresses the guest tools (VMware Tools, Xen guest agent) last reported, also for VMs outside the inventory and the domain. "
         + "The data is as of the last sync of each management server (managers: lastSyncUtc, lastResult); with DRS a VM may have moved since. "
         + "No managers = no vCenter or XCP-ng is connected (Virtualization page in the web interface).")]
     public async Task<object> ListVirtualHosts(
-        [Description("Host, cluster or VM name (substring); empty = all.")] string? query = null, CancellationToken ct = default)
+        [Description("Host, cluster or VM name (substring) or IP address; empty = all.")] string? query = null, CancellationToken ct = default)
     {
         var q = query?.Trim();
         bool Match(string? text) => string.IsNullOrEmpty(q) || text?.Contains(q, StringComparison.OrdinalIgnoreCase) == true;
@@ -74,14 +75,14 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         {
             // Ein Treffer auf Host oder Cluster zeigt den Host auch ohne VMs.
             var hostMatch = Match(host.Name) || Match(host.Cluster);
-            var vms = hostMatch ? host.VirtualMachines : host.VirtualMachines.Where(v => Match(v.Name) || Match(v.GuestName)).ToList();
+            var vms = hostMatch ? host.VirtualMachines : host.VirtualMachines.Where(v => Match(v.Name) || Match(v.GuestName) || (q is not null && v.Addresses?.Contains(q) == true)).ToList();
             if (!hostMatch && vms.Count == 0)
                 continue;
             hosts.Add(new
             {
                 name = host.Name, source = host.Source.ToString(), host.Cluster, managedBy = host.ManagerName, host.CpuSockets, host.CpuCores, host.Model,
                 drs = host.ClusterDrs, ha = host.ClusterHa, inventoriedComputerId = host.ComputerId,
-                virtualMachines = vms.Select(v => new { v.Name, running = v.Running, v.VirtualCpus, v.GuestOs, inventoriedAs = v.GuestName, computerId = v.GuestComputerId }),
+                virtualMachines = vms.Select(v => new { v.Name, running = v.Running, v.VirtualCpus, v.GuestOs, addresses = v.Addresses, inventoriedAs = v.GuestName, computerId = v.GuestComputerId }),
             });
         }
         var unplaced = (await virtualization.GuestsWithoutHostAsync(ct)).Where(c => Match(c.Name)).Select(c => c.Name).ToList();

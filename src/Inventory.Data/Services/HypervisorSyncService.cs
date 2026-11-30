@@ -221,6 +221,12 @@ public sealed class HypervisorSyncService(IDbContextFactory<InventoryDbContext> 
             vm.PoweredOn = info.PoweredOn;
             vm.GuestHostName = info.GuestHostName;
             vm.GuestOs = info.GuestOs;
+            // Ausgeschaltet oder ohne Gastwerkzeuge meldet die VM keine Adressen; die zuletzt gemeldeten bleiben als Spur stehen.
+            if (info.GuestAddresses is { Count: > 0 } addresses)
+            {
+                vm.GuestAddresses = string.Join(", ", addresses);
+                vm.GuestAddressesUtc = now;
+            }
             vm.SeenUtc = now;
         }
         var seenVms = inventory.VirtualMachines.Select(v => v.Id).ToHashSet();

@@ -79,7 +79,7 @@ public sealed class XcpNgSource(Func<HttpMessageHandler, HttpMessageHandler>? wr
                     vms.Add(new HypervisorVmInfo(Text(record, "uuid") ?? reference, Text(record, "name_label") ?? reference, Text(record, "uuid"),
                         Int(record, "VCPUs_max") ?? Int(record, "VCPUs_at_startup"),
                         resident is not null && resident != NullRef && hostIds.TryGetValue(resident, out var hostId) ? hostId : null,
-                        Text(record, "power_state") == "Running", Text(os, "hostname"), Text(os, "name")?.Split('|')[0]));
+                        Text(record, "power_state") == "Running", Text(os, "hostname"), Text(os, "name")?.Split('|')[0], GuestAddresses(guest?["networks"])));
                 }
                 return new HypervisorInventory(hosts, vms, string.IsNullOrWhiteSpace(version) ? null : version);
             }
@@ -148,6 +148,13 @@ public sealed class XcpNgSource(Func<HttpMessageHandler, HttpMessageHandler>? wr
         }
         return answer?["result"] ?? throw new RemoteException("XCP-ng sent an empty response.");
     }
+
+    /// <summary>
+    /// Adressen aus networks der Gastmetriken bzw. addresses bei Xen Orchestra ("0/ip", "0/ipv4/0", "0/ipv6/0" → Adresse); ohne
+    /// Präfix, den der Xen-Gastagent nicht meldet.
+    /// </summary>
+    internal static List<string> GuestAddresses(JsonNode? networks) => GuestAddressList.From(
+        networks is JsonObject map ? map.Select(n => (n.Value is JsonValue value ? value.ToString() : null, (int?)null)) : []);
 
     private static string? Text(JsonNode? node, string property) =>
         node?[property] is JsonValue value && value.ToString().Trim() is { Length: > 0 } text ? text : null;

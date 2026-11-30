@@ -265,6 +265,56 @@ public class IpAddressTests
     }
 
     [Fact]
+    public async Task Virtual_machines_mark_their_addresses_and_suggest_networks_no_computer_knows()
+    {
+        using var db = new TestDb();
+        var service = Service(db, new FakeProbe(), new FakeZones(new DnsZoneData([], [], 0)));
+        await AddComputerAsync(db, "vm-app01", "10.0.1.7", Now.AddHours(-1));
+        int computerId;
+        await using (var context = db.CreateDbContext())
+        {
+            computerId = context.Computers.Single().Id;
+            var manager = new HypervisorManager { Kind = HypervisorKind.VCenter, Name = "vcenter2", Url = "https://vcenter2" };
+            context.HypervisorManagers.Add(manager);
+            await context.SaveChangesAsync();
+            HypervisorVm Vm(string name, string addresses, DateTime reported, int? guest = null) => new()
+            {
+                ManagerId = manager.Id, Kind = HypervisorKind.VCenter, ExternalId = name, Name = name, GuestComputerId = guest,
+                GuestAddresses = addresses, GuestAddressesUtc = reported, SeenUtc = Now,
+            };
+            context.HypervisorVms.AddRange(
+                // Server außerhalb des AD: kein Rechner im Inventar, das Netz kennt nur das vCenter.
+                Vm("dmz-proxy", "10.50.33.10/24", Now.AddHours(-2)),
+                // Seit zwei Monaten aus: die Adresse ist nur noch eine Spur.
+                Vm("old-test", "10.50.33.11/24", Now.AddDays(-60)),
+                // Inventarisiert: die Adresse aus dem Scan zählt einmal (als Rechner), die zweite kennt nur das vCenter.
+                Vm("VM-APP01", "10.0.1.7/24, 10.50.33.12/24", Now.AddHours(-2), computerId),
+                // Ohne Präfix (wie bei XCP-ng): belegt die Adresse, schlägt aber kein Netz vor.
+                Vm("xoa", "10.60.0.5", Now.AddHours(-2)));
+            await context.SaveChangesAsync();
+        }
+
+        Assert.Equal([("10.0.1.0/24", "Network adapters of the computers", 1), ("10.50.33.0/24", "Virtual machines in vcenter2", 3)],
+            (await service.SuggestSubnetsAsync()).Select(s => (s.Cidr, s.Source, s.Hosts)));
+
+        var dmz = await service.SaveSubnetAsync(null, "DMZ", "10.50.33.0/28", null, null, null, null, false, 12);
+        var view = (await service.GetViewAsync(dmz.Id))!;
+        IpAddressEntry Entry(int octet) => view.Addresses.Single(a => a.Address == $"10.50.33.{octet}");
+        var proxy = Assert.Single(Entry(10).Evidence);
+        Assert.Equal((IpEvidenceKind.VirtualMachine, "dmz-proxy (vcenter2)", IpAddressStatus.InUse, (int?)null), (proxy.Kind, proxy.Text, proxy.Status, proxy.LinkId));
+        Assert.Equal(IpAddressStatus.InUse, Entry(10).Status);
+        Assert.Equal(IpAddressStatus.Stale, Entry(11).Status);
+        Assert.Equal(computerId, Assert.Single(Entry(12).Evidence).LinkId);
+        Assert.Equal(IpAddressStatus.Free, Entry(13).Status);
+        // Die Suche nach freien Adressen lässt die der VMs aus; die lange nicht gemeldete nur ohne veraltete Adressen.
+        var free = await service.FindFreeAsync(dmz.Id, 11, contiguous: false, includeStale: false, fromTop: false);
+        Assert.Equal([.. Enumerable.Range(1, 9).Select(i => $"10.50.33.{i}"), "10.50.33.13", "10.50.33.14"], free.Addresses);
+
+        var lan = await service.SaveSubnetAsync(null, "LAN", "10.0.1.0/28", null, null, null, null, false, 12);
+        Assert.Equal([IpEvidenceKind.Computer], (await service.GetViewAsync(lan.Id))!.Addresses.Single(a => a.Address == "10.0.1.7").Evidence.Select(e => e.Kind));
+    }
+
+    [Fact]
     public async Task Only_due_subnets_are_scanned_by_the_scheduler()
     {
         using var db = new TestDb();

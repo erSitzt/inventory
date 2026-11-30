@@ -215,19 +215,21 @@ Das Diagramm nutzt [Cytoscape.js](https://js.cytoscape.org/) (MIT-Lizenz), das m
 ![Ein Subnetz mit seiner Adresskarte](docs/screenshots/de/ip-subnet.png)
 
 Belegte und freie Adressen je Subnetz, für den Moment, in dem ein neuer Server eine IP braucht. Administratoren legen
-die Subnetze an (/20 bis /30), mit Name, VLAN, Gateway und ausgenommenen Bereichen wie dem DHCP-Pool; der Dialog
-schlägt die Netze vor, die das Inventar schon kennt – aus den Netzwerkkarten der Rechner, der Netzwerkkarte und den
-Bereichen des Gerätescans. Jedes Subnetz wird regelmäßig geprüft (standardmäßig alle 12 Stunden, oder mit *Jetzt
+die Subnetze an (/20 bis /30), mit Name, VLAN, Gateway und ausgenommenen Bereichen wie dem DHCP-Pool. Jedes Netz lässt
+sich als CIDR eintragen; dazu schlägt der Dialog die Netze vor, die das Inventar schon kennt – aus den Netzwerkkarten der
+Rechner, der Netzwerkkarte, den Bereichen des Gerätescans und den virtuellen Maschinen eines angebundenen vCenters. So
+tauchen auch die VLANs von Servern außerhalb der Domäne auf, sofern die VMware Tools ihre Adressen melden. Jedes Subnetz wird regelmäßig geprüft (standardmäßig alle 12 Stunden, oder mit *Jetzt
 scannen*): Ping, die ARP-Tabelle des Servers und die A- und PTR-Einträge der DNS-Zonen im Active Directory, per LDAP
 gelesen mit Domänencontroller und Zugangsdaten des [AD-Abgleichs](#active-directory) – nur lesend. Ist das Verzeichnis
 nicht lesbar, liefert der Resolver des Servers die Reverse-Namen. Dazu kommt alles, was das Inventar weiß: alle
-Adressen der Netzwerkkarten der Rechner, die Netzwerkgeräte und die Schnittstellen der Router.
+Adressen der Netzwerkkarten der Rechner, die Netzwerkgeräte, die Schnittstellen der Router und die Adressen, die
+virtuelle Maschinen in vCenter und XCP-ng über ihre Gastwerkzeuge melden – auch für Server, die nicht inventarisiert sind.
 
 Jede Adresse bekommt einen Zustand, die Hinweise dahinter stehen daneben:
 
 | Zustand | Bedeutung |
 |---|---|
-| Belegt | hat in den letzten 30 Tagen auf Ping geantwortet oder stand in der ARP-Tabelle, ist das Gateway, oder ein in 30 Tagen gesehener Rechner bzw. ein Gerät hat sie |
+| Belegt | hat in den letzten 30 Tagen auf Ping geantwortet oder stand in der ARP-Tabelle, ist das Gateway, ein in 30 Tagen gesehener Rechner bzw. ein Gerät hat sie, oder eine VM hat sie in 30 Tagen gemeldet |
 | Nur DNS | es gibt einen A-Eintrag (oder einen PTR, dessen Name wieder hierher zeigt), geantwortet hat aber niemand – ausgeschaltet, oder Ping ist gesperrt wie unter Windows üblich |
 | Veraltet | nur alte Spuren: ein PTR, dessen Name nicht mehr auf diese Adresse auflöst (der typische Rest in Reverse-Zonen), ein dynamischer DNS-Eintrag, der seit 30 Tagen nicht aufgefrischt wurde, eine letzte Antwort oder Sichtung im Inventar vor mehr als 30 Tagen |
 | Frei | gar nichts |
@@ -250,7 +252,7 @@ Die Seite *Virtualisierung* listet die physischen Hosts mit ihren virtuellen Mas
 Hyper-V-Hosts aus dem Inventar-Scan und ESXi-Hosts aus einem VMware-**vCenter**. Unter *Einstellungen → Virtualisierung* lassen sich beliebig viele Systeme einrichten – mehrere vCenter, Pool-Master oder
 Xen-Orchestra-Instanzen, jedes mit einem kurzen Namen wie vcenter1 –, und die Seite gruppiert die Hosts nach Plattform,
 System und Cluster. Für ein vCenter trägt man dessen Adresse und ein Konto mit Leserechten ein; der Server liest Hosts (Sockel, physische Kerne,
-Modell, Cluster) und virtuelle Maschinen (BIOS-UUID, vCPUs, Betriebszustand, Gastname) über die vSphere-Schnittstelle
+Modell, Cluster) und virtuelle Maschinen (BIOS-UUID, vCPUs, Betriebszustand, Gastname, IPv4-Adressen aus den VMware Tools) über die vSphere-Schnittstelle
 nach Zeitplan oder auf Knopfdruck und ändert dort nichts. Ein selbst signiertes Zertifikat wird nur über seinen
 SHA-256-Fingerabdruck angenommen, den ein fehlgeschlagener Lauf anzeigt. Jede virtuelle Maschine wird über die BIOS-UUID
 ihrem inventarisierten Rechner zugeordnet, sonst über den Namen; inventarisierte VMs, die kein Host führt, stehen
@@ -258,8 +260,8 @@ gesondert, weil die Lizenzberechnung sie keinem Host zuordnen kann.
 
 **XCP-ng** (und Citrix Hypervisor) funktioniert genauso: unter *Einstellungen* die Adresse des Pool-Masters und ein
 Konto eintragen – die Rolle read-only genügt; der Server liest Hosts (Sockel, physische Kerne, soweit die XAPI sie
-meldet, Modell), den Pool und die virtuellen Maschinen (UUID, vCPUs, Host, Betriebszustand, Gastname und Betriebssystem
-vom Gastagenten) über die XAPI (JSON-RPC), nur lesend. Ein Xen-Gast meldet die UUID der VM als BIOS-UUID; die Zuordnung
+meldet, Modell), den Pool und die virtuellen Maschinen (UUID, vCPUs, Host, Betriebszustand, Gastname, Betriebssystem
+und IPv4-Adressen vom Gastagenten) über die XAPI (JSON-RPC), nur lesend. Ein Xen-Gast meldet die UUID der VM als BIOS-UUID; die Zuordnung
 klappt also wie bei VMware.
 
 Mit **Xen Orchestra** lassen sich dieselben Pools stattdessen über dessen REST-Schnittstelle lesen, mit einem

@@ -1841,6 +1841,12 @@ namespace Inventory.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("GuestAddresses")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("GuestAddressesUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("GuestComputerId")
                         .HasColumnType("INTEGER");
 

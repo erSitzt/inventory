@@ -16,7 +16,7 @@ public sealed class XenOrchestraSource(Func<HttpMessageHandler, HttpMessageHandl
     public HypervisorKind Kind => HypervisorKind.XenOrchestra;
 
     private const string HostFields = "id,name_label,hostname,CPUs,bios_strings,enabled,$pool,version,productBrand";
-    private const string VmFields = "id,name_label,CPUs,power_state,$container,os_version";
+    private const string VmFields = "id,name_label,CPUs,power_state,$container,os_version,addresses";
 
     /// <remarks>Das Token steht im Kennwort der Zugangsdaten; der Benutzername wird nicht gebraucht.</remarks>
     public async Task<HypervisorInventory> ReadAsync(HypervisorConnection connection, CancellationToken ct = default)
@@ -59,7 +59,7 @@ public sealed class XenOrchestraSource(Func<HttpMessageHandler, HttpMessageHandl
                 var container = Text(vm, "$container");
                 return new HypervisorVmInfo(id, Text(vm, "name_label") ?? id, id, Int(vm?["CPUs"], "max") ?? Int(vm?["CPUs"], "number"),
                     container is not null && hostIds.Contains(container) ? container : null, Text(vm, "power_state") == "Running",
-                    Text(vm?["os_version"], "hostname"), Text(vm?["os_version"], "name")?.Split('|')[0]);
+                    Text(vm?["os_version"], "hostname"), Text(vm?["os_version"], "name")?.Split('|')[0], XcpNgSource.GuestAddresses(vm?["addresses"]));
             }).ToList();
             return new HypervisorInventory(hosts, vms, version is null ? "Xen Orchestra" : $"Xen Orchestra · {version}");
         }
