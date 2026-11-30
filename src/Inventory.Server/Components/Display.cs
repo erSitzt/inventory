@@ -130,6 +130,8 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
     {
         IpAddressStatus.Free => "var(--mud-palette-text-primary)",
         IpAddressStatus.DnsOnly or IpAddressStatus.Stale or IpAddressStatus.Excluded => "#1f2937",
+        // Die Hausfarbe ist hell dunkelblau, dunkel hellblau: die Flächenfarbe (weiß bzw. fast schwarz) ist auf beiden lesbar.
+        IpAddressStatus.Reserved => "var(--mud-palette-surface)",
         _ => "#ffffff",
     };
 
