@@ -237,7 +237,7 @@ Jede Adresse bekommt einen Zustand, die Hinweise dahinter stehen daneben:
 | Ausgenommener Bereich / Reserviert | liegt in einem ausgenommenen Bereich oder ist reserviert |
 
 Die Seite eines Subnetzes zeigt die Adressen als farbige Karte (rot belegt, orange nur DNS, gelb veraltet, blau
-reserviert, grau ausgenommen, hellgrün frei; ein Klick sucht die Adresse in der Liste darunter) und als Liste mit
+reserviert, grau ausgenommen, grün frei; ein Klick sucht die Adresse in der Liste darunter) und als Liste mit
 Filtern nach Zustand. *Freie IPs suchen* wählt eine oder mehrere freie Adressen – auf Wunsch als zusammenhängenden
 Block, von unten oder von oben, und auf Wunsch auch veraltete – und pingt jeden Kandidaten direkt vor der Anzeige noch
 einmal an; wer antwortet, wird übersprungen und als belegt vermerkt. Das Ergebnis lässt sich kopieren oder mit einer

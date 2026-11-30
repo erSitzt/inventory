@@ -111,9 +111,9 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
 
     /// <summary>
     /// Farbe einer Adresse; Adresskarte, Belegungsbalken, Legende, Filter und Liste nehmen alle diese, damit sie gleich aussehen.
-    /// Wie eine Ampel von belegt (rot) über nur DNS (orange) und veraltet (gelb) bis frei (helles Grün); reserviert in der
-    /// Hausfarbe, ausgenommen grau. Frei ist bewusst blass, damit die belegten Adressen in der Karte hervorstehen. Orange und
-    /// Gelb sind feste Werte: Die Warnfarbe von MudBlazor ist im Dunkelmodus fast gelb und wäre von „veraltet“ kaum zu unterscheiden.
+    /// Wie eine Ampel von belegt (rot) über nur DNS (orange) und veraltet (gelb) bis frei (grün); reserviert in der Hausfarbe,
+    /// ausgenommen grau. Frei ist das volle Grün des Themes: aufgehellt wirkt es türkis. Orange und Gelb sind feste Werte: Die
+    /// Warnfarbe von MudBlazor ist im Dunkelmodus fast gelb und wäre von „veraltet“ kaum zu unterscheiden.
     /// </summary>
     public static string IpStatusColor(IpAddressStatus status) => status switch
     {
@@ -122,16 +122,15 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         IpAddressStatus.Stale => "#facc15",
         IpAddressStatus.Reserved => "var(--mud-palette-primary)",
         IpAddressStatus.Excluded => "var(--mud-palette-gray-default)",
-        _ => "color-mix(in srgb, var(--mud-palette-success) 40%, var(--mud-palette-surface))",
+        _ => "var(--mud-palette-success)",
     };
 
     /// <summary>Schriftfarbe auf einer Kachel der Adresskarte, lesbar auf <see cref="IpStatusColor"/>.</summary>
     public static string IpStatusTextColor(IpAddressStatus status) => status switch
     {
-        IpAddressStatus.Free => "var(--mud-palette-text-primary)",
         IpAddressStatus.DnsOnly or IpAddressStatus.Stale or IpAddressStatus.Excluded => "#1f2937",
-        // Die Hausfarbe ist hell dunkelblau, dunkel hellblau: die Flächenfarbe (weiß bzw. fast schwarz) ist auf beiden lesbar.
-        IpAddressStatus.Reserved => "var(--mud-palette-surface)",
+        // Hausfarbe und Grün sind hell dunkel, dunkel hell: die Flächenfarbe (weiß bzw. fast schwarz) ist auf beiden lesbar.
+        IpAddressStatus.Reserved or IpAddressStatus.Free => "var(--mud-palette-surface)",
         _ => "#ffffff",
     };
 

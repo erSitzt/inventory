@@ -234,7 +234,7 @@ Each address gets one status, and the evidence behind it is listed next to it:
 | Excluded range / Reserved | in an excluded range, or reserved by someone |
 
 The subnet page shows the addresses as a coloured map (red in use, orange DNS only, yellow stale, blue reserved, grey
-excluded, light green free; a click finds the address in the list below) and as a list with filters by status. *Find
+excluded, green free; a click finds the address in the list below) and as a list with filters by status. *Find
 free IPs* picks one or more free addresses – optionally a contiguous block, from the bottom or the top, and on request
 also stale ones – and pings every candidate once more right before it is shown; whoever answers is skipped and marked
 as in use. The result can be copied or reserved with a note (e.g. "new SQL server, ticket 4711") and an optional end
