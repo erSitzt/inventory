@@ -105,15 +105,32 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         _ => status.ToString(),
     };
 
-    /// <summary>Farbe einer Adresse in der Adresskarte und im Belegungsbalken (CSS-Variablen von MudBlazor, passen sich dem Dunkelmodus an).</summary>
+    /// <summary>Reihenfolge der Zustände in Belegungsbalken, Legende und Filter: belegt zuerst, frei zuletzt.</summary>
+    public static readonly IReadOnlyList<IpAddressStatus> IpStatusOrder =
+        [IpAddressStatus.InUse, IpAddressStatus.DnsOnly, IpAddressStatus.Stale, IpAddressStatus.Reserved, IpAddressStatus.Excluded, IpAddressStatus.Free];
+
+    /// <summary>
+    /// Farbe einer Adresse; Adresskarte, Belegungsbalken, Legende, Filter und Liste nehmen alle diese, damit sie gleich aussehen.
+    /// Wie eine Ampel von belegt (rot) über nur DNS (orange) und veraltet (gelb) bis frei (helles Grün); reserviert in der
+    /// Hausfarbe, ausgenommen grau. Frei ist bewusst blass, damit die belegten Adressen in der Karte hervorstehen. Orange und
+    /// Gelb sind feste Werte: Die Warnfarbe von MudBlazor ist im Dunkelmodus fast gelb und wäre von „veraltet“ kaum zu unterscheiden.
+    /// </summary>
     public static string IpStatusColor(IpAddressStatus status) => status switch
     {
         IpAddressStatus.InUse => "var(--mud-palette-error)",
-        IpAddressStatus.DnsOnly => "var(--mud-palette-warning)",
-        IpAddressStatus.Stale => "var(--mud-palette-info)",
+        IpAddressStatus.DnsOnly => "#f97316",
+        IpAddressStatus.Stale => "#facc15",
         IpAddressStatus.Reserved => "var(--mud-palette-primary)",
         IpAddressStatus.Excluded => "var(--mud-palette-gray-default)",
-        _ => "var(--mud-palette-success)",
+        _ => "color-mix(in srgb, var(--mud-palette-success) 40%, var(--mud-palette-surface))",
+    };
+
+    /// <summary>Schriftfarbe auf einer Kachel der Adresskarte, lesbar auf <see cref="IpStatusColor"/>.</summary>
+    public static string IpStatusTextColor(IpAddressStatus status) => status switch
+    {
+        IpAddressStatus.Free => "var(--mud-palette-text-primary)",
+        IpAddressStatus.DnsOnly or IpAddressStatus.Stale or IpAddressStatus.Excluded => "#1f2937",
+        _ => "#ffffff",
     };
 
     public string IpEvidence(IpEvidence e) => e.Kind switch

@@ -236,13 +236,14 @@ Jede Adresse bekommt einen Zustand, die Hinweise dahinter stehen daneben:
 | Frei | gar nichts |
 | Ausgenommener Bereich / Reserviert | liegt in einem ausgenommenen Bereich oder ist reserviert |
 
-Die Seite eines Subnetzes zeigt die Adressen als farbige Karte (ein Klick sucht die Adresse in der Liste darunter) und
-als Liste mit Filtern nach Zustand. *Freie IPs suchen* wählt eine oder mehrere freie Adressen – auf Wunsch als
-zusammenhängenden Block, von unten oder von oben, und auf Wunsch auch veraltete – und pingt jeden Kandidaten direkt vor
-der Anzeige noch einmal an; wer antwortet, wird übersprungen und als belegt vermerkt. Das Ergebnis lässt sich kopieren
-oder mit einer Notiz (z. B. „neuer SQL-Server, Ticket 4711“) und optionalem Enddatum reservieren; reservierte Adressen
-werden nie angeboten und nach dem Datum von selbst freigegeben. Operatoren prüfen und reservieren, Administratoren
-verwalten die Subnetze.
+Die Seite eines Subnetzes zeigt die Adressen als farbige Karte (rot belegt, orange nur DNS, gelb veraltet, blau
+reserviert, grau ausgenommen, hellgrün frei; ein Klick sucht die Adresse in der Liste darunter) und als Liste mit
+Filtern nach Zustand. *Freie IPs suchen* wählt eine oder mehrere freie Adressen – auf Wunsch als zusammenhängenden
+Block, von unten oder von oben, und auf Wunsch auch veraltete – und pingt jeden Kandidaten direkt vor der Anzeige noch
+einmal an; wer antwortet, wird übersprungen und als belegt vermerkt. Das Ergebnis lässt sich kopieren oder mit einer
+Notiz (z. B. „neuer SQL-Server, Ticket 4711“) und optionalem Enddatum reservieren; reservierte Adressen werden nie
+angeboten und nach dem Datum von selbst freigegeben. Operatoren prüfen und reservieren, Administratoren verwalten die
+Subnetze.
 
 Skripte bekommen dasselbe über die API: `GET /api/subnets/<id>/free?count=3&contiguous=true` liefert freie Adressen,
 `POST /api/subnets/<id>/reservations` mit `{"count": 1, "note": "web01"}` sucht und reserviert sie in einem Schritt.

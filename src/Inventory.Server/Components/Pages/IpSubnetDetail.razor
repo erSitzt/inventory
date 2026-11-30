@@ -55,7 +55,7 @@ else if (_view is { } view)
             @foreach (var entry in view.Addresses)
             {
                 <button type="button" title="@CellTitle(entry)" aria-label="@CellTitle(entry)" @onclick="@(() => _search = entry.Address)"
-                        style="@($"aspect-ratio: 1; border: 0; padding: 0; border-radius: 3px; cursor: pointer; background: {Display.IpStatusColor(entry.Status)}; opacity: {(entry.Status == IpAddressStatus.Free ? "0.45" : "1")}; font: inherit; font-size: 9px; color: var(--mud-palette-white); display: flex; align-items: center; justify-content: center; overflow: hidden")">
+                        style="@($"aspect-ratio: 1; border: 0; padding: 0; border-radius: 3px; cursor: pointer; background: {Display.IpStatusColor(entry.Status)}; font: inherit; font-size: 9px; color: {Display.IpStatusTextColor(entry.Status)}; display: flex; align-items: center; justify-content: center; overflow: hidden")">
                     @(view.Addresses.Count <= 256 ? entry.Address.Split('.')[3] : null)
                 </button>
             }
@@ -63,7 +63,7 @@ else if (_view is { } view)
     </MudPaper>
 
     <MudChipSet T="IpAddressStatus?" @bind-SelectedValue="_status" SelectionMode="SelectionMode.ToggleSelection" Class="mb-2">
-        @foreach (var status in Enum.GetValues<IpAddressStatus>().Where(s => view.Count(s) > 0))
+        @foreach (var status in Display.IpStatusOrder.Where(s => view.Count(s) > 0))
         {
             <MudChip T="IpAddressStatus?" Value="@status" Size="Size.Small" Variant="Variant.Outlined">
                 <span style="@($"display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; background: {Display.IpStatusColor(status)}")"></span>@Display.IpStatus(status): @view.Count(status)
