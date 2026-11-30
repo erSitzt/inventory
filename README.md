@@ -214,7 +214,8 @@ Used and free addresses per subnet, for the moment a new server needs an IP. Adm
 (/20 to /30) with name, VLAN, gateway and excluded ranges such as the DHCP pool. Any network can be entered as CIDR;
 the dialog also suggests the networks the inventory already knows from the computers' network adapters, the network
 map, the device scan ranges and the virtual machines of a connected vCenter – so the VLANs of servers outside the
-domain show up as well, as long as VMware Tools report their addresses. Every
+domain show up as well, as long as VMware Tools report their addresses. XCP-ng and Xen Orchestra report guest
+addresses without a prefix: they mark the addresses as in use, but suggest no networks. Every
 subnet is checked regularly (every 12 hours by default, or with *Scan now*): ping, the server's ARP table, and the
 A and PTR records of the DNS zones stored in Active Directory, read over LDAP with the domain controller and
 credentials of the [Active Directory synchronization](#active-directory) – read-only. If the directory cannot be read,

@@ -218,7 +218,8 @@ Belegte und freie Adressen je Subnetz, für den Moment, in dem ein neuer Server 
 die Subnetze an (/20 bis /30), mit Name, VLAN, Gateway und ausgenommenen Bereichen wie dem DHCP-Pool. Jedes Netz lässt
 sich als CIDR eintragen; dazu schlägt der Dialog die Netze vor, die das Inventar schon kennt – aus den Netzwerkkarten der
 Rechner, der Netzwerkkarte, den Bereichen des Gerätescans und den virtuellen Maschinen eines angebundenen vCenters. So
-tauchen auch die VLANs von Servern außerhalb der Domäne auf, sofern die VMware Tools ihre Adressen melden. Jedes Subnetz wird regelmäßig geprüft (standardmäßig alle 12 Stunden, oder mit *Jetzt
+tauchen auch die VLANs von Servern außerhalb der Domäne auf, sofern die VMware Tools ihre Adressen melden. XCP-ng und
+Xen Orchestra melden die Adressen der Gäste ohne Präfix: Sie gelten als belegt, schlagen aber keine Netze vor. Jedes Subnetz wird regelmäßig geprüft (standardmäßig alle 12 Stunden, oder mit *Jetzt
 scannen*): Ping, die ARP-Tabelle des Servers und die A- und PTR-Einträge der DNS-Zonen im Active Directory, per LDAP
 gelesen mit Domänencontroller und Zugangsdaten des [AD-Abgleichs](#active-directory) – nur lesend. Ist das Verzeichnis
 nicht lesbar, liefert der Resolver des Servers die Reverse-Namen. Dazu kommt alles, was das Inventar weiß: alle

@@ -3815,8 +3815,8 @@
   <data name="Networks outside the relevant networks, and networks of computers that the server reaches through another address (VPN)" xml:space="preserve">
     <value>Netze außerhalb der relevanten Netze und Netze von Rechnern, die der Server über eine andere Adresse (VPN) erreicht</value>
   </data>
-  <data name="Networks the inventory already knows: from the network adapters of the computers, the network map, the device scan ranges and the virtual machines in vCenter and XCP-ng. Enter any other network below." xml:space="preserve">
-    <value>Netze, die das Inventar schon kennt: aus den Netzwerkkarten der Rechner, der Netzwerkkarte, den Bereichen des Gerätescans und den VMs in vCenter und XCP-ng. Jedes andere Netz unten selbst eintragen.</value>
+  <data name="Networks the inventory already knows: from the network adapters of the computers, the network map, the device scan ranges and the virtual machines of a vCenter. Enter any other network below." xml:space="preserve">
+    <value>Netze, die das Inventar schon kennt: aus den Netzwerkkarten der Rechner, der Netzwerkkarte, den Bereichen des Gerätescans und den VMs eines vCenters. Jedes andere Netz unten selbst eintragen.</value>
   </data>
   <data name="never" xml:space="preserve">
     <value>nie</value>

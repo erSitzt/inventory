@@ -10,7 +10,7 @@
             {
                 <MudSelect T="IpSubnetSuggestion" Value="_suggestion" ValueChanged="Suggest" Label="@L["Suggestion (optional)"]" Variant="Variant.Outlined" Clearable="true"
                            ToStringFunc="@(s => s is null ? "" : $"{s.Cidr} – {s.Source}")"
-                           HelperText="@L["Networks the inventory already knows: from the network adapters of the computers, the network map, the device scan ranges and the virtual machines in vCenter and XCP-ng. Enter any other network below."]">
+                           HelperText="@L["Networks the inventory already knows: from the network adapters of the computers, the network map, the device scan ranges and the virtual machines of a vCenter. Enter any other network below."]">
                     @foreach (var s in _suggestions)
                     {
                         <MudSelectItem T="IpSubnetSuggestion" Value="s">@s.Cidr – @s.Source (@L["{0} known addresses", s.Hosts])</MudSelectItem>
