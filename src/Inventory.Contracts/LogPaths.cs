@@ -78,6 +78,26 @@ namespace Inventory.Contracts
             return Walk(root, segments, fixedCount).Where(f => Matches(f, pattern));
         }
 
+        /// <summary>Ist die Datei selbst oder ein Ordner darüber eine Verknüpfung (symbolischer Link, Junction)?</summary>
+        public static bool HasReparsePoint(string fullPath)
+        {
+            try
+            {
+                if ((File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
+                    return true;
+                for (var directory = new DirectoryInfo(Path.GetDirectoryName(fullPath) ?? ""); directory is not null; directory = directory.Parent)
+                {
+                    if (directory.Exists && (directory.Attributes & FileAttributes.ReparsePoint) != 0)
+                        return true;
+                }
+                return false;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
+            {
+                return true;
+            }
+        }
+
         /// <summary>Gehört die Datei zu einem der aufgelösten Muster? Pfade mit ".." oder relative Pfade nie.</summary>
         public static bool IsAllowed(string file, IEnumerable<string> expandedPatterns)
         {

@@ -38,8 +38,7 @@ public static class SimulatedLogs
                 break;
             case LogAction.Read:
                 var file = query.File ?? "";
-                if (!Files(query.Paths).Any(f => string.Equals(f.Path, file, StringComparison.OrdinalIgnoreCase)) && !query.Paths.Any(p => string.Equals(p, file, StringComparison.OrdinalIgnoreCase)))
-                    throw new UnauthorizedAccessException($"The file belongs to no path of the source: {file}");
+                RequireInSource(query, file);
                 var all = Lines(file, host, nowUtc);
                 var count = LogQueries.LimitLines(query.Lines);
                 var skip = query.Part == LogPart.Tail ? Math.Max(0, all.Count - count) : 0;
@@ -50,6 +49,8 @@ public static class SimulatedLogs
                 break;
             default:
                 var pattern = LogReader.Pattern(query.Pattern ?? "", query.IsRegex);
+                if (query.File is { } requested)
+                    RequireInSource(query, requested);
                 List<(string Path, int AgeMinutes)> files = query.File is { } only
                     ? [(only, 3)]
                     : [.. Files(query.Paths).Where(f => query.ModifiedSinceUtc is null || nowUtc.AddMinutes(-f.AgeMinutes) >= query.ModifiedSinceUtc)];
@@ -79,6 +80,13 @@ public static class SimulatedLogs
                 break;
         }
         return data;
+    }
+
+    /// <summary>Wie beim Runner: eine Datei nur, wenn sie zu den Pfaden der Quelle gehört.</summary>
+    private static void RequireInSource(LogQuery query, string file)
+    {
+        if (!Files(query.Paths).Any(f => string.Equals(f.Path, file, StringComparison.OrdinalIgnoreCase)) && !query.Paths.Any(p => string.Equals(p, file, StringComparison.OrdinalIgnoreCase)))
+            throw new UnauthorizedAccessException($"The file belongs to no path of the source: {file}");
     }
 
     /// <summary>Aus jedem Muster ein bis zwei Dateien: Variablen eingesetzt, Platzhalter durch passende Namen ersetzt.</summary>

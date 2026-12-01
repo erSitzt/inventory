@@ -85,12 +85,14 @@ namespace Inventory.Contracts
                 chunk *= 4;
             }
             var all = Split(text);
-            // Mitten in einer Zeile begonnen: die angeschnittene Zeile fällt weg.
-            var cut = start > dataStart && all.Count > 0 ? 1 : 0;
-            long? firstNumber = start <= dataStart ? 1 : start - dataStart <= MaxCountedPrefix ? CountNewlines(stream, encoding, dataStart, start) + 2 : (long?)null;
+            // Mitten in einer Zeile begonnen: die angeschnittene Zeile fällt weg. Beginnt das Fenster genau nach einem
+            // Zeilenumbruch, ist die erste Zeile vollständig und bleibt.
+            var cut = start > dataStart && all.Count > 0 && !AfterNewline(stream, encoding, start) ? 1 : 0;
+            // Nummer der ersten dekodierten Zeile: die Umbrüche davor plus eins.
+            long? firstNumber = start <= dataStart ? 1 : start - dataStart <= MaxCountedPrefix ? CountNewlines(stream, encoding, dataStart, start) + 1 : (long?)null;
             var skip = Math.Max(cut, all.Count - lines);
             truncated = skip > 0 || start > dataStart;
-            return all.Skip(skip).Select((line, i) => new LogLine { File = file, Number = firstNumber + (skip - cut) + i, Text = Clip(line) }).ToList();
+            return all.Skip(skip).Select((line, i) => new LogLine { File = file, Number = firstNumber + skip + i, Text = Clip(line) }).ToList();
         }
 
         /// <summary>Die ersten <paramref name="lines"/> Zeilen, höchstens <paramref name="maxBytes"/>.</summary>
@@ -124,10 +126,17 @@ namespace Inventory.Contracts
             using (var reader = new StreamReader(stream, encoding.Encoding, false, 65536, leaveOpen: true))
             {
                 // Mitten in einer Zeile begonnen: die angeschnittene Zeile überspringen.
-                if (start > dataStart)
+                if (start > dataStart && !AfterNewline(stream, encoding, start))
                 {
+                    stream.Position = start;
+                    reader.DiscardBufferedData();
                     reader.ReadLine();
                     number++;
+                }
+                else
+                {
+                    stream.Position = start;
+                    reader.DiscardBufferedData();
                 }
                 string? line;
                 while ((line = reader.ReadLine()) != null)
@@ -188,7 +197,7 @@ namespace Inventory.Contracts
         {
             if (length <= 0)
                 return "";
-            var buffer = new byte[length];
+            var buffer = new byte[(int)Math.Min(length, int.MaxValue)];
             stream.Position = start;
             var read = ReadFully(stream, buffer, buffer.Length);
             return encoding.Encoding.GetString(buffer, 0, read);
@@ -239,6 +248,21 @@ namespace Inventory.Contracts
                 remaining -= read;
             }
             return count;
+        }
+
+        /// <summary>Steht direkt vor dieser Stelle ein Zeilenumbruch? Dann beginnt dort eine ganze Zeile.</summary>
+        private static bool AfterNewline(Stream stream, LogEncoding encoding, long position)
+        {
+            if (position - encoding.CharSize < encoding.Preamble)
+                return true;
+            var before = new byte[encoding.CharSize];
+            stream.Position = position - encoding.CharSize;
+            var read = ReadFully(stream, before, before.Length);
+            stream.Position = position;
+            if (read < before.Length)
+                return false;
+            return encoding.CharSize == 1 ? before[0] == 0x0A
+                : encoding.Name.EndsWith("BE", StringComparison.Ordinal) ? before[0] == 0 && before[1] == 0x0A : before[0] == 0x0A && before[1] == 0;
         }
 
         /// <summary>Bei UTF-16 auf eine gerade Stelle ab dem Textbeginn runden.</summary>
@@ -433,7 +457,11 @@ namespace Inventory.Contracts
                 throw new UnauthorizedAccessException($"Die Datei gehört zu keinem Pfad der Quelle: {file}");
             if (!File.Exists(file))
                 throw new FileNotFoundException("Die Datei gibt es nicht (mehr)", file);
-            return Path.GetFullPath(file);
+            var full = Path.GetFullPath(file);
+            // Wie beim Auflisten: keine Verknüpfung (symbolischer Link, Junction) in der Datei oder einem Ordner darüber.
+            if (LogPaths.HasReparsePoint(full))
+                throw new UnauthorizedAccessException($"Die Datei liegt hinter einer Verknüpfung und wird nicht gelesen: {file}");
+            return full;
         }
 
         private static List<FileInfo> Files(List<string> patterns, DateTime? modifiedSinceUtc) =>

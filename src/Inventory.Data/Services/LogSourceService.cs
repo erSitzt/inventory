@@ -60,8 +60,11 @@ public sealed class LogSourceService(IDbContextFactory<InventoryDbContext> dbFac
         var names = existing.Select(e => e.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var source in Defaults.Where(d => !keys.Contains(d.Key)))
         {
-            // Hat jemand eine eigene Quelle schon so genannt, bekommt der Standard einen Zusatz statt eines Fehlers.
-            var name = names.Contains(source.Name) ? $"{source.Name} (default)" : source.Name;
+            // Hat jemand eine eigene Quelle schon so genannt, bekommt der Standard einen Zusatz statt eines Fehlers (auch der
+            // Zusatz kann vergeben sein, dann mit Nummer).
+            var name = source.Name;
+            for (var n = 1; names.Contains(name); n++)
+                name = n == 1 ? $"{source.Name} (default)" : $"{source.Name} (default {n})";
             db.LogSources.Add(FromDefault(source, name));
             names.Add(name);
         }
@@ -163,16 +166,27 @@ public sealed class LogSourceService(IDbContextFactory<InventoryDbContext> dbFac
         return source;
     }
 
-    /// <summary>Die eingeschalteten Quellen, die für diesen Rechner gelten.</summary>
+    /// <summary>Die eingeschalteten Quellen, die für diesen Rechner gelten; für einen Mac keine (Protokolldateien liest nur der Windows-Runner).</summary>
     public async Task<List<LogSource>> ForComputerAsync(int computerId, CancellationToken ct = default)
     {
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+        {
+            if (await db.Computers.AnyAsync(c => c.Id == computerId && c.Platform == OsPlatform.MacOS, ct))
+                return [];
+        }
         var sources = (await ListAsync(ct)).Where(s => s.Enabled).ToList();
         var matches = await collections.MatchComputerAsync(computerId, [.. sources.Select(s => (s.MatchAll, s.Rules))], ct);
         return [.. sources.Where((_, i) => matches[i])];
     }
 
-    /// <summary>Die Rechner, für die eine Quelle gilt.</summary>
-    public Task<HashSet<int>> ComputersAsync(LogSource source, CancellationToken ct = default) => collections.MatchingIdsAsync(source.MatchAll, source.Rules, ct);
+    /// <summary>Die Windows-Rechner, für die eine Quelle gilt.</summary>
+    public async Task<HashSet<int>> ComputersAsync(LogSource source, CancellationToken ct = default)
+    {
+        var ids = await collections.MatchingIdsAsync(source.MatchAll, source.Rules, ct);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        ids.ExceptWith(await db.Computers.Where(c => c.Platform == OsPlatform.MacOS).Select(c => c.Id).ToListAsync(ct));
+        return ids;
+    }
 
     /// <summary>
     /// Ein Muster beginnt mit einem Laufwerk, \\Server, einer Umgebungsvariablen oder einem Platzhalter und enthält kein "..".

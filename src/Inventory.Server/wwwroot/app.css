@@ -524,7 +524,9 @@ a:hover > .kpi {
 .log-line.gap { color: var(--mud-palette-text-secondary); font-style: italic; }
 .log-line mark { background: #fde68a; color: #111827; border-radius: 2px; }
 .log-foot { padding: 8px 14px; border-top: 1px solid var(--mud-palette-lines-default); }
-.log-group { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+.log-group { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 4px 8px; border-radius: 6px; cursor: pointer;
+  width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
+.log-group:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: 1px; }
 .log-group:hover, .log-group.on { background: color-mix(in srgb, var(--mud-palette-primary) 10%, transparent); }
 .log-group code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log-group span { font-size: 0.75rem; color: var(--mud-palette-text-secondary); white-space: nowrap; }

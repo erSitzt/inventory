@@ -110,9 +110,10 @@ else if (_results.Count > 0)
         @foreach (var group in _groups.Take(30))
         {
             var selected = _group == group.Pattern;
-            <div class="@($"log-group{(selected ? " on" : "")}")" @onclick="@(() => _group = selected ? null : group.Pattern)" title="@group.Sample">
+            <button type="button" class="@($"log-group{(selected ? " on" : "")}")" @onclick="@(() => _group = selected ? null : group.Pattern)" title="@group.Sample"
+                    aria-pressed="@(selected.ToString().ToLowerInvariant())">
                 <code>@group.Pattern</code><span>@L["{0}× on {1} computers", group.Count, group.Computers.Count]</span>
-            </div>
+            </button>
         }
         @if (_groups.Count == 0)
         {

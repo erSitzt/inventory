@@ -385,6 +385,8 @@ jobs:
           } finally {
             $writer.Dispose()
           }
+          # Die abgelehnten Jobs oben enden mit Exitcode 1; GitHub nähme sonst diesen als Ergebnis des Schritts.
+          exit 0
 
   # Let's Encrypt eingebaut: der ACME-Ablauf gegen Pebble, den Testserver von Let's Encrypt, mit dessen DNS-Testserver statt
   # Azure DNS (den Zugriff auf Azure prüfen die Tests oben mit nachgebildeten Antworten). Pebble läuft mit seiner

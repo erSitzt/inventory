@@ -141,6 +141,40 @@ public sealed class LogFileTests : IDisposable
     }
 
     [Fact]
+    public void A_tail_window_that_starts_on_a_line_boundary_keeps_its_first_line()
+    {
+        // Zeilen zu genau 10 Bytes: das Fenster von 50 Bytes beginnt genau nach einem Zeilenumbruch.
+        var path = Write("aligned.log", string.Concat(Enumerable.Range(1, 20).Select(i => $"line {i:D4}\n")), new UTF8Encoding(false));
+        using var stream = LogReader.Open(path);
+        var encoding = LogReader.Detect(stream);
+
+        var tail = LogReader.Tail(stream, encoding, path, 100, 50, out var truncated);
+
+        Assert.True(truncated);
+        Assert.Equal(["line 0016", "line 0017", "line 0018", "line 0019", "line 0020"], tail.Select(l => l.Text));
+        Assert.Equal([16L, 17, 18, 19, 20], tail.Select(l => l.Number!.Value));
+
+        var output = new List<LogLine>();
+        LogReader.Search(stream, encoding, path, LogReader.Pattern("line 0016", false), 0, 10, 50, output, out _);
+        Assert.Equal(16, Assert.Single(output).Number);
+    }
+
+    [Fact]
+    public void Files_behind_a_symbolic_link_are_neither_listed_nor_read()
+    {
+        var real = Write("real/app.log", "secret\n", Encoding.UTF8);
+        Directory.CreateDirectory(Path.Combine(_root, "Acme"));
+        Directory.CreateSymbolicLink(Path.Combine(_root, "Acme", "Logs"), Path.Combine(_root, "real"));
+        var source = new List<string> { "%LOGROOT%/Acme/Logs/*.log" };
+        var linked = Path.Combine(_root, "Acme", "Logs", "app.log");
+
+        Assert.Empty(LogFileReader.Execute(new LogQuery { Action = LogAction.List, Paths = source }, Context()).Files);
+        Assert.True(LogPaths.HasReparsePoint(linked));
+        Assert.False(LogPaths.HasReparsePoint(real));
+        Assert.Throws<UnauthorizedAccessException>(() => LogFileReader.Execute(new LogQuery { Action = LogAction.Read, Paths = source, File = linked }, Context()));
+    }
+
+    [Fact]
     public void A_small_file_is_read_whole_from_head_or_tail()
     {
         var path = Write("small.log", Lines(3), Encoding.UTF8);

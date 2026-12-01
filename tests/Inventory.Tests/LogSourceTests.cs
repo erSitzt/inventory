@@ -58,10 +58,11 @@ public sealed class LogSourceTests
         using var db = new TestDb();
         var sources = new LogSourceService(db, new CollectionService(db));
         await sources.SaveAsync(null, new LogSourceInput("IIS", null, [@"D:\IIS\*.log"], [], true, null, null, 5, true), "admin");
+        await sources.SaveAsync(null, new LogSourceInput("IIS (default)", null, [@"E:\IIS\*.log"], [], true, null, null, 5, true), "admin");
 
         await sources.EnsureDefaultsAsync();
 
-        Assert.Contains(await sources.ListAsync(), s => s.Name == "IIS (default)" && s.BuiltInKey == "iis");
+        Assert.Contains(await sources.ListAsync(), s => s.Name == "IIS (default 2)" && s.BuiltInKey == "iis");
     }
 
     [Fact]
@@ -86,6 +87,13 @@ public sealed class LogSourceTests
         Assert.Contains("msi", client);
         Assert.Equal([pcs[0].Id, pcs[1].Id], (await sources.ComputersAsync((await sources.ListAsync()).Single(s => s.BuiltInKey == "msi"))).Order());
         Assert.Empty(await sources.ComputersAsync(vendor));
+
+        // Ein Mac hat keine Protokollquellen, auch keine für "alle".
+        var mac = (await computers.ImportAsync("MAC-01"))[0];
+        await using (var context = db.CreateDbContext())
+            await context.Computers.Where(c => c.Id == mac.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.Platform, OsPlatform.MacOS));
+        Assert.Empty(await sources.ForComputerAsync(mac.Id));
+        Assert.DoesNotContain(mac.Id, await sources.ComputersAsync((await sources.ListAsync()).Single(s => s.BuiltInKey == "msi")));
     }
 
     [Theory]
@@ -189,6 +197,7 @@ public sealed class LogSourceTests
         Assert.Throws<UnauthorizedAccessException>(() => SimulatedLogs.Create(new LogQuery { Action = LogAction.Read, Paths = [@"%ProgramData%\Vendor\Logs\*.log"], File = @"C:\secret.txt" }, "pc-1", now));
 
         var search = SimulatedLogs.Create(new LogQuery { Action = LogAction.Search, Paths = [@"%ProgramData%\Vendor\Logs\*.log"], Pattern = "ERROR", Context = 1 }, "pc-1", now);
+        Assert.Throws<UnauthorizedAccessException>(() => SimulatedLogs.Create(new LogQuery { Action = LogAction.Search, Paths = [@"%ProgramData%\Vendor\Logs\*.log"], File = @"C:\secret.txt", Pattern = "x" }, "pc-1", now));
         Assert.All(search.Lines.Where(l => l.Hit), l => Assert.Contains("ERROR", l.Text));
     }
 
