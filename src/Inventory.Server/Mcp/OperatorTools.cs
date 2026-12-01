@@ -84,10 +84,14 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
             {
                 if (target.ComputerId is not { } id)
                     skipped.Add(new { computer = target.ComputerName, reason = "no longer in the inventory" });
-                else if (target.StartedUtc is not { } started)
+                else if (target.StartedUtc is null)
                     skipped.Add(new { computer = target.ComputerName, reason = "not started yet" });
                 else
-                    requests.Add((id, target.ComputerName, Query(started - DeploymentMargin, (target.FinishedUtc ?? now) + DeploymentMargin)));
+                {
+                    // Nach der Uhr des Rechners, wie seine Ereignisse: Startzeiten der Schritte laut Runner, sonst die des Servers.
+                    var (start, duration, _) = Inventory.Server.Components.Shared.DeploymentTimeline.Of(target, now);
+                    requests.Add((id, target.ComputerName, Query(start - DeploymentMargin, start.AddSeconds(duration) + DeploymentMargin)));
+                }
             }
             if (requests.Count > EventLogService.MaxComputers)
                 throw new McpException($"The deployment has {requests.Count} started computers; at most {EventLogService.MaxComputers} per call. Name the computers instead.");

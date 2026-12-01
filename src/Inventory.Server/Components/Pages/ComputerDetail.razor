@@ -884,7 +884,8 @@ else if (_computer.ReverseDnsMismatch)
     @if (_operator && !_computer.IsMac)
     {
         <MudTabPanel ID="@("events")" Text="@L["Events"]">
-            <ComputerEvents ComputerId="_computer.Id" ComputerName="@_computer.Name" State="_events" FromUtc="EventsFrom" ToUtc="EventsTo" QueryOnStart="@(EventsFrom is not null)" />
+            @* Neu aufgebaut je Rechner und Zeitraum: so gilt auch ein zweiter Link (anderer Zielrechner, anderes Deployment) mit seiner Abfrage. *@
+            <ComputerEvents @key="_eventsFor" ComputerId="_computer.Id" ComputerName="@_computer.Name" State="_events" FromUtc="EventsFrom" ToUtc="EventsTo" QueryOnStart="@(EventsFrom is not null)" />
         </MudTabPanel>
     }
     <MudTabPanel Text="@($"{L["History"]} ({_changes.Count})")">
@@ -923,7 +924,8 @@ else if (_computer.ReverseDnsMismatch)
     private MudTabs? _tabs;
     private bool _operator;
     private ComputerEventsState _events = new();
-    private int _eventsFor;
+    /// <summary>Rechner und Zeitraum, für die <see cref="_events"/> gilt.</summary>
+    private string? _eventsFor;
     private bool _tabActivated;
 
     private DateTime? EventsFrom => ParseUtc(From);
@@ -1018,11 +1020,14 @@ else if (_computer.ReverseDnsMismatch)
 
     protected override async Task OnParametersSetAsync()
     {
-        // Ein anderer Rechner auf derselben Seite (Link von Rechner zu Rechner): dessen Ereignisse fangen leer an.
-        if (_eventsFor != Id)
+        // Ein anderer Rechner oder Zeitraum auf derselben Seite (Link von Rechner zu Rechner, von einem anderen Deployment):
+        // die Ereignisse fangen leer an, und der verlangte Reiter wird wieder gewählt.
+        var eventsFor = $"{Id}|{From}|{To}";
+        if (_eventsFor != eventsFor)
         {
             _events = new();
-            _eventsFor = Id;
+            _eventsFor = eventsFor;
+            _tabActivated = false;
         }
         await LoadCustomAsync();
         _computer = await ComputerService.GetDetailAsync(Id);

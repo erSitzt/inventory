@@ -83,10 +83,12 @@ namespace Inventory.Runner
                             Source = record.ProviderName ?? "",
                             EventId = record.Id,
                             RecordId = record.RecordId,
-                            Message = EventQueries.Clip(Message(record)),
+                            Message = Message(record),
                         };
+                        // Erst mit dem ganzen Text suchen, dann kürzen: ein Treffer hinter der Grenze zählt auch.
                         if (!EventQueries.TextMatches(entry, text))
                             continue;
+                        entry.Message = EventQueries.Clip(entry.Message);
                         entries.Add(entry);
                         if (entries.Count >= limit)
                             break;

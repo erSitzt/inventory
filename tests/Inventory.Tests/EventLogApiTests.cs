@@ -133,7 +133,12 @@ public sealed class EventLogApiTests(McpTests.App app) : IClassFixture<McpTests.
                 PackageName = "CP-Suite Client x64",
                 Targets =
                 [
-                    new DeploymentTarget { ComputerId = pcs[0].Id, ComputerName = "EV-DEP-01", Status = TargetStatus.Succeeded, StartedUtc = started, FinishedUtc = started.AddMinutes(4) },
+                    // Die Uhr des Rechners geht 30 s vor: die Schritte laut Runner bestimmen den Zeitraum, nicht die Zeiten des Servers.
+                    new DeploymentTarget
+                    {
+                        ComputerId = pcs[0].Id, ComputerName = "EV-DEP-01", Status = TargetStatus.Succeeded, StartedUtc = started, FinishedUtc = started.AddMinutes(4),
+                        Steps = [new Inventory.Contracts.StepResult { Name = "Setup", Status = Inventory.Contracts.StepStatus.Succeeded, StartedUtc = started.AddSeconds(30), DurationSeconds = 120 }],
+                    },
                     new DeploymentTarget { ComputerId = pcs[1].Id, ComputerName = "EV-DEP-02", Status = TargetStatus.WaitingOffline },
                 ],
             };
@@ -148,8 +153,8 @@ public sealed class EventLogApiTests(McpTests.App app) : IClassFixture<McpTests.
         Assert.False(result.Error, result.Raw);
         var computer = Assert.Single(result.Root.GetProperty("computers").EnumerateArray());
         Assert.Equal("EV-DEP-01", computer.GetProperty("computer").GetString());
-        Assert.Equal(started - OperatorTools.DeploymentMargin, computer.GetProperty("fromUtc").GetDateTime().ToUniversalTime(), TimeSpan.FromSeconds(1));
-        Assert.Equal(started.AddMinutes(4) + OperatorTools.DeploymentMargin, computer.GetProperty("toUtc").GetDateTime().ToUniversalTime(), TimeSpan.FromSeconds(1));
+        Assert.Equal(started.AddSeconds(30) - OperatorTools.DeploymentMargin, computer.GetProperty("fromUtc").GetDateTime().ToUniversalTime(), TimeSpan.FromSeconds(1));
+        Assert.Equal(started.AddSeconds(150) + OperatorTools.DeploymentMargin, computer.GetProperty("toUtc").GetDateTime().ToUniversalTime(), TimeSpan.FromSeconds(1));
         var skipped = Assert.Single(result.Root.GetProperty("skipped").EnumerateArray());
         Assert.Equal(("EV-DEP-02", "not started yet"), (skipped.GetProperty("computer").GetString(), skipped.GetProperty("reason").GetString()));
         Assert.StartsWith($"deployment #{id}", result.Root.GetProperty("query").GetString());
