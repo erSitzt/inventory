@@ -62,7 +62,7 @@ public static class SimulatedLogs
                     var emitted = new HashSet<int>();
                     for (var i = 0; i < lines.Count && hits < LogQueries.LimitHits(query.MaxHits); i++)
                     {
-                        if (!pattern.IsMatch(lines[i]))
+                        if (!Matches(pattern, lines[i], data, path))
                             continue;
                         for (var j = Math.Max(0, i - query.Context); j <= Math.Min(lines.Count - 1, i + query.Context); j++)
                         {
@@ -80,6 +80,22 @@ public static class SimulatedLogs
                 break;
         }
         return data;
+    }
+
+    /// <summary>Wie beim Runner: eine zu aufwendige Zeile gilt als kein Treffer und wird einmal je Datei gemeldet.</summary>
+    private static bool Matches(Regex pattern, string line, LogData data, string file)
+    {
+        try
+        {
+            return pattern.IsMatch(line);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            var warning = $"{file}: search pattern too expensive for some lines, these were skipped";
+            if (!data.Warnings.Contains(warning))
+                data.Warnings.Add(warning);
+            return false;
+        }
     }
 
     /// <summary>Wie beim Runner: Zeilen, auf die ein Muster passt, mit Zeitgrenze; ein zu aufwendiges oder ungültiges Muster zählt nichts.</summary>
