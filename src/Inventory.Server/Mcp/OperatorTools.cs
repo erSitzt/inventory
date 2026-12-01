@@ -80,6 +80,9 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         if (deployment is { } deploymentId)
         {
             var found = await deployments.GetAsync(deploymentId, ct) ?? throw new McpException($"Deployment {deploymentId} not found.");
+            // Wie bei den übrigen Deployment-Werkzeugen: alle Zielrechner müssen im Bereich liegen, auch die übersprungenen,
+            // sonst nennte die Antwort Rechner außerhalb.
+            await caller.RequireScopeAsync(found.Targets.Where(t => t.ComputerId is not null).Select(t => t.ComputerId!.Value), ct);
             foreach (var target in found.Targets)
             {
                 if (target.ComputerId is not { } id)

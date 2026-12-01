@@ -42,9 +42,10 @@ public sealed class EventLogService(RemoteJobService jobs, IStringLocalizer<Shar
     {
         var query = new EventQuery
         {
-            Logs = [.. (logs ?? []).Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l.Trim())],
+            Logs = [.. (logs ?? []).OfType<string>().Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l.Trim())],
             Levels = [.. levels ?? []],
-            Sources = [.. (sources ?? []).SelectMany(s => s.Split(',')).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim())],
+            // Aus JSON können auch null-Einträge kommen; die fallen weg wie leere.
+            Sources = [.. (sources ?? []).OfType<string>().SelectMany(s => s.Split(',')).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim())],
             EventIds = [.. eventIds ?? []],
             Text = string.IsNullOrWhiteSpace(text) ? null : text.Trim(),
             MaxEvents = max ?? EventQueries.DefaultMaxEvents,

@@ -62,10 +62,13 @@ public sealed class EventLogApiTests(McpTests.App app) : IClassFixture<McpTests.
         Assert.InRange(DateTime.UtcNow - from, TimeSpan.FromHours(5.9), TimeSpan.FromHours(6.1));
 
         Assert.Equal(HttpStatusCode.BadRequest, (await operatorHttp.PostAsJsonAsync($"/api/computers/{pc.Id}/events", new { logs = new[] { "Sys'tem" } })).StatusCode);
+        // null-Einträge zählen wie leere, statt einen Serverfehler auszulösen.
+        Assert.Equal(HttpStatusCode.OK, (await operatorHttp.PostAsJsonAsync($"/api/computers/{pc.Id}/events", new { sources = new string?[] { null, "MsiInstaller" }, logs = new string?[] { null } })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await operatorHttp.PostAsJsonAsync("/api/computers/999999/events", new { })).StatusCode);
 
-        var entry = Assert.Single(await app.Services.GetRequiredService<AuditService>().ListAsync(20, filter: new AuditFilter(Action: "Event logs queried via API")));
-        Assert.StartsWith("EV-API-01: System, Application · Error, Warning", entry.Details);
+        var entries = await app.Services.GetRequiredService<AuditService>().ListAsync(20, filter: new AuditFilter(Action: "Event logs queried via API"));
+        Assert.Equal(2, entries.Count);
+        Assert.Contains(entries, e => e.Details!.StartsWith("EV-API-01: System, Application · Error, Warning"));
     }
 
     [Fact]
