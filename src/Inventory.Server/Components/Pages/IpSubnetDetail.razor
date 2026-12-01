@@ -132,7 +132,7 @@ else if (_view is { } view)
                 </CellTemplate>
             </TemplateColumn>
         </Columns>
-        <PagerContent><MudDataGridPager T="IpAddressEntry" PageSizeOptions="@(new[] { 64, 128, 256 })" /></PagerContent>
+        <PagerContent><PersistentPager Key="ip-subnet" T="IpAddressEntry" PageSizeOptions="@(new[] { 64, 128, 256 })" /></PagerContent>
     </MudDataGrid>
 }
 

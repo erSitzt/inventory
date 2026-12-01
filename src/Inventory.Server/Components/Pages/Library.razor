@@ -116,7 +116,7 @@
         <MudText Class="pa-4">@(string.IsNullOrWhiteSpace(_search) ? L["The library is empty or unreachable. Source: {0}", Catalog.Location] : L["No match in the base selection."])</MudText>
     </NoRecordsContent>
     <PagerContent>
-        <MudDataGridPager T="CatalogItem" PageSizeOptions="@(new[] { 50, 100 })" RowsPerPageString="@L["Rows per page"]" />
+        <PersistentPager Key="library" T="CatalogItem" PageSizeOptions="@(new[] { 50, 100 })" RowsPerPageString="@L["Rows per page"]" />
     </PagerContent>
 </MudDataGrid>
 

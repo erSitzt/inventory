@@ -360,7 +360,7 @@ else if (_computer.ReverseDnsMismatch)
                 </TemplateColumn>
             </Columns>
             <PagerContent>
-                <MudDataGridPager T="ComputerSoftware" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
+                <PersistentPager Key="computer-software" T="ComputerSoftware" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
             </PagerContent>
         </MudDataGrid>
     </MudTabPanel>
@@ -380,7 +380,7 @@ else if (_computer.ReverseDnsMismatch)
                     </TemplateColumn>
                 </Columns>
                 <PagerContent>
-                    <MudDataGridPager T="ComputerApp" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
+                    <PersistentPager Key="computer-packages" T="ComputerApp" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
                 </PagerContent>
             </MudDataGrid>
         </MudTabPanel>
@@ -404,7 +404,7 @@ else if (_computer.ReverseDnsMismatch)
                     </TemplateColumn>
                 </Columns>
                 <PagerContent>
-                    <MudDataGridPager T="ComputerApp" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
+                    <PersistentPager Key="computer-apps" T="ComputerApp" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
                 </PagerContent>
             </MudDataGrid>
         </MudTabPanel>
@@ -579,7 +579,7 @@ else if (_computer.ReverseDnsMismatch)
                     <PropertyColumn Property="s => s.Account" Title="@L["Account"]" />
                 </Columns>
                 <PagerContent>
-                    <MudDataGridPager T="ComputerWindowsService" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
+                    <PersistentPager Key="computer-services" T="ComputerWindowsService" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
                 </PagerContent>
             </MudDataGrid>
         </MudTabPanel>

@@ -146,6 +146,7 @@ builder.Services.AddScoped<ComputerScope>();
 builder.Services.AddScoped<Access>();
 builder.Services.AddScoped<GuidedTour>();
 builder.Services.AddScoped<Clipboard>();
+builder.Services.AddScoped<ViewSettings>();
 builder.Services.AddScoped<UpdateInstaller>();
 // Die Hilfe verweist in die README desselben Repositorys, aus dem auch die Updates kommen.
 builder.Services.AddSingleton(new HelpDocs(options.Update.Repository));

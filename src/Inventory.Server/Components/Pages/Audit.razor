@@ -66,7 +66,7 @@
             : L["No entries match the filter."])</MudText>
     </NoRecordsContent>
     <PagerContent>
-        <MudDataGridPager T="AuditEntry" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
+        <PersistentPager Key="audit" T="AuditEntry" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
     </PagerContent>
 </MudDataGrid>
 @if (_entries.Count >= MaxShown)

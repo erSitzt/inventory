@@ -62,7 +62,7 @@
                             <MudText Class="pa-4">@L["No pending updates recorded. Details are captured with the next scan of each computer."]</MudText>
                         </NoRecordsContent>
                         <PagerContent>
-                            <MudDataGridPager T="PendingUpdateSummary" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
+                            <PersistentPager Key="updates-pending" T="PendingUpdateSummary" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
                         </PagerContent>
                     </MudDataGrid>
                 </MudItem>
@@ -122,7 +122,7 @@
                     </TemplateColumn>
                 </Columns>
                 <PagerContent>
-                    <MudDataGridPager T="Computer" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
+                    <PersistentPager Key="updates-computers" T="Computer" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
                 </PagerContent>
             </MudDataGrid>
         </MudTabPanel>

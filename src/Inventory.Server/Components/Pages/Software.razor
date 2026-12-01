@@ -93,7 +93,7 @@
                 <MudText Class="pa-4">@L["No software recorded yet. The overview fills with the first inventory scan."]</MudText>
             </NoRecordsContent>
             <PagerContent>
-                <MudDataGridPager T="SoftwareGroup" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
+                <PersistentPager Key="software" T="SoftwareGroup" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
             </PagerContent>
         </MudDataGrid>
     </MudItem>
