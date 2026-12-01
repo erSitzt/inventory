@@ -432,6 +432,7 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         StepType.WindowsFeature => T("Windows feature"),
         StepType.RemoveApp => T("Remove app (MSIX/Store)"),
         StepType.UninstallAgent => T("Remove agent"),
+        StepType.EventLog => T("Event logs"),
         _ => type.ToString(),
     };
 
@@ -450,6 +451,7 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         StepType.Registry => Icons.Material.Filled.AccountTree,
         StepType.WindowsFeature => Icons.Material.Filled.Extension,
         StepType.RemoveApp => Icons.Material.Filled.AppBlocking,
+        StepType.EventLog => Icons.Material.Filled.EventNote,
         _ => Icons.Material.Filled.PlayArrow,
     };
 

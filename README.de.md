@@ -1302,7 +1302,7 @@ auch für `/mcp`. Ein vorübergehender Fehler (der Server startet neu, die Daten
 
 | Bereich | Endpunkte |
 |---|---|
-| Rechner | anlegen, abfragen, löschen, Erreichbarkeit prüfen, wecken (Wake-on-LAN), Inventar-Scan, installierte Software, Hardware-Details, RDP-Datei, Befehl oder PowerShell-Skript ausführen |
+| Rechner | anlegen, abfragen, löschen, Erreichbarkeit prüfen, wecken (Wake-on-LAN), Inventar-Scan, installierte Software, Hardware-Details, RDP-Datei, Befehl oder PowerShell-Skript ausführen, Ereignisprotokolle lesen (`POST /api/computers/<id>/events`) |
 | Pakete | auflisten, anlegen, ändern, löschen; Schritte hinzufügen, ändern, verschieben und löschen; Dateien hochladen und löschen (`curl -T setup.msi …/api/packages/<id>/files/setup.msi`); Erkennung festlegen (`detection`, `verifyAfterInstall`) und Name, Version und Produktcode einer hochgeladenen MSI lesen (`…/api/packages/<id>/msi/setup.msi`) |
 | Deployments | starten (auch mit Pilotgruppe), auflisten, Fortschritt je Rechner abfragen, abbrechen, die auf die Pilotgruppe wartenden Rechner freigeben |
 | Sammlungen | auflisten, anlegen, ändern, löschen; Mitglieder statischer Sammlungen hinzufügen und entfernen; Wartungsfenster je Sammlung (`maintenanceWindow`) und das Standardfenster (`/api/settings/maintenance-window`) |
@@ -1335,7 +1335,8 @@ schon ist.
 Inventory hat einen eingebauten [MCP](https://modelcontextprotocol.io)-Server: KI-Assistenten wie Claude (Claude Code,
 Claude Desktop), GitHub Copilot in VS Code oder andere MCP-Clients arbeiten damit direkt mit dem Inventar. Zum
 Beispiel: „Welchen Servern fehlen Sicherheitsupdates?“, „Wer hat noch Java 8?“, „Gib mir drei zusammenhängende freie
-IPs in Servers und reserviere sie für den neuen SQL-Cluster“ oder „Scanne PC-0815“.
+IPs in Servers und reserviere sie für den neuen SQL-Cluster“, „Scanne PC-0815“ oder „Welche Fehler hat Deployment 39 in den
+Ereignisprotokollen hinterlassen?“.
 
 Ein Administrator schaltet ihn unter *Einstellungen → KI-Assistenten (MCP)* ein; bis dahin ist er aus. Die Adresse ist
 `https://<server>/mcp` (Streamable HTTP). Clients melden sich mit einem [API-Token](#api) an
@@ -1344,7 +1345,7 @@ Ein Administrator schaltet ihn unter *Einstellungen → KI-Assistenten (MCP)* ei
 | Rolle | Werkzeuge |
 |---|---|
 | Betrachter | Rechner suchen und Details, Software eines Rechners, Software finden und wer sie hat, fehlende Updates, Sammlungen, Pakete, Deployments, Netzwerkgeräte, IP-Subnetze und ihre Adressen, die Windows-Update-Richtlinie eines Rechners mit ihren GPOs, Virtualisierungshosts mit ihren VMs (auf welchem ESXi-, XCP-ng- oder Hyper-V-Host eine VM läuft, auch VMs ohne Agent), Microsoft-Lizenzierung |
-| Operator | zusätzlich: Rechner scannen, Erreichbarkeit prüfen, aufwecken; Pakete verteilen und Deployments abbrechen; Pakete anlegen und Dateien hinzufügen; ein Skript auf Rechnern ausführen (`deploy_script`); freie IPs suchen, reservieren und freigeben; IP- und Gerätescan starten; Protokoll lesen |
+| Operator | zusätzlich: Rechner scannen, Erreichbarkeit prüfen, aufwecken; Pakete verteilen und Deployments abbrechen; Pakete anlegen und Dateien hinzufügen; ein Skript auf Rechnern ausführen (`deploy_script`); Ereignisprotokolle von Rechnern lesen, auch die der Zielrechner eines Deployments während ihrer Installation (`query_event_log`, das Sicherheitsprotokoll nur mit Administrator-Token); freie IPs suchen, reservieren und freigeben; IP- und Gerätescan starten; Protokoll lesen |
 
 **Pakete eines Assistenten brauchen einen Menschen.** Über MCP angelegte Pakete (`create_package`, `deploy_script`)
 heißen `MCP: …`, sind als von einem KI-Assistenten angelegt gekennzeichnet und nie freigegeben. Der Assistent kann

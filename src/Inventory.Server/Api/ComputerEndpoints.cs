@@ -3,6 +3,7 @@ using Inventory.Contracts;
 using Inventory.Core;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Localization;
 
 namespace Inventory.Server.Api;
@@ -47,6 +48,13 @@ public static class ComputerEndpoints
     public sealed record SoftwareDto(string Name, string? Version, string? Publisher, string? InstallDate, bool Is64Bit, bool PerUser, bool CarriedOver);
 
     public sealed record RunRequest(StepType Type, string Script, int? TimeoutSeconds, StepRunAs RunAs = StepRunAs.System, int? CredentialId = null);
+
+    /// <summary>Alles optional: ohne Angaben System und Application, kritisch bis Warnung, die letzten 24 Stunden, höchstens 200.</summary>
+    public sealed record EventQueryRequest(string[]? Logs = null, EventLevel[]? Levels = null, DateTimeOffset? From = null, DateTimeOffset? To = null,
+        int? Hours = null, string[]? Sources = null, int[]? EventIds = null, string? Text = null, int? Max = null);
+
+    public sealed record EventLogDto(int ComputerId, string Computer, bool Success, string? Error, DateTime? FromUtc, DateTime? ToUtc, double Seconds,
+        bool Truncated, IReadOnlyList<string> Warnings, IReadOnlyList<EventEntry> Events);
 
     public static IEndpointRouteBuilder MapComputerEndpoints(this IEndpointRouteBuilder app)
     {
@@ -257,8 +265,34 @@ public static class ComputerEndpoints
             return Results.Ok(await jobs.RunAsync(id, job, null, ct, credentialId: request.CredentialId));
         }).RequireAdmin().WithSummary("Run command").WithDescription("Runs a command (Type = Command) or PowerShell script (Type = PowerShell) on the computer and waits for the result. RunAs: System (default, Local System), CredentialsUser (the account of the credentials, with its profile and network access) or LoggedOnUser. CredentialId: credentials to reach the computer with (see /api/credentials), instead of the ones set on the computer or the default. Logged.");
 
+        group.MapPost("{id:int}/events", async (int id, EventQueryRequest request, EventLogService events, ComputerService computers, AuditService audit,
+            IAuthorizationService authorization, HttpContext http, IStringLocalizer<SharedResource> L, CancellationToken ct) =>
+        {
+            if (await Inventory.Server.Services.ComputerScope.ForbiddenAsync(http, [id]) is { } forbidden)
+                return forbidden;
+            if (await computers.GetAsync(id, ct) is not { } computer)
+                return Results.NotFound();
+            var query = EventLogService.Build(request.Logs, request.Levels, request.From?.UtcDateTime, request.To?.UtcDateTime, request.Hours,
+                request.Sources, request.EventIds, request.Text, request.Max, DateTime.UtcNow);
+            if (events.Validate(query) is { } invalid)
+                return Results.Problem(invalid, statusCode: StatusCodes.Status400BadRequest);
+            if (EventLogService.ReadsSecurityLog(query) && !(await authorization.AuthorizeAsync(http.User, AccessControl.AdminPolicy)).Succeeded)
+                return Results.Problem(L["Only administrators may read the Security log."], statusCode: StatusCodes.Status403Forbidden);
+            await audit.LogAsync(http.Actor(), L["Event logs queried via API"], $"{computer.Name}: {EventLogService.Describe(query)}", ct);
+            return Results.Ok(ToDto(computer.Name, await events.QueryAsync(id, query, ct)));
+        }).RequireOperator().WithSummary("Query event logs")
+            .WithDescription("Reads the event logs on the computer now and waits for the result (seconds; the runner reads them there, nothing is stored). "
+                + "Logs: names or channels, default System and Application; the Security log only for administrators. Levels: Critical, Error, Warning, Information, Verbose; "
+                + "default Critical, Error and Warning. Period: From and To, or the last Hours (default 24). Sources: exact provider names, e.g. MsiInstaller. "
+                + "Text: must occur in the message or source. Max: newest first, default 200, at most 2000. Success = false with Error when the computer could not be reached. Logged.")
+            .Produces<EventLogDto>().Produces(400).Produces(403).Produces(404);
+
         return app;
     }
+
+    internal static EventLogDto ToDto(string computer, EventLogOutcome outcome) =>
+        new(outcome.ComputerId, computer, outcome.Success, outcome.Error, outcome.FromUtc, outcome.ToUtc, outcome.Seconds,
+            outcome.Data?.Truncated ?? false, outcome.Data?.Warnings ?? [], outcome.Data?.Entries ?? []);
 
     internal static ComputerDto ToDto(Computer c) =>
         new(c.Id, c.Name, c.Description, c.IpAddress, c.IsOnline, c.LastSeenUtc, c.LastScanUtc, c.LastScanError, c.Transport, c.CredentialId,

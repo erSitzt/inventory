@@ -95,6 +95,12 @@
   <data name="&quot;{0}&quot; is neither an IP address nor a host name." xml:space="preserve">
     <value>„{0}“ ist weder eine IP-Adresse noch ein Hostname.</value>
   </data>
+  <data name="&quot;{0}&quot; is not a valid event log name." xml:space="preserve">
+    <value>„{0}“ ist kein gültiger Name eines Ereignisprotokolls.</value>
+  </data>
+  <data name="&quot;{0}&quot; is not a valid source name (quotation marks are not allowed)." xml:space="preserve">
+    <value>„{0}“ ist kein gültiger Quellname (Anführungszeichen sind nicht erlaubt).</value>
+  </data>
   <data name="&quot;{0}&quot; was created by a person; AI assistants can only change packages they created themselves." xml:space="preserve">
     <value>„{0}“ hat ein Mensch angelegt; KI-Assistenten ändern nur Pakete, die sie selbst angelegt haben.</value>
   </data>
@@ -907,6 +913,18 @@
   </data>
   <data name="At most this many updates per run" xml:space="preserve">
     <value>Höchstens so viele Updates je Lauf</value>
+  </data>
+  <data name="At most {0} computers per query." xml:space="preserve">
+    <value>Höchstens {0} Rechner je Abfrage.</value>
+  </data>
+  <data name="At most {0} event IDs per query." xml:space="preserve">
+    <value>Höchstens {0} Ereignis-IDs je Abfrage.</value>
+  </data>
+  <data name="At most {0} event logs per query." xml:space="preserve">
+    <value>Höchstens {0} Ereignisprotokolle je Abfrage.</value>
+  </data>
+  <data name="At most {0} sources per query." xml:space="preserve">
+    <value>Höchstens {0} Quellen je Abfrage.</value>
   </data>
   <data name="At the prices used Datacenter pays off from {0} Windows Server VMs per host." xml:space="preserve">
     <value>Bei den verwendeten Preisen lohnt sich Datacenter ab {0} Windows-Server-VMs je Host.</value>
@@ -2263,6 +2281,18 @@
   </data>
   <data name="Error" xml:space="preserve">
     <value>Fehler</value>
+  </data>
+  <data name="Event IDs are numbers from 0 to 65535." xml:space="preserve">
+    <value>Ereignis-IDs sind Zahlen von 0 bis 65535.</value>
+  </data>
+  <data name="Event logs" xml:space="preserve">
+    <value>Ereignisprotokolle</value>
+  </data>
+  <data name="Event logs are queried on the computer page, through the API or MCP, not with a package step." xml:space="preserve">
+    <value>Ereignisprotokolle fragt man auf der Rechnerseite, über die API oder per MCP ab, nicht mit einem Paketschritt.</value>
+  </data>
+  <data name="Event logs queried via API" xml:space="preserve">
+    <value>Ereignisprotokolle über die API abgefragt</value>
   </data>
   <data name="Every computer with its status and inventory. Start here: add computers or import them from Active Directory, then scan them." xml:space="preserve">
     <value>Jeder Rechner mit Status und Inventar. Hier geht es los: Rechner anlegen oder aus dem Active Directory importieren und dann scannen.</value>
@@ -4423,6 +4453,9 @@
   </data>
   <data name="online" xml:space="preserve">
     <value>online</value>
+  </data>
+  <data name="Only administrators may read the Security log." xml:space="preserve">
+    <value>Das Sicherheitsprotokoll dürfen nur Administratoren lesen.</value>
   </data>
   <data name="Only approved packages can be deployed by operators and schedules." xml:space="preserve">
     <value>Operatoren und Zeitpläne können nur freigegebene Pakete verteilen.</value>
@@ -6788,6 +6821,9 @@
   <data name="The computer has not reported a name yet." xml:space="preserve">
     <value>Der Rechner hat noch keinen Namen gemeldet.</value>
   </data>
+  <data name="The computer returned no events. Its runner or agent may be too old: update the agent." xml:space="preserve">
+    <value>Der Rechner hat keine Ereignisse geliefert. Vielleicht ist sein Runner oder Agent zu alt: Agent aktualisieren.</value>
+  </data>
   <data name="The computer was deleted" xml:space="preserve">
     <value>Der Rechner wurde gelöscht</value>
   </data>
@@ -7052,6 +7088,9 @@
   <data name="The script failed (exit code {0})" xml:space="preserve">
     <value>Das Skript ist fehlgeschlagen (Exitcode {0})</value>
   </data>
+  <data name="The search text may have at most {0} characters." xml:space="preserve">
+    <value>Der Suchtext darf höchstens {0} Zeichen lang sein.</value>
+  </data>
   <data name="The selected computers already use these credentials." xml:space="preserve">
     <value>Die gewählten Rechner nutzen diese Zugangsdaten bereits.</value>
   </data>
@@ -7078,6 +7117,9 @@
   </data>
   <data name="The service restarts. Reload the page in a few seconds." xml:space="preserve">
     <value>Der Dienst startet neu. Laden Sie die Seite in ein paar Sekunden neu.</value>
+  </data>
+  <data name="The start of the period is after its end." xml:space="preserve">
+    <value>Der Beginn des Zeitraums liegt nach seinem Ende.</value>
   </data>
   <data name="The state of all computers at a glance and what needs attention." xml:space="preserve">
     <value>Der Zustand aller Rechner auf einen Blick und was Aufmerksamkeit braucht.</value>
@@ -7435,6 +7477,9 @@
   </data>
   <data name='Unknown product "{0}".' xml:space="preserve">
     <value>Unbekanntes Produkt „{0}“.</value>
+  </data>
+  <data name="Unknown level. Possible: Critical, Error, Warning, Information, Verbose." xml:space="preserve">
+    <value>Unbekannte Ebene. Möglich sind Critical, Error, Warning, Information und Verbose.</value>
   </data>
   <data name="unknown publisher" xml:space="preserve">
     <value>unbekanntem Hersteller</value>

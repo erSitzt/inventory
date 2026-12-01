@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Inventory.Contracts;
 using Inventory.Core;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
@@ -16,7 +17,8 @@ namespace Inventory.Server.Mcp;
 /// </summary>
 [McpServerToolType, Authorize(Policy = AccessControl.OperatorPolicy)]
 public sealed class OperatorTools(McpCaller caller, ComputerService computerService, ScanService scans, WakeService wake, CollectionService collections, PackageService packages,
-    DeploymentService deployments, IpAddressService ipAddresses, DeviceService devices, AuditService audit, DeploymentRequestService requests, PackageTools packageTools)
+    DeploymentService deployments, IpAddressService ipAddresses, DeviceService devices, AuditService audit, DeploymentRequestService requests, PackageTools packageTools,
+    EventLogService events)
 {
     /// <summary>Ein Scan wartet auf jeden Rechner; mehr würde den Aufruf minutenlang blockieren.</summary>
     public const int MaxScan = 20;
@@ -34,6 +36,103 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         var outcomes = await scans.ScanAsync(targets.Select(c => c.Id), ct: ct);
         var names = targets.ToDictionary(c => c.Id, c => c.Name);
         return outcomes.Select(o => new { computer = names.GetValueOrDefault(o.ComputerId), o.Success, o.Error });
+    }
+
+    /// <summary>Je Rechner höchstens so viele Ereignisse: mehr liest kein Modell sinnvoll, und die Antwort bliebe riesig.</summary>
+    public const int MaxEventsPerComputer = 500;
+    /// <summary>Meldungen werden in der Antwort auf so viele Zeichen gekürzt; die Oberfläche zeigt sie ganz.</summary>
+    public const int EventMessageLength = 1500;
+    /// <summary>Der Zeitraum einer Installation beginnt so viel früher und endet so viel später als der Job selbst.</summary>
+    public static readonly TimeSpan DeploymentMargin = TimeSpan.FromMinutes(5);
+
+    [McpServerTool(Name = "query_event_log", Title = "Query event logs", Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Reads the Windows event logs of computers now (seconds each) and returns the matching events, newest first. Nothing is stored. "
+        + "Give either computers or a deployment: with a deployment, each of its started target computers is read for the time of its installation "
+        + "(5 minutes before its start to 5 minutes after its end), e.g. to find the errors an installation caused. "
+        + "Defaults: logs System and Application, levels Critical, Error and Warning, the last 24 hours, 50 events per computer. "
+        + "With several computers the events come grouped by level, source and event ID (how many, on which computers). "
+        + "The Security log needs an administrator token.")]
+    public async Task<object> QueryEventLog(
+        [Description("Computer names or ids (at most 20). Either this or deployment.")] string[]? computers = null,
+        [Description("Deployment id: its target computers, each for the time of its installation. Either this or computers.")] int? deployment = null,
+        [Description("Log names or channels, e.g. System, Application, Setup, Microsoft-Windows-PowerShell/Operational. Default System and Application.")] string[]? logs = null,
+        [Description("Levels: Critical, Error, Warning, Information, Verbose. Default Critical, Error and Warning.")] EventLevel[]? levels = null,
+        [Description("The last n hours (default 24). Ignored with from/to or deployment.")] int? hours = null,
+        [Description("Start of the period (ISO 8601 with offset).")] DateTimeOffset? from = null,
+        [Description("End of the period (ISO 8601 with offset).")] DateTimeOffset? to = null,
+        [Description("Exact source (provider) names, e.g. MsiInstaller, Service Control Manager.")] string[]? sources = null,
+        [Description("Event IDs, e.g. 1033, 11707.")] int[]? eventIds = null,
+        [Description("Text that must occur in the message or source, case-insensitive.")] string? text = null,
+        [Description("At most this many events per computer, newest first (default 50, at most 500).")] int max = 50,
+        [Description("Group equal events across computers. Default: grouped with several computers, a plain list with one.")] bool? grouped = null,
+        CancellationToken ct = default)
+    {
+        await caller.RequireOperatorAsync();
+        if ((computers is { Length: > 0 }) == (deployment is not null))
+            throw new McpException("Give either computers or a deployment.");
+        var now = DateTime.UtcNow;
+        var perComputer = Math.Clamp(max, 1, MaxEventsPerComputer);
+        EventQuery Query(DateTime? fromUtc, DateTime? toUtc) =>
+            EventLogService.Build(logs, levels, fromUtc, toUtc, hours, sources, eventIds, text, perComputer, now);
+
+        var requests = new List<(int Id, string Name, EventQuery Query)>();
+        var skipped = new List<object>();
+        if (deployment is { } deploymentId)
+        {
+            var found = await deployments.GetAsync(deploymentId, ct) ?? throw new McpException($"Deployment {deploymentId} not found.");
+            foreach (var target in found.Targets)
+            {
+                if (target.ComputerId is not { } id)
+                    skipped.Add(new { computer = target.ComputerName, reason = "no longer in the inventory" });
+                else if (target.StartedUtc is not { } started)
+                    skipped.Add(new { computer = target.ComputerName, reason = "not started yet" });
+                else
+                    requests.Add((id, target.ComputerName, Query(started - DeploymentMargin, (target.FinishedUtc ?? now) + DeploymentMargin)));
+            }
+            if (requests.Count > EventLogService.MaxComputers)
+                throw new McpException($"The deployment has {requests.Count} started computers; at most {EventLogService.MaxComputers} per call. Name the computers instead.");
+        }
+        else
+        {
+            if (computers!.Length > EventLogService.MaxComputers)
+                throw new McpException($"At most {EventLogService.MaxComputers} computers per call.");
+            foreach (var computer in await caller.ComputersAsync(computers, ct))
+                requests.Add((computer.Id, computer.Name, Query(from?.UtcDateTime, to?.UtcDateTime)));
+        }
+        if (requests.Count == 0)
+            return new { computers = Array.Empty<object>(), skipped };
+        await caller.RequireScopeAsync(requests.Select(r => r.Id), ct);
+        var first = requests[0].Query;
+        if (events.Validate(first) is { } invalid)
+            throw new McpException(invalid);
+        if (EventLogService.ReadsSecurityLog(first) && !await caller.IsAdminAsync())
+            throw new McpException("Only administrators may read the Security log.");
+        await caller.LogAsync("Event logs queried via MCP",
+            $"{string.Join(", ", requests.Select(r => r.Name))}: {(deployment is null ? EventLogService.Describe(first) : $"deployment #{deployment} · {EventLogService.Describe(first, withTime: false)}")}", ct);
+
+        var outcomes = await events.QueryAsync([.. requests.Select(r => (r.Id, r.Query))], ct);
+        var group = grouped ?? requests.Count > 1;
+        var results = outcomes.Select((o, i) => new
+        {
+            computer = requests[i].Name,
+            o.Success,
+            o.Error,
+            o.FromUtc,
+            o.ToUtc,
+            count = o.Data?.Entries.Count,
+            truncated = o.Data?.Truncated == true ? true : (bool?)null,
+            warnings = o.Data?.Warnings is { Count: > 0 } warnings ? warnings : null,
+            events = group ? null : o.Data?.Entries.Select(e => new { e.TimeUtc, e.Log, e.Level, e.Source, id = e.EventId, message = Clip(e.Message) }),
+        }).ToList();
+        var groups = group
+            ? EventLogService.Group(outcomes.SelectMany((o, i) => (o.Data?.Entries ?? []).Select(e => (requests[i].Name, e))))
+                .Select(g => new { g.Level, g.Source, id = g.EventId, g.Count, g.Computers, g.FirstUtc, g.LastUtc, sample = Clip(g.Sample), variants = g.Variants > 1 ? g.Variants : (int?)null })
+            : null;
+        var described = deployment is null ? EventLogService.Describe(first)
+            : $"deployment #{deployment}, each computer from 5 min before its start to 5 min after its end · {EventLogService.Describe(first, withTime: false)}";
+        return new { query = described, computers = results, groups, skipped = skipped.Count > 0 ? skipped : null };
+
+        static string? Clip(string? message) => message is null || message.Length <= EventMessageLength ? message : message[..EventMessageLength] + " …";
     }
 
     [McpServerTool(Name = "check_reachability", Title = "Check reachability", Destructive = false, Idempotent = true, OpenWorld = false)]

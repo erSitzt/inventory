@@ -284,6 +284,48 @@ jobs:
           $wrong = Invoke-AsCredentialsUser "ci-runas-wrong" ($password + "x") | Select-Object -Last 1
           if ($wrong.success -or $wrong.steps[0].error -notmatch "Benutzername oder Passwort falsch") { throw "wrong password: $($wrong | ConvertTo-Json -Depth 4)" }
 
+      # Ereignisprotokolle: ein Testereignis mit Zufallsmarke schreiben und es mit einem EventLog-Schritt wiederfinden, wie beim
+      # Abfragen auf der Rechnerseite. Ein Protokoll, das es nicht gibt, ergibt nur eine Warnung; die übrigen werden trotzdem gelesen.
+      - name: Read the event logs
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path src\Inventory.Runner\bin\Release\net48\InventoryRunner.exe).Path
+          $marker = "inventory-ci-" + [guid]::NewGuid().ToString("N")
+          eventcreate /T ERROR /ID 999 /L APPLICATION /SO InventoryEventTest /D "Test event $marker" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "eventcreate: $LASTEXITCODE" }
+          $since = (Get-Date).ToUniversalTime().AddMinutes(-10).ToString("o")
+
+          function Invoke-EventQuery($jobId, $query) {
+            $dir = "C:\ci-events\$jobId"
+            New-Item -ItemType Directory $dir -Force | Out-Null
+            @{ jobId = $jobId; steps = @(@{ name = "Events"; type = "EventLog"; timeoutSeconds = 120; eventQuery = $query }) } |
+              ConvertTo-Json -Depth 5 | Set-Content (Join-Path $dir "job.json") -Encoding utf8NoBOM
+            & $exe --console $dir | Out-Null
+            $result = Get-Content (Join-Path $dir "result.json") -Raw | ConvertFrom-Json
+            $result | ConvertTo-Json -Depth 6 | Write-Host
+            if (-not $result.success) { throw "${jobId}: the job failed" }
+            $result.events
+          }
+
+          # Nach Text: genau das Testereignis, und eine Warnung für das fehlende Protokoll.
+          $events = Invoke-EventQuery "ci-events-text" @{ logs = @("Application", "Inventory-CI-Missing"); levels = @("Error"); fromUtc = $since; text = $marker; maxEvents = 10 }
+          $entries = @($events.entries)
+          if ($entries.Count -ne 1) { throw "expected exactly the test event, got $($entries.Count)" }
+          $hit = $entries[0]
+          if ($hit.eventId -ne 999 -or $hit.level -ne "Error" -or $hit.source -ne "InventoryEventTest" -or $hit.log -ne "Application" -or $hit.message -notmatch $marker) {
+            throw "wrong event: $($hit | ConvertTo-Json)"
+          }
+          if ($events.truncated) { throw "truncated although there was only one match" }
+          if (-not ($events.warnings | Where-Object { $_ -like "Inventory-CI-Missing:*" })) { throw "no warning for the missing log" }
+
+          # Über die XPath-Abfrage: Quelle und ID, ohne Text.
+          $byId = Invoke-EventQuery "ci-events-id" @{ logs = @("Application"); sources = @("InventoryEventTest"); eventIds = @(999); fromUtc = $since; maxEvents = 5 }
+          if (@($byId.entries).Count -ne 1 -or $byId.entries[0].message -notmatch $marker) { throw "source and ID did not find the event" }
+
+          # Begrenzt auf ein Ereignis aus dem ganzen System-Protokoll: gekürzt, und das neueste zuerst.
+          $newest = Invoke-EventQuery "ci-events-max" @{ logs = @("System"); maxEvents = 1 }
+          if (@($newest.entries).Count -ne 1 -or -not $newest.truncated) { throw "max 1 from System: $($newest | ConvertTo-Json -Depth 4)" }
+
   # Let's Encrypt eingebaut: der ACME-Ablauf gegen Pebble, den Testserver von Let's Encrypt, mit dessen DNS-Testserver statt
   # Azure DNS (den Zugriff auf Azure prüfen die Tests oben mit nachgebildeten Antworten). Pebble läuft mit seiner
   # Standardkonfiguration, aber nur dem Profil "default" (90 Tage): Ohne angefordertes Profil wählt es sonst je Auftrag zufällig,

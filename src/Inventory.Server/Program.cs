@@ -112,6 +112,7 @@ builder.Services.AddSingleton<RemoteJobService>();
 builder.Services.AddSingleton<FrameworkInstallService>();
 builder.Services.AddSingleton<InventoryStore>();
 builder.Services.AddSingleton<ScanService>();
+builder.Services.AddSingleton<EventLogService>();
 builder.Services.AddSingleton<CollectionService>();
 builder.Services.AddSingleton<MaintenanceService>();
 builder.Services.AddSingleton(new PackageRepository(Path.Combine(dataDirectory, "repository")));

@@ -39,6 +39,11 @@ namespace Inventory.Contracts
         /// Ergebnis beim Server angekommen ist. Kein Schritt für Pakete: der Server schickt ihn über "Agent entfernen".
         /// </summary>
         UninstallAgent = 14,
+        /// <summary>
+        /// Ereignisprotokolle des Zielrechners lesen (<see cref="JobStep.EventQuery"/>); das Ergebnis steht in <see cref="JobResult.Events"/>.
+        /// Kein Schritt für Pakete: der Server fragt so auf Anforderung ab, gespeichert wird nichts.
+        /// </summary>
+        EventLog = 15,
     }
 
     public enum RegistryAction
@@ -256,6 +261,8 @@ namespace Inventory.Contracts
         public string? CloseProcessesMessage { get; set; }
         /// <summary>Trifft eine Bedingung nicht zu, wird der Schritt übersprungen (kein Fehler).</summary>
         public StepConditions? Conditions { get; set; }
+        /// <summary>EventLog: was gelesen wird; null = Vorgaben von <see cref="EventQuery"/>.</summary>
+        public EventQuery? EventQuery { get; set; }
     }
 
     public sealed class StepConditions

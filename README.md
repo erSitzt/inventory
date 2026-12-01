@@ -1249,7 +1249,7 @@ an unexpected one is a 500 with a `requestId` that finds the matching entry in t
 
 | Area | Endpoints |
 |---|---|
-| Computers | create, query, delete, check reachability, wake (Wake-on-LAN), inventory scan, installed software, hardware details, RDP file, run command or PowerShell script |
+| Computers | create, query, delete, check reachability, wake (Wake-on-LAN), inventory scan, installed software, hardware details, RDP file, run command or PowerShell script, read the event logs (`POST /api/computers/<id>/events`) |
 | Packages | list, create, change, delete; add, change, move and delete steps; upload and delete files (`curl -T setup.msi …/api/packages/<id>/files/setup.msi`); set the detection (`detection`, `verifyAfterInstall`) and read name, version and product code of an uploaded MSI (`…/api/packages/<id>/msi/setup.msi`) |
 | Deployments | start (also with a pilot group), list, query progress per computer, cancel, release the computers waiting for the pilot group |
 | Collections | list, create, change, delete; add and remove members of static collections; maintenance window per collection (`maintenanceWindow`) and the default window (`/api/settings/maintenance-window`) |
@@ -1280,7 +1280,7 @@ of required schedules stay, because the schedule recognises by them where the pa
 Inventory has a built-in [MCP](https://modelcontextprotocol.io) server, so AI assistants such as Claude (Claude Code,
 Claude Desktop), GitHub Copilot in VS Code or other MCP clients can work with the inventory directly. Ask, for example,
 "which servers are missing security updates", "who still has Java 8", "give me three contiguous free IPs in Servers and
-reserve them for the new SQL cluster", or "scan PC-0815".
+reserve them for the new SQL cluster", "scan PC-0815", or "which errors did deployment 39 leave in the event logs".
 
 An administrator switches it on under *Settings → AI assistants (MCP)*; it is off until then. The endpoint is
 `https://<server>/mcp` (Streamable HTTP). Clients sign in with an [API token](#api) (`Authorization: Bearer inv_…`),
@@ -1289,7 +1289,7 @@ and the token's role decides what the assistant may do:
 | Role | Tools |
 |---|---|
 | Viewer | search computers and their details, software on a computer, find software and who has it, missing updates, collections, packages, deployments, network devices, IP subnets and their addresses, the Windows Update policy of a computer with its GPOs, virtualization hosts with their VMs (which ESXi, XCP-ng or Hyper-V host a VM runs on, also VMs without an agent), Microsoft licensing |
-| Operator | additionally: scan, check reachability, wake computers; deploy packages and cancel deployments; create packages and add files to them; run a script on computers (`deploy_script`); find free IPs, reserve and release them; start the IP and device scans; read the audit log |
+| Operator | additionally: scan, check reachability, wake computers; deploy packages and cancel deployments; create packages and add files to them; run a script on computers (`deploy_script`); read the event logs of computers or of the target computers of a deployment during their installation (`query_event_log`, the Security log only with an administrator token); find free IPs, reserve and release them; start the IP and device scans; read the audit log |
 
 **Packages from an assistant need a person.** Packages created over MCP (`create_package`, `deploy_script`) are named
 `MCP: …`, marked as created by an AI assistant and never approved. The assistant can add files to them – downloaded by
