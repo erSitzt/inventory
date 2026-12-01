@@ -34,7 +34,8 @@ public static class McpSetup
         services.AddMcpServer(options =>
             {
                 options.ServerInfo = new Implementation { Name = "inventory", Title = "Inventory", Version = AppVersion.Current };
-                options.ServerInstructions = "Inventory of Windows computers, software, updates, network devices and IP subnets, plus software deployment. "
+                options.ServerInstructions = "Inventory of Windows computers, software, updates, network devices and IP subnets, plus software deployment, "
+                    + "event logs and log files (only the files of log sources). "
                     + "Computers, packages, collections and subnets are accepted by name or id. Lists are capped; narrow them with the filter parameters. "
                     + "Write actions (scan, wake, deploy, reserve) need an Operator token and are logged in the audit log.";
             })
@@ -42,6 +43,7 @@ public static class McpSetup
             .AddAuthorizationFilters()
             .WithTools<InventoryTools>(Json)
             .WithTools<NetworkTools>(Json)
+            .WithTools<LogTools>(Json)
             .WithTools<OperatorTools>(Json)
             .WithTools<PackageTools>(Json)
             .WithTools<PluginTools>(Json)

@@ -29,6 +29,8 @@
                 }
             } catch (e) { }
         })();
+        // Ans Ende eines Bereichs blättern, z. B. beim Mitlaufen einer Protokolldatei.
+        window.inventoryScrollToEnd = function (id) { var element = document.getElementById(id); if (element) element.scrollTop = element.scrollHeight; };
     </script>
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>

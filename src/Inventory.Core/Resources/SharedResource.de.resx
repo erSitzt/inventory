@@ -83,6 +83,12 @@
   <data name='"{0}" is now being installed on this computer and can no longer be postponed.' xml:space="preserve">
     <value>„{0}“ wird jetzt auf diesem Rechner installiert und lässt sich nicht mehr verschieben.</value>
   </data>
+  <data name=" and " xml:space="preserve">
+    <value> und </value>
+  </data>
+  <data name=" or " xml:space="preserve">
+    <value> oder </value>
+  </data>
   <data name="&quot;Install updates and shut down&quot; not as the default" xml:space="preserve">
     <value>„Updates installieren und herunterfahren“ nicht als Standard</value>
   </data>
@@ -97,6 +103,12 @@
   </data>
   <data name="&quot;{0}&quot; is not a valid event log name." xml:space="preserve">
     <value>„{0}“ ist kein gültiger Name eines Ereignisprotokolls.</value>
+  </data>
+  <data name="&quot;{0}&quot; is not a valid path. It must start with a drive, \\server, an environment variable such as %ProgramData%, {{User}} or {{IisLogDirs}}, and may not contain &quot;..&quot;." xml:space="preserve">
+    <value>„{0}“ ist kein gültiger Pfad. Er muss mit einem Laufwerk, \\Server, einer Umgebungsvariablen wie %ProgramData%, {{User}} oder {{IisLogDirs}} beginnen und darf kein „..“ enthalten.</value>
+  </data>
+  <data name="&quot;{0}&quot; is not a valid regular expression." xml:space="preserve">
+    <value>„{0}“ ist kein gültiger regulärer Ausdruck.</value>
   </data>
   <data name="&quot;{0}&quot; is not a valid source name (quotation marks are not allowed)." xml:space="preserve">
     <value>„{0}“ ist kein gültiger Quellname (Anführungszeichen sind nicht erlaubt).</value>
@@ -133,6 +145,9 @@
   </data>
   <data name="(stored address)" xml:space="preserve">
     <value>(gespeicherte Adresse)</value>
+  </data>
+  <data name="+ warnings" xml:space="preserve">
+    <value>+ Warnungen</value>
   </data>
   <data name=".NET Framework 4.8 installed; it takes effect after a restart of the computer." xml:space="preserve">
     <value>.NET Framework 4.8 installiert; es wirkt nach einem Neustart des Rechners.</value>
@@ -178,6 +193,9 @@
   </data>
   <data name="1 year" xml:space="preserve">
     <value>1 Jahr</value>
+  </data>
+  <data name="2 lines of context" xml:space="preserve">
+    <value>2 Zeilen Kontext</value>
   </data>
   <data name="3 to 7 days" xml:space="preserve">
     <value>3 bis 7 Tage</value>
@@ -245,6 +263,9 @@
   <data name='A licence named "{0}" already exists.' xml:space="preserve">
     <value>Eine Lizenz namens „{0}“ existiert bereits.</value>
   </data>
+  <data name="A log source named &quot;{0}&quot; already exists." xml:space="preserve">
+    <value>Eine Protokollquelle „{0}“ gibt es schon.</value>
+  </data>
   <data name="A name is required." xml:space="preserve">
     <value>Ein Name ist erforderlich.</value>
   </data>
@@ -307,6 +328,9 @@
   </data>
   <data name='A schedule with the action "Network device scan" keeps the list current; an alert rule reports new devices.' xml:space="preserve">
     <value>Ein Zeitplan mit der Aktion „Gerätescan im Netzwerk“ hält die Liste aktuell; eine Alarmregel meldet neue Geräte.</value>
+  </data>
+  <data name="A standard source of Inventory. Changes stay; &quot;Reset&quot; in the list restores it." xml:space="preserve">
+    <value>Eine Standardquelle von Inventory. Änderungen bleiben; „Zurücksetzen“ in der Liste stellt sie wieder her.</value>
   </data>
   <data name="A subnet named &quot;{0}&quot; already exists." xml:space="preserve">
     <value>Ein Subnetz namens „{0}“ gibt es schon.</value>
@@ -506,6 +530,9 @@
   <data name="administrators only" xml:space="preserve">
     <value>nur Administratoren</value>
   </data>
+  <data name="Administrators only: a file or a pattern such as D:\App\logs\*.log" xml:space="preserve">
+    <value>Nur Administratoren: eine Datei oder ein Muster wie D:\App\logs\*.log</value>
+  </data>
   <data name="Adopt new versions automatically" xml:space="preserve">
     <value>Neue Versionen automatisch übernehmen</value>
   </data>
@@ -668,6 +695,9 @@
   <data name="all users" xml:space="preserve">
     <value>alle Benutzer</value>
   </data>
+  <data name="all Windows computers" xml:space="preserve">
+    <value>alle Windows-Rechner</value>
+  </data>
   <data name="all {0} cores of the host, covers up to {0} SQL VMs" xml:space="preserve">
     <value>alle {0} Kerne des Hosts, deckt bis zu {0} SQL-VMs</value>
   </data>
@@ -785,6 +815,9 @@
   <data name="any" xml:space="preserve">
     <value>beliebig</value>
   </data>
+  <data name="any time" xml:space="preserve">
+    <value>egal wann</value>
+  </data>
   <data name="api" xml:space="preserve">
     <value>api</value>
   </data>
@@ -820,6 +853,9 @@
   </data>
   <data name="Application (client) ID" xml:space="preserve">
     <value>Anwendungs-ID (Client)</value>
+  </data>
+  <data name="Applies to" xml:space="preserve">
+    <value>Gilt für</value>
   </data>
   <data name="Applies to all computers without a transport of their own." xml:space="preserve">
     <value>Gilt für alle Rechner, bei denen kein eigener Transport eingestellt ist.</value>
@@ -875,6 +911,9 @@
   <data name="as of {0}" xml:space="preserve">
     <value>Stand {0}</value>
   </data>
+  <data name="as set: {0}" xml:space="preserve">
+    <value>wie eingestellt: {0}</value>
+  </data>
   <data name="as the credentials of the computer" xml:space="preserve">
     <value>als Zugangsdaten des Rechners</value>
   </data>
@@ -929,6 +968,12 @@
   <data name="At most" xml:space="preserve">
     <value>Höchstens</value>
   </data>
+  <data name="At most (MB)" xml:space="preserve">
+    <value>Höchstens (MB)</value>
+  </data>
+  <data name="At most read between 1 and {0} MB." xml:space="preserve">
+    <value>Höchstens zu lesen: zwischen 1 und {0} MB.</value>
+  </data>
   <data name="At most this many updates per run" xml:space="preserve">
     <value>Höchstens so viele Updates je Lauf</value>
   </data>
@@ -938,11 +983,17 @@
   <data name="At most {0} computers per query: the failed ones first, then in the order they started." xml:space="preserve">
     <value>Höchstens {0} Rechner je Abfrage: zuerst die fehlgeschlagenen, dann in der Reihenfolge ihres Starts.</value>
   </data>
+  <data name="At most {0} computers per search." xml:space="preserve">
+    <value>Höchstens {0} Rechner je Suche.</value>
+  </data>
   <data name="At most {0} event IDs per query." xml:space="preserve">
     <value>Höchstens {0} Ereignis-IDs je Abfrage.</value>
   </data>
   <data name="At most {0} event logs per query." xml:space="preserve">
     <value>Höchstens {0} Ereignisprotokolle je Abfrage.</value>
+  </data>
+  <data name="At most {0} paths per source." xml:space="preserve">
+    <value>Höchstens {0} Pfade je Quelle.</value>
   </data>
   <data name="At most {0} sources per query." xml:space="preserve">
     <value>Höchstens {0} Quellen je Abfrage.</value>
@@ -1021,6 +1072,9 @@
   </data>
   <data name="Before and after the installation" xml:space="preserve">
     <value>Vor und nach der Installation</value>
+  </data>
+  <data name="Beginning of the file" xml:space="preserve">
+    <value>Anfang</value>
   </data>
   <data name="Between 1 and {0} addresses." xml:space="preserve">
     <value>Zwischen 1 und {0} Adressen.</value>
@@ -1103,6 +1157,9 @@
   <data name="Catch up on missed installations" xml:space="preserve">
     <value>Verpasste Installationen nachholen</value>
   </data>
+  <data name="certain computers" xml:space="preserve">
+    <value>bestimmte Rechner</value>
+  </data>
   <data name="Certificate" xml:space="preserve">
     <value>Zertifikat</value>
   </data>
@@ -1129,6 +1186,12 @@
   </data>
   <data name="changed" xml:space="preserve">
     <value>geändert</value>
+  </data>
+  <data name="Changed files" xml:space="preserve">
+    <value>Dateien geändert</value>
+  </data>
+  <data name="changed {0}" xml:space="preserve">
+    <value>geändert {0}</value>
   </data>
   <data name="Changes" xml:space="preserve">
     <value>Änderungen</value>
@@ -1187,6 +1250,12 @@
   <data name="Choose a certificate from the certificate store." xml:space="preserve">
     <value>Wählen Sie ein Zertifikat aus dem Zertifikatspeicher.</value>
   </data>
+  <data name="Choose a file on the left. It is read on the computer now; nothing is stored." xml:space="preserve">
+    <value>Links eine Datei wählen. Sie wird jetzt auf dem Rechner gelesen; gespeichert wird nichts.</value>
+  </data>
+  <data name="Choose a log source." xml:space="preserve">
+    <value>Eine Protokollquelle wählen.</value>
+  </data>
   <data name="Choose at least one level and one log." xml:space="preserve">
     <value>Mindestens eine Ebene und ein Protokoll wählen.</value>
   </data>
@@ -1196,6 +1265,9 @@
   <data name="Choose at least one log." xml:space="preserve">
     <value>Mindestens ein Protokoll wählen.</value>
   </data>
+  <data name="Choose computers" xml:space="preserve">
+    <value>Rechner auswählen</value>
+  </data>
   <data name="Choose export file" xml:space="preserve">
     <value>Exportdatei auswählen</value>
   </data>
@@ -1204,6 +1276,9 @@
   </data>
   <data name="Choose PFX file and use it" xml:space="preserve">
     <value>PFX-Datei auswählen und verwenden</value>
+  </data>
+  <data name="Choose the computers to search." xml:space="preserve">
+    <value>Die Rechner wählen, die durchsucht werden sollen.</value>
   </data>
   <data name="chosen" xml:space="preserve">
     <value>gewählt</value>
@@ -1301,6 +1376,9 @@
   <data name="Collection members removed" xml:space="preserve">
     <value>Rechner aus Sammlung entfernt</value>
   </data>
+  <data name="collection {0}" xml:space="preserve">
+    <value>Sammlung {0}</value>
+  </data>
   <data name="Collection {0} not found" xml:space="preserve">
     <value>Sammlung {0} nicht gefunden</value>
   </data>
@@ -1360,6 +1438,9 @@
   </data>
   <data name="Computer names" xml:space="preserve">
     <value>Rechnernamen</value>
+  </data>
+  <data name="Computer names, separated by commas" xml:space="preserve">
+    <value>Rechnernamen, durch Kommas getrennt</value>
   </data>
   <data name="Computer or share ADMIN$ unreachable (check name, firewall, file and printer sharing)" xml:space="preserve">
     <value>Rechner oder Freigabe ADMIN$ nicht erreichbar (Name, Firewall, Datei- und Druckerfreigabe prüfen)</value>
@@ -1421,6 +1502,9 @@
   <data name="Computers failed" xml:space="preserve">
     <value>Rechner fehlgeschlagen</value>
   </data>
+  <data name="computers in a collection" xml:space="preserve">
+    <value>Rechner einer Sammlung</value>
+  </data>
   <data name="Computers no longer found in the directory" xml:space="preserve">
     <value>Rechner, die im Verzeichnis nicht mehr gefunden werden</value>
   </data>
@@ -1439,6 +1523,12 @@
   <data name="Computers with the same Windows Update policy: the same values from the same GPOs or from Intune." xml:space="preserve">
     <value>Rechner mit derselben Windows-Update-Richtlinie: dieselben Werte aus denselben GPOs oder aus Intune.</value>
   </data>
+  <data name="computers with the service …" xml:space="preserve">
+    <value>Rechner mit dem Dienst …</value>
+  </data>
+  <data name="computers with the software …" xml:space="preserve">
+    <value>Rechner mit der Software …</value>
+  </data>
   <data name="Computers with {0} older than the library version" xml:space="preserve">
     <value>Rechner mit {0} älter als die Bibliotheksversion</value>
   </data>
@@ -1453,6 +1543,9 @@
   </data>
   <data name="Conditions (none)" xml:space="preserve">
     <value>Bedingungen (keine)</value>
+  </data>
+  <data name="ConfigMgr client" xml:space="preserve">
+    <value>ConfigMgr-Client</value>
   </data>
   <data name="Conflicting GPOs" xml:space="preserve">
     <value>GPO-Konflikt</value>
@@ -1474,6 +1567,9 @@
   </data>
   <data name="contains" xml:space="preserve">
     <value>enthält</value>
+  </data>
+  <data name="Context lines" xml:space="preserve">
+    <value>Kontextzeilen</value>
   </data>
   <data name="Contiguous" xml:space="preserve">
     <value>Zusammenhängend</value>
@@ -1498,6 +1594,9 @@
   </data>
   <data name="Copy files" xml:space="preserve">
     <value>Dateien kopieren</value>
+  </data>
+  <data name="Copy shown lines" xml:space="preserve">
+    <value>Angezeigte Zeilen kopieren</value>
   </data>
   <data name="Copy {0}" xml:space="preserve">
     <value>{0} kopieren</value>
@@ -1655,6 +1754,9 @@
   <data name="Custom fields" xml:space="preserve">
     <value>Eigene Felder</value>
   </data>
+  <data name="cut at the size limit" xml:space="preserve">
+    <value>an der Größengrenze abgeschnitten</value>
+  </data>
   <data name="Daily" xml:space="preserve">
     <value>Täglich</value>
   </data>
@@ -1663,6 +1765,9 @@
   </data>
   <data name="Daily inventory scan" xml:space="preserve">
     <value>Täglicher Inventar-Scan</value>
+  </data>
+  <data name="Daily logs of the DHCP server." xml:space="preserve">
+    <value>Tagesprotokolle des DHCP-Servers.</value>
   </data>
   <data name="Dark" xml:space="preserve">
     <value>Dunkel</value>
@@ -1847,6 +1952,9 @@
   <data name="Delete subnet" xml:space="preserve">
     <value>Subnetz löschen</value>
   </data>
+  <data name="Delete the log source &quot;{0}&quot;?" xml:space="preserve">
+    <value>Protokollquelle „{0}“ löschen?</value>
+  </data>
   <data name="Delete value" xml:space="preserve">
     <value>Wert löschen</value>
   </data>
@@ -2000,6 +2108,9 @@
   <data name="Device details" xml:space="preserve">
     <value>Gerätedetails</value>
   </data>
+  <data name="Device installation" xml:space="preserve">
+    <value>Geräteinstallation</value>
+  </data>
   <data name="Device scan ranges" xml:space="preserve">
     <value>Bereiche des Gerätescans</value>
   </data>
@@ -2032,6 +2143,9 @@
   </data>
   <data name="Devices ({0})" xml:space="preserve">
     <value>Geräte ({0})</value>
+  </data>
+  <data name="DHCP Server" xml:space="preserve">
+    <value>DHCP-Server</value>
   </data>
   <data name="Difference" xml:space="preserve">
     <value>Differenz</value>
@@ -2165,6 +2279,9 @@
   <data name="Driver" xml:space="preserve">
     <value>Treiber</value>
   </data>
+  <data name="Driver and device installations (SetupAPI)." xml:space="preserve">
+    <value>Treiber- und Geräteinstallationen (SetupAPI).</value>
+  </data>
   <data name="Driver updates managed by the deployment service" xml:space="preserve">
     <value>Treiberupdates über den Bereitstellungsdienst</value>
   </data>
@@ -2212,6 +2329,9 @@
   </data>
   <data name="e.g. new SQL server, ticket 4711" xml:space="preserve">
     <value>z. B. neuer SQL-Server, Ticket 4711</value>
+  </data>
+  <data name="Each target computer: only files changed since 5 minutes before its installation." xml:space="preserve">
+    <value>Je Zielrechner nur Dateien, die seit 5 Minuten vor seiner Installation geändert wurden.</value>
   </data>
   <data name="Each user has their own distributions. They can only be read while the user is logged on; those of other users come from an earlier scan. Last used is the last change of the distribution's virtual disk (WSL 2 only)." xml:space="preserve">
     <value>Jeder Benutzer hat eigene Distributionen. Lesbar sind sie nur, solange er angemeldet ist; die der übrigen Benutzer stammen aus einem früheren Scan. „Zuletzt verwendet“ ist die letzte Änderung der virtuellen Festplatte der Distribution (nur WSL 2).</value>
@@ -2264,6 +2384,9 @@
   <data name="Encryption" xml:space="preserve">
     <value>Verschlüsselung</value>
   </data>
+  <data name="End ({0})" xml:space="preserve">
+    <value>Ende ({0})</value>
+  </data>
   <data name="End tour" xml:space="preserve">
     <value>Tour beenden</value>
   </data>
@@ -2285,6 +2408,9 @@
   <data name="Enter an address that starts with https://." xml:space="preserve">
     <value>Geben Sie eine Adresse ein, die mit https:// beginnt.</value>
   </data>
+  <data name="Enter at least one path." xml:space="preserve">
+    <value>Mindestens einen Pfad eingeben.</value>
+  </data>
   <data name="Enter names, or import them from Active Directory under Settings." xml:space="preserve">
     <value>Namen eingeben oder unter Einstellungen aus dem Active Directory importieren.</value>
   </data>
@@ -2300,6 +2426,9 @@
   <data name="Enter the path of the certificate file." xml:space="preserve">
     <value>Geben Sie den Pfad der Zertifikatsdatei ein.</value>
   </data>
+  <data name="Enter what to search for." xml:space="preserve">
+    <value>Eingeben, wonach gesucht werden soll.</value>
+  </data>
   <data name="Enter {0} for Azure DNS." xml:space="preserve">
     <value>Geben Sie für Azure DNS {0} ein.</value>
   </data>
@@ -2312,11 +2441,26 @@
   <data name="Entry {0} not found." xml:space="preserve">
     <value>Eintrag {0} nicht gefunden.</value>
   </data>
+  <data name="Environment variables and * work in every part. {User} stands for every user profile on the computer, {IisLogDirs} for the log folders of the IIS sites. Text files only; UTF-16 is recognised." xml:space="preserve">
+    <value>Umgebungsvariablen und * gehen in jedem Teil. {User} steht für jedes Benutzerprofil auf dem Rechner, {IisLogDirs} für die Logordner der IIS-Sites. Nur Textdateien; UTF-16 wird erkannt.</value>
+  </data>
+  <data name="Equal lines across all computers, numbers, paths and quoted text blanked out. Click to show only these." xml:space="preserve">
+    <value>Gleiche Zeilen über alle Rechner, Zahlen, Pfade und Text in Anführungszeichen ausgeblendet. Ein Klick zeigt nur diese.</value>
+  </data>
   <data name="equals" xml:space="preserve">
     <value>ist gleich</value>
   </data>
   <data name="Error" xml:space="preserve">
     <value>Fehler</value>
+  </data>
+  <data name="Error lines (regex)" xml:space="preserve">
+    <value>Fehlerzeilen (Regex)</value>
+  </data>
+  <data name="Error logs of the instances and of SQL Server Agent (default folder)." xml:space="preserve">
+    <value>Fehlerprotokolle der Instanzen und des SQL Server-Agents (Standardordner).</value>
+  </data>
+  <data name="Errors only" xml:space="preserve">
+    <value>Nur Fehler</value>
   </data>
   <data name="Event IDs" xml:space="preserve">
     <value>Ereignis-IDs</value>
@@ -2327,8 +2471,8 @@
   <data name="Event logs" xml:space="preserve">
     <value>Ereignisprotokolle</value>
   </data>
-  <data name="Event logs are queried on the computer page, through the API or MCP, not with a package step." xml:space="preserve">
-    <value>Ereignisprotokolle fragt man auf der Rechnerseite, über die API oder per MCP ab, nicht mit einem Paketschritt.</value>
+  <data name="Event logs and log files are read on the computer page, through the API or MCP, not with a package step." xml:space="preserve">
+    <value>Ereignisprotokolle und Protokolldateien liest man auf der Rechnerseite, über die API oder per MCP, nicht mit einem Paketschritt.</value>
   </data>
   <data name="Event logs of this computer during the installation" xml:space="preserve">
     <value>Ereignisprotokolle dieses Rechners während der Installation</value>
@@ -2558,6 +2702,9 @@
   <data name="Filter by user, action, period and text; the CSV export takes the filter along." xml:space="preserve">
     <value>Nach Benutzer, Aktion, Zeitraum und Text filtern; der CSV-Export übernimmt den Filter.</value>
   </data>
+  <data name="Filter: text or /regex/" xml:space="preserve">
+    <value>Filtern: Text oder /Regex/</value>
+  </data>
   <data name="Find" xml:space="preserve">
     <value>Suchen</value>
   </data>
@@ -2633,6 +2780,12 @@
   <data name="Folder" xml:space="preserve">
     <value>Ordner</value>
   </data>
+  <data name="Follow" xml:space="preserve">
+    <value>Mitlaufen</value>
+  </data>
+  <data name="Following" xml:space="preserve">
+    <value>Läuft mit</value>
+  </data>
   <data name="For anything you need more than once, build a package instead – it can be scheduled and repeated." xml:space="preserve">
     <value>Für alles, was öfter gebraucht wird, besser ein Paket bauen – es lässt sich planen und wiederholen.</value>
   </data>
@@ -2668,6 +2821,9 @@
   </data>
   <data name="Free IPs in {0}" xml:space="preserve">
     <value>Freie IPs in {0}</value>
+  </data>
+  <data name="Free path" xml:space="preserve">
+    <value>Freier Pfad</value>
   </data>
   <data name="Free space on the system drive (GB)" xml:space="preserve">
     <value>Freier Platz auf dem Systemlaufwerk (GB)</value>
@@ -2963,6 +3119,9 @@
   <data name="If you can read this, the channel works. Inventory uses it to report events you choose." xml:space="preserve">
     <value>Wenn Sie das lesen können, funktioniert der Kanal. Inventory meldet darüber die Ereignisse, die Sie auswählen.</value>
   </data>
+  <data name="IIS" xml:space="preserve">
+    <value>IIS</value>
+  </data>
   <data name="immediately" xml:space="preserve">
     <value>sofort</value>
   </data>
@@ -3119,6 +3278,9 @@
   <data name="Installation (longest {0})" xml:space="preserve">
     <value>Installation (längste {0})</value>
   </data>
+  <data name="Installation logs, e.g. from packages with /l*v to C:\Windows\Temp." xml:space="preserve">
+    <value>Installationsprotokolle, z. B. von Paketen mit /l*v nach C:\Windows\Temp.</value>
+  </data>
   <data name="Installation on {0}: {1} – {2}" xml:space="preserve">
     <value>Installation auf {0}: {1} – {2}</value>
   </data>
@@ -3188,6 +3350,9 @@
   <data name="Interval (minutes)" xml:space="preserve">
     <value>Intervall (Minuten)</value>
   </data>
+  <data name="Intune Management Extension" xml:space="preserve">
+    <value>Intune Management Extension</value>
+  </data>
   <data name="Invalid addresses: {0}" xml:space="preserve">
     <value>Ungültige Adressen: {0}</value>
   </data>
@@ -3202,6 +3367,9 @@
   </data>
   <data name="Inventoried VMs without a known host" xml:space="preserve">
     <value>Inventarisierte VMs ohne bekannten Host</value>
+  </data>
+  <data name="Inventory Agent" xml:space="preserve">
+    <value>Inventory Agent</value>
   </data>
   <data name="Inventory answers over HTTP and HTTPS at the same time. Changing the certificate takes effect immediately; a new port after a restart." xml:space="preserve">
     <value>Inventory antwortet gleichzeitig über HTTP und HTTPS. Ein anderes Zertifikat gilt sofort, ein neuer Port nach einem Neustart.</value>
@@ -3617,6 +3785,60 @@
   <data name="Log" xml:space="preserve">
     <value>Protokoll</value>
   </data>
+  <data name="Log file read" xml:space="preserve">
+    <value>Protokolldatei gelesen</value>
+  </data>
+  <data name="Log file read (free path)" xml:space="preserve">
+    <value>Protokolldatei gelesen (freier Pfad)</value>
+  </data>
+  <data name="Log files" xml:space="preserve">
+    <value>Protokolldateien</value>
+  </data>
+  <data name="Log files listed" xml:space="preserve">
+    <value>Protokolldateien aufgelistet</value>
+  </data>
+  <data name="Log files listed (free path)" xml:space="preserve">
+    <value>Protokolldateien aufgelistet (freier Pfad)</value>
+  </data>
+  <data name="Log files of this computer" xml:space="preserve">
+    <value>Protokolldateien dieses Rechners</value>
+  </data>
+  <data name="Log files searched" xml:space="preserve">
+    <value>Protokolldateien durchsucht</value>
+  </data>
+  <data name="Log of the Inventory agent." xml:space="preserve">
+    <value>Protokoll des Inventory-Agenten.</value>
+  </data>
+  <data name="Log source" xml:space="preserve">
+    <value>Protokollquelle</value>
+  </data>
+  <data name="Log source changed" xml:space="preserve">
+    <value>Protokollquelle geändert</value>
+  </data>
+  <data name="Log source created" xml:space="preserve">
+    <value>Protokollquelle angelegt</value>
+  </data>
+  <data name="Log source deleted" xml:space="preserve">
+    <value>Protokollquelle gelöscht</value>
+  </data>
+  <data name="Log source reset" xml:space="preserve">
+    <value>Protokollquelle zurückgesetzt</value>
+  </data>
+  <data name="Log source switched off" xml:space="preserve">
+    <value>Protokollquelle abgeschaltet</value>
+  </data>
+  <data name="Log source switched on" xml:space="preserve">
+    <value>Protokollquelle eingeschaltet</value>
+  </data>
+  <data name="Log source tested" xml:space="preserve">
+    <value>Protokollquelle getestet</value>
+  </data>
+  <data name="Log source {0} not found." xml:space="preserve">
+    <value>Protokollquelle {0} nicht gefunden.</value>
+  </data>
+  <data name="Log sources" xml:space="preserve">
+    <value>Protokollquellen</value>
+  </data>
   <data name="Log: {0}" xml:space="preserve">
     <value>Protokoll: {0}</value>
   </data>
@@ -3638,8 +3860,14 @@
   <data name="Logs" xml:space="preserve">
     <value>Protokolle</value>
   </data>
+  <data name="Logs of the Configuration Manager client." xml:space="preserve">
+    <value>Protokolle des Configuration Manager-Clients.</value>
+  </data>
   <data name="Longest active hours (hours)" xml:space="preserve">
     <value>Längste Nutzungszeit (Stunden)</value>
+  </data>
+  <data name="Looking for log files on {0} …" xml:space="preserve">
+    <value>Suche Protokolldateien auf {0} …</value>
   </data>
   <data name="Low" xml:space="preserve">
     <value>Niedrig</value>
@@ -3746,6 +3974,9 @@
   <data name="Member of collection" xml:space="preserve">
     <value>Mitglied der Sammlung</value>
   </data>
+  <data name="Members of a collection" xml:space="preserve">
+    <value>Mitglieder einer Sammlung</value>
+  </data>
   <data name="Members of the target on which the package succeeded through this schedule" xml:space="preserve">
     <value>Mitglieder des Ziels, auf denen das Paket über diesen Zeitplan erfolgreich war</value>
   </data>
@@ -3778,6 +4009,9 @@
   </data>
   <data name="Messages by mail or webhook (Teams, Slack …) when something happens – a failed deployment, a new device, a full licence." xml:space="preserve">
     <value>Nachrichten per Mail oder Webhook (Teams, Slack …), wenn etwas passiert – ein fehlgeschlagenes Deployment, ein neues Gerät, eine ausgeschöpfte Lizenz.</value>
+  </data>
+  <data name="Microsoft Defender" xml:space="preserve">
+    <value>Microsoft Defender</value>
   </data>
   <data name="Microsoft documents" xml:space="preserve">
     <value>Dokumente von Microsoft</value>
@@ -3827,6 +4061,15 @@
   <data name="monthly, {0} at {1}" xml:space="preserve">
     <value>monatlich, {0} um {1}</value>
   </data>
+  <data name="more after this" xml:space="preserve">
+    <value>danach geht es weiter</value>
+  </data>
+  <data name="more before this" xml:space="preserve">
+    <value>davor steht mehr</value>
+  </data>
+  <data name="more hits than shown" xml:space="preserve">
+    <value>mehr Treffer als gezeigt</value>
+  </data>
   <data name="More results from winget" xml:space="preserve">
     <value>Weitere Treffer aus winget</value>
   </data>
@@ -3859,6 +4102,9 @@
   </data>
   <data name="Name as the computer's &quot;Apps&quot; tab shows it. * stands for any text, e.g. Microsoft.Xbox*." xml:space="preserve">
     <value>Name, wie ihn der Reiter „Apps“ des Rechners zeigt. * steht für beliebigen Text, z. B. Microsoft.Xbox*.</value>
+  </data>
+  <data name="Name contains" xml:space="preserve">
+    <value>Name enthält</value>
   </data>
   <data name="Name in the certificate" xml:space="preserve">
     <value>Name im Zertifikat</value>
@@ -3956,11 +4202,17 @@
   <data name='New members of the collection "{0}": {1}' xml:space="preserve">
     <value>Neue Mitglieder der Sammlung „{0}“: {1}</value>
   </data>
+  <data name="New log source" xml:space="preserve">
+    <value>Neue Protokollquelle</value>
+  </data>
   <data name="New package" xml:space="preserve">
     <value>Neues Paket</value>
   </data>
   <data name="New schedule" xml:space="preserve">
     <value>Neuer Zeitplan</value>
+  </data>
+  <data name="New source" xml:space="preserve">
+    <value>Neue Quelle</value>
   </data>
   <data name="New step: {0}" xml:space="preserve">
     <value>Neuer Schritt: {0}</value>
@@ -4112,6 +4364,9 @@
   <data name="No events match the query." xml:space="preserve">
     <value>Keine Ereignisse passen zur Abfrage.</value>
   </data>
+  <data name="No files found." xml:space="preserve">
+    <value>Keine Dateien gefunden.</value>
+  </data>
   <data name="No files." xml:space="preserve">
     <value>Keine Dateien.</value>
   </data>
@@ -4123,6 +4378,12 @@
   </data>
   <data name="no GPO found (preference, script or set by hand)" xml:space="preserve">
     <value>keine GPO gefunden (Einstellung, Skript oder von Hand)</value>
+  </data>
+  <data name="no hits" xml:space="preserve">
+    <value>keine Treffer</value>
+  </data>
+  <data name="No hits." xml:space="preserve">
+    <value>Keine Treffer.</value>
   </data>
   <data name="No hosts known yet. Hyper-V hosts appear after their next inventory scan; for VMware and XCP-ng, set up the connection under Settings." xml:space="preserve">
     <value>Noch keine Hosts bekannt. Hyper-V-Hosts erscheinen nach ihrem nächsten Inventar-Scan; für VMware und XCP-ng die Verbindung unter Einstellungen einrichten.</value>
@@ -4141,6 +4402,12 @@
   </data>
   <data name="No licences recorded yet. Add them by hand or import the export of your licensing portal or reseller." xml:space="preserve">
     <value>Noch keine Lizenzen erfasst. Von Hand hinzufügen oder den Export des Lizenzportals bzw. Händlers importieren.</value>
+  </data>
+  <data name="No line matches the filter." xml:space="preserve">
+    <value>Keine Zeile passt zum Filter.</value>
+  </data>
+  <data name="No log source applies to this computer." xml:space="preserve">
+    <value>Für diesen Rechner gilt keine Protokollquelle.</value>
   </data>
   <data name="no longer present" xml:space="preserve">
     <value>nicht mehr vorhanden</value>
@@ -4388,6 +4655,9 @@
   <data name="Not scanned yet" xml:space="preserve">
     <value>Noch nicht gescannt</value>
   </data>
+  <data name="not searched" xml:space="preserve">
+    <value>nicht durchsucht</value>
+  </data>
   <data name="not signed" xml:space="preserve">
     <value>nicht signiert</value>
   </data>
@@ -4526,6 +4796,9 @@
   <data name="One entry per line" xml:space="preserve">
     <value>Ein Eintrag je Zeile</value>
   </data>
+  <data name="One log source on many computers at once, e.g. all computers with a program or the target computers of a deployment. The search runs on the computers; only the hits with their context come back, nothing is stored." xml:space="preserve">
+    <value>Eine Protokollquelle auf vielen Rechnern zugleich, z. B. auf allen Rechnern mit einem Programm oder den Zielrechnern eines Deployments. Gesucht wird auf den Rechnern; zurück kommen nur die Treffer mit Kontext, gespeichert wird nichts.</value>
+  </data>
   <data name="One name per line; comma, semicolon or space work too. Names that already exist are skipped." xml:space="preserve">
     <value>Ein Name je Zeile; Komma, Semikolon oder Leerzeichen gehen auch. Bereits vorhandene Namen werden übersprungen.</value>
   </data>
@@ -4597,6 +4870,9 @@
   </data>
   <data name="Only security and critical updates" xml:space="preserve">
     <value>Nur Sicherheits- und kritische Updates</value>
+  </data>
+  <data name="Only standard log sources can be reset." xml:space="preserve">
+    <value>Nur Standardquellen lassen sich zurücksetzen.</value>
   </data>
   <data name="Only the first {0} matches – refine the search to see more." xml:space="preserve">
     <value>Nur die ersten {0} Treffer – Suche verfeinern, um weitere zu sehen.</value>
@@ -4916,8 +5192,14 @@
   <data name="Patch status" xml:space="preserve">
     <value>Patch-Stand</value>
   </data>
+  <data name="Paths" xml:space="preserve">
+    <value>Pfade</value>
+  </data>
   <data name="Paths to {0} subnets traced." xml:space="preserve">
     <value>Wege zu {0} Subnetzen verfolgt.</value>
+  </data>
+  <data name="Paths, one per line" xml:space="preserve">
+    <value>Pfade, einer je Zeile</value>
   </data>
   <data name="Pause after a message (minutes)" xml:space="preserve">
     <value>Pause nach einer Nachricht (Minuten)</value>
@@ -5327,6 +5609,15 @@
   <data name="Reaches the computers with this account." xml:space="preserve">
     <value>Verbindet sich mit diesem Konto zu den Rechnern.</value>
   </data>
+  <data name="Read the list again" xml:space="preserve">
+    <value>Liste neu lesen</value>
+  </data>
+  <data name="read {0}" xml:space="preserve">
+    <value>gelesen {0}</value>
+  </data>
+  <data name="Reading the file on {0} …" xml:space="preserve">
+    <value>Lese die Datei auf {0} …</value>
+  </data>
   <data name="Reads hosts, clusters and virtual machines from the vCenter, read-only, and matches the virtual machines to the inventoried computers. The licence calculation needs this for virtual machines on VMware." xml:space="preserve">
     <value>Liest Hosts, Cluster und virtuelle Maschinen aus dem vCenter, nur lesend, und ordnet die virtuellen Maschinen den inventarisierten Rechnern zu. Die Lizenzberechnung braucht das für virtuelle Maschinen auf VMware.</value>
   </data>
@@ -5431,6 +5722,9 @@
   </data>
   <data name="Redirect browsers from HTTP to HTTPS" xml:space="preserve">
     <value>Browser von HTTP auf HTTPS umleiten</value>
+  </data>
+  <data name="refreshed every {0} s" xml:space="preserve">
+    <value>alle {0} s neu gelesen</value>
   </data>
   <data name="Registered but off: {0}" xml:space="preserve">
     <value>Registriert, aber aus: {0}</value>
@@ -5717,8 +6011,17 @@
   <data name="Reserved until (optional)" xml:space="preserve">
     <value>Reserviert bis (optional)</value>
   </data>
+  <data name="Reset" xml:space="preserve">
+    <value>Zurücksetzen</value>
+  </data>
+  <data name="Reset &quot;{0}&quot; to the standard of Inventory? Your changes to it are lost." xml:space="preserve">
+    <value>„{0}“ auf den Standard von Inventory zurücksetzen? Deine Änderungen daran gehen verloren.</value>
+  </data>
   <data name="Reset the arrangement (forget moved nodes)" xml:space="preserve">
     <value>Anordnung zurücksetzen (verschobene Knoten vergessen)</value>
+  </data>
+  <data name="Reset to the standard" xml:space="preserve">
+    <value>Auf Standard zurücksetzen</value>
   </data>
   <data name="Resource group" xml:space="preserve">
     <value>Ressourcengruppe</value>
@@ -5957,6 +6260,9 @@
   <data name="Saved. Restart Inventory to use the new port." xml:space="preserve">
     <value>Gespeichert. Starten Sie Inventory neu, damit der neue Port gilt.</value>
   </data>
+  <data name="Say for which computers the source applies." xml:space="preserve">
+    <value>Angeben, für welche Rechner die Quelle gilt.</value>
+  </data>
   <data name="Scan" xml:space="preserve">
     <value>Scannen</value>
   </data>
@@ -6104,6 +6410,9 @@
   <data name="Search KB number, title or computer" xml:space="preserve">
     <value>KB-Nummer, Titel oder Rechner suchen</value>
   </data>
+  <data name="Search log files" xml:space="preserve">
+    <value>Protokolle durchsuchen</value>
+  </data>
   <data name="Search name, address, model, manufacturer …" xml:space="preserve">
     <value>Name, Adresse, Modell, Hersteller suchen …</value>
   </data>
@@ -6121,6 +6430,12 @@
   </data>
   <data name='Search, the subnet selection and the type chips narrow the view; "Save as PNG" exports the current diagram.' xml:space="preserve">
     <value>Suche, Subnetz-Auswahl und die Chips der Gerätearten grenzen die Ansicht ein; „Als PNG speichern“ exportiert das aktuelle Diagramm.</value>
+  </data>
+  <data name="Search the log files of a program on many computers at once, e.g. the target computers of a deployment. A single computer's files are on its page." xml:space="preserve">
+    <value>Die Protokolldateien eines Programms auf vielen Rechnern zugleich durchsuchen, z. B. auf den Zielrechnern eines Deployments. Die Dateien eines einzelnen Rechners stehen auf seiner Seite.</value>
+  </data>
+  <data name="Searching on {0} computers …" xml:space="preserve">
+    <value>Suche auf {0} Rechnern …</value>
   </data>
   <data name="Searching …" xml:space="preserve">
     <value>Suche …</value>
@@ -6227,6 +6542,9 @@
   <data name="Server role or feature" xml:space="preserve">
     <value>Serverrolle oder -feature</value>
   </data>
+  <data name="server role {0}" xml:space="preserve">
+    <value>Serverrolle {0}</value>
+  </data>
   <data name="Server roles and features" xml:space="preserve">
     <value>Serverrollen und -features</value>
   </data>
@@ -6245,6 +6563,9 @@
   <data name="Service name" xml:space="preserve">
     <value>Dienstname</value>
   </data>
+  <data name="Service name (* allowed)" xml:space="preserve">
+    <value>Dienstname (* erlaubt)</value>
+  </data>
   <data name="Service on {0} could not be created: {1}" xml:space="preserve">
     <value>Dienst auf {0} konnte nicht angelegt werden: {1}</value>
   </data>
@@ -6262,6 +6583,9 @@
   </data>
   <data name="Service restarted" xml:space="preserve">
     <value>Dienst neu gestartet</value>
+  </data>
+  <data name="service {0}" xml:space="preserve">
+    <value>Dienst {0}</value>
   </data>
   <data name="Services" xml:space="preserve">
     <value>Dienste</value>
@@ -6476,6 +6800,9 @@
   <data name="Software Assurance – Windows Server: {0}, SQL Server: {1}. Data gaps: {2}." xml:space="preserve">
     <value>Software Assurance – Windows Server: {0}, SQL Server: {1}. Datenlücken: {2}.</value>
   </data>
+  <data name="software contains {0}" xml:space="preserve">
+    <value>Software enthält {0}</value>
+  </data>
   <data name="Software installation" xml:space="preserve">
     <value>Softwareinstallation</value>
   </data>
@@ -6487,6 +6814,9 @@
   </data>
   <data name="Source" xml:space="preserve">
     <value>Quelle</value>
+  </data>
+  <data name="Source is active" xml:space="preserve">
+    <value>Aktiv</value>
   </data>
   <data name="Source of driver updates" xml:space="preserve">
     <value>Quelle der Treiberupdates</value>
@@ -6547,6 +6877,12 @@
   </data>
   <data name="Stale" xml:space="preserve">
     <value>Veraltet</value>
+  </data>
+  <data name="Standard" xml:space="preserve">
+    <value>Standard</value>
+  </data>
+  <data name="Standard log sources are switched off, not deleted; otherwise the server would create them again." xml:space="preserve">
+    <value>Standardquellen werden abgeschaltet, nicht gelöscht; sonst legte der Server sie neu an.</value>
   </data>
   <data name="Standard per core ({0} cores) instead of server + CAL" xml:space="preserve">
     <value>Standard je Kern ({0} Kerne) statt Server + CAL</value>
@@ -6728,6 +7064,9 @@
   <data name="Supplies" xml:space="preserve">
     <value>Verbrauchsmaterial</value>
   </data>
+  <data name="Support logs of the Defender service (updates, scans, detections)." xml:space="preserve">
+    <value>Support-Protokolle des Defender-Dienstes (Updates, Scans, Erkennungen).</value>
+  </data>
   <data name="surplus" xml:space="preserve">
     <value>Überdeckung</value>
   </data>
@@ -6809,6 +7148,9 @@
   <data name="Target computers ({0})" xml:space="preserve">
     <value>Zielrechner ({0})</value>
   </data>
+  <data name="Target computers of a deployment" xml:space="preserve">
+    <value>Zielrechner eines Deployments</value>
+  </data>
   <data name="Target computers – click to filter" xml:space="preserve">
     <value>Zielrechner – Klick filtert</value>
   </data>
@@ -6830,6 +7172,9 @@
   <data name="Tenant ID" xml:space="preserve">
     <value>Mandanten-ID</value>
   </data>
+  <data name="Test" xml:space="preserve">
+    <value>Testen</value>
+  </data>
   <data name="Test certificate (Let's Encrypt staging, not trusted by browsers)" xml:space="preserve">
     <value>Testzertifikat (Let's-Encrypt-Staging, Browser vertrauen ihm nicht)</value>
   </data>
@@ -6839,8 +7184,17 @@
   <data name='Test message sent via "{0}".' xml:space="preserve">
     <value>Testnachricht über „{0}“ gesendet.</value>
   </data>
+  <data name="Test on a computer" xml:space="preserve">
+    <value>Auf einem Rechner testen</value>
+  </data>
+  <data name="Testing …" xml:space="preserve">
+    <value>Teste …</value>
+  </data>
   <data name="Text in the message" xml:space="preserve">
     <value>Text in der Meldung</value>
+  </data>
+  <data name="Text, or a regular expression with &quot;Regex&quot; (| for &quot;or&quot;)" xml:space="preserve">
+    <value>Text, oder ein regulärer Ausdruck mit „Regex“ (| für „oder“)</value>
   </data>
   <data name="That is who had an interactive session (console or Remote Desktop) on the most days during scans of the last {0} days. Accounts stored as credentials never count; services and scheduled tasks do not either." xml:space="preserve">
     <value>Das ist, wer bei Scans der letzten {0} Tage an den meisten Tagen eine interaktive Sitzung hatte (Konsole oder Remotedesktop). Als Zugangsdaten hinterlegte Konten zählen nie, Dienste und geplante Aufgaben ebenso wenig.</value>
@@ -6977,6 +7331,9 @@
   <data name="The computer returned no events. Its runner or agent may be too old: update the agent." xml:space="preserve">
     <value>Der Rechner hat keine Ereignisse geliefert. Vielleicht ist sein Runner oder Agent zu alt: Agent aktualisieren.</value>
   </data>
+  <data name="The computer returned no log data. Its runner or agent may be too old: update the agent." xml:space="preserve">
+    <value>Der Rechner hat keine Protokolldaten geliefert. Vielleicht ist sein Runner oder Agent zu alt: Agent aktualisieren.</value>
+  </data>
   <data name="The computer was deleted" xml:space="preserve">
     <value>Der Rechner wurde gelöscht</value>
   </data>
@@ -7112,6 +7469,15 @@
   <data name="The list shows a base selection of common programs; the search additionally finds all other programs from winget." xml:space="preserve">
     <value>Die Liste zeigt eine Grundauswahl gängiger Programme; die Suche findet zusätzlich alle weiteren Programme aus winget.</value>
   </data>
+  <data name="The log source &quot;{0}&quot; applies to none of these computers." xml:space="preserve">
+    <value>Die Protokollquelle „{0}“ gilt für keinen dieser Rechner.</value>
+  </data>
+  <data name="The log source &quot;{0}&quot; does not apply to this computer." xml:space="preserve">
+    <value>Die Protokollquelle „{0}“ gilt nicht für diesen Rechner.</value>
+  </data>
+  <data name="The log source &quot;{0}&quot; is switched off." xml:space="preserve">
+    <value>Die Protokollquelle „{0}“ ist abgeschaltet.</value>
+  </data>
   <data name="The logo is larger than {0} KB." xml:space="preserve">
     <value>Das Logo ist größer als {0} KB.</value>
   </data>
@@ -7132,6 +7498,9 @@
   </data>
   <data name='The name pattern decides which programs count, e.g. "Microsoft Office*".' xml:space="preserve">
     <value>Das Namensmuster bestimmt, welche Programme zählen, z. B. „Microsoft Office*“.</value>
+  </data>
+  <data name="The name is required and may have at most 200 characters." xml:space="preserve">
+    <value>Der Name ist nötig und darf höchstens 200 Zeichen lang sein.</value>
   </data>
   <data name="The network map, the network paths and the check of the computers' gateways stay within these networks. Everything else – home networks, hotels, mobile hotspots – is only counted under &quot;Home and other networks&quot;." xml:space="preserve">
     <value>Netzwerkkarte, Netzwege und die Prüfung der Gateways der Rechner bleiben innerhalb dieser Netze. Alles andere – Heimnetze, Hotels, mobile Hotspots – zählt nur gesammelt unter „Heim- und Fremdnetze“.</value>
@@ -7246,6 +7615,9 @@
   </data>
   <data name="The script failed (exit code {0})" xml:space="preserve">
     <value>Das Skript ist fehlgeschlagen (Exitcode {0})</value>
+  </data>
+  <data name="The search may have at most {0} characters." xml:space="preserve">
+    <value>Die Suche darf höchstens {0} Zeichen lang sein.</value>
   </data>
   <data name="The search text may have at most {0} characters." xml:space="preserve">
     <value>Der Suchtext darf höchstens {0} Zeichen lang sein.</value>
@@ -7724,6 +8096,9 @@
   <data name="Updates" xml:space="preserve">
     <value>Updates</value>
   </data>
+  <data name="Updates and Windows features (CBS, DISM)." xml:space="preserve">
+    <value>Updates und Windows-Features (CBS, DISM).</value>
+  </data>
   <data name="Updates are not signature-checked; only the checksum secures the download." xml:space="preserve">
     <value>Updates werden nicht auf ihre Signatur geprüft; nur die Prüfsumme sichert den Download.</value>
   </data>
@@ -8066,6 +8441,9 @@
   <data name="Warning before the scheduled restart (minutes)" xml:space="preserve">
     <value>Warnung vor dem geplanten Neustart (Minuten)</value>
   </data>
+  <data name="Warnings (regex)" xml:space="preserve">
+    <value>Warnungen (Regex)</value>
+  </data>
   <data name="Warranty ends within 90 days" xml:space="preserve">
     <value>Garantie endet innerhalb von 90 Tagen</value>
   </data>
@@ -8092,6 +8470,9 @@
   </data>
   <data name="Website" xml:space="preserve">
     <value>Webseite</value>
+  </data>
+  <data name="Website logs (W3C) and HTTP.sys errors; moved log folders are read from applicationHost.config." xml:space="preserve">
+    <value>Protokolle der Websites (W3C) und Fehler von HTTP.sys; umgestellte Logordner liest der Runner aus applicationHost.config.</value>
   </data>
   <data name="Week from {0}: {1} succeeded, {2} failed or cancelled" xml:space="preserve">
     <value>Woche ab {0}: {1} erfolgreich, {2} fehlgeschlagen oder abgebrochen</value>
@@ -8141,6 +8522,12 @@
   <data name="Which" xml:space="preserve">
     <value>Welcher</value>
   </data>
+  <data name="Which log files can be read on the computers and for which. Viewers and operators, and AI assistants also with an administrator token, read only these files; administrators can also open a free path on a computer. Standard sources apply by themselves as soon as the scan finds the matching service or agent; switch them off instead of deleting them." xml:space="preserve">
+    <value>Welche Protokolldateien sich auf den Rechnern lesen lassen und auf welchen. Betrachter und Operatoren, und KI-Assistenten auch mit Administrator-Token, lesen nur diese Dateien; Administratoren können auf einem Rechner auch einen freien Pfad öffnen. Standardquellen gelten von selbst, sobald der Scan den passenden Dienst oder Agenten findet; sie werden abgeschaltet statt gelöscht.</value>
+  </data>
+  <data name="Which log files can be read on the computers: standard ones such as IIS or SQL Server apply by themselves, add your own for other programs." xml:space="preserve">
+    <value>Welche Protokolldateien sich auf den Rechnern lesen lassen: Standardquellen wie IIS oder SQL Server gelten von selbst, für andere Programme legst du eigene an.</value>
+  </data>
   <data name="Which programs and versions are installed where, including Store apps." xml:space="preserve">
     <value>Welche Programme und Versionen wo installiert sind, einschließlich Store-Apps.</value>
   </data>
@@ -8155,6 +8542,9 @@
   </data>
   <data name="Who uses which device, where it is and how long the warranty lasts" xml:space="preserve">
     <value>Wer welches Gerät nutzt, wo es steht und wie lange die Garantie läuft</value>
+  </data>
+  <data name="Whole file (up to {0} MB)" xml:space="preserve">
+    <value>Ganz (bis {0} MB)</value>
   </data>
   <data name="Whole host ({0} cores Enterprise, with SA: any number of VMs) instead of Standard VMs with {1} vCPU each" xml:space="preserve">
     <value>Ganzer Host ({0} Kerne Enterprise, mit SA: beliebig viele VMs) statt Standard-VMs mit je {1} vCPU</value>
@@ -8176,6 +8566,9 @@
   </data>
   <data name="Why not counted" xml:space="preserve">
     <value>Warum nicht gezählt</value>
+  </data>
+  <data name="Win32 apps, scripts and policies from Intune." xml:space="preserve">
+    <value>Win32-Apps, Skripte und Richtlinien aus Intune.</value>
   </data>
   <data name="Windows" xml:space="preserve">
     <value>Windows</value>
@@ -8285,6 +8678,9 @@
   <data name="Windows service" xml:space="preserve">
     <value>Windows-Dienst</value>
   </data>
+  <data name="Windows servicing" xml:space="preserve">
+    <value>Windows-Wartung</value>
+  </data>
   <data name="Windows sign-in" xml:space="preserve">
     <value>Windows-Anmeldung</value>
   </data>
@@ -8383,6 +8779,9 @@
   </data>
   <data name="without version" xml:space="preserve">
     <value>ohne Version</value>
+  </data>
+  <data name="Wrap" xml:space="preserve">
+    <value>Umbrechen</value>
   </data>
   <data name="Wrong computer responds" xml:space="preserve">
     <value>Falscher Rechner antwortet</value>
@@ -8528,6 +8927,9 @@
   <data name="{0} computers checked, {1} online" xml:space="preserve">
     <value>{0} Rechner geprüft, {1} online</value>
   </data>
+  <data name="{0} computers chosen below" xml:space="preserve">
+    <value>{0} Rechner unten gewählt</value>
+  </data>
   <data name="{0} computers count as presumably decommissioned." xml:space="preserve">
     <value>{0} Rechner gelten als vermutlich außer Betrieb.</value>
   </data>
@@ -8624,6 +9026,9 @@
   <data name="{0} entries read, {1} lines skipped." xml:space="preserve">
     <value>{0} Einträge gelesen, {1} Zeilen ausgelassen.</value>
   </data>
+  <data name="{0} errors" xml:space="preserve">
+    <value>{0} Fehler</value>
+  </data>
   <data name="{0} events" xml:space="preserve">
     <value>{0} Ereignisse</value>
   </data>
@@ -8639,8 +9044,20 @@
   <data name="{0} failed or cancelled" xml:space="preserve">
     <value>{0} fehlgeschlagen oder abgebrochen</value>
   </data>
+  <data name="{0} files found" xml:space="preserve">
+    <value>{0} Dateien gefunden</value>
+  </data>
+  <data name="{0} files searched" xml:space="preserve">
+    <value>{0} Dateien durchsucht</value>
+  </data>
   <data name="{0} free" xml:space="preserve">
     <value>{0} frei</value>
+  </data>
+  <data name="{0} hits" xml:space="preserve">
+    <value>{0} Treffer</value>
+  </data>
+  <data name="{0} hits on {1} of {2} computers reached" xml:space="preserve">
+    <value>{0} Treffer auf {1} von {2} erreichten Rechnern</value>
   </data>
   <data name="{0} hosts in {1} clusters, {2} virtual machines, {3} of them matched to inventoried computers." xml:space="preserve">
     <value>{0} Hosts in {1} Clustern, {2} virtuelle Maschinen, davon {3} inventarisierten Rechnern zugeordnet.</value>
@@ -8702,6 +9119,9 @@
   <data name="{0} not in AD" xml:space="preserve">
     <value>{0} nicht im AD</value>
   </data>
+  <data name="{0} not reached" xml:space="preserve">
+    <value>{0} nicht erreicht</value>
+  </data>
   <data name="{0} of them have their own credentials so far." xml:space="preserve">
     <value>{0} davon haben bisher eigene Zugangsdaten.</value>
   </data>
@@ -8728,6 +9148,9 @@
   </data>
   <data name="{0} of {1} failed – {2}" xml:space="preserve">
     <value>{0} von {1} fehlgeschlagen – {2}</value>
+  </data>
+  <data name="{0} of {1} lines" xml:space="preserve">
+    <value>{0} von {1} Zeilen</value>
   </data>
   <data name="{0} of {1} shown" xml:space="preserve">
     <value>{0} von {1} angezeigt</value>
@@ -8794,6 +9217,9 @@
   </data>
   <data name="{0} skipped due to name anomaly" xml:space="preserve">
     <value>{0} wegen Namensauffälligkeit übersprungen</value>
+  </data>
+  <data name="{0} skipped: the source does not apply to them" xml:space="preserve">
+    <value>{0} übersprungen: die Quelle gilt für sie nicht</value>
   </data>
   <data name="{0} SQL Server VMs on this host." xml:space="preserve">
     <value>{0} SQL-Server-VMs auf diesem Host.</value>
@@ -8942,10 +9368,16 @@
   <data name="{0}: {1} of {2} addresses responded, {3} new." xml:space="preserve">
     <value>{0}: {1} von {2} Adressen haben geantwortet, {3} neu.</value>
   </data>
+  <data name="{0}× on {1} computers" xml:space="preserve">
+    <value>{0}× auf {1} Rechnern</value>
+  </data>
   <data name="± {0} min" xml:space="preserve">
     <value>± {0} min</value>
   </data>
   <data name="… and {0} more" xml:space="preserve">
     <value>… und {0} weitere</value>
+  </data>
+  <data name="… {0} lines" xml:space="preserve">
+    <value>… {0} Zeilen</value>
   </data>
 </root>

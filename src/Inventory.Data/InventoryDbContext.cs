@@ -62,6 +62,7 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
     public DbSet<ComputerCustomScriptRun> CustomScriptRuns => Set<ComputerCustomScriptRun>();
     public DbSet<IpObservation> IpObservations => Set<IpObservation>();
     public DbSet<IpReservation> IpReservations => Set<IpReservation>();
+    public DbSet<LogSource> LogSources => Set<LogSource>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -295,6 +296,29 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
             e.HasOne<Schedule>().WithMany().HasForeignKey(d => d.ScheduleId).OnDelete(DeleteBehavior.SetNull);
             e.HasMany(d => d.Targets).WithOne().HasForeignKey(t => t.DeploymentId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Package>().WithMany().HasForeignKey(d => d.PackageId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<LogSource>(e =>
+        {
+            e.Property(s => s.Name).UseCollation("NOCASE").HasMaxLength(200);
+            e.HasIndex(s => s.Name).IsUnique();
+            e.HasIndex(s => s.BuiltInKey).IsUnique();
+            e.Property(s => s.Paths)
+                .HasConversion(
+                    paths => JsonSerializer.Serialize(paths, JsonSerializerOptions.Default),
+                    json => JsonSerializer.Deserialize<List<string>>(json, JsonSerializerOptions.Default) ?? new List<string>())
+                .Metadata.SetValueComparer(new ValueComparer<List<string>>(
+                    (a, b) => a!.SequenceEqual(b!),
+                    paths => paths.Aggregate(0, (hash, path) => HashCode.Combine(hash, path.GetHashCode())),
+                    paths => paths.ToList()));
+            e.Property(s => s.Rules)
+                .HasConversion(
+                    rules => JsonSerializer.Serialize(rules, JsonSerializerOptions.Default),
+                    json => JsonSerializer.Deserialize<List<CollectionRule>>(json, JsonSerializerOptions.Default) ?? new List<CollectionRule>())
+                .Metadata.SetValueComparer(new ValueComparer<List<CollectionRule>>(
+                    (a, b) => JsonSerializer.Serialize(a, JsonSerializerOptions.Default) == JsonSerializer.Serialize(b, JsonSerializerOptions.Default),
+                    rules => JsonSerializer.Serialize(rules, JsonSerializerOptions.Default).GetHashCode(),
+                    rules => JsonSerializer.Deserialize<List<CollectionRule>>(JsonSerializer.Serialize(rules, JsonSerializerOptions.Default), JsonSerializerOptions.Default)!));
         });
 
         modelBuilder.Entity<DeploymentTarget>(e =>

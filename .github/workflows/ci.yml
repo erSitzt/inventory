@@ -326,6 +326,66 @@ jobs:
           $newest = Invoke-EventQuery "ci-events-max" @{ logs = @("System"); maxEvents = 1 }
           if (@($newest.entries).Count -ne 1 -or -not $newest.truncated) { throw "max 1 from System: $($newest | ConvertTo-Json -Depth 4)" }
 
+      # Protokolldateien: eine UTF-16-Datei mit BOM wie ein MSI-Protokoll und eine, in die ein anderer Prozess gerade schreibt.
+      # Der Runner liest nur, was zu den Mustern passt; eine Datei daneben und ".." lehnt er ab.
+      - name: Read log files
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path src\Inventory.Runner\bin\Release\net48\InventoryRunner.exe).Path
+          $root = "C:\ci-logs\Vendor\Logs"
+          New-Item -ItemType Directory $root -Force | Out-Null
+          $marker = "ci-" + [guid]::NewGuid().ToString("N")
+          $msi = Join-Path $root "setup.log"
+          $text = ((1..3000 | ForEach-Object { "MSI (s) (A4:2C) line $_" }) -join "`r`n") + "`r`nAction ended: WriteConfig. Return value 3. $marker`r`nlast line`r`n"
+          [IO.File]::WriteAllText($msi, $text, [Text.Encoding]::Unicode)
+          $busy = Join-Path $root "busy.log"
+          $writer = [IO.StreamWriter]::new([IO.FileStream]::new($busy, "Create", "Write", "Read"))
+          $writer.WriteLine("busy line 1 ERROR something")
+          $writer.Flush()
+          Set-Content "C:\ci-logs\secret.txt" "not for you"
+          $paths = @("C:\ci-logs\Vendor\Logs\*.log")
+
+          function Invoke-LogQuery($jobId, $query) {
+            $dir = "C:\ci-logs-jobs\$jobId"
+            New-Item -ItemType Directory $dir -Force | Out-Null
+            @{ jobId = $jobId; steps = @(@{ name = "Logs"; type = "LogFiles"; timeoutSeconds = 120; logQuery = $query }) } |
+              ConvertTo-Json -Depth 5 | Set-Content (Join-Path $dir "job.json") -Encoding utf8NoBOM
+            & $exe --console $dir | Out-Null
+            $result = Get-Content (Join-Path $dir "result.json") -Raw | ConvertFrom-Json
+            $result | ConvertTo-Json -Depth 6 | Write-Host
+            $result
+          }
+
+          try {
+            $list = Invoke-LogQuery "ci-logs-list" @{ action = "List"; paths = $paths }
+            if (-not $list.success) { throw "list failed" }
+            $files = @($list.logs.files)
+            if ($files.Count -ne 2) { throw "expected 2 files, got $($files.Count)" }
+            $setup = $files | Where-Object { $_.path -like "*setup.log" }
+            if ($setup.encoding -ne "UTF-16 LE") { throw "encoding: $($setup.encoding)" }
+            if (($files | Where-Object { $_.path -like "*busy.log" }).errors -ne 1) { throw "error lines in busy.log not counted" }
+
+            $tail = Invoke-LogQuery "ci-logs-tail" @{ action = "Read"; paths = $paths; file = $msi; part = "Tail"; lines = 2 }
+            $lines = @($tail.logs.lines)
+            if (-not $tail.success -or $lines.Count -ne 2 -or $lines[0].text -notmatch $marker -or $lines[1].text -ne "last line" -or $lines[1].number -ne 3002) {
+              throw "tail of setup.log: $($tail | ConvertTo-Json -Depth 6)"
+            }
+
+            $search = Invoke-LogQuery "ci-logs-search" @{ action = "Search"; paths = $paths; pattern = $marker; context = 1 }
+            $hits = @($search.logs.lines | Where-Object hit)
+            if ($hits.Count -ne 1 -or @($search.logs.lines).Count -ne 3 -or $hits[0].number -ne 3001) { throw "search: $($search | ConvertTo-Json -Depth 6)" }
+
+            $open = Invoke-LogQuery "ci-logs-busy" @{ action = "Read"; paths = $paths; file = $busy; part = "Tail"; lines = 10 }
+            if (-not $open.success -or $open.logs.lines[0].text -notmatch "busy line 1") { throw "a file in use was not read: $($open | ConvertTo-Json -Depth 6)" }
+
+            foreach ($outside in @("C:\ci-logs\secret.txt", "C:\ci-logs\Vendor\Logs\..\..\secret.txt")) {
+              $denied = Invoke-LogQuery ("ci-logs-denied-" + [guid]::NewGuid().ToString("N").Substring(0, 6)) @{ action = "Read"; paths = $paths; file = $outside }
+              if ($denied.success -or ($denied.steps[0].error -notmatch "keinem Pfad")) { throw "$outside was read: $($denied | ConvertTo-Json -Depth 6)" }
+            }
+          } finally {
+            $writer.Dispose()
+          }
+
   # Let's Encrypt eingebaut: der ACME-Ablauf gegen Pebble, den Testserver von Let's Encrypt, mit dessen DNS-Testserver statt
   # Azure DNS (den Zugriff auf Azure prüfen die Tests oben mit nachgebildeten Antworten). Pebble läuft mit seiner
   # Standardkonfiguration, aber nur dem Profil "default" (90 Tage): Ohne angefordertes Profil wählt es sonst je Auftrag zufällig,

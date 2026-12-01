@@ -66,6 +66,8 @@ namespace Inventory.Contracts
         public InventoryData? Inventory { get; set; }
         /// <summary>Gefüllt, wenn der Job einen <see cref="StepType.EventLog"/>-Schritt enthielt.</summary>
         public EventLogData? Events { get; set; }
+        /// <summary>Gefüllt, wenn der Job einen <see cref="StepType.LogFiles"/>-Schritt enthielt.</summary>
+        public LogData? Logs { get; set; }
         /// <summary>true = der angemeldete Benutzer hat den Start verschoben (<see cref="UserPrompt"/>); es wurde nichts ausgeführt.</summary>
         public bool DeferredByUser { get; set; }
 

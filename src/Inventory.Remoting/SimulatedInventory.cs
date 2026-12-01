@@ -254,6 +254,12 @@ internal static class SimulatedInventory
         data.Services.Add(new ServiceItem { Name = "Spooler", DisplayName = "Druckwarteschlange", State = "Running", StartMode = "Auto", Account = "LocalSystem" });
         data.Services.Add(new ServiceItem { Name = "wuauserv", DisplayName = "Windows Update", State = "Stopped", StartMode = "Manual", Account = "LocalSystem" });
         data.Services.Add(new ServiceItem { Name = "WinRM", DisplayName = "Windows-Remoteverwaltung", State = random.Next(2) == 0 ? "Running" : "Stopped", StartMode = "Manual", Account = "NT AUTHORITY\\NetworkService" });
+        // Dienste, an denen Standardquellen der Protokolldateien hängen: Defender überall, IIS auf Webservern, SQL Server auf SQL-Servern.
+        data.Services.Add(new ServiceItem { Name = "WinDefend", DisplayName = "Microsoft Defender Antivirus Service", State = "Running", StartMode = "Auto", Account = "LocalSystem" });
+        if (host.Contains("WEB", StringComparison.OrdinalIgnoreCase))
+            data.Services.Add(new ServiceItem { Name = "W3SVC", DisplayName = "World Wide Web Publishing Service", State = "Running", StartMode = "Auto", Account = "LocalSystem" });
+        if (host.StartsWith("SRV-SQL", StringComparison.OrdinalIgnoreCase))
+            data.Services.Add(new ServiceItem { Name = "MSSQLSERVER", DisplayName = "SQL Server (MSSQLSERVER)", State = "Running", StartMode = "Auto", Account = "NT Service\\MSSQLSERVER" });
         var pending = random.Next(4) == 0
             ? new List<string> { "2026-10 Cumulative Update for Windows 11 (KB5066835)", "Update for Microsoft Defender Antivirus antimalware platform" }
             : new List<string>();

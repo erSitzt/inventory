@@ -1,0 +1,300 @@
+@page "/logs"
+@inject LogSourceService Sources
+@inject LogFileService Files
+@inject ComputerService ComputerService
+@inject CollectionService Collections
+@inject DeploymentService Deployments
+@inject Access Access
+@inject Auditor Audit
+@inject ISnackbar Snackbar
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+<PageTitle>@L["Search log files"] – Inventory</PageTitle>
+
+<MudText Typo="Typo.h5" Class="mb-1">@L["Search log files"]</MudText>
+<MudText Typo="Typo.body2" Class="mb-4">@L["One log source on many computers at once, e.g. all computers with a program or the target computers of a deployment. The search runs on the computers; only the hits with their context come back, nothing is stored."]</MudText>
+
+<MudPaper Outlined="true" Class="pa-4 mb-4">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="4">
+            <MudSelect T="int?" @bind-Value="_sourceId" Label="@L["Log source"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var source in _sources)
+                {
+                    <MudSelectItem T="int?" Value="@source.Id">@Display.LogSourceName(source)</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudSelect T="TargetMode" @bind-Value="_mode" Label="@L["Computers"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                <MudSelectItem T="TargetMode" Value="TargetMode.Collection">@L["Members of a collection"]</MudSelectItem>
+                <MudSelectItem T="TargetMode" Value="TargetMode.Deployment">@L["Target computers of a deployment"]</MudSelectItem>
+                <MudSelectItem T="TargetMode" Value="TargetMode.Pick">@L["Choose computers"]</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="5">
+            @if (_mode == TargetMode.Collection)
+            {
+                <MudSelect T="int?" @bind-Value="_collectionId" Label="@L["Collection"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var collection in _collections)
+                    {
+                        <MudSelectItem T="int?" Value="@collection.Collection.Id">@collection.Collection.Name (@collection.Count)</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            else if (_mode == TargetMode.Deployment)
+            {
+                <MudSelect T="int?" @bind-Value="_deploymentId" Label="@L["Deployment"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var deployment in _deployments)
+                    {
+                        <MudSelectItem T="int?" Value="@deployment.Id">#@deployment.Id @deployment.PackageName @deployment.PackageVersion (@Display.LocalTime(deployment.CreatedUtc))</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            else
+            {
+                <MudText Typo="Typo.caption">@L["{0} computers chosen below", _picked.Count]</MudText>
+            }
+        </MudItem>
+        @if (_mode == TargetMode.Pick)
+        {
+            <MudItem xs="12">
+                <ComputerChecklist Computers="_computers" @bind-Selected="_picked" Disabled="_running" />
+            </MudItem>
+        }
+        <MudItem xs="12" md="5">
+            <MudTextField T="string" @bind-Value="_pattern" Label="@L["Search"]" Placeholder="ERROR|FATAL" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          HelperText="@L["Text, or a regular expression with \"Regex\" (| for \"or\")"]" />
+        </MudItem>
+        <MudItem xs="6" md="1" Class="d-flex align-center">
+            <MudCheckBox T="bool" @bind-Value="_regex" Label="Regex" Dense="true" />
+        </MudItem>
+        <MudItem xs="6" md="2">
+            <MudSelect T="int?" @bind-Value="_hours" Label="@L["Changed files"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Disabled="@(_mode == TargetMode.Deployment)">
+                <MudSelectItem T="int?" Value="@((int?)24)">@L["Past 24 hours"]</MudSelectItem>
+                <MudSelectItem T="int?" Value="@((int?)168)">@L["Past 7 days"]</MudSelectItem>
+                <MudSelectItem T="int?" Value="@((int?)null)">@L["any time"]</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" md="2">
+            <MudSelect T="int" @bind-Value="_context" Label="@L["Context lines"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var n in new[] { 0, 1, 2, 5 })
+                {
+                    <MudSelectItem T="int" Value="n">@n</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" md="2" Class="d-flex align-center">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ManageSearch" Disabled="_running" OnClick="SearchAsync" FullWidth="true">
+                @(_running ? L["Searching …"] : L["Search"])
+            </MudButton>
+        </MudItem>
+    </MudGrid>
+    @if (_mode == TargetMode.Deployment)
+    {
+        <MudText Typo="Typo.caption" Class="d-block mt-1">@L["Each target computer: only files changed since 5 minutes before its installation."]</MudText>
+    }
+</MudPaper>
+
+@if (_running)
+{
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4"><MudProgressCircular Size="Size.Small" Indeterminate="true" /><MudText Typo="Typo.body2">@L["Searching on {0} computers …", _searched]</MudText></MudStack>
+}
+else if (_results.Count > 0)
+{
+    var reached = _results.Count(r => r.Outcome.Success);
+    var withHits = _results.Count(r => r.Hits > 0);
+    <MudPaper Outlined="true" Class="pa-3 mb-3">
+        <MudText Typo="Typo.subtitle2">@L["{0} hits on {1} of {2} computers reached", _results.Sum(r => r.Hits), withHits, reached]@(reached < _results.Count ? " · " + L["{0} not reached", _results.Count - reached] : "")@(_skipped > 0 ? " · " + L["{0} skipped: the source does not apply to them", _skipped] : "")</MudText>
+        <MudText Typo="Typo.caption" Class="d-block mb-2">@L["Equal lines across all computers, numbers, paths and quoted text blanked out. Click to show only these."]</MudText>
+        @foreach (var group in _groups.Take(30))
+        {
+            var selected = _group == group.Pattern;
+            <div class="@($"log-group{(selected ? " on" : "")}")" @onclick="@(() => _group = selected ? null : group.Pattern)" title="@group.Sample">
+                <code>@group.Pattern</code><span>@L["{0}× on {1} computers", group.Count, group.Computers.Count]</span>
+            </div>
+        }
+        @if (_groups.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@L["No hits."]</MudText>
+        }
+    </MudPaper>
+
+    <MudExpansionPanels MultiExpansion="true" Outlined="true" Elevation="0">
+        @foreach (var result in _results.OrderByDescending(r => r.Hits).ThenBy(r => r.Computer))
+        {
+            var lines = Shown(result);
+            <MudExpansionPanel @key="result.Outcome.ComputerId" Expanded="@(result == _results.OrderByDescending(r => r.Hits).First() && result.Hits > 0)">
+                <TitleContent>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                        <MudText Style="min-width: 10rem"><b>@result.Computer</b></MudText>
+                        @if (!result.Outcome.Success)
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L["not searched"]</MudChip>
+                            <MudText Typo="Typo.caption">@result.Outcome.Error</MudText>
+                        }
+                        else if (result.Hits == 0)
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L["no hits"]</MudChip>
+                            <MudText Typo="Typo.caption">@L["{0} files searched", result.Outcome.Data!.Files.Count]</MudText>
+                        }
+                        else
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Text">@L["{0} hits", result.Hits]</MudChip>
+                            <MudText Typo="Typo.caption">@L["{0} files searched", result.Outcome.Data!.Files.Count]@(result.Outcome.Data.Truncated ? " · " + L["more hits than shown"] : "")</MudText>
+                        }
+                        <MudSpacer />
+                        <MudLink Href="@($"computers/{result.Outcome.ComputerId}?tab=logs")" Typo="Typo.caption">@L["Log files of this computer"]</MudLink>
+                    </MudStack>
+                </TitleContent>
+                <ChildContent>
+                    @foreach (var file in lines.GroupBy(l => l.Line.File))
+                    {
+                        <MudText Typo="Typo.caption" Class="d-block log-path mb-1">@file.Key</MudText>
+                        <div class="log-lines mb-3">
+                            @foreach (var line in file)
+                            {
+                                <div class="@($"log-line{(line.Line.Hit ? line.Kind == LogLineKind.Warning ? " w" : " e" : " ctx")}")">
+                                    <i>@(line.Line.Number?.ToString() ?? "")</i><span>@line.Line.Text</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </ChildContent>
+            </MudExpansionPanel>
+        }
+    </MudExpansionPanels>
+}
+
+@code {
+    private enum TargetMode { Collection, Deployment, Pick }
+
+    private sealed record Result(string Computer, LogFilesOutcome Outcome)
+    {
+        public int Hits => Outcome.Data?.Lines.Count(l => l.Hit) ?? 0;
+    }
+
+    private List<LogSource> _sources = [];
+    private List<CollectionSummary> _collections = [];
+    private List<Deployment> _deployments = [];
+    private List<Computer> _computers = [];
+    private int? _sourceId;
+    private TargetMode _mode = TargetMode.Collection;
+    private int? _collectionId;
+    private int? _deploymentId;
+    private HashSet<int> _picked = [];
+    private string? _pattern = "ERROR|FATAL";
+    private bool _regex = true;
+    private int? _hours = 24;
+    private int _context = 2;
+    private bool _running;
+    private int _searched;
+    private int _skipped;
+    private List<Result> _results = [];
+    private List<LogLineGroup> _groups = [];
+    /// <summary>Gewählte Gruppe gleicher Zeilen; nur deren Treffer werden gezeigt.</summary>
+    private string? _group;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sources = [.. (await Sources.ListAsync()).Where(s => s.Enabled).OrderBy(s => Display.LogSourceName(s))];
+        _sourceId = _sources.FirstOrDefault(s => s.BuiltInKey is null)?.Id ?? _sources.FirstOrDefault()?.Id;
+        _collections = await Collections.ListAsync();
+        _deployments = [.. (await Deployments.ListAsync(50))];
+        _computers = [.. (await ComputerService.ListAsync()).Where(c => !c.IsMac)];
+    }
+
+    /// <summary>Die Zeilen eines Rechners; mit gewählter Gruppe nur deren Treffer samt Kontext.</summary>
+    private List<LogViewLine> Shown(Result result)
+    {
+        var lines = result.Outcome.Data?.Lines ?? [];
+        var source = _sources.FirstOrDefault(s => s.Id == _sourceId);
+        var (error, warning) = LogView.Patterns(source);
+        if (_group is null)
+            return [.. lines.Select(l => new LogViewLine(l, LogView.Kind(l.Text, error, warning), !l.Hit, 0))];
+        // Kontext gehört zum nächsten Treffer: Blöcke zwischen den Treffern bleiben zusammen, wenn ihr Treffer passt.
+        var keep = new HashSet<int>();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (!lines[i].Hit || LogFileService.Normalize(lines[i].Text) != _group)
+                continue;
+            keep.Add(i);
+            for (var j = i - 1; j >= 0 && !lines[j].Hit && j >= i - _context; j--)
+                keep.Add(j);
+            for (var j = i + 1; j < lines.Count && !lines[j].Hit && j <= i + _context; j++)
+                keep.Add(j);
+        }
+        return [.. keep.Order().Select(i => new LogViewLine(lines[i], LogView.Kind(lines[i].Text, error, warning), !lines[i].Hit, 0))];
+    }
+
+    private async Task SearchAsync()
+    {
+        var source = _sources.FirstOrDefault(s => s.Id == _sourceId);
+        if (source is null)
+        {
+            Snackbar.Add(L["Choose a log source."], Severity.Warning);
+            return;
+        }
+        if (Files.ValidatePattern(_pattern, _regex) is { } invalid)
+        {
+            Snackbar.Add(invalid, Severity.Warning);
+            return;
+        }
+        var since = _hours is { } hours ? DateTime.UtcNow.AddHours(-hours) : (DateTime?)null;
+        var targets = new List<(int Id, DateTime? Since)>();
+        switch (_mode)
+        {
+            case TargetMode.Collection when _collectionId is { } collectionId:
+                targets = [.. (await Collections.GetMemberIdsAsync(collectionId)).Select(id => (id, since))];
+                break;
+            case TargetMode.Deployment when _deploymentId is { } deploymentId && await Deployments.GetAsync(deploymentId) is { } deployment:
+                targets = [.. deployment.Targets.Where(t => t.ComputerId is not null && t.StartedUtc is not null)
+                    .Select(t => (t.ComputerId!.Value, (DateTime?)(DeploymentTimeline.Of(t, DateTime.UtcNow).StartUtc - TimeSpan.FromMinutes(5))))];
+                break;
+            case TargetMode.Pick:
+                targets = [.. _picked.Select(id => (id, since))];
+                break;
+        }
+        if (targets.Count == 0)
+        {
+            Snackbar.Add(L["Choose the computers to search."], Severity.Warning);
+            return;
+        }
+        // Nur Rechner, für die die Quelle gilt; die übrigen zählen als übersprungen.
+        var applies = await Sources.ComputersAsync(source);
+        _skipped = targets.Count(t => !applies.Contains(t.Id));
+        targets = [.. targets.Where(t => applies.Contains(t.Id))];
+        if (targets.Count == 0)
+        {
+            Snackbar.Add(L["The log source \"{0}\" applies to none of these computers.", Display.LogSourceName(source)], Severity.Warning);
+            return;
+        }
+        if (targets.Count > LogFileService.MaxComputers)
+        {
+            Snackbar.Add(L["At most {0} computers per search.", LogFileService.MaxComputers], Severity.Warning);
+            return;
+        }
+        if (!await Access.DemandComputersAsync(targets.Select(t => t.Id), id => _computers.FirstOrDefault(c => c.Id == id)?.Name ?? $"#{id}"))
+            return;
+        var names = await ComputerService.NamesAsync(targets.Select(t => t.Id));
+        _running = true;
+        _searched = targets.Count;
+        _group = null;
+        StateHasChanged();
+        try
+        {
+            await Audit.LogAsync(L["Log files searched"], $"{source.Name} on {targets.Count} computers: {_pattern}");
+            var outcomes = await Files.SearchAsync(targets, source, _pattern!, _regex, _context, 100);
+            _results = [.. outcomes.Select(o => new Result(names.GetValueOrDefault(o.ComputerId) ?? $"#{o.ComputerId}", o))];
+            _groups = LogFileService.Group(_results.SelectMany(r => (r.Outcome.Data?.Lines ?? []).Select(l => (r.Computer, l))));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+        }
+        finally
+        {
+            _running = false;
+        }
+    }
+}

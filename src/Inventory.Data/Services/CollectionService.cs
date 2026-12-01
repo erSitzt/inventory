@@ -128,6 +128,40 @@ public sealed class CollectionService(IDbContextFactory<InventoryDbContext> dbFa
     }
 
     /// <summary>Lädt die Rechner nur mit den Listen, die die Regeln dieser Sammlungen tatsächlich auswerten.</summary>
+    /// <summary>
+    /// Welche Regelsätze auf einen Rechner zutreffen, ohne gespeicherte Sammlung (z. B. Protokollquellen). Lädt nur diesen einen
+    /// Rechner mit den Daten, die die Regeln brauchen. Ein Satz ohne Regeln trifft immer zu.
+    /// </summary>
+    public async Task<List<bool>> MatchComputerAsync(int computerId, IReadOnlyList<(bool MatchAll, List<CollectionRule> Rules)> ruleSets, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var adHoc = ruleSets.Select((set, i) => new Collection { Id = -(i + 1), Name = "", IsDynamic = true, MatchAll = set.MatchAll, Rules = set.Rules }).ToList();
+        var context = await AdHocContextAsync(db, adHoc, ct);
+        var needed = adHoc.SelectMany(context.Closure).Where(c => c.IsDynamic).SelectMany(c => c.Rules).SelectMany(r => CollectionEvaluator.RequiredData(r.Field)).ToHashSet();
+        var query = db.Computers.AsNoTracking().Where(c => c.Id == computerId);
+        foreach (var navigation in needed)
+            query = query.Include(navigation);
+        var computer = await (needed.Count > 1 ? query.AsSplitQuery() : query).FirstOrDefaultAsync(ct);
+        return computer is null ? [.. adHoc.Select(_ => false)] : [.. adHoc.Select(c => c.Rules.Count == 0 || CollectionEvaluator.Matches(c, computer, context))];
+    }
+
+    /// <summary>Rechner, auf die ein Regelsatz zutrifft, ohne gespeicherte Sammlung; ohne Regeln alle.</summary>
+    public async Task<HashSet<int>> MatchingIdsAsync(bool matchAll, List<CollectionRule> rules, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        if (rules.Count == 0)
+            return [.. await db.Computers.AsNoTracking().Select(c => c.Id).ToListAsync(ct)];
+        var adHoc = new Collection { Id = -1, Name = "", IsDynamic = true, MatchAll = matchAll, Rules = rules };
+        var context = await AdHocContextAsync(db, [adHoc], ct);
+        return (await LoadForRulesAsync(db, context.Closure(adHoc).Where(c => c.IsDynamic), ct)).Where(c => CollectionEvaluator.Matches(adHoc, c, context)).Select(c => c.Id).ToHashSet();
+    }
+
+    /// <summary>Gespeicherte Sammlungen nur, wenn eine Regel auf eine verweist ("Mitglied der Sammlung").</summary>
+    private static async Task<RuleContext> AdHocContextAsync(InventoryDbContext db, List<Collection> adHoc, CancellationToken ct) =>
+        new(adHoc.Any(c => RuleContext.References(c).Any())
+            ? [.. await db.Collections.AsNoTracking().Include(c => c.Members).ToListAsync(ct), .. adHoc]
+            : adHoc);
+
     private static Task<List<Computer>> LoadForRulesAsync(InventoryDbContext db, IEnumerable<Collection> collections, CancellationToken ct)
     {
         var needed = collections.SelectMany(c => c.Rules).SelectMany(r => CollectionEvaluator.RequiredData(r.Field)).ToHashSet();

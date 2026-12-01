@@ -29,7 +29,7 @@ Zu jeder Funktion gehört unten ein Bild der passenden Seite. Die Bilder stammen
   [Fertige Pakete](#fertige-pakete)
 - [Ein Paket bereitstellen](#ein-paket-bereitstellen) · [Pilotgruppe zuerst](#pilotgruppe-zuerst) ·
   [Zeitpläne und Pflicht-Verteilungen](#zeitpläne-und-pflicht-verteilungen) ·
-  [Remote-Befehl und Fernzugriff](#remote-befehl-und-fernzugriff) · [Ereignisprotokolle](#ereignisprotokolle)
+  [Remote-Befehl und Fernzugriff](#remote-befehl-und-fernzugriff) · [Ereignisprotokolle](#ereignisprotokolle) · [Protokolldateien](#protokolldateien)
 - [Gespeicherte Berichte](#gespeicherte-berichte) · [Alarme und Benachrichtigungskanäle](#alarme-und-benachrichtigungskanäle) ·
   [Lizenzzählung](#lizenzzählung) · [Microsoft-Lizenzierung](#microsoft-lizenzierung) · [Nachvollziehbarkeit](#nachvollziehbarkeit)
 
@@ -413,6 +413,35 @@ seine Schritte auf der Zeitleiste. Jeder Zielrechner verweist außerdem auf sein
 Installation. Die API (`POST /api/computers/<id>/events`) und das MCP-Werkzeug `query_event_log` (auch mit einem
 Deployment) stellen dieselbe Abfrage, etwa für die Frage „Welche Fehler hat Deployment 39 in den Ereignisprotokollen
 hinterlassen?“.
+
+### Protokolldateien
+
+![Protokolldateien eines Rechners](docs/screenshots/de/computer-logs.png)
+
+Software von Drittanbietern schreibt oft eigene Logdateien. *Protokollquellen* sagen, welche: ein Name, Pfade mit
+Umgebungsvariablen, `*` in jedem Teil, `{User}` für jedes Benutzerprofil und `{IisLogDirs}` für die Logordner der
+IIS-Sites, und für welche Rechner sie gelten (alle, mit einer Software, mit einem Dienst, eine Sammlung oder bestimmte
+Rechner). Standardquellen bringt Inventory mit; sie gelten von selbst, sobald der Scan den passenden Dienst findet: IIS
+(auch umgestellte Logordner aus `applicationHost.config`), SQL Server, DHCP-Server, Intune Management Extension,
+ConfigMgr-Client, Microsoft Defender und der Inventory-Agent, dazu auf jedem Rechner die Protokolle von Windows Installer,
+Windows-Wartung (CBS, DISM) und SetupAPI. Administratoren legen unter *Protokollquellen* eigene an, testen sie auf einem
+Rechner und schalten Standardquellen ab.
+
+Auf der Rechnerseite listet der Reiter *Protokolldateien* die Dateien aller Quellen, die dort gelten, mit Größe, Alter und
+den Fehlerzeilen in ihrem Ende; ein Klick zeigt Ende, Anfang oder die ganze Datei, gefiltert nach Text oder `/Regex/`, nur
+Fehler oder mit Warnungen, mit Kontextzeilen und auf Wunsch mitlaufend. Der Runner liest auf dem Rechner, über SMB, WinRM
+oder den Agenten, auch Dateien, in die ein Programm gerade schreibt, erkennt UTF-16 (MSI-Protokolle) und liest nur Dateien,
+die zu den Pfaden der Quelle passen; gespeichert wird nichts, jedes Lesen steht im Protokoll. Betrachter und Operatoren
+lesen nur Dateien aus Quellen; Administratoren können auch einen freien Pfad öffnen.
+
+![Protokolle durchsuchen](docs/screenshots/de/log-search.png)
+
+*Protokolle durchsuchen* sucht in einer Quelle auf bis zu 50 Rechnern zugleich – den Mitgliedern einer Sammlung, den
+Zielrechnern eines Deployments (nur Dateien, die seit ihrer Installation geändert wurden) oder ausgewählten – und fasst
+gleiche Zeilen über die Rechner zusammen, mit Zahlen, Pfaden und Text in Anführungszeichen ausgeblendet. Die API
+(`/api/log-sources`, `/api/computers/<id>/logs`, `/api/logs/search`) und die MCP-Werkzeuge `list_logs`, `read_log` und
+`search_logs` können dasselbe, etwa für die Frage „Warum meldet die App seit dem Update Fehler? Schau in ihre Logs.“
+KI-Assistenten lesen nur Dateien aus Quellen, auch mit Administrator-Token.
 
 ### Gespeicherte Berichte
 
@@ -1327,6 +1356,7 @@ auch für `/mcp`. Ein vorübergehender Fehler (der Server startet neu, die Daten
 | Rechner | anlegen, abfragen, löschen, Erreichbarkeit prüfen, wecken (Wake-on-LAN), Inventar-Scan, installierte Software, Hardware-Details, RDP-Datei, Befehl oder PowerShell-Skript ausführen, Ereignisprotokolle lesen (`POST /api/computers/<id>/events`) |
 | Pakete | auflisten, anlegen, ändern, löschen; Schritte hinzufügen, ändern, verschieben und löschen; Dateien hochladen und löschen (`curl -T setup.msi …/api/packages/<id>/files/setup.msi`); Erkennung festlegen (`detection`, `verifyAfterInstall`) und Name, Version und Produktcode einer hochgeladenen MSI lesen (`…/api/packages/<id>/msi/setup.msi`) |
 | Deployments | starten (auch mit Pilotgruppe), auflisten, Fortschritt je Rechner abfragen, abbrechen, die auf die Pilotgruppe wartenden Rechner freigeben |
+| Protokolldateien | Protokollquellen: auflisten (alle), anlegen, ändern, zurücksetzen, löschen, auf einem Rechner testen (Administratoren); Dateien aus Quellen auflisten, lesen und durchsuchen (alle Rollen), freie Pfade nur für Administratoren |
 | Sammlungen | auflisten, anlegen, ändern, löschen; Mitglieder statischer Sammlungen hinzufügen und entfernen; Wartungsfenster je Sammlung (`maintenanceWindow`) und das Standardfenster (`/api/settings/maintenance-window`) |
 | Zeitpläne | auflisten, anlegen, ändern, löschen, sofort ausführen |
 | API-Tokens | auflisten, mit einer Rolle anlegen (das Geheimnis wird einmal gezeigt), löschen – nur Administratoren |
@@ -1366,7 +1396,7 @@ Ein Administrator schaltet ihn unter *Einstellungen → KI-Assistenten (MCP)* ei
 
 | Rolle | Werkzeuge |
 |---|---|
-| Betrachter | Rechner suchen und Details, Software eines Rechners, Software finden und wer sie hat, fehlende Updates, Sammlungen, Pakete, Deployments, Netzwerkgeräte, IP-Subnetze und ihre Adressen, die Windows-Update-Richtlinie eines Rechners mit ihren GPOs, Virtualisierungshosts mit ihren VMs (auf welchem ESXi-, XCP-ng- oder Hyper-V-Host eine VM läuft, auch VMs ohne Agent), Microsoft-Lizenzierung |
+| Betrachter | Rechner suchen und Details, Software eines Rechners, Software finden und wer sie hat, fehlende Updates, Sammlungen, Pakete, Deployments, Netzwerkgeräte, IP-Subnetze und ihre Adressen, die Windows-Update-Richtlinie eines Rechners mit ihren GPOs, Virtualisierungshosts mit ihren VMs (auf welchem ESXi-, XCP-ng- oder Hyper-V-Host eine VM läuft, auch VMs ohne Agent), Microsoft-Lizenzierung; Protokolldateien aus Quellen: auflisten, lesen, über Rechner durchsuchen (`list_log_sources`, `list_logs`, `read_log`, `search_logs`) |
 | Operator | zusätzlich: Rechner scannen, Erreichbarkeit prüfen, aufwecken; Pakete verteilen und Deployments abbrechen; Pakete anlegen und Dateien hinzufügen; ein Skript auf Rechnern ausführen (`deploy_script`); Ereignisprotokolle von Rechnern lesen, auch die der Zielrechner eines Deployments während ihrer Installation (`query_event_log`, das Sicherheitsprotokoll nur mit Administrator-Token); freie IPs suchen, reservieren und freigeben; IP- und Gerätescan starten; Protokoll lesen |
 
 **Pakete eines Assistenten brauchen einen Menschen.** Über MCP angelegte Pakete (`create_package`, `deploy_script`)

@@ -372,8 +372,8 @@ public sealed class PackageService(IDbContextFactory<InventoryDbContext> dbFacto
         if (definition.Type == StepType.UninstallAgent)
             throw new InvalidOperationException(L["Agents are removed with \"Remove agent\", not with a package step."]);
         // Das Ergebnis eines solchen Schritts hielte niemand fest: Ereignisse fragt man auf der Rechnerseite, per API oder MCP ab.
-        if (definition.Type == StepType.EventLog)
-            throw new InvalidOperationException(L["Event logs are queried on the computer page, through the API or MCP, not with a package step."]);
+        if (definition.Type is StepType.EventLog or StepType.LogFiles)
+            throw new InvalidOperationException(L["Event logs and log files are read on the computer page, through the API or MCP, not with a package step."]);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         if (nestedPackageId is not null && await ContainsAsync(db, nestedPackageId.Value, packageId, MaxNestingDepth, ct))
             throw new InvalidOperationException(L["This package would then contain itself."]);

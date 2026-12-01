@@ -1,0 +1,384 @@
+@implements IDisposable
+@inject LogFileService Files
+@inject Access Access
+@inject Auditor Audit
+@inject ISnackbar Snackbar
+@inject Display Display
+@inject IJSRuntime Js
+@inject IStringLocalizer<SharedResource> L
+
+@* Reiter "Protokolldateien": links die Quellen, die für den Rechner gelten, mit ihren Dateien; rechts die gewählte Datei mit
+   Filter, Ebenen, Kontext und Mitlaufen. Gelesen wird auf dem Rechner, nur aus Quellen (Administratoren auch freie Pfade). *@
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="4">
+        <MudPaper Outlined="true" Class="pa-2 log-tree">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Class="px-2 pt-1">
+                <MudText Typo="Typo.subtitle2">@L["Log sources"]</MudText>
+                <MudSpacer />
+                <MudTooltip Text="@L["Read the list again"]">
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" Disabled="State.Listing" OnClick="ListAsync" aria-label="@L["Read the list again"]" />
+                </MudTooltip>
+            </MudStack>
+            @if (State.Listing)
+            {
+                <MudStack Row="true" AlignItems="AlignItems.Center" Class="pa-2"><MudProgressCircular Size="Size.Small" Indeterminate="true" /><MudText Typo="Typo.body2">@L["Looking for log files on {0} …", ComputerName]</MudText></MudStack>
+            }
+            else if (State.List is { Success: false } failed)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Class="ma-2">@failed.Error</MudAlert>
+            }
+            else if (State.List is not null && State.Sources.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-2">@L["No log source applies to this computer."]</MudText>
+            }
+            @foreach (var source in State.Sources)
+            {
+                var sourceFiles = FilesOf(source);
+                <div class="log-source">
+                    <div class="log-source-head">
+                        <b>@Display.LogSourceName(source)</b>
+                        <span>@sourceFiles.Count</span>
+                    </div>
+                    <div class="log-source-why">@Display.LogSourceScope(source)</div>
+                    @if (State.List is { Success: true } && sourceFiles.Count == 0)
+                    {
+                        <div class="log-source-why">@L["No files found."]</div>
+                    }
+                    @foreach (var file in sourceFiles)
+                    {
+                        <button type="button" class="@($"log-file{(State.File == file.Path && State.Source?.Id == source.Id ? " on" : "")}")" @onclick="@(() => OpenAsync(source, file.Path))" title="@file.Path">
+                            <b>@FileName(file.Path)</b><span>@Display.FileSize(file.Size)</span>
+                            <span>@Display.LocalTime(file.ModifiedUtc)</span>
+                            @if (file.Errors > 0)
+                            {
+                                <span class="log-errors">@L["{0} errors", file.Errors]</span>
+                            }
+                            else
+                            {
+                                <span></span>
+                            }
+                        </button>
+                    }
+                </div>
+            }
+            @foreach (var warning in State.List?.Data?.Warnings ?? [])
+            {
+                <MudText Typo="Typo.caption" Color="Color.Warning" Class="d-block px-2">@warning</MudText>
+            }
+            <AdminOnly>
+                <div class="log-source">
+                    <div class="log-source-head"><b>@L["Free path"]</b></div>
+                    <div class="log-source-why">@L["Administrators only: a file or a pattern such as D:\\App\\logs\\*.log"]</div>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mt-1">
+                        <MudTextField T="string" @bind-Value="State.AdHocPath" Placeholder="C:\ProgramData\Vendor\Logs\*.log" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mono-input" />
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(string.IsNullOrWhiteSpace(State.AdHocPath))" OnClick="AdHocAsync">@L["Open"]</MudButton>
+                    </MudStack>
+                    @if (State.AdHocList is { Success: false } adHocFailed)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Error">@adHocFailed.Error</MudText>
+                    }
+                    @foreach (var file in State.AdHocList?.Data?.Files ?? [])
+                    {
+                        <button type="button" class="@($"log-file{(State.File == file.Path && State.Source is null ? " on" : "")}")" @onclick="@(() => OpenAsync(null, file.Path))" title="@file.Path">
+                            <b>@FileName(file.Path)</b><span>@Display.FileSize(file.Size)</span>
+                            <span>@Display.LocalTime(file.ModifiedUtc)</span><span></span>
+                        </button>
+                    }
+                </div>
+            </AdminOnly>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="8">
+        <MudPaper Outlined="true" Class="log-viewer">
+            @if (State.File is null)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">@L["Choose a file on the left. It is read on the computer now; nothing is stored."]</MudText>
+            }
+            else
+            {
+                var info = State.Read?.Data?.Files.FirstOrDefault();
+                <div class="log-viewer-head">
+                    <div class="log-path">@State.File</div>
+                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="3">
+                        <MudText Typo="Typo.caption">@(State.Source is null ? L["Free path"] : Display.LogSourceName(State.Source))</MudText>
+                        @if (info is not null)
+                        {
+                            <MudText Typo="Typo.caption">@Display.FileSize(info.Size)</MudText>
+                            <MudText Typo="Typo.caption">@L["changed {0}", Display.LocalTimeSeconds(info.ModifiedUtc)]</MudText>
+                            <MudText Typo="Typo.caption">@info.Encoding</MudText>
+                        }
+                    </MudStack>
+                </div>
+                <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="2" Class="log-tools">
+                    <MudButtonGroup Size="Size.Small" Variant="Variant.Outlined">
+                        <MudButton Color="@(State.Part == LogPart.Tail ? Color.Primary : Color.Default)" OnClick="@(() => PartAsync(LogPart.Tail))">@L["End ({0})", LogQueries.DefaultLines]</MudButton>
+                        <MudButton Color="@(State.Part == LogPart.Head ? Color.Primary : Color.Default)" OnClick="@(() => PartAsync(LogPart.Head))">@L["Beginning of the file"]</MudButton>
+                        <MudButton Color="@(State.Part == LogPart.All ? Color.Primary : Color.Default)" OnClick="@(() => PartAsync(LogPart.All))">@L["Whole file (up to {0} MB)", MaxMb]</MudButton>
+                    </MudButtonGroup>
+                    <MudTextField T="string" @bind-Value="State.Filter" Placeholder="@L["Filter: text or /regex/"]" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.FilterList"
+                                  Immediate="true" DebounceInterval="250" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Error="_filterInvalid" Style="min-width: 220px" />
+                    <MudButtonGroup Size="Size.Small" Variant="Variant.Outlined">
+                        <MudButton Color="@(State.Level == "e" ? Color.Error : Color.Default)" OnClick="@(() => State.Level = State.Level == "e" ? "" : "e")">@L["Errors only"]</MudButton>
+                        <MudButton Color="@(State.Level == "w" ? Color.Warning : Color.Default)" OnClick="@(() => State.Level = State.Level == "w" ? "" : "w")">@L["+ warnings"]</MudButton>
+                    </MudButtonGroup>
+                    <MudCheckBox T="bool" @bind-Value="State.Context" Label="@L["2 lines of context"]" Dense="true" Size="Size.Small" />
+                    <MudCheckBox T="bool" @bind-Value="State.Wrap" Label="@L["Wrap"]" Dense="true" Size="Size.Small" />
+                    <MudButton Size="Size.Small" Variant="@(State.Follow ? Variant.Filled : Variant.Outlined)" Color="@(State.Follow ? Color.Success : Color.Default)"
+                               StartIcon="@(State.Follow ? Icons.Material.Filled.Pause : Icons.Material.Filled.PlayArrow)" OnClick="ToggleFollow" Disabled="@(State.Part != LogPart.Tail)">
+                        @(State.Follow ? L["Following"] : L["Follow"])
+                    </MudButton>
+                </MudStack>
+                @if (State.Reading && State.Read is null)
+                {
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Class="pa-4"><MudProgressCircular Size="Size.Small" Indeterminate="true" /><MudText Typo="Typo.body2">@L["Reading the file on {0} …", ComputerName]</MudText></MudStack>
+                }
+                else if (State.Read is { Success: false } readFailed)
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true" Class="ma-3">@readFailed.Error</MudAlert>
+                }
+                else if (State.Read?.Data is { } data)
+                {
+                    var (error, warning) = LogView.Patterns(State.Source);
+                    var filter = LogView.Filter(State.Filter, out _filterInvalid);
+                    var visible = LogView.Visible(data.Lines, filter, State.Level == "e" ? LogLineKind.Error : State.Level == "w" ? LogLineKind.Warning : LogLineKind.Normal,
+                        State.Context ? 2 : 0, error, warning);
+                    var hits = filter is null && State.Level == "" ? data.Lines.Count : visible.Count(v => !v.IsContext);
+                    <div class="@($"log-lines{(State.Wrap ? " wrap" : "")}")" id="log-lines">
+                        @foreach (var line in visible)
+                        {
+                            @if (line.SkippedBefore > 0)
+                            {
+                                <div class="log-line gap"><i></i><span>@L["… {0} lines", line.SkippedBefore]</span></div>
+                            }
+                            <div class="@($"log-line{(line.Kind == LogLineKind.Error ? " e" : line.Kind == LogLineKind.Warning ? " w" : "")}{(line.IsContext ? " ctx" : "")}")">
+                                <i>@(line.Line.Number?.ToString() ?? "")</i><span>@Highlight(line.Line.Text, filter)</span>
+                            </div>
+                        }
+                        @if (visible.Count == 0)
+                        {
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-3">@L["No line matches the filter."]</MudText>
+                        }
+                    </div>
+                    <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="2" Class="log-foot">
+                        <MudText Typo="Typo.caption">@L["{0} of {1} lines", hits, data.Lines.Count]@(data.Truncated ? " · " + (State.Part == LogPart.Head ? L["more after this"] : State.Part == LogPart.Tail ? L["more before this"] : L["cut at the size limit"]) : "")</MudText>
+                        <MudText Typo="Typo.caption">@L["read {0}", Display.LocalTimeSeconds(State.ReadUtc)]@(State.Follow ? " · " + L["refreshed every {0} s", FollowSeconds] : "")</MudText>
+                        @foreach (var warning in data.Warnings)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Warning">@warning</MudText>
+                        }
+                        <MudSpacer />
+                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(visible))">@L["Copy shown lines"]</MudButton>
+                    </MudStack>
+                }
+            }
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    [Parameter, EditorRequired] public int ComputerId { get; set; }
+    [Parameter, EditorRequired] public string ComputerName { get; set; } = "";
+    /// <summary>Hält die Rechnerseite: MudTabs rendert nur den sichtbaren Reiter.</summary>
+    [Parameter, EditorRequired] public ComputerLogsState State { get; set; } = new();
+
+    private const int FollowSeconds = 10;
+    private bool _filterInvalid;
+    private Timer? _follow;
+    private bool _disposed;
+
+    private int MaxMb => State.Source?.MaxReadMb ?? LogFileService.AdHocMaxReadMb;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Beim ersten Öffnen des Reiters einmal auflisten; erst wenn die Seite interaktiv ist, sonst liefe es doppelt.
+        if (firstRender && State.List is null && !State.Listing)
+        {
+            await ListAsync();
+            StateHasChanged();
+        }
+        if (firstRender && State.Follow)
+            StartFollow();
+    }
+
+    /// <summary>Dateiname eines Windows-Pfads; Path.GetFileName kennt auf einem Linux-Server den Backslash nicht.</summary>
+    private static string FileName(string path) => path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
+
+    private List<LogFileInfo> FilesOf(LogSource source) => [.. (State.List?.Data?.Files ?? []).Where(f => f.Source == source.Id.ToString())];
+
+    private async Task ListAsync()
+    {
+        if (!await Access.DemandComputersAsync([ComputerId], _ => ComputerName))
+            return;
+        State.Listing = true;
+        StateHasChanged();
+        try
+        {
+            await Audit.LogAsync(L["Log files listed"], ComputerName);
+            var (sources, outcome) = await Files.ListAsync(ComputerId);
+            State.Sources = sources;
+            State.List = outcome;
+        }
+        finally
+        {
+            State.Listing = false;
+        }
+    }
+
+    private async Task OpenAsync(LogSource? source, string file)
+    {
+        StopFollow();
+        State.Source = source;
+        State.File = file;
+        State.Read = null;
+        await ReadAsync();
+    }
+
+    private async Task PartAsync(LogPart part)
+    {
+        State.Part = part;
+        if (part != LogPart.Tail)
+            StopFollow();
+        State.Read = null;
+        await ReadAsync();
+    }
+
+    private async Task ReadAsync()
+    {
+        if (State.File is not { } file || !await Access.DemandComputersAsync([ComputerId], _ => ComputerName))
+            return;
+        if (State.Source is null && !await Access.DemandAdminAsync())
+            return;
+        State.Reading = true;
+        StateHasChanged();
+        try
+        {
+            if (State.Source is { } source)
+            {
+                if (State.Read is null)
+                    await Audit.LogAsync(L["Log file read"], $"{ComputerName}: {file}");
+                State.Read = await Files.ReadAsync(ComputerId, source, file, State.Part, LogQueries.DefaultLines);
+            }
+            else
+            {
+                if (State.Read is null)
+                    await Audit.LogAsync(L["Log file read (free path)"], $"{ComputerName}: {file}");
+                State.Read = await Files.ReadAdHocAsync(ComputerId, file, State.Part, LogQueries.DefaultLines);
+            }
+            State.ReadUtc = DateTime.UtcNow;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+        }
+        finally
+        {
+            State.Reading = false;
+        }
+    }
+
+    /// <summary>Freier Pfad: mit Platzhalter die Dateien auflisten, sonst die Datei gleich lesen.</summary>
+    private async Task AdHocAsync()
+    {
+        if (State.AdHocPath is not { } path || !await Access.DemandAdminAsync() || !await Access.DemandComputersAsync([ComputerId], _ => ComputerName))
+            return;
+        path = path.Trim();
+        try
+        {
+            if (path.Contains('*') || path.Contains('?'))
+            {
+                await Audit.LogAsync(L["Log files listed (free path)"], $"{ComputerName}: {path}");
+                State.AdHocList = await Files.ListAdHocAsync(ComputerId, path);
+            }
+            else
+            {
+                await OpenAsync(null, path);
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+        }
+    }
+
+    private void ToggleFollow()
+    {
+        if (State.Follow)
+            StopFollow();
+        else
+        {
+            State.Follow = true;
+            StartFollow();
+        }
+    }
+
+    /// <summary>Liest das Ende alle paar Sekunden neu, nur solange der Reiter offen ist.</summary>
+    private void StartFollow()
+    {
+        _follow?.Dispose();
+        _follow = new Timer(_ => InvokeAsync(async () =>
+        {
+            if (_disposed || !State.Follow || State.Reading)
+                return;
+            await ReadAsync();
+            StateHasChanged();
+            await Js.InvokeVoidAsync("inventoryScrollToEnd", "log-lines");
+        }), null, TimeSpan.FromSeconds(FollowSeconds), TimeSpan.FromSeconds(FollowSeconds));
+    }
+
+    private void StopFollow()
+    {
+        State.Follow = false;
+        _follow?.Dispose();
+        _follow = null;
+    }
+
+    /// <summary>Markiert die Treffer des Filters; Blazor maskiert die Teile selbst.</summary>
+    private static RenderFragment Highlight(string text, System.Text.RegularExpressions.Regex? filter) => builder =>
+    {
+        if (filter is null)
+        {
+            builder.AddContent(0, text);
+            return;
+        }
+        var position = 0;
+        try
+        {
+            foreach (System.Text.RegularExpressions.Match match in filter.Matches(text))
+            {
+                if (match.Length == 0)
+                    continue;
+                builder.AddContent(1, text[position..match.Index]);
+                builder.OpenElement(2, "mark");
+                builder.AddContent(3, match.Value);
+                builder.CloseElement();
+                position = match.Index + match.Length;
+            }
+        }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+        }
+        builder.AddContent(4, text[position..]);
+    };
+
+    private async Task CopyAsync(List<LogViewLine> lines)
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText", string.Join("\n", lines.Select(l => l.Line.Text)));
+            Snackbar.Add(L["Copied."], Severity.Success);
+        }
+        catch (JSException)
+        {
+            Snackbar.Add(L["The browser does not allow copying here."], Severity.Warning);
+        }
+    }
+
+    public void Dispose()
+    {
+        // Der Reiter wird bei jedem Wechsel neu aufgebaut; das Mitlaufen setzt er beim Zurückkehren fort.
+        _disposed = true;
+        _follow?.Dispose();
+    }
+}

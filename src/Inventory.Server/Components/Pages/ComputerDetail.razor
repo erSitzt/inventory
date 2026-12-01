@@ -888,6 +888,12 @@ else if (_computer.ReverseDnsMismatch)
             <ComputerEvents @key="_eventsFor" ComputerId="_computer.Id" ComputerName="@_computer.Name" State="_events" FromUtc="EventsFrom" ToUtc="EventsTo" QueryOnStart="@(EventsFrom is not null)" />
         </MudTabPanel>
     }
+    @if (!_computer.IsMac)
+    {
+        <MudTabPanel ID="@("logs")" Text="@L["Log files"]">
+            <ComputerLogs @key="_computer.Id" ComputerId="_computer.Id" ComputerName="@_computer.Name" State="_logs" />
+        </MudTabPanel>
+    }
     <MudTabPanel Text="@($"{L["History"]} ({_changes.Count})")">
         @if (_changes.Count == 0)
         {
@@ -924,6 +930,7 @@ else if (_computer.ReverseDnsMismatch)
     private MudTabs? _tabs;
     private bool _operator;
     private ComputerEventsState _events = new();
+    private ComputerLogsState _logs = new();
     /// <summary>Rechner und Zeitraum, für die <see cref="_events"/> gilt.</summary>
     private string? _eventsFor;
     private bool _tabActivated;
@@ -938,10 +945,10 @@ else if (_computer.ReverseDnsMismatch)
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         // Den Reiter erst wählen, wenn er gerendert ist; die Seite lädt den Rechner nach dem ersten Rendern.
-        if (!_tabActivated && _tabs is not null && _computer is not null && Tab == "events" && _operator && !_computer.IsMac)
+        if (!_tabActivated && _tabs is not null && _computer is not null && !_computer.IsMac && (Tab == "events" && _operator || Tab == "logs"))
         {
             _tabActivated = true;
-            await _tabs.ActivatePanelAsync("events");
+            await _tabs.ActivatePanelAsync(Tab);
         }
     }
 
@@ -1025,6 +1032,8 @@ else if (_computer.ReverseDnsMismatch)
         var eventsFor = $"{Id}|{From}|{To}";
         if (_eventsFor != eventsFor)
         {
+            if (_eventsFor?.Split('|')[0] != Id.ToString())
+                _logs = new();
             _events = new();
             _eventsFor = eventsFor;
             _tabActivated = false;

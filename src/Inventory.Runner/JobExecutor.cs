@@ -364,6 +364,13 @@ namespace Inventory.Runner
                         job.Events = EventLogCollector.Collect(step.EventQuery ?? new EventQuery());
                         return EventLogCollector.Describe(job.Events);
                     });
+                case StepType.LogFiles:
+                    return RunInProcess(index, step, progress, () =>
+                    {
+                        var query = step.LogQuery ?? new LogQuery();
+                        job.Logs = LogFileStep.Run(query);
+                        return LogFileStep.Describe(query, job.Logs);
+                    });
                 case StepType.FileCopy:
                     return RunInProcess(index, step, progress, () => CopyFiles(step));
                 case StepType.Service:

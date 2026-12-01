@@ -651,6 +651,33 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
     public string LocalTimeSeconds(DateTime? utc) =>
         utc is not { } value ? "–" : browserTime.ToLocal(value).ToString("G", CultureInfo.CurrentCulture);
 
+    /// <summary>
+    /// Name einer Protokollquelle; unveränderte Standardquellen in der Sprache der Oberfläche (in der Datenbank stehen sie englisch).
+    /// </summary>
+    public string LogSourceName(LogSource source) =>
+        source.BuiltInKey is not null && Inventory.Data.Services.LogSourceService.Defaults.Any(d => d.Key == source.BuiltInKey && d.Name == source.Name) ? T(source.Name) : source.Name;
+
+    public string? LogSourceDescription(LogSource source) =>
+        source.Description is { } text && source.BuiltInKey is not null && Inventory.Data.Services.LogSourceService.Defaults.Any(d => d.Key == source.BuiltInKey && d.Description == text) ? T(text) : source.Description;
+
+    /// <summary>Für welche Rechner eine Quelle gilt, in Worten, z. B. "Dienst W3SVC" oder "alle Windows-Rechner".</summary>
+    public string LogSourceScope(LogSource source, IReadOnlyDictionary<int, string>? collections = null)
+    {
+        if (source.Rules.Count == 0)
+            return T("all Windows computers");
+        var parts = source.Rules.Select(r => r.Field switch
+        {
+            RuleField.Service => T("service {0}", r.Value),
+            RuleField.Software => T("software contains {0}", r.Value),
+            RuleField.InCollection => T("collection {0}", int.TryParse(r.Value, out var id) && collections?.GetValueOrDefault(id) is { } name ? name : r.Value),
+            RuleField.ComputerName => T("Computer {0}", r.Value),
+            RuleField.AgentPresent => T("Agent installed"),
+            RuleField.ServerFeature => T("server role {0}", r.Value),
+            _ => $"{Field(r.Field)} {r.Value}".Trim(),
+        });
+        return string.Join(source.MatchAll ? T(" and ") : T(" or "), parts);
+    }
+
     /// <summary>Abstand zu einem Bezugspunkt als ±mm:ss bzw. ±h:mm:ss, z. B. "+01:34" nach dem Start einer Installation.</summary>
     public static string Offset(double seconds)
     {

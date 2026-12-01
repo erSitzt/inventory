@@ -1,0 +1,225 @@
+@inject LogSourceService Sources
+@inject LogFileService Files
+@inject ComputerService ComputerService
+@inject CollectionService Collections
+@inject Auditor Audit
+@inject Access Access
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            @if (Source?.BuiltInKey is not null)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">@L["A standard source of Inventory. Changes stay; \"Reset\" in the list restores it."]</MudAlert>
+            }
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6"><MudTextField @bind-Value="_name" Label="@L["Name"]" Variant="Variant.Outlined" Margin="Margin.Dense" AutoFocus="true" /></MudItem>
+                <MudItem xs="12" sm="6"><MudTextField @bind-Value="_description" Label="@L["Description"]" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            </MudGrid>
+            <MudTextField @bind-Value="_paths" Label="@L["Paths, one per line"]" Variant="Variant.Outlined" Lines="4" Class="mono-input"
+                          Placeholder="%ProgramData%\Vendor\Product\Logs\*.log"
+                          HelperText="@L["Environment variables and * work in every part. {User} stands for every user profile on the computer, {IisLogDirs} for the log folders of the IIS sites. Text files only; UTF-16 is recognised."]" />
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="5">
+                    <MudSelect T="Scope" @bind-Value="_scope" Label="@L["Applies to"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        <MudSelectItem T="Scope" Value="Scope.All">@L["all Windows computers"]</MudSelectItem>
+                        <MudSelectItem T="Scope" Value="Scope.Software">@L["computers with the software …"]</MudSelectItem>
+                        <MudSelectItem T="Scope" Value="Scope.Service">@L["computers with the service …"]</MudSelectItem>
+                        <MudSelectItem T="Scope" Value="Scope.Collection">@L["computers in a collection"]</MudSelectItem>
+                        <MudSelectItem T="Scope" Value="Scope.Computers">@L["certain computers"]</MudSelectItem>
+                        @if (_scope == Scope.Custom || _customRules.Count > 0)
+                        {
+                            <MudSelectItem T="Scope" Value="Scope.Custom">@L["as set: {0}", _customText]</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="7">
+                    @switch (_scope)
+                    {
+                        case Scope.Software:
+                            <MudTextField @bind-Value="_value" Label="@L["Name contains"]" Placeholder="Vendor App" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            break;
+                        case Scope.Service:
+                            <MudTextField @bind-Value="_value" Label="@L["Service name (* allowed)"]" Placeholder="W3SVC" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            break;
+                        case Scope.Collection:
+                            <MudSelect T="string" @bind-Value="_value" Label="@L["Collection"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                @foreach (var collection in _collections)
+                                {
+                                    <MudSelectItem T="string" Value="@collection.Collection.Id.ToString()">@collection.Collection.Name</MudSelectItem>
+                                }
+                            </MudSelect>
+                            break;
+                        case Scope.Computers:
+                            <MudTextField @bind-Value="_value" Label="@L["Computer names, separated by commas"]" Placeholder="SRV-APP-01, SRV-APP-02" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            break;
+                    }
+                </MudItem>
+            </MudGrid>
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="5"><MudTextField @bind-Value="_error" Label="@L["Error lines (regex)"]" Placeholder="@LogQueries.DefaultErrorPattern" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mono-input" /></MudItem>
+                <MudItem xs="12" sm="5"><MudTextField @bind-Value="_warning" Label="@L["Warnings (regex)"]" Placeholder="@LogQueries.DefaultWarningPattern" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mono-input" /></MudItem>
+                <MudItem xs="12" sm="2"><MudNumericField T="int" @bind-Value="_maxMb" Label="@L["At most (MB)"]" Min="1" Max="LogSourceService.MaxReadMbLimit" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            </MudGrid>
+            <MudSwitch T="bool" @bind-Value="_enabled" Color="Color.Primary" Label="@L["Source is active"]" />
+
+            <MudPaper Outlined="true" Class="pa-3">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                    <MudText Typo="Typo.subtitle2">@L["Test on a computer"]</MudText>
+                    <MudSelect T="int?" @bind-Value="_testComputer" Label="@L["Computer"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width: 220px">
+                        @foreach (var computer in _computers)
+                        {
+                            <MudSelectItem T="int?" Value="@computer.Id">@computer.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(_testing || _testComputer is null)" OnClick="TestAsync">@(_testing ? L["Testing …"] : L["Test"])</MudButton>
+                </MudStack>
+                @if (_test is { Success: false } failed)
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Error">@failed.Error</MudText>
+                }
+                else if (_test?.Data is { } data)
+                {
+                    <MudText Typo="Typo.caption" Color="@(data.Files.Count > 0 ? Color.Success : Color.Warning)" Class="d-block mt-1">@L["{0} files found", data.Files.Count]</MudText>
+                    @foreach (var file in data.Files.Take(10))
+                    {
+                        <MudText Typo="Typo.caption" Class="d-block log-path">@file.Path · @Display.FileSize(file.Size) · @Display.LocalTime(file.ModifiedUtc)@(file.Errors > 0 ? " · " + L["{0} errors", file.Errors] : "")</MudText>
+                    }
+                    @foreach (var warning in data.Warnings)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Warning" Class="d-block">@warning</MudText>
+                    }
+                }
+            </MudPaper>
+            @if (_problem is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">@_problem</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Cancel())">@L["Cancel"]</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync">@L["Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    /// <summary>null = neue Quelle.</summary>
+    [Parameter] public LogSource? Source { get; set; }
+
+    private enum Scope { All, Software, Service, Collection, Computers, Custom }
+
+    private string? _name;
+    private string? _description;
+    private string? _paths;
+    private Scope _scope;
+    private string? _value;
+    private List<CollectionRule> _customRules = [];
+    private bool _customMatchAll = true;
+    private string _customText = "";
+    private string? _error;
+    private string? _warning;
+    private int _maxMb = 5;
+    private bool _enabled = true;
+    private string? _problem;
+    private List<CollectionSummary> _collections = [];
+    private List<Computer> _computers = [];
+    private int? _testComputer;
+    private bool _testing;
+    private LogFilesOutcome? _test;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _collections = await Collections.ListAsync();
+        _computers = [.. (await ComputerService.ListAsync()).Where(c => !c.IsMac).OrderBy(c => c.Name)];
+        if (Source is not { } source)
+            return;
+        _name = source.Name;
+        _description = source.Description;
+        _paths = string.Join("\n", source.Paths);
+        _error = source.ErrorPattern;
+        _warning = source.WarningPattern;
+        _maxMb = source.MaxReadMb;
+        _enabled = source.Enabled;
+        (_scope, _value) = source.Rules switch
+        {
+            [] => (Scope.All, null),
+            [{ Field: RuleField.Software, Operator: RuleOperator.Contains } rule] => (Scope.Software, rule.Value),
+            [{ Field: RuleField.Service, Operator: RuleOperator.Equals } rule] => (Scope.Service, rule.Value),
+            [{ Field: RuleField.InCollection } rule] => (Scope.Collection, rule.Value),
+            var rules when !source.MatchAll && rules.All(r => r.Field == RuleField.ComputerName && r.Operator == RuleOperator.Equals) => (Scope.Computers, string.Join(", ", rules.Select(r => r.Value))),
+            [{ Field: RuleField.ComputerName, Operator: RuleOperator.Equals } rule] => (Scope.Computers, rule.Value),
+            _ => (Scope.Custom, null),
+        };
+        if (_scope == Scope.Custom)
+        {
+            _customRules = [.. source.Rules];
+            _customMatchAll = source.MatchAll;
+            _customText = Display.LogSourceScope(source);
+        }
+    }
+
+    private List<string> Paths => [.. (_paths ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+
+    private (bool MatchAll, List<CollectionRule> Rules) Rules()
+    {
+        var value = _value?.Trim() ?? "";
+        return _scope switch
+        {
+            Scope.Software => (true, [new CollectionRule { Field = RuleField.Software, Operator = RuleOperator.Contains, Value = value }]),
+            Scope.Service => (true, [new CollectionRule { Field = RuleField.Service, Operator = RuleOperator.Equals, Value = value }]),
+            Scope.Collection => (true, [new CollectionRule { Field = RuleField.InCollection, Operator = RuleOperator.Equals, Value = value }]),
+            Scope.Computers => (false, [.. value.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries).Select(n => new CollectionRule { Field = RuleField.ComputerName, Operator = RuleOperator.Equals, Value = n })]),
+            Scope.Custom => (_customMatchAll, _customRules),
+            _ => (true, []),
+        };
+    }
+
+    private async Task TestAsync()
+    {
+        if (_testComputer is not { } computer || !await Access.DemandAdminAsync())
+            return;
+        if (Paths.FirstOrDefault(p => !LogSourceService.IsValidPattern(p)) is { } invalid)
+        {
+            _problem = L["\"{0}\" is not a valid path. It must start with a drive, \\\\server, an environment variable such as %ProgramData%, {{User}} or {{IisLogDirs}}, and may not contain \"..\".", invalid];
+            return;
+        }
+        _problem = null;
+        _testing = true;
+        try
+        {
+            await Audit.LogAsync(L["Log source tested"], $"{_computers.FirstOrDefault(c => c.Id == computer)?.Name}: {string.Join(", ", Paths)}");
+            _test = await Files.TestAsync(computer, Paths, _error, _warning);
+        }
+        finally
+        {
+            _testing = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!await Access.DemandAdminAsync())
+            return;
+        var (matchAll, rules) = Rules();
+        if (_scope is Scope.Software or Scope.Service or Scope.Collection or Scope.Computers && rules.All(r => string.IsNullOrWhiteSpace(r.Value)))
+        {
+            _problem = L["Say for which computers the source applies."];
+            return;
+        }
+        var input = new LogSourceInput(_name ?? "", _description, Paths, rules, matchAll, _error, _warning, _maxMb, _enabled);
+        try
+        {
+            var saved = await Sources.SaveAsync(Source?.Id, input, await Audit.UserNameAsync());
+            await Audit.LogAsync(Source is null ? L["Log source created"] : L["Log source changed"], saved.Name);
+            MudDialog.Close(DialogResult.Ok(saved));
+        }
+        catch (ArgumentException ex)
+        {
+            _problem = ex.Message;
+        }
+    }
+}

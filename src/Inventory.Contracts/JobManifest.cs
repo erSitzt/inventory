@@ -44,6 +44,11 @@ namespace Inventory.Contracts
         /// Kein Schritt für Pakete: der Server fragt so auf Anforderung ab, gespeichert wird nichts.
         /// </summary>
         EventLog = 15,
+        /// <summary>
+        /// Protokolldateien auflisten, lesen oder durchsuchen (<see cref="JobStep.LogQuery"/>); das Ergebnis steht in
+        /// <see cref="JobResult.Logs"/>. Kein Schritt für Pakete.
+        /// </summary>
+        LogFiles = 16,
     }
 
     public enum RegistryAction
@@ -263,6 +268,8 @@ namespace Inventory.Contracts
         public StepConditions? Conditions { get; set; }
         /// <summary>EventLog: was gelesen wird; null = Vorgaben von <see cref="EventQuery"/>.</summary>
         public EventQuery? EventQuery { get; set; }
+        /// <summary>LogFiles: was gelesen wird.</summary>
+        public LogQuery? LogQuery { get; set; }
     }
 
     public sealed class StepConditions

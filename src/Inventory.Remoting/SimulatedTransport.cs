@@ -93,6 +93,20 @@ public sealed class SimulatedTransport(TransportKind kind) : IRemoteTransport
                 // Über eine IP-Adresse antwortet der simulierte Rechner, der dort zuletzt gesehen wurde.
                 result.Inventory = SimulatedInventory.Create(SimulatedHostProbe.MachineAt(target.Host) ?? target.Host);
             }
+            else if (step.Type == StepType.LogFiles)
+            {
+                try
+                {
+                    result.Logs = SimulatedLogs.Create(step.LogQuery ?? new LogQuery(), SimulatedHostProbe.MachineAt(target.Host) ?? target.Host, DateTime.UtcNow);
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException)
+                {
+                    // Wie beim Runner: eine Datei außerhalb der Quelle oder ein ungültiger Regex lässt den Schritt scheitern.
+                    result.Success = false;
+                    result.Steps[^1].Status = StepStatus.Failed;
+                    result.Steps[^1].Error = ex.Message;
+                }
+            }
             else if (step.Type == StepType.EventLog)
             {
                 result.Events = SimulatedEvents.Create(step.EventQuery ?? new EventQuery(), SimulatedHostProbe.MachineAt(target.Host) ?? target.Host, DateTime.UtcNow);
@@ -140,6 +154,7 @@ public sealed class SimulatedTransport(TransportKind kind) : IRemoteTransport
         StepType.Uninstall => $"{step.ProductCode ?? step.SoftwareName} {step.Arguments}".Trim(),
         StepType.Sleep or StepType.Reboot => $"{step.Seconds} s",
         StepType.EventLog => "event logs " + string.Join(", ", EventQueries.LogsOf(step.EventQuery ?? new EventQuery())),
+        StepType.LogFiles => $"log files ({step.LogQuery?.Action}) " + string.Join(", ", step.LogQuery is { Sources.Count: > 0 } q ? q.Sources.SelectMany(s => s.Paths) : step.LogQuery?.Paths ?? []),
         StepType.WindowsUpdate => step.UpdateKbIds.Count > 0 ? string.Join(", ", step.UpdateKbIds) : step.UpdateSecurityOnly ? "security updates" : "all updates",
         _ => step.Script.Split('\n')[0].Trim(),
     };

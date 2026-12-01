@@ -113,6 +113,8 @@ builder.Services.AddSingleton<FrameworkInstallService>();
 builder.Services.AddSingleton<InventoryStore>();
 builder.Services.AddSingleton<ScanService>();
 builder.Services.AddSingleton<EventLogService>();
+builder.Services.AddSingleton<LogSourceService>();
+builder.Services.AddSingleton<LogFileService>();
 builder.Services.AddSingleton<CollectionService>();
 builder.Services.AddSingleton<MaintenanceService>();
 builder.Services.AddSingleton(new PackageRepository(Path.Combine(dataDirectory, "repository")));
@@ -260,6 +262,8 @@ await using (var db = await app.Services.GetRequiredService<IDbContextFactory<In
         MacOsSupport.Observe(version);
 await app.Services.GetRequiredService<HypervisorSyncService>().MigrateSettingsAsync();
 await app.Services.GetRequiredService<ExampleData>().SeedSchedulesAsync();
+// Standardquellen für Protokolldateien (IIS, SQL Server …): neue Versionen bringen neue mit, vorhandene bleiben, wie sie sind.
+await app.Services.GetRequiredService<LogSourceService>().EnsureDefaultsAsync();
 await app.Services.GetRequiredService<ExampleData>().SeedReportsAsync();
 await app.Services.GetRequiredService<DeploymentService>().MarkInterruptedAsync();
 await app.Services.GetRequiredService<UpdateService>().ReportPreviousAsync(startup: true);
@@ -300,6 +304,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapComputerEndpoints();
+app.MapLogEndpoints();
 app.MapPackageEndpoints();
 app.MapReportEndpoints();
 app.MapLicensingEndpoints();

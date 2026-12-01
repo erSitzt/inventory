@@ -29,7 +29,7 @@ Every feature below comes with a picture of the page that belongs to it. The pic
   [Ready-made packages](#ready-made-packages)
 - [Deploying a package](#deploying-a-package) · [Pilot group first](#pilot-group-first) ·
   [Schedules and required deployments](#schedules-and-required-deployments) ·
-  [Remote command and remote access](#remote-command-and-remote-access) · [Event logs](#event-logs)
+  [Remote command and remote access](#remote-command-and-remote-access) · [Event logs](#event-logs) · [Log files](#log-files)
 - [Saved reports](#saved-reports) · [Alerts and notification channels](#alerts-and-notification-channels) ·
   [Licence counting](#licence-counting) · [Microsoft licensing](#microsoft-licensing) · [Audit trail](#audit-trail)
 
@@ -399,6 +399,34 @@ the target computers above it show their errors and warnings and filter with a c
 its steps on the timeline. Each target computer also links to its own events during the installation. The API
 (`POST /api/computers/<id>/events`) and the MCP tool `query_event_log` (also with a deployment) run the same query, for
 questions like "which errors did deployment 39 leave in the event logs".
+
+### Log files
+
+![Log files of a computer](docs/screenshots/en/computer-logs.png)
+
+Third-party software often logs to its own files. *Log sources* say which: a name, paths with environment variables, `*`
+in any part, `{User}` for every user profile and `{IisLogDirs}` for the log folders of the IIS sites, and for which
+computers they apply (all, with a software, with a service, a collection or certain computers). Standard sources come
+with Inventory and apply by themselves as soon as the scan finds the matching service: IIS (also moved log folders from
+`applicationHost.config`), SQL Server, DHCP server, Intune Management Extension, ConfigMgr client, Microsoft Defender and
+the Inventory agent, plus the Windows Installer, servicing (CBS, DISM) and SetupAPI logs on every computer. Administrators
+add their own under *Log sources*, test them on a computer, and switch standard ones off.
+
+On the computer page the tab *Log files* lists the files of all sources that apply, with size, age and the error lines
+in their end; a click shows the end, the start or all of a file, filtered by text or `/regex/`, errors only or with
+warnings, with context lines, and on request following the file. The runner reads on the computer over SMB, WinRM or the
+agent, also files another program is writing, recognises UTF-16 (MSI logs) and reads only files that match the paths of
+the source; nothing is stored, every read is in the audit log. Viewers and operators read only the files of sources;
+administrators can also open a free path.
+
+![Searching log files](docs/screenshots/en/log-search.png)
+
+*Search log files* searches one source on up to 50 computers at once – the members of a collection, the target
+computers of a deployment (only files changed since its installation) or chosen ones – and groups equal lines across the
+computers with numbers, paths and quoted text blanked out. The API (`/api/log-sources`, `/api/computers/<id>/logs`,
+`/api/logs/search`) and the MCP tools `list_logs`, `read_log` and `search_logs` do the same, for questions like "why does
+the app report errors since the update – look into its logs". AI assistants read only the files of sources, even with an
+administrator token.
 
 ### Saved reports
 
@@ -1272,6 +1300,7 @@ an unexpected one is a 500 with a `requestId` that finds the matching entry in t
 | Computers | create, query, delete, check reachability, wake (Wake-on-LAN), inventory scan, installed software, hardware details, RDP file, run command or PowerShell script, read the event logs (`POST /api/computers/<id>/events`) |
 | Packages | list, create, change, delete; add, change, move and delete steps; upload and delete files (`curl -T setup.msi …/api/packages/<id>/files/setup.msi`); set the detection (`detection`, `verifyAfterInstall`) and read name, version and product code of an uploaded MSI (`…/api/packages/<id>/msi/setup.msi`) |
 | Deployments | start (also with a pilot group), list, query progress per computer, cancel, release the computers waiting for the pilot group |
+| Log files | log sources: list (all), create, change, reset, delete, test on a computer (administrators); list, read and search the files of sources (all roles), a free path only for administrators |
 | Collections | list, create, change, delete; add and remove members of static collections; maintenance window per collection (`maintenanceWindow`) and the default window (`/api/settings/maintenance-window`) |
 | Schedules | list, create, change, delete, run now |
 | API tokens | list, create with a role (the secret is shown once), delete – administrators only |
@@ -1308,7 +1337,7 @@ and the token's role decides what the assistant may do:
 
 | Role | Tools |
 |---|---|
-| Viewer | search computers and their details, software on a computer, find software and who has it, missing updates, collections, packages, deployments, network devices, IP subnets and their addresses, the Windows Update policy of a computer with its GPOs, virtualization hosts with their VMs (which ESXi, XCP-ng or Hyper-V host a VM runs on, also VMs without an agent), Microsoft licensing |
+| Viewer | search computers and their details, software on a computer, find software and who has it, missing updates, collections, packages, deployments, network devices, IP subnets and their addresses, the Windows Update policy of a computer with its GPOs, virtualization hosts with their VMs (which ESXi, XCP-ng or Hyper-V host a VM runs on, also VMs without an agent), Microsoft licensing; log files of log sources: list, read, search across computers (`list_log_sources`, `list_logs`, `read_log`, `search_logs`) |
 | Operator | additionally: scan, check reachability, wake computers; deploy packages and cancel deployments; create packages and add files to them; run a script on computers (`deploy_script`); read the event logs of computers or of the target computers of a deployment during their installation (`query_event_log`, the Security log only with an administrator token); find free IPs, reserve and release them; start the IP and device scans; read the audit log |
 
 **Packages from an assistant need a person.** Packages created over MCP (`create_package`, `deploy_script`) are named
