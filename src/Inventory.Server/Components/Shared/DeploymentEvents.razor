@@ -1,0 +1,333 @@
+@inject EventLogService Events
+@inject Access Access
+@inject Auditor Audit
+@inject ISnackbar Snackbar
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+@* Reiter "Ereignisse" eines Deployments: die Ereignisse der Zielrechner im Zeitraum ihrer Installation. Oben die Rechner mit
+   ihren Zählern (Klick filtert), darunter die Zeitleiste ab dem Start der Installation (Klick auf einen Balken filtert) und die Liste. *@
+
+<MudPaper Outlined="true" Class="pa-4 mb-4">
+    <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="3">
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.overline">@L["Levels"]</MudText>
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+                @foreach (var level in Display.EventLevels.Take(4))
+                {
+                    var selected = State.Levels.Contains(level);
+                    <MudChip T="string" Size="Size.Small" Variant="@(selected ? Variant.Filled : Variant.Outlined)" Color="@(selected ? Display.EventLevelColor(level) : Color.Default)"
+                             OnClick="@(() => Toggle(State.Levels, level))">@Display.EventLevelName(level)</MudChip>
+                }
+            </MudStack>
+        </MudStack>
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.overline">@L["Logs"]</MudText>
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+                @foreach (var log in new[] { "System", "Application", "Setup" })
+                {
+                    var selected = State.Logs.Contains(log);
+                    <MudChip T="string" Size="Size.Small" Variant="@(selected ? Variant.Filled : Variant.Outlined)" Color="@(selected ? Color.Primary : Color.Default)"
+                             OnClick="@(() => Toggle(State.Logs, log))">@(log == "Application" ? L["Application"] : log)</MudChip>
+                }
+            </MudStack>
+        </MudStack>
+        <MudSelect T="int" @bind-Value="State.MarginMinutes" Label="@L["Before and after the installation"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width: 240px">
+            @foreach (var minutes in new[] { 5, 15, 30, 60 })
+            {
+                <MudSelectItem T="int" Value="minutes">@L["± {0} min", minutes]</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ManageSearch" Disabled="@(State.Running || Startable.Count == 0)" OnClick="QueryAsync">
+            @(State.Running ? L["Querying …"] : L["Query"])
+        </MudButton>
+    </MudStack>
+    <MudText Typo="Typo.caption" Class="d-block mt-2">
+        @L["Reads the event logs of the target computers for the time of their installation, each by its own clock; nothing is stored."]
+        @if (Startable.Count > EventLogService.MaxComputers)
+        {
+            <span> @L["At most {0} computers per query: the failed ones first, then in the order they started.", EventLogService.MaxComputers]</span>
+        }
+    </MudText>
+</MudPaper>
+
+@if (State.Running)
+{
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+        <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+        <MudText Typo="Typo.body2">@L["The runners read the event logs on {0} computers …", Math.Min(Startable.Count, EventLogService.MaxComputers)]</MudText>
+    </MudStack>
+}
+else if (State.Targets.Count == 0)
+{
+    <MudText Typo="Typo.body2" Color="Color.Secondary">
+        @(Startable.Count == 0 ? L["No target computer has started yet."] : L["Nothing has been queried yet. \"Query\" reads the event logs on the target computers now."])
+    </MudText>
+}
+else
+{
+    <MudStack Spacing="1" Class="mb-3">
+        <MudText Typo="Typo.overline">@L["Target computers – click to filter"]</MudText>
+        <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+            @foreach (var target in State.Targets)
+            {
+                var selected = State.Computer == target.Computer;
+                if (!target.Outcome.Success)
+                {
+                    <MudTooltip Text="@target.Outcome.Error">
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" Icon="@Icons.Material.Filled.ErrorOutline">@target.Computer: @L["not read"]</MudChip>
+                    </MudTooltip>
+                    continue;
+                }
+                var entries = target.Outcome.Data!.Entries;
+                var errors = entries.Count(e => e.Level is EventLevel.Critical or EventLevel.Error);
+                var warnings = entries.Count(e => e.Level == EventLevel.Warning);
+                <MudChip T="string" Size="Size.Small" Variant="@(selected ? Variant.Filled : Variant.Outlined)" Color="@(selected ? Color.Primary : Color.Default)"
+                         OnClick="@(() => SelectComputer(target.Computer))" aria-pressed="@(selected.ToString().ToLowerInvariant())">
+                    @* Gewählt steht der Chip in der Primärfarbe; farbige Zähler wären darauf kaum lesbar. *@
+                    <b>@target.Computer</b>&nbsp;·&nbsp;<span style="@(selected ? "" : "color: var(--mud-palette-error)")">@L["{0} E", errors]</span>&nbsp;·&nbsp;<span style="@(selected ? "" : "color: var(--mud-palette-warning)")">@L["{0} W", warnings]</span>&nbsp;·&nbsp;@L["{0} total", entries.Count]
+                </MudChip>
+            }
+        </MudStack>
+        <MudText Typo="Typo.caption">
+            @L["queried {0}", Display.LocalTimeSeconds(State.QueriedUtc)]
+            @if (State.NotQueried > 0)
+            {
+                <span> · @L["{0} more target computers not queried (not started yet, no longer in the inventory or over the limit)", State.NotQueried]</span>
+            }
+        </MudText>
+        @foreach (var warning in State.Targets.Where(t => t.Outcome.Data is not null).SelectMany(t => t.Outcome.Data!.Warnings.Select(w => $"{t.Computer}: {w}")).Distinct())
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true">@warning</MudAlert>
+        }
+    </MudStack>
+
+    <MudPaper Outlined="true" Class="pa-3 mb-3">
+        <MudText Typo="Typo.subtitle2" Class="mb-1">@Title</MudText>
+        <div style="overflow-x: auto; padding-bottom: 4px">
+            <div class="event-timeline">
+                <div class="plot">
+                    @for (var v = 0; v <= Top; v += Math.Max(1, Top / 2))
+                    {
+                        <div class="grid-line" style="bottom: @Percent(v, Top)"><span>@v</span></div>
+                    }
+                    <div class="band" style="left: @X(0); width: calc(@X(BandEnd) - @X(0))"></div>
+                    <div class="band-label" style="left: @X(0)">@BandLabel</div>
+                    @if (Selected is { } single)
+                    {
+                        @foreach (var step in single.Steps)
+                        {
+                            var wide = (step.To - step.From) / Span >= 0.025;
+                            <div class="seg" style="left: @X(step.From); width: calc(@X(step.To) - @X(step.From) - 1px)" title="@($"{step.Label}: {Display.Offset(step.From)} – {Display.Offset(step.To)}")">@(wide ? step.Number.ToString() : "")</div>
+                        }
+                    }
+                    @foreach (var bucket in _buckets.Where(b => b.Total > 0))
+                    {
+                        var width = 100d / _buckets.Count;
+                        var css = State.Bucket is null ? "" : State.Bucket == bucket.Index ? " selected" : " dimmed";
+                        var label = $"{Display.Offset(bucket.From)} – {Display.Offset(bucket.From + _bucketSeconds)}: " + string.Join(", ", bucket.Counts.Where(c => c.Value > 0).Select(c => $"{c.Value} {Display.EventLevelName(c.Key)}"));
+                        <button type="button" class="@($"bar{css}")" title="@label" aria-label="@label" @onclick="@(() => SelectBucket(bucket.Index))"
+                                style="@($"left: calc({(bucket.Index * width).ToString(System.Globalization.CultureInfo.InvariantCulture)}% + 2px); width: calc({width.ToString(System.Globalization.CultureInfo.InvariantCulture)}% - 4px); height: {Percent(bucket.Total, Top)}")">
+                            @foreach (var level in new[] { EventLevel.Critical, EventLevel.Error, EventLevel.Warning, EventLevel.Information, EventLevel.Verbose }.Where(l => bucket.Counts[l] > 0))
+                            {
+                                <i class="@($"l{(int)level}")" style="flex: @bucket.Counts[level] 1 0"></i>
+                            }
+                        </button>
+                    }
+                </div>
+                <div class="axis">
+                    @foreach (var tick in Ticks)
+                    {
+                        <span style="left: @X(tick)">@(tick == 0 ? L["Installation start"] : Display.Offset(tick))</span>
+                    }
+                </div>
+            </div>
+        </div>
+        @if (Selected is { } chosen && chosen.Steps.Count > 0)
+        {
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="3" Class="mt-1">
+                @foreach (var step in chosen.Steps)
+                {
+                    <MudText Typo="Typo.caption"><b>@step.Number</b> @step.Name (@Display.Offset(step.From))</MudText>
+                }
+            </MudStack>
+        }
+        else if (State.Computer is null && State.Targets.Count > 1)
+        {
+            <MudText Typo="Typo.caption" Class="mt-1">@L["All computers together, each from the start of its own installation. Click a computer above to see its steps."]</MudText>
+        }
+    </MudPaper>
+
+    <EventTable Rows="_rows" ShowComputer="@(State.Computer is null && State.Targets.Count > 1)" ShowSinceStart="true">
+        <ToolbarContent>
+            @if (State.Bucket is { } index)
+            {
+                var from = _start + index * _bucketSeconds;
+                <MudChip T="string" Size="Size.Small" Color="Color.Primary" OnClose="@(() => SelectBucket(index))">@Display.Offset(from) – @Display.Offset(from + _bucketSeconds)</MudChip>
+            }
+        </ToolbarContent>
+    </EventTable>
+}
+
+@code {
+    [Parameter, EditorRequired] public Deployment Deployment { get; set; } = null!;
+    /// <summary>Hält die Deployment-Seite: MudTabs rendert nur den sichtbaren Reiter.</summary>
+    [Parameter, EditorRequired] public DeploymentEventsState State { get; set; } = new();
+
+    private sealed record Bucket(int Index, double From, Dictionary<EventLevel, int> Counts)
+    {
+        public int Total => Counts.Values.Sum();
+    }
+
+    private double _start;
+    private double _end;
+    private int _bucketSeconds = 60;
+    private List<Bucket> _buckets = [];
+    private List<EventRow> _allRows = [];
+    private List<EventRow> _rows = [];
+    /// <summary>Das Ergebnis, für das Zeilen und Balken berechnet sind; nur ein neues Ergebnis oder eine neue Auswahl rechnet neu.</summary>
+    private List<TargetEvents>? _calculatedFor;
+
+    /// <summary>Gestartete Zielrechner, die noch im Inventar sind: zuerst die fehlgeschlagenen, dann in der Reihenfolge ihres Starts.</summary>
+    private List<DeploymentTarget> Startable =>
+        [.. Deployment.Targets.Where(t => t.ComputerId is not null && t.StartedUtc is not null)
+            .OrderByDescending(t => t.Status == TargetStatus.Failed).ThenBy(t => t.StartedUtc)];
+
+    private TargetEvents? Selected => State.Computer is null ? null : State.Targets.FirstOrDefault(t => t.Computer == State.Computer);
+
+    private double Span => Math.Max(_end - _start, 1);
+    private double BandEnd => Selected?.DurationSeconds ?? State.Targets.Where(t => t.Outcome.Success).Select(t => t.DurationSeconds).DefaultIfEmpty(0).Max();
+    private int Top => Math.Max(4, (int)Math.Ceiling(_buckets.Select(b => b.Total).DefaultIfEmpty(0).Max() / 2d) * 2);
+
+    private IEnumerable<double> Ticks
+    {
+        get
+        {
+            var tick = DeploymentTimeline.TickSeconds(Span);
+            for (var t = Math.Ceiling(_start / tick) * tick; t <= _end; t += tick)
+                yield return t;
+        }
+    }
+
+    private string Title
+    {
+        get
+        {
+            var inside = _allRows.Count(r => r.SinceStart is { } s && s >= 0 && s <= BandEnd && (State.Computer is null || r.Computer == State.Computer));
+            return L["{0} events, {1} of them during the installation", _allRows.Count(r => State.Computer is null || r.Computer == State.Computer), inside];
+        }
+    }
+
+    private string BandLabel => Selected is { } single
+        ? L["Installation on {0}: {1} – {2}", single.Computer, Display.LocalTimeSeconds(single.StartUtc), Display.LocalTimeSeconds(single.StartUtc.AddSeconds(single.DurationSeconds))]
+        : L["Installation (longest {0})", Display.Offset(BandEnd).TrimStart('+')];
+
+    private string X(double seconds) => Percent(seconds - _start, Span);
+
+    private static string Percent(double value, double whole) =>
+        (Math.Clamp(value / whole, 0, 1) * 100).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_calculatedFor, State.Targets))
+            Recalculate();
+    }
+
+    private static void Toggle<T>(HashSet<T> set, T value)
+    {
+        if (!set.Remove(value))
+            set.Add(value);
+    }
+
+    private void SelectComputer(string computer)
+    {
+        State.Computer = State.Computer == computer ? null : computer;
+        State.Bucket = null;
+        Recalculate();
+    }
+
+    private void SelectBucket(int index)
+    {
+        State.Bucket = State.Bucket == index ? null : index;
+        Recalculate();
+    }
+
+    /// <summary>Zeilen, Zeitraum und Balken aus dem Ergebnis und der Auswahl.</summary>
+    private void Recalculate()
+    {
+        _calculatedFor = State.Targets;
+        var key = 0;
+        _allRows = [.. State.Targets.Where(t => t.Outcome.Data is not null).SelectMany(t => t.Outcome.Data!.Entries.Select(e =>
+        {
+            var since = (DeploymentTimeline.Utc(e.TimeUtc) - t.StartUtc).TotalSeconds;
+            return new EventRow(key++, e, t.Computer, since, DeploymentTimeline.StepAt(t.Steps, since)?.Label);
+        }))];
+        var margin = State.QueriedMarginMinutes * 60d;
+        _start = -margin;
+        _end = BandEnd + margin;
+        _bucketSeconds = DeploymentTimeline.BucketSeconds(Span);
+        var first = Math.Floor(_start / _bucketSeconds) * _bucketSeconds;
+        _start = first;
+        var count = (int)Math.Ceiling((_end - first) / _bucketSeconds);
+        _buckets = [.. Enumerable.Range(0, Math.Max(count, 1)).Select(i => new Bucket(i, first + i * _bucketSeconds, Display.EventLevels.ToDictionary(l => l, _ => 0)))];
+        _end = first + _buckets.Count * _bucketSeconds;
+        var inComputer = _allRows.Where(r => State.Computer is null || r.Computer == State.Computer).ToList();
+        foreach (var row in inComputer)
+            if (BucketOf(row) is { } index)
+                _buckets[index].Counts[row.Entry.Level]++;
+        _rows = State.Bucket is { } chosen ? [.. inComputer.Where(r => BucketOf(r) == chosen)] : inComputer;
+    }
+
+    private int? BucketOf(EventRow row)
+    {
+        if (row.SinceStart is not { } since)
+            return null;
+        var index = (int)Math.Floor((since - _start) / _bucketSeconds);
+        return index >= 0 && index < _buckets.Count ? index : null;
+    }
+
+    private async Task QueryAsync()
+    {
+        var chosen = Startable.Take(EventLogService.MaxComputers).ToList();
+        if (chosen.Count == 0 || !await Access.DemandOperatorAsync()
+            || !await Access.DemandComputersAsync(chosen.Select(t => t.ComputerId!.Value), id => chosen.First(t => t.ComputerId == id).ComputerName))
+            return;
+        if (State.Levels.Count == 0 || State.Logs.Count == 0)
+        {
+            Snackbar.Add(L["Choose at least one level and one log."], Severity.Warning);
+            return;
+        }
+        var now = DateTime.UtcNow;
+        var margin = TimeSpan.FromMinutes(State.MarginMinutes);
+        var plans = chosen.Select(t => (Target: t, Timeline: DeploymentTimeline.Of(t, now))).ToList();
+        var requests = plans.Select(p => (p.Target.ComputerId!.Value, EventLogService.Build(State.Logs, State.Levels, p.Timeline.StartUtc - margin,
+            p.Timeline.StartUtc.AddSeconds(p.Timeline.DurationSeconds) + margin, null, null, null, null, OperatorLimit, now))).ToList();
+
+        State.Running = true;
+        StateHasChanged();
+        try
+        {
+            await Audit.LogAsync(L["Event logs queried"], $"{string.Join(", ", chosen.Select(t => t.ComputerName))}: deployment #{Deployment.Id} · {EventLogService.Describe(requests[0].Item2, withTime: false)}");
+            var outcomes = await Events.QueryAsync(requests);
+            State.Targets = [.. plans.Select((p, i) => new TargetEvents(p.Target, p.Timeline.StartUtc, p.Timeline.DurationSeconds, p.Timeline.Steps, outcomes[i]))];
+            State.NotQueried = Deployment.Targets.Count - chosen.Count;
+            State.QueriedUtc = DateTime.UtcNow;
+            State.QueriedMarginMinutes = State.MarginMinutes;
+            State.Computer = null;
+            State.Bucket = null;
+        }
+        catch (ArgumentException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+        }
+        finally
+        {
+            State.Running = false;
+            Recalculate();
+        }
+    }
+
+    /// <summary>Je Rechner höchstens so viele Ereignisse; über eine Installation von Minuten reicht das weit.</summary>
+    private const int OperatorLimit = 500;
+}

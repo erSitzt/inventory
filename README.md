@@ -29,7 +29,7 @@ Every feature below comes with a picture of the page that belongs to it. The pic
   [Ready-made packages](#ready-made-packages)
 - [Deploying a package](#deploying-a-package) · [Pilot group first](#pilot-group-first) ·
   [Schedules and required deployments](#schedules-and-required-deployments) ·
-  [Remote command and remote access](#remote-command-and-remote-access)
+  [Remote command and remote access](#remote-command-and-remote-access) · [Event logs](#event-logs)
 - [Saved reports](#saved-reports) · [Alerts and notification channels](#alerts-and-notification-channels) ·
   [Licence counting](#licence-counting) · [Microsoft licensing](#microsoft-licensing) · [Audit trail](#audit-trail)
 
@@ -379,6 +379,26 @@ collection; a selection in the computer list comes along. It reaches the compute
 them, or with any stored ones chosen for this run ([as the credentials user](#account-for-agentless-access)). Per
 computer the *Remote access* menu offers Remote Assistance, shadowing a session, Remote Desktop and TeamViewer/AnyDesk
 ([details](#remote-access)).
+
+### Event logs
+
+![Event logs of a computer](docs/screenshots/en/computer-events.png)
+
+On the computer page, operators read the Windows event logs on request (tab *Events*): System and Application by
+default, also Setup, the Security log (administrators only) or any channel such as
+`Microsoft-Windows-PowerShell/Operational`, filtered by level, period, source, event ID and text. The runner reads them
+on the computer, over SMB, WinRM or the agent like every job, so no extra firewall rule is needed, and nothing is stored.
+The result is filtered and searched without a new query: levels as chips with their counts, a search over source, ID
+and text, sortable columns, and a click on a row shows the whole message.
+
+![Event logs of a deployment](docs/screenshots/en/deployment-events.png)
+
+On a deployment, the tab *Events* reads the target computers for the time of their installation, from 5 to 60 minutes
+before until as long after, each by its own clock. A timeline counts the events from the start of the installation;
+the target computers above it show their errors and warnings and filter with a click, and one selected computer shows
+its steps on the timeline. Each target computer also links to its own events during the installation. The API
+(`POST /api/computers/<id>/events`) and the MCP tool `query_event_log` (also with a deployment) run the same query, for
+questions like "which errors did deployment 39 leave in the event logs".
 
 ### Saved reports
 

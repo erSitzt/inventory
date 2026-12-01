@@ -113,7 +113,7 @@ else if (_computer.ReverseDnsMismatch)
     <MudAlert Severity="Severity.Info" Class="mb-4">@L["This computer has not been scanned yet."]</MudAlert>
 }
 
-<MudTabs Outlined="true" Border="true" TabPanelsClass="pt-4" ApplyEffectsToContainer="true">
+<MudTabs @ref="_tabs" Outlined="true" Border="true" TabPanelsClass="pt-4" ApplyEffectsToContainer="true">
     <MudTabPanel Text="@L["Overview"]">
         <MudGrid>
             <MudItem xs="12" md="6">
@@ -881,6 +881,12 @@ else if (_computer.ReverseDnsMismatch)
             <PluginContent Component="tab.Component" Parameters="@(new Dictionary<string, object> { ["ComputerId"] = Id })" />
         </MudTabPanel>
     }
+    @if (_operator && !_computer.IsMac)
+    {
+        <MudTabPanel ID="@("events")" Text="@L["Events"]">
+            <ComputerEvents ComputerId="_computer.Id" ComputerName="@_computer.Name" State="_events" FromUtc="EventsFrom" ToUtc="EventsTo" QueryOnStart="@(EventsFrom is not null)" />
+        </MudTabPanel>
+    }
     <MudTabPanel Text="@($"{L["History"]} ({_changes.Count})")">
         @if (_changes.Count == 0)
         {
@@ -907,6 +913,35 @@ else if (_computer.ReverseDnsMismatch)
     }
 
     [Parameter] public int Id { get; set; }
+
+    /// <summary>Reiter beim Öffnen, z. B. "events" aus dem Link eines Deployments.</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+    /// <summary>Zeitraum für den Reiter Ereignisse (UTC, ISO 8601); gesetzt, fragt er gleich ab.</summary>
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
+
+    private MudTabs? _tabs;
+    private bool _operator;
+    private ComputerEventsState _events = new();
+    private int _eventsFor;
+    private bool _tabActivated;
+
+    private DateTime? EventsFrom => ParseUtc(From);
+    private DateTime? EventsTo => ParseUtc(To);
+
+    private static DateTime? ParseUtc(string? value) =>
+        DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var parsed)
+            ? DateTime.SpecifyKind(parsed, DateTimeKind.Utc) : null;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Den Reiter erst wählen, wenn er gerendert ist; die Seite lädt den Rechner nach dem ersten Rendern.
+        if (!_tabActivated && _tabs is not null && _computer is not null && Tab == "events" && _operator && !_computer.IsMac)
+        {
+            _tabActivated = true;
+            await _tabs.ActivatePanelAsync("events");
+        }
+    }
 
     private async Task EditAsync()
     {
@@ -963,6 +998,7 @@ else if (_computer.ReverseDnsMismatch)
 
     protected override async Task OnInitializedAsync()
     {
+        _operator = await Access.IsOperatorAsync();
         foreach (var tab in PluginTabs)
             if (await Access.HasAsync(Inventory.Server.Plugins.PluginActions.Policy(tab.MinRole)))
                 _pluginTabs.Add(tab);
@@ -982,6 +1018,12 @@ else if (_computer.ReverseDnsMismatch)
 
     protected override async Task OnParametersSetAsync()
     {
+        // Ein anderer Rechner auf derselben Seite (Link von Rechner zu Rechner): dessen Ereignisse fangen leer an.
+        if (_eventsFor != Id)
+        {
+            _events = new();
+            _eventsFor = Id;
+        }
         await LoadCustomAsync();
         _computer = await ComputerService.GetDetailAsync(Id);
         _changes = await Store.ChangesAsync(Id);

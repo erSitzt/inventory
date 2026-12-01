@@ -82,5 +82,10 @@ namespace Inventory.Contracts
         public string Output { get; set; } = "";
         public string? Error { get; set; }
         public double DurationSeconds { get; set; }
+        /// <summary>
+        /// Beginn des Schritts nach der Uhr des Rechners, wie die Zeiten seiner Ereignisprotokolle; null bei übersprungenen
+        /// Schritten und bei Runnern, die das noch nicht melden.
+        /// </summary>
+        public DateTime? StartedUtc { get; set; }
     }
 }

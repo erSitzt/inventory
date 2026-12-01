@@ -1,0 +1,241 @@
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+@inject IJSRuntime Js
+@inject ISnackbar Snackbar
+
+@* Ergebnis einer Ereignisabfrage: Ebenen als Schnellfilter mit Zählern, Suche, Protokoll, sortierbare Spalten, aufklappbare Zeilen.
+   Gefiltert wird hier im Browser, ohne neue Abfrage. *@
+
+<MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="2" Class="mb-2">
+    @foreach (var level in Display.EventLevels.Where(l => Rows.Any(r => r.Entry.Level == l)))
+    {
+        var count = Searched.Count(r => r.Entry.Level == level);
+        var hidden = _hidden.Contains(level);
+        <MudChip T="string" Size="Size.Small" Color="@(hidden ? Color.Default : Display.EventLevelColor(level))" Variant="@(hidden ? Variant.Outlined : Variant.Text)"
+                 OnClick="@(() => Toggle(level))" aria-pressed="@((!hidden).ToString().ToLowerInvariant())">
+            @Display.EventLevelName(level): @count
+        </MudChip>
+    }
+    <MudTextField T="string" @bind-Value="_search" Placeholder="@L["Search in the results: source, ID or text"]" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                  Immediate="true" DebounceInterval="200" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 240px; max-width: 420px" />
+    @if (Logs.Count > 1)
+    {
+        <MudSelect T="string" @bind-Value="_log" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width: 220px" Label="@L["Log"]">
+            <MudSelectItem T="string" Value="@("")">@L["All logs"]</MudSelectItem>
+            @foreach (var log in Logs)
+            {
+                <MudSelectItem T="string" Value="@log">@log</MudSelectItem>
+            }
+        </MudSelect>
+    }
+    @ToolbarContent
+</MudStack>
+
+<div style="overflow-x: auto">
+    <MudSimpleTable Dense="true" Hover="true" Elevation="0" Class="event-table">
+        <thead>
+            <tr>
+                <th class="sortable" @onclick="@(() => Sort(Column.Level))">@L["Level"]@Arrow(Column.Level)</th>
+                @if (ShowComputer)
+                {
+                    <th class="sortable" @onclick="@(() => Sort(Column.Computer))">@L["Computer"]@Arrow(Column.Computer)</th>
+                }
+                <th class="sortable" @onclick="@(() => Sort(Column.Time))">@L["Time"]@Arrow(Column.Time)</th>
+                @if (ShowSinceStart)
+                {
+                    <th class="sortable" @onclick="@(() => Sort(Column.SinceStart))">@L["Since start"]@Arrow(Column.SinceStart)</th>
+                    <th>@L["Step"]</th>
+                }
+                <th class="sortable" @onclick="@(() => Sort(Column.Log))">@L["Log"]@Arrow(Column.Log)</th>
+                <th class="sortable" @onclick="@(() => Sort(Column.Source))">@L["Source"]@Arrow(Column.Source)</th>
+                <th class="sortable" @onclick="@(() => Sort(Column.Id))">ID@(Arrow(Column.Id))</th>
+                <th style="width: 100%">@L["Message"]</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Visible.Count == 0)
+            {
+                <tr><td colspan="@ColumnCount"><MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-2">@(Rows.Count == 0 ? L["No events match the query."] : L["No events match the filters and the search."])</MudText></td></tr>
+            }
+            @foreach (var row in Visible.Take(_limit))
+            {
+                var entry = row.Entry;
+                var open = _open == row.Key;
+                <tr @key="row.Key" class="@($"event-row{(open ? " open" : "")}")" tabindex="0" aria-expanded="@(open.ToString().ToLowerInvariant())"
+                    @onclick="@(() => ToggleOpen(row.Key))" @onkeydown="@(e => OnKey(e, row.Key))">
+                    <td><MudChip T="string" Size="Size.Small" Color="@Display.EventLevelColor(entry.Level)" Variant="Variant.Text" Class="ma-0">@Display.EventLevelName(entry.Level)</MudChip></td>
+                    @if (ShowComputer)
+                    {
+                        <td class="nowrap"><b>@row.Computer</b></td>
+                    }
+                    <td class="nowrap">@Display.LocalTimeSeconds(entry.TimeUtc)</td>
+                    @if (ShowSinceStart)
+                    {
+                        <td class="nowrap">@(row.SinceStart is { } since ? Display.Offset(since) : "–")</td>
+                        <td class="nowrap"><MudText Typo="Typo.caption">@(row.Step ?? "–")</MudText></td>
+                    }
+                    <td class="nowrap">@entry.Log</td>
+                    <td class="nowrap"><b>@Highlight(entry.Source)</b></td>
+                    <td class="nowrap">@Highlight(entry.EventId.ToString())</td>
+                    <td class="event-message">@Highlight(FirstLine(entry.Message))</td>
+                </tr>
+                @if (open)
+                {
+                    <tr @key="@($"{row.Key}-detail")">
+                        <td colspan="@ColumnCount" class="event-detail">
+                            <pre class="run-output mb-2">@Highlight(entry.Message ?? L["(no message)"])</pre>
+                            <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="2">
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(entry))">@L["Copy"]</MudButton>
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => _search = $"{entry.Source} {entry.EventId}")">@L["Only {0} {1}", entry.Source, entry.EventId]</MudButton>
+                                <MudText Typo="Typo.caption">@entry.Log · @L["record {0}", entry.RecordId?.ToString() ?? "–"]</MudText>
+                            </MudStack>
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </MudSimpleTable>
+</div>
+<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-2">
+    <MudText Typo="Typo.caption">@L["{0} of {1} shown", Math.Min(_limit, Visible.Count), Rows.Count]</MudText>
+    @if (Visible.Count > _limit)
+    {
+        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => _limit = int.MaxValue)">@L["Show all {0}", Visible.Count]</MudButton>
+    }
+    <MudSpacer />
+    <MudText Typo="Typo.caption">@L["Click a row for the whole message."]</MudText>
+</MudStack>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<EventRow> Rows { get; set; } = [];
+    [Parameter] public bool ShowComputer { get; set; }
+    [Parameter] public bool ShowSinceStart { get; set; }
+    /// <summary>Weitere Bedienelemente in der Leiste über der Tabelle, z. B. die Auswahl eines Zeitabschnitts.</summary>
+    [Parameter] public RenderFragment? ToolbarContent { get; set; }
+
+    /// <summary>So viele Zeilen zeigt die Tabelle zuerst; bei tausend Ereignissen bliebe die Seite sonst lange stehen.</summary>
+    private const int FirstRows = 200;
+
+    private enum Column { Level, Computer, Time, SinceStart, Log, Source, Id }
+
+    private readonly HashSet<EventLevel> _hidden = [];
+    private string? _search;
+    private string _log = "";
+    private Column _sort = Column.Time;
+    private bool _descending = true;
+    private int? _open;
+    private int _limit = FirstRows;
+    private IReadOnlyList<EventRow>? _shownRows;
+
+    private int ColumnCount => 6 + (ShowComputer ? 1 : 0) + (ShowSinceStart ? 2 : 0);
+
+    private List<string> Logs => [.. Rows.Select(r => r.Entry.Log).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
+
+    protected override void OnParametersSet()
+    {
+        // Neues Ergebnis: wieder mit den ersten Zeilen beginnen; Filter und Suche bleiben.
+        if (!ReferenceEquals(_shownRows, Rows))
+        {
+            _shownRows = Rows;
+            _limit = FirstRows;
+            _open = null;
+            if (_log.Length > 0 && !Logs.Contains(_log, StringComparer.OrdinalIgnoreCase))
+                _log = "";
+        }
+    }
+
+    /// <summary>Nach Suche und Protokoll gefiltert, aber noch alle Ebenen: daraus zählen die Ebenen-Chips.</summary>
+    private IEnumerable<EventRow> Searched => Rows.Where(r =>
+        (_log.Length == 0 || string.Equals(r.Entry.Log, _log, StringComparison.OrdinalIgnoreCase))
+        && (string.IsNullOrWhiteSpace(_search) || Matches(r, _search.Trim())));
+
+    private List<EventRow> Visible
+    {
+        get
+        {
+            var rows = Searched.Where(r => !_hidden.Contains(r.Entry.Level));
+            IOrderedEnumerable<EventRow> sorted = _sort switch
+            {
+                Column.Level => Order(rows, r => r.Entry.Level),
+                Column.Computer => Order(rows, r => r.Computer ?? "", StringComparer.OrdinalIgnoreCase),
+                Column.SinceStart => Order(rows, r => r.SinceStart ?? double.MinValue),
+                Column.Log => Order(rows, r => r.Entry.Log, StringComparer.OrdinalIgnoreCase),
+                Column.Source => Order(rows, r => r.Entry.Source, StringComparer.OrdinalIgnoreCase),
+                Column.Id => Order(rows, r => r.Entry.EventId),
+                _ => Order(rows, r => r.Entry.TimeUtc),
+            };
+            return [.. sorted.ThenByDescending(r => r.Entry.TimeUtc).ThenByDescending(r => r.Entry.RecordId)];
+        }
+    }
+
+    private IOrderedEnumerable<EventRow> Order<TKey>(IEnumerable<EventRow> rows, Func<EventRow, TKey> key, IComparer<TKey>? comparer = null) =>
+        _descending ? rows.OrderByDescending(key, comparer) : rows.OrderBy(key, comparer);
+
+    private static bool Matches(EventRow row, string search) =>
+        $"{row.Entry.Source} {row.Entry.EventId} {row.Computer} {row.Entry.Message}".Contains(search, StringComparison.OrdinalIgnoreCase);
+
+    private void Toggle(EventLevel level)
+    {
+        if (!_hidden.Remove(level))
+            _hidden.Add(level);
+    }
+
+    private void Sort(Column column)
+    {
+        // Zeit und Abstand zuerst absteigend (neueste zuerst), alles andere aufsteigend.
+        _descending = _sort == column ? !_descending : column is Column.Time or Column.SinceStart;
+        _sort = column;
+    }
+
+    private string Arrow(Column column) => _sort != column ? "" : _descending ? " ▼" : " ▲";
+
+    private void ToggleOpen(int key) => _open = _open == key ? null : key;
+
+    private void OnKey(KeyboardEventArgs e, int key)
+    {
+        if (e.Key == "Enter")
+            ToggleOpen(key);
+    }
+
+    private static string FirstLine(string? message) => message?.Split('\n', 2)[0].Trim() ?? "–";
+
+    /// <summary>Markiert die Suchtreffer; Blazor maskiert die Teile selbst.</summary>
+    private RenderFragment Highlight(string text) => builder =>
+    {
+        var search = _search?.Trim();
+        if (string.IsNullOrEmpty(search))
+        {
+            builder.AddContent(0, text);
+            return;
+        }
+        var position = 0;
+        while (position < text.Length)
+        {
+            var hit = text.IndexOf(search, position, StringComparison.OrdinalIgnoreCase);
+            if (hit < 0)
+            {
+                builder.AddContent(0, text[position..]);
+                break;
+            }
+            builder.AddContent(1, text[position..hit]);
+            builder.OpenElement(2, "mark");
+            builder.AddContent(3, text.Substring(hit, search.Length));
+            builder.CloseElement();
+            position = hit + search.Length;
+        }
+    };
+
+    private async Task CopyAsync(EventEntry entry)
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText",
+                $"{Display.LocalTimeSeconds(entry.TimeUtc)} {Display.EventLevelName(entry.Level)} {entry.Log} {entry.Source} {entry.EventId}{Environment.NewLine}{entry.Message}");
+            Snackbar.Add(L["Copied."], Severity.Success);
+        }
+        catch (JSException)
+        {
+            Snackbar.Add(L["The browser does not allow copying here."], Severity.Warning);
+        }
+    }
+}

@@ -125,6 +125,9 @@
   <data name="(domain)" xml:space="preserve">
     <value>(Domäne)</value>
   </data>
+  <data name="(no message)" xml:space="preserve">
+    <value>(keine Meldung)</value>
+  </data>
   <data name="(not signed in)" xml:space="preserve">
     <value>(ohne Anmeldung)</value>
   </data>
@@ -500,6 +503,9 @@
   <data name='Administrators can limit the map to the relevant networks ("Relevant networks"); home networks of notebooks then only count under "Home and other networks", and traceroute and the gateway check stay inside.' xml:space="preserve">
     <value>Administratoren können die Karte auf die relevanten Netze beschränken („Relevante Netze“); Heimnetze der Notebooks zählen dann nur gesammelt unter „Heim- und Fremdnetze“, und Traceroute und Gateway-Prüfung bleiben innerhalb.</value>
   </data>
+  <data name="administrators only" xml:space="preserve">
+    <value>nur Administratoren</value>
+  </data>
   <data name="Adopt new versions automatically" xml:space="preserve">
     <value>Neue Versionen automatisch übernehmen</value>
   </data>
@@ -608,6 +614,9 @@
   <data name="All computers Inventory knows, with reachability, last scan and security indicators." xml:space="preserve">
     <value>Alle Rechner, die Inventory kennt, mit Erreichbarkeit, letztem Scan und Sicherheitsampel.</value>
   </data>
+  <data name="All computers together, each from the start of its own installation. Click a computer above to see its steps." xml:space="preserve">
+    <value>Alle Rechner zusammen, jeder ab dem Start seiner eigenen Installation. Ein Klick auf einen Rechner oben zeigt seine Schritte.</value>
+  </data>
   <data name="All data of this installation is replaced by the export of {0}. Changes made here until the restart are lost. Continue?" xml:space="preserve">
     <value>Alle Daten dieser Installation werden durch den Export von {0} ersetzt. Änderungen, die hier bis zum Neustart gemacht werden, gehen verloren. Fortfahren?</value>
   </data>
@@ -637,6 +646,9 @@
   </data>
   <data name="All installations (CSV)" xml:space="preserve">
     <value>Alle Installationen (CSV)</value>
+  </data>
+  <data name="All logs" xml:space="preserve">
+    <value>Alle Protokolle</value>
   </data>
   <data name="all pending updates" xml:space="preserve">
     <value>alle ausstehenden Updates</value>
@@ -803,6 +815,9 @@
   <data name="Apple" xml:space="preserve">
     <value>Apple</value>
   </data>
+  <data name="Application" xml:space="preserve">
+    <value>Anwendung</value>
+  </data>
   <data name="Application (client) ID" xml:space="preserve">
     <value>Anwendungs-ID (Client)</value>
   </data>
@@ -911,11 +926,17 @@
   <data name="At least {0} cores per server, in packs of {1}: {2} cores." xml:space="preserve">
     <value>Mindestens {0} Kerne je Server, in Paketen zu {1}: {2} Kerne.</value>
   </data>
+  <data name="At most" xml:space="preserve">
+    <value>Höchstens</value>
+  </data>
   <data name="At most this many updates per run" xml:space="preserve">
     <value>Höchstens so viele Updates je Lauf</value>
   </data>
   <data name="At most {0} computers per query." xml:space="preserve">
     <value>Höchstens {0} Rechner je Abfrage.</value>
+  </data>
+  <data name="At most {0} computers per query: the failed ones first, then in the order they started." xml:space="preserve">
+    <value>Höchstens {0} Rechner je Abfrage: zuerst die fehlgeschlagenen, dann in der Reihenfolge ihres Starts.</value>
   </data>
   <data name="At most {0} event IDs per query." xml:space="preserve">
     <value>Höchstens {0} Ereignis-IDs je Abfrage.</value>
@@ -997,6 +1018,9 @@
   </data>
   <data name='Before the first step the logged-on user is asked whether the installation may start now. "No" postpones it; once the postponements are used up, a notice appears and the installation starts. Without an answer it starts after {0} minutes; if nobody is logged on, it starts at once. Not over WinRM.' xml:space="preserve">
     <value>Vor dem ersten Schritt wird der angemeldete Benutzer gefragt, ob die Installation jetzt starten darf. „Nein“ verschiebt sie; ist das Verschieben aufgebraucht, erscheint ein Hinweis und die Installation beginnt. Ohne Antwort startet sie nach {0} Minuten; ist niemand angemeldet, sofort. Nicht über WinRM.</value>
+  </data>
+  <data name="Before and after the installation" xml:space="preserve">
+    <value>Vor und nach der Installation</value>
   </data>
   <data name="Between 1 and {0} addresses." xml:space="preserve">
     <value>Zwischen 1 und {0} Adressen.</value>
@@ -1163,6 +1187,15 @@
   <data name="Choose a certificate from the certificate store." xml:space="preserve">
     <value>Wählen Sie ein Zertifikat aus dem Zertifikatspeicher.</value>
   </data>
+  <data name="Choose at least one level and one log." xml:space="preserve">
+    <value>Mindestens eine Ebene und ein Protokoll wählen.</value>
+  </data>
+  <data name="Choose at least one level." xml:space="preserve">
+    <value>Mindestens eine Ebene wählen.</value>
+  </data>
+  <data name="Choose at least one log." xml:space="preserve">
+    <value>Mindestens ein Protokoll wählen.</value>
+  </data>
   <data name="Choose export file" xml:space="preserve">
     <value>Exportdatei auswählen</value>
   </data>
@@ -1183,6 +1216,9 @@
   </data>
   <data name="Classification" xml:space="preserve">
     <value>Klassifizierung</value>
+  </data>
+  <data name="Click a row for the whole message." xml:space="preserve">
+    <value>Ein Klick auf eine Zeile zeigt die ganze Meldung.</value>
   </data>
   <data name="Click the frame to fold the subnet" xml:space="preserve">
     <value>Klick auf den Rahmen klappt das Subnetz zu</value>
@@ -2282,6 +2318,9 @@
   <data name="Error" xml:space="preserve">
     <value>Fehler</value>
   </data>
+  <data name="Event IDs" xml:space="preserve">
+    <value>Ereignis-IDs</value>
+  </data>
   <data name="Event IDs are numbers from 0 to 65535." xml:space="preserve">
     <value>Ereignis-IDs sind Zahlen von 0 bis 65535.</value>
   </data>
@@ -2291,8 +2330,17 @@
   <data name="Event logs are queried on the computer page, through the API or MCP, not with a package step." xml:space="preserve">
     <value>Ereignisprotokolle fragt man auf der Rechnerseite, über die API oder per MCP ab, nicht mit einem Paketschritt.</value>
   </data>
+  <data name="Event logs of this computer during the installation" xml:space="preserve">
+    <value>Ereignisprotokolle dieses Rechners während der Installation</value>
+  </data>
+  <data name="Event logs queried" xml:space="preserve">
+    <value>Ereignisprotokolle abgefragt</value>
+  </data>
   <data name="Event logs queried via API" xml:space="preserve">
     <value>Ereignisprotokolle über die API abgefragt</value>
+  </data>
+  <data name="Events" xml:space="preserve">
+    <value>Ereignisse</value>
   </data>
   <data name="Every computer with its status and inventory. Start here: add computers or import them from Active Directory, then scan them." xml:space="preserve">
     <value>Jeder Rechner mit Status und Inventar. Hier geht es los: Rechner anlegen oder aus dem Active Directory importieren und dann scannen.</value>
@@ -2651,11 +2699,17 @@
   <data name="from {0}, exported {1}, version {2}" xml:space="preserve">
     <value>von {0}, exportiert {1}, Version {2}</value>
   </data>
+  <data name="From – to …" xml:space="preserve">
+    <value>Von – bis …</value>
+  </data>
   <data name="Fulfilled" xml:space="preserve">
     <value>Erfüllt</value>
   </data>
   <data name="Full rights on the computer, but no access to a user's profile and settings." xml:space="preserve">
     <value>Volle Rechte auf dem Rechner, aber kein Zugriff auf Profil und Einstellungen eines Benutzers.</value>
+  </data>
+  <data name="Further logs" xml:space="preserve">
+    <value>Weitere Protokolle</value>
   </data>
   <data name="Gatekeeper" xml:space="preserve">
     <value>Gatekeeper</value>
@@ -2987,6 +3041,9 @@
   <data name="incompatible" xml:space="preserve">
     <value>inkompatibel</value>
   </data>
+  <data name="Information" xml:space="preserve">
+    <value>Information</value>
+  </data>
   <data name="Install" xml:space="preserve">
     <value>Installieren</value>
   </data>
@@ -3058,6 +3115,15 @@
   </data>
   <data name="Installation" xml:space="preserve">
     <value>Installation</value>
+  </data>
+  <data name="Installation (longest {0})" xml:space="preserve">
+    <value>Installation (längste {0})</value>
+  </data>
+  <data name="Installation on {0}: {1} – {2}" xml:space="preserve">
+    <value>Installation auf {0}: {1} – {2}</value>
+  </data>
+  <data name="Installation start" xml:space="preserve">
+    <value>Start</value>
   </data>
   <data name="Installation:" xml:space="preserve">
     <value>Installation:</value>
@@ -3392,6 +3458,12 @@
   <data name="Let's Encrypt has not issued a certificate yet." xml:space="preserve">
     <value>Let's Encrypt hat noch kein Zertifikat ausgestellt.</value>
   </data>
+  <data name="Level" xml:space="preserve">
+    <value>Ebene</value>
+  </data>
+  <data name="Levels" xml:space="preserve">
+    <value>Ebenen</value>
+  </data>
   <data name="Licence" xml:space="preserve">
     <value>Lizenz</value>
   </data>
@@ -3542,6 +3614,9 @@
   <data name="Location" xml:space="preserve">
     <value>Standort</value>
   </data>
+  <data name="Log" xml:space="preserve">
+    <value>Protokoll</value>
+  </data>
   <data name="Log: {0}" xml:space="preserve">
     <value>Protokoll: {0}</value>
   </data>
@@ -3559,6 +3634,9 @@
   </data>
   <data name="Logon failed – user name or password wrong, account locked or disabled" xml:space="preserve">
     <value>Anmeldung fehlgeschlagen – Benutzername oder Passwort falsch, Konto gesperrt oder deaktiviert</value>
+  </data>
+  <data name="Logs" xml:space="preserve">
+    <value>Protokolle</value>
   </data>
   <data name="Longest active hours (hours)" xml:space="preserve">
     <value>Längste Nutzungszeit (Stunden)</value>
@@ -3692,6 +3770,9 @@
   <data name="Memory slots" xml:space="preserve">
     <value>Speichersteckplätze</value>
   </data>
+  <data name="Message" xml:space="preserve">
+    <value>Meldung</value>
+  </data>
   <data name="Message for logged-on users" xml:space="preserve">
     <value>Hinweis für angemeldete Benutzer</value>
   </data>
@@ -3790,6 +3871,9 @@
   </data>
   <data name="Names as DISM lists them (dism /online /get-features), separated by commas." xml:space="preserve">
     <value>Namen, wie DISM sie auflistet (dism /online /get-features), durch Komma getrennt.</value>
+  </data>
+  <data name="Names as in the Event Viewer, separated by commas" xml:space="preserve">
+    <value>Namen wie in der Ereignisanzeige, durch Kommas getrennt</value>
   </data>
   <data name="Need" xml:space="preserve">
     <value>Bedarf</value>
@@ -4022,6 +4106,12 @@
   <data name="No entries yet. Sign-ins, commands, deployments, scans and changes to credentials, packages, collections, schedules and settings are logged." xml:space="preserve">
     <value>Noch keine Einträge. Protokolliert werden Anmeldungen, Befehle, Deployments, Scans sowie Änderungen an Zugangsdaten, Paketen, Sammlungen, Zeitplänen und Einstellungen.</value>
   </data>
+  <data name="No events match the filters and the search." xml:space="preserve">
+    <value>Keine Ereignisse passen zu Filtern und Suche.</value>
+  </data>
+  <data name="No events match the query." xml:space="preserve">
+    <value>Keine Ereignisse passen zur Abfrage.</value>
+  </data>
   <data name="No files." xml:space="preserve">
     <value>Keine Dateien.</value>
   </data>
@@ -4141,6 +4231,9 @@
   </data>
   <data name="No subnets yet. Add one; the inventory suggests the networks it already knows." xml:space="preserve">
     <value>Noch keine Subnetze. Legen Sie eins an; das Inventar schlägt die Netze vor, die es schon kennt.</value>
+  </data>
+  <data name="No target computer has started yet." xml:space="preserve">
+    <value>Noch kein Zielrechner hat begonnen.</value>
   </data>
   <data name="No target computers selected." xml:space="preserve">
     <value>Keine Zielrechner ausgewählt.</value>
@@ -4271,6 +4364,9 @@
   <data name="Not inventoried" xml:space="preserve">
     <value>Nicht inventarisiert</value>
   </data>
+  <data name="not read" xml:space="preserve">
+    <value>nicht gelesen</value>
+  </data>
   <data name="not ready" xml:space="preserve">
     <value>nicht bereit</value>
   </data>
@@ -4306,6 +4402,12 @@
   </data>
   <data name="Nothing happens? Set up the launcher / show commands …" xml:space="preserve">
     <value>Passiert nichts? Starter einrichten / Befehle anzeigen …</value>
+  </data>
+  <data name="Nothing has been queried yet. &quot;Query&quot; reads the event logs on the computer now; nothing is stored." xml:space="preserve">
+    <value>Noch nichts abgefragt. „Abfragen“ liest die Ereignisprotokolle jetzt auf dem Rechner; gespeichert wird nichts.</value>
+  </data>
+  <data name="Nothing has been queried yet. &quot;Query&quot; reads the event logs on the target computers now." xml:space="preserve">
+    <value>Noch nichts abgefragt. „Abfragen“ liest die Ereignisprotokolle jetzt auf den Zielrechnern.</value>
   </data>
   <data name="Nothing runs on computers that are offline; they show an error instead." xml:space="preserve">
     <value>Auf Rechnern, die offline sind, läuft nichts; sie zeigen stattdessen einen Fehler.</value>
@@ -4510,6 +4612,9 @@
   </data>
   <data name="Only within the maintenance window (computers outside wait until it opens)" xml:space="preserve">
     <value>Nur im Wartungsfenster (Rechner außerhalb warten, bis es beginnt)</value>
+  </data>
+  <data name="Only {0} {1}" xml:space="preserve">
+    <value>Nur {0} {1}</value>
   </data>
   <data name="Open" xml:space="preserve">
     <value>Öffnen Sie</value>
@@ -4795,6 +4900,15 @@
   </data>
   <data name="Passwords are stored encrypted and never shown again." xml:space="preserve">
     <value>Kennwörter werden verschlüsselt gespeichert und nie wieder angezeigt.</value>
+  </data>
+  <data name="Past 24 hours" xml:space="preserve">
+    <value>Letzte 24 Stunden</value>
+  </data>
+  <data name="Past 7 days" xml:space="preserve">
+    <value>Letzte 7 Tage</value>
+  </data>
+  <data name="Past hour" xml:space="preserve">
+    <value>Letzte Stunde</value>
   </data>
   <data name="Paste a table with the columns {0}; separated by semicolon, comma or tab. Product is the key or the name from the list of products, quantity is cores or licences. Entries are added to the existing stock." xml:space="preserve">
     <value>Eine Tabelle mit den Spalten {0} einfügen, getrennt durch Semikolon, Komma oder Tabulator. Produkt ist der Schlüssel oder der Name aus der Produktliste, Menge sind Kerne oder Lizenzen. Die Einträge kommen zum vorhandenen Bestand hinzu.</value>
@@ -5183,6 +5297,18 @@
   <data name="Quantity" xml:space="preserve">
     <value>Menge</value>
   </data>
+  <data name="queried {0}" xml:space="preserve">
+    <value>abgefragt {0}</value>
+  </data>
+  <data name="queried {0} in {1} s" xml:space="preserve">
+    <value>abgefragt {0} in {1} s</value>
+  </data>
+  <data name="Query" xml:space="preserve">
+    <value>Abfragen</value>
+  </data>
+  <data name="Querying …" xml:space="preserve">
+    <value>Wird abgefragt …</value>
+  </data>
   <data name="queued" xml:space="preserve">
     <value>wartet</value>
   </data>
@@ -5206,6 +5332,9 @@
   </data>
   <data name="Reads hosts, the pool and virtual machines from the XCP-ng pool master through the XAPI, read-only, and matches the virtual machines to the inventoried computers." xml:space="preserve">
     <value>Liest Hosts, den Pool und virtuelle Maschinen vom XCP-ng-Pool-Master über die XAPI, nur lesend, und ordnet die virtuellen Maschinen den inventarisierten Rechnern zu.</value>
+  </data>
+  <data name="Reads the event logs of the target computers for the time of their installation, each by its own clock; nothing is stored." xml:space="preserve">
+    <value>Liest die Ereignisprotokolle der Zielrechner für den Zeitraum ihrer Installation, jeweils nach der Uhr des Rechners; gespeichert wird nichts.</value>
   </data>
   <data name="ready" xml:space="preserve">
     <value>bereit</value>
@@ -5296,6 +5425,9 @@
   </data>
   <data name='Record the stock under "Stock" by hand or import it as CSV; Software Assurance allows licensing per VM.' xml:space="preserve">
     <value>Den Bestand unter „Bestand“ von Hand erfassen oder als CSV importieren; Software Assurance erlaubt die Lizenzierung je VM.</value>
+  </data>
+  <data name="record {0}" xml:space="preserve">
+    <value>Datensatz {0}</value>
   </data>
   <data name="Redirect browsers from HTTP to HTTPS" xml:space="preserve">
     <value>Browser von HTTP auf HTTPS umleiten</value>
@@ -5963,6 +6095,9 @@
   <data name="Search by computer, program or user; the same history is on each computer's &quot;History&quot; tab." xml:space="preserve">
     <value>Nach Rechner, Programm oder Benutzer suchen; derselbe Verlauf steht im Reiter „Verlauf“ jedes Rechners.</value>
   </data>
+  <data name="Search in the results: source, ID or text" xml:space="preserve">
+    <value>In den Ergebnissen suchen: Quelle, ID oder Text</value>
+  </data>
   <data name="Search index: {0} programs with an unattended installer" xml:space="preserve">
     <value>Suchindex: {0} Programme mit unbeaufsichtigt installierbarem Setup</value>
   </data>
@@ -6203,6 +6338,9 @@
   <data name="Show all computers" xml:space="preserve">
     <value>Alle Rechner zeigen</value>
   </data>
+  <data name="Show all {0}" xml:space="preserve">
+    <value>Alle {0} zeigen</value>
+  </data>
   <data name="Show computers individually" xml:space="preserve">
     <value>Rechner einzeln zeigen</value>
   </data>
@@ -6268,6 +6406,9 @@
   </data>
   <data name="Simulation mode: no real access to target computers takes place." xml:space="preserve">
     <value>Simulationsmodus: Es finden keine echten Zugriffe auf Zielrechner statt.</value>
+  </data>
+  <data name="Since start" xml:space="preserve">
+    <value>Seit Start</value>
   </data>
   <data name="since {0}" xml:space="preserve">
     <value>seit {0}</value>
@@ -6470,6 +6611,9 @@
   <data name="stays provisioned for new users" xml:space="preserve">
     <value>bleibt für neue Benutzer bereitgestellt</value>
   </data>
+  <data name="Step" xml:space="preserve">
+    <value>Schritt</value>
+  </data>
   <data name="Step name" xml:space="preserve">
     <value>Name des Schritts</value>
   </data>
@@ -6656,11 +6800,17 @@
   <data name="Target" xml:space="preserve">
     <value>Ziel</value>
   </data>
+  <data name="Target computers" xml:space="preserve">
+    <value>Zielrechner</value>
+  </data>
   <data name="Target computers ({0} of {1} selected)" xml:space="preserve">
     <value>Zielrechner ({0} von {1} ausgewählt)</value>
   </data>
   <data name="Target computers ({0})" xml:space="preserve">
     <value>Zielrechner ({0})</value>
+  </data>
+  <data name="Target computers – click to filter" xml:space="preserve">
+    <value>Zielrechner – Klick filtert</value>
   </data>
   <data name="Target group" xml:space="preserve">
     <value>Zielgruppe</value>
@@ -6688,6 +6838,9 @@
   </data>
   <data name='Test message sent via "{0}".' xml:space="preserve">
     <value>Testnachricht über „{0}“ gesendet.</value>
+  </data>
+  <data name="Text in the message" xml:space="preserve">
+    <value>Text in der Meldung</value>
   </data>
   <data name="That is who had an interactive session (console or Remote Desktop) on the most days during scans of the last {0} days. Accounts stored as credentials never count; services and scheduled tasks do not either." xml:space="preserve">
     <value>Das ist, wer bei Scans der letzten {0} Tage an den meisten Tagen eine interaktive Sitzung hatte (Konsole oder Remotedesktop). Als Zugangsdaten hinterlegte Konten zählen nie, Dienste und geplante Aufgaben ebenso wenig.</value>
@@ -7079,6 +7232,12 @@
   <data name="The runner on {0} exited without delivering a result (exit code {1}). Possible causes: .NET Framework 4.8 is missing, or antivirus or AppLocker blocks execution." xml:space="preserve">
     <value>Der Runner auf {0} wurde beendet, ohne ein Ergebnis zu liefern (Exitcode {1}). Mögliche Ursachen: .NET Framework 4.8 fehlt, Virenscanner oder AppLocker blockiert die Ausführung.</value>
   </data>
+  <data name="The runner reads the event logs on {0} …" xml:space="preserve">
+    <value>Der Runner liest die Ereignisprotokolle auf {0} …</value>
+  </data>
+  <data name="The runners read the event logs on {0} computers …" xml:space="preserve">
+    <value>Die Runner lesen die Ereignisprotokolle auf {0} Rechnern …</value>
+  </data>
   <data name="The scan returned no data" xml:space="preserve">
     <value>Der Scan lieferte keine Daten</value>
   </data>
@@ -7226,6 +7385,9 @@
   <data name="The winget repository only lists the current version." xml:space="preserve">
     <value>Im winget-Repository ist nur die aktuelle Version geführt.</value>
   </data>
+  <data name="There are more matching events than shown. Narrow the period or the levels, or raise &quot;At most&quot;." xml:space="preserve">
+    <value>Es gibt mehr passende Ereignisse als angezeigt. Zeitraum oder Ebenen eingrenzen oder „Höchstens“ erhöhen.</value>
+  </data>
   <data name="There is no newer version with a setup." xml:space="preserve">
     <value>Es liegt keine neuere Version mit Setup vor.</value>
   </data>
@@ -7336,6 +7498,9 @@
   </data>
   <data name="TLS certificate" xml:space="preserve">
     <value>TLS-Zertifikat</value>
+  </data>
+  <data name="To" xml:space="preserve">
+    <value>Bis</value>
   </data>
   <data name="To install the agent without the server reaching the computers (no ADMIN$, no remote service), distribute the agent setup yourself: unpack it to a share and run Install-Agent.cmd as a computer startup script of a group policy or through your software distribution. Save the server address first. The setup contains the enrollment secret – make the share readable only for the computers that need it." xml:space="preserve">
     <value>Um den Agenten zu installieren, ohne dass der Server die Rechner erreicht (kein ADMIN$, kein Dienst aus der Ferne), verteilen Sie das Agent-Setup selbst: auf eine Freigabe entpacken und Install-Agent.cmd als Computer-Startskript einer Gruppenrichtlinie oder über Ihre Softwareverteilung ausführen. Speichern Sie zuerst die Server-Adresse. Das Setup enthält das Anmeldegeheimnis – machen Sie die Freigabe nur für die Rechner lesbar, die es brauchen.</value>
@@ -7702,6 +7867,9 @@
   </data>
   <data name="vendor-specific" xml:space="preserve">
     <value>herstellereigen</value>
+  </data>
+  <data name="Verbose" xml:space="preserve">
+    <value>Ausführlich</value>
   </data>
   <data name="Verify after the installation" xml:space="preserve">
     <value>Nach der Installation prüfen</value>
@@ -8450,8 +8618,17 @@
   <data name="{0} disabled" xml:space="preserve">
     <value>{0} deaktiviert</value>
   </data>
+  <data name="{0} E" xml:space="preserve">
+    <value>{0} F</value>
+  </data>
   <data name="{0} entries read, {1} lines skipped." xml:space="preserve">
     <value>{0} Einträge gelesen, {1} Zeilen ausgelassen.</value>
+  </data>
+  <data name="{0} events" xml:space="preserve">
+    <value>{0} Ereignisse</value>
+  </data>
+  <data name="{0} events, {1} of them during the installation" xml:space="preserve">
+    <value>{0} Ereignisse, davon {1} während der Installation</value>
   </data>
   <data name="{0} excluded" xml:space="preserve">
     <value>{0} ausgeschlossen</value>
@@ -8507,6 +8684,9 @@
   <data name="{0} missing" xml:space="preserve">
     <value>{0} fehlen</value>
   </data>
+  <data name="{0} more target computers not queried (not started yet, no longer in the inventory or over the limit)" xml:space="preserve">
+    <value>{0} weitere Zielrechner nicht abgefragt (noch nicht begonnen, nicht mehr im Inventar oder über der Grenze)</value>
+  </data>
   <data name="{0} new computers" xml:space="preserve">
     <value>{0} neue Rechner</value>
   </data>
@@ -8548,6 +8728,9 @@
   </data>
   <data name="{0} of {1} failed – {2}" xml:space="preserve">
     <value>{0} von {1} fehlgeschlagen – {2}</value>
+  </data>
+  <data name="{0} of {1} shown" xml:space="preserve">
+    <value>{0} von {1} angezeigt</value>
   </data>
   <data name="{0} of {1} succeeded" xml:space="preserve">
     <value>{0} von {1} erfolgreich</value>
@@ -8627,6 +8810,9 @@
   <data name="{0} synchronized" xml:space="preserve">
     <value>{0} abgeglichen</value>
   </data>
+  <data name="{0} total" xml:space="preserve">
+    <value>{0} gesamt</value>
+  </data>
   <data name="{0} updated to {1}." xml:space="preserve">
     <value>{0} auf {1} aktualisiert.</value>
   </data>
@@ -8653,6 +8839,9 @@
   </data>
   <data name="{0} VMs × their vCPUs, at least {1} each" xml:space="preserve">
     <value>{0} VMs × ihre vCPUs, je mindestens {1}</value>
+  </data>
+  <data name="{0} W" xml:space="preserve">
+    <value>{0} W</value>
   </data>
   <data name="{0} waiting for computers" xml:space="preserve">
     <value>{0} warten auf Rechner</value>
@@ -8752,6 +8941,9 @@
   </data>
   <data name="{0}: {1} of {2} addresses responded, {3} new." xml:space="preserve">
     <value>{0}: {1} von {2} Adressen haben geantwortet, {3} neu.</value>
+  </data>
+  <data name="± {0} min" xml:space="preserve">
+    <value>± {0} min</value>
   </data>
   <data name="… and {0} more" xml:space="preserve">
     <value>… und {0} weitere</value>

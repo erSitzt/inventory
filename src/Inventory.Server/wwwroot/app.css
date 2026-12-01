@@ -468,3 +468,28 @@ a:hover > .kpi {
 .mud-input textarea.mud-input-slot {
     resize: vertical;
 }
+
+/* Ereignisprotokolle: Tabelle mit aufklappbaren Zeilen, Zeitleiste eines Deployments */
+.event-table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.event-table td.nowrap, .event-table th { white-space: nowrap; }
+.event-table tr.event-row { cursor: pointer; }
+.event-table tr.event-row.open td, .event-table td.event-detail { background: var(--mud-palette-action-default-hover); }
+.event-table td.event-message { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 240px; }
+.event-table mark, .run-output mark { background: #fde68a; color: #111827; border-radius: 2px; padding: 0 1px; }
+.event-timeline { position: relative; min-width: 640px; height: 230px; margin-left: 32px; }
+.event-timeline .plot { position: absolute; left: 0; right: 0; top: 48px; bottom: 26px; }
+.event-timeline .grid-line { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--mud-palette-lines-default); }
+.event-timeline .grid-line span { position: absolute; left: -30px; top: -8px; width: 24px; text-align: right; font-size: 11px; color: var(--mud-palette-text-secondary); }
+.event-timeline .band { position: absolute; top: -42px; bottom: 0; background: color-mix(in srgb, var(--mud-palette-primary) 9%, transparent); border-left: 2px solid var(--mud-palette-primary); border-right: 2px solid var(--mud-palette-primary); }
+.event-timeline .band-label { position: absolute; top: -42px; right: 0; font-size: 12px; font-weight: 600; color: var(--mud-palette-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 6px; }
+.event-timeline .seg { position: absolute; top: -21px; height: 16px; border-radius: 4px; background: color-mix(in srgb, var(--mud-palette-primary) 14%, transparent); border: 1px solid var(--mud-palette-primary); color: var(--mud-palette-primary); font-size: 10.5px; font-weight: 700; line-height: 14px; text-align: center; overflow: hidden; }
+.event-timeline .bar { position: absolute; bottom: 0; display: flex; flex-direction: column-reverse; gap: 1px; cursor: pointer; padding: 0; border: 0; background: transparent; border-radius: 3px 3px 0 0; overflow: hidden; }
+.event-timeline .bar i { display: block; width: 100%; min-height: 2px; }
+.event-timeline .bar:hover, .event-timeline .bar.selected { outline: 2px solid var(--mud-palette-primary); outline-offset: 1px; }
+.event-timeline .bar.dimmed { opacity: .35; }
+.event-timeline .axis { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; border-top: 1px solid var(--mud-palette-lines-inputs); }
+.event-timeline .axis span { position: absolute; top: 4px; transform: translateX(-50%); font-size: 11.5px; color: var(--mud-palette-text-secondary); white-space: nowrap; }
+.event-timeline .l1, .event-timeline .l2 { background: var(--mud-palette-error); }
+.event-timeline .l3 { background: var(--mud-palette-warning); }
+.event-timeline .l4 { background: color-mix(in srgb, var(--mud-palette-info) 55%, transparent); }
+.event-timeline .l5 { background: var(--mud-palette-gray-default); }

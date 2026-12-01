@@ -30,6 +30,10 @@ public sealed class BrowserTime
 
     public DateTimeOffset Now => TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Zone);
 
+    /// <summary>Eine Uhrzeit, die jemand in der Ortszeit des Browsers eingegeben hat, als UTC.</summary>
+    public DateTime ToUtc(DateTime local) =>
+        local.Kind == DateTimeKind.Utc ? local : TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Zone);
+
     /// <summary>Ein Kalendertag des Browsers (z. B. aus einem Datumsfilter) als UTC-Beginn dieses Tages.</summary>
     public DateTime StartOfDayUtc(DateTime day) =>
         TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(day.Date, DateTimeKind.Unspecified), Zone);

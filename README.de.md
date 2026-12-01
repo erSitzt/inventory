@@ -29,7 +29,7 @@ Zu jeder Funktion gehört unten ein Bild der passenden Seite. Die Bilder stammen
   [Fertige Pakete](#fertige-pakete)
 - [Ein Paket bereitstellen](#ein-paket-bereitstellen) · [Pilotgruppe zuerst](#pilotgruppe-zuerst) ·
   [Zeitpläne und Pflicht-Verteilungen](#zeitpläne-und-pflicht-verteilungen) ·
-  [Remote-Befehl und Fernzugriff](#remote-befehl-und-fernzugriff)
+  [Remote-Befehl und Fernzugriff](#remote-befehl-und-fernzugriff) · [Ereignisprotokolle](#ereignisprotokolle)
 - [Gespeicherte Berichte](#gespeicherte-berichte) · [Alarme und Benachrichtigungskanäle](#alarme-und-benachrichtigungskanäle) ·
   [Lizenzzählung](#lizenzzählung) · [Microsoft-Lizenzierung](#microsoft-lizenzierung) · [Nachvollziehbarkeit](#nachvollziehbarkeit)
 
@@ -391,6 +391,28 @@ oder aus einer Sammlung übernommen; eine Auswahl in der Rechnerliste kommt mit.
 eingetragenen Zugangsdaten oder mit beliebigen hinterlegten, die für diesen Lauf gewählt werden ([als Konto der
 Zugangsdaten](#konto-für-den-agentenlosen-zugriff)). Je Rechner bietet das Menü *Fernzugriff* Remoteunterstützung, das
 Spiegeln einer Sitzung, Remotedesktop und TeamViewer/AnyDesk ([Details](#fernzugriff)).
+
+### Ereignisprotokolle
+
+![Ereignisprotokolle eines Rechners](docs/screenshots/de/computer-events.png)
+
+Auf der Rechnerseite lesen Operatoren die Windows-Ereignisprotokolle auf Anforderung (Reiter *Ereignisse*): System und
+Anwendung als Vorgabe, dazu Setup, das Sicherheitsprotokoll (nur Administratoren) oder jeder Kanal wie
+`Microsoft-Windows-PowerShell/Operational`, gefiltert nach Ebene, Zeitraum, Quelle, Ereignis-ID und Text. Der Runner liest
+sie auf dem Rechner, wie jeder Job über SMB, WinRM oder den Agenten; eine zusätzliche Firewall-Freigabe braucht es nicht,
+und gespeichert wird nichts. Das Ergebnis lässt sich ohne neue Abfrage filtern und durchsuchen: Ebenen als Chips mit
+ihren Zählern, eine Suche über Quelle, ID und Text, sortierbare Spalten, und ein Klick auf eine Zeile zeigt die ganze
+Meldung.
+
+![Ereignisprotokolle eines Deployments](docs/screenshots/de/deployment-events.png)
+
+Bei einem Deployment liest der Reiter *Ereignisse* die Zielrechner für den Zeitraum ihrer Installation, 5 bis 60 Minuten
+davor bis ebenso lange danach, jeweils nach der Uhr des Rechners. Eine Zeitleiste zählt die Ereignisse ab dem Start der
+Installation; die Zielrechner darüber zeigen ihre Fehler und Warnungen und filtern per Klick, ein gewählter Rechner zeigt
+seine Schritte auf der Zeitleiste. Jeder Zielrechner verweist außerdem auf seine eigenen Ereignisse während der
+Installation. Die API (`POST /api/computers/<id>/events`) und das MCP-Werkzeug `query_event_log` (auch mit einem
+Deployment) stellen dieselbe Abfrage, etwa für die Frage „Welche Fehler hat Deployment 39 in den Ereignisprotokollen
+hinterlassen?“.
 
 ### Gespeicherte Berichte
 

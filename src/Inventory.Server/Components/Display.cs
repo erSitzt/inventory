@@ -626,6 +626,39 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         _ => Color.Default,
     };
 
+    /// <summary>Ebenen eines Ereignisses wie in der Ereignisanzeige, schwerste zuerst.</summary>
+    public static readonly IReadOnlyList<EventLevel> EventLevels = [EventLevel.Critical, EventLevel.Error, EventLevel.Warning, EventLevel.Information, EventLevel.Verbose];
+
+    public string EventLevelName(EventLevel level) => level switch
+    {
+        EventLevel.Critical => T("Critical"),
+        EventLevel.Error => T("Error"),
+        EventLevel.Warning => T("Warning"),
+        EventLevel.Information => T("Information"),
+        EventLevel.Verbose => T("Verbose"),
+        _ => level.ToString(),
+    };
+
+    public static Color EventLevelColor(EventLevel level) => level switch
+    {
+        EventLevel.Critical or EventLevel.Error => Color.Error,
+        EventLevel.Warning => Color.Warning,
+        EventLevel.Information => Color.Info,
+        _ => Color.Default,
+    };
+
+    /// <summary>Wie <see cref="LocalTime"/>, aber mit Sekunden: bei Ereignissen kommt es auf sie an.</summary>
+    public string LocalTimeSeconds(DateTime? utc) =>
+        utc is not { } value ? "–" : browserTime.ToLocal(value).ToString("G", CultureInfo.CurrentCulture);
+
+    /// <summary>Abstand zu einem Bezugspunkt als ±mm:ss bzw. ±h:mm:ss, z. B. "+01:34" nach dem Start einer Installation.</summary>
+    public static string Offset(double seconds)
+    {
+        var span = TimeSpan.FromSeconds(Math.Round(Math.Abs(seconds)));
+        var text = span.TotalHours >= 1 ? $"{(int)span.TotalHours}:{span.Minutes:00}:{span.Seconds:00}" : $"{span.Minutes:00}:{span.Seconds:00}";
+        return (seconds < 0 ? "−" : "+") + text;
+    }
+
     /// <summary>Felder, die nur "ja" oder "nein" kennen.</summary>
     public bool IsFlag(RuleField field) => field is RuleField.Online or RuleField.Scanned or RuleField.NameMismatch or RuleField.MissingInDirectory or RuleField.DirectoryInactive
         or RuleField.FirewallOff or RuleField.AntivirusProblem or RuleField.RebootRequired

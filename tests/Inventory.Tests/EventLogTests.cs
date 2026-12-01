@@ -271,6 +271,60 @@ public sealed class EventLogTests
         }
     }
 
+    [Fact]
+    public void The_timeline_of_a_target_follows_the_clock_of_its_runner()
+    {
+        // Der Server startet um 12:00, der Runner (Uhr des Rechners 20 s voraus) beginnt den ersten Schritt um 12:00:30.
+        var runner = Noon.AddSeconds(30);
+        var target = new DeploymentTarget
+        {
+            ComputerName = "PC-1", StartedUtc = DateTime.SpecifyKind(Noon, DateTimeKind.Unspecified), FinishedUtc = Noon.AddMinutes(5),
+            Steps =
+            [
+                new StepResult { Index = 0, Name = "CLR x64", Status = StepStatus.Succeeded, StartedUtc = runner, DurationSeconds = 19 },
+                new StepResult { Index = 1, Name = "Report Viewer", Status = StepStatus.Skipped },
+                new StepResult { Index = 2, Name = "CP-Suite.msi", Status = StepStatus.Failed, StartedUtc = runner.AddSeconds(20), DurationSeconds = 100 },
+            ],
+        };
+
+        var (start, duration, steps) = Inventory.Server.Components.Shared.DeploymentTimeline.Of(target, Noon.AddHours(1));
+
+        Assert.Equal(runner, start);
+        Assert.Equal(120, duration);
+        Assert.Equal(["1 · CLR x64", "3 · CP-Suite.msi"], steps.Select(s => s.Label));
+        Assert.Equal("3 · CP-Suite.msi", Inventory.Server.Components.Shared.DeploymentTimeline.StepAt(steps, 60)!.Label);
+        Assert.Null(Inventory.Server.Components.Shared.DeploymentTimeline.StepAt(steps, -30));
+    }
+
+    [Fact]
+    public void Without_step_times_the_steps_follow_each_other_from_the_server_start()
+    {
+        var target = new DeploymentTarget
+        {
+            ComputerName = "PC-1", StartedUtc = Noon,
+            Steps = [new StepResult { Name = "a", Status = StepStatus.Succeeded, DurationSeconds = 10 }, new StepResult { Name = "b", Status = StepStatus.Succeeded, DurationSeconds = 5 }],
+        };
+
+        var (start, duration, steps) = Inventory.Server.Components.Shared.DeploymentTimeline.Of(target, Noon.AddHours(1));
+
+        Assert.Equal(Noon, start);
+        Assert.Equal(DateTimeKind.Utc, start.Kind);
+        Assert.Equal(15, duration);
+        Assert.Equal([(0d, 10d), (10d, 15d)], steps.Select(s => (s.From, s.To)));
+        // Ohne Schritte (läuft noch): bis jetzt.
+        Assert.Equal(600, Inventory.Server.Components.Shared.DeploymentTimeline.Of(new DeploymentTarget { ComputerName = "PC-2", StartedUtc = Noon }, Noon.AddMinutes(10)).DurationSeconds);
+    }
+
+    [Theory]
+    [InlineData(1200, 30, 300)]
+    [InlineData(810, 30, 120)]
+    [InlineData(7200, 300, 900)]
+    public void Bars_and_ticks_use_round_lengths(double span, int bucket, int tick)
+    {
+        Assert.Equal(bucket, Inventory.Server.Components.Shared.DeploymentTimeline.BucketSeconds(span));
+        Assert.Equal(tick, Inventory.Server.Components.Shared.DeploymentTimeline.TickSeconds(span));
+    }
+
     /// <summary>Antwortet wie ein aktueller Runner mit einem Ereignis, oder mit <see cref="Answer"/> = null wie ein alter ohne den Schritt.</summary>
     private sealed class EventTransport : IRemoteTransport
     {

@@ -58,6 +58,7 @@ public sealed class SimulatedTransport(TransportKind kind) : IRemoteTransport
                 continue;
             }
 
+            var startedUtc = DateTime.UtcNow;
             progress?.Report(new ProgressEvent { Kind = ProgressKind.StepStarted, Step = i, Text = step.Name });
             var lines = new List<string>
             {
@@ -80,7 +81,7 @@ public sealed class SimulatedTransport(TransportKind kind) : IRemoteTransport
             result.Steps.Add(new StepResult
             {
                 Index = i, Name = step.Name, Status = status, ExitCode = fails ? 1 : 0, Error = fails ? "Exitcode 1" : null,
-                Output = string.Join(Environment.NewLine, lines) + Environment.NewLine, DurationSeconds = 0.6,
+                Output = string.Join(Environment.NewLine, lines) + Environment.NewLine, DurationSeconds = 0.6, StartedUtc = startedUtc,
             });
             if (fails)
             {

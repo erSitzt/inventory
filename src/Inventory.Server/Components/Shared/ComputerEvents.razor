@@ -1,0 +1,254 @@
+@inject EventLogService Events
+@inject Access Access
+@inject Auditor Audit
+@inject BrowserTime BrowserTime
+@inject ISnackbar Snackbar
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+@* Reiter "Ereignisse" eines Rechners: oben die Abfrage, die erst auf Knopfdruck läuft (der Runner liest die Protokolle auf dem
+   Rechner, gespeichert wird nichts), darunter das Ergebnis zum Filtern und Durchsuchen. *@
+
+<MudPaper Outlined="true" Class="pa-4 mb-4">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="7">
+            <MudText Typo="Typo.overline">@L["Logs"]</MudText>
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+                @foreach (var log in KnownLogs)
+                {
+                    var selected = State.Logs.Contains(log);
+                    var locked = log == EventQueries.SecurityLog && !_admin;
+                    <MudChip T="string" Size="Size.Small" Variant="@(selected ? Variant.Filled : Variant.Outlined)" Color="@(selected ? Color.Primary : Color.Default)"
+                             Disabled="locked" OnClick="@(() => ToggleLog(log))">@LogName(log)@(locked ? $" ({L["administrators only"]})" : "")</MudChip>
+                }
+            </MudStack>
+        </MudItem>
+        <MudItem xs="12" md="5">
+            <MudTextField T="string" @bind-Value="State.ExtraLogs" Label="@L["Further logs"]" Placeholder="Microsoft-Windows-PowerShell/Operational" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          HelperText="@L["Names as in the Event Viewer, separated by commas"]" />
+        </MudItem>
+        <MudItem xs="12">
+            <MudText Typo="Typo.overline">@L["Levels"]</MudText>
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+                @foreach (var level in Display.EventLevels)
+                {
+                    var selected = State.Levels.Contains(level);
+                    <MudChip T="string" Size="Size.Small" Variant="@(selected ? Variant.Filled : Variant.Outlined)" Color="@(selected ? Display.EventLevelColor(level) : Color.Default)"
+                             OnClick="@(() => ToggleLevel(level))">@Display.EventLevelName(level)</MudChip>
+                }
+            </MudStack>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="ComputerEventsState.Span" @bind-Value="State.Period" Label="@L["Period"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                <MudSelectItem T="ComputerEventsState.Span" Value="ComputerEventsState.Span.Hour">@L["Past hour"]</MudSelectItem>
+                <MudSelectItem T="ComputerEventsState.Span" Value="ComputerEventsState.Span.Day">@L["Past 24 hours"]</MudSelectItem>
+                <MudSelectItem T="ComputerEventsState.Span" Value="ComputerEventsState.Span.Week">@L["Past 7 days"]</MudSelectItem>
+                <MudSelectItem T="ComputerEventsState.Span" Value="ComputerEventsState.Span.Custom">@L["From – to …"]</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        @if (State.Period == ComputerEventsState.Span.Custom)
+        {
+            <MudItem xs="12" sm="6" md="3">
+                <MudTextField T="DateTime?" @bind-Value="State.From" Label="@L["From"]" InputType="InputType.DateTimeLocal" Format="yyyy-MM-ddTHH:mm" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudTextField T="DateTime?" @bind-Value="State.To" Label="@L["To"]" InputType="InputType.DateTimeLocal" Format="yyyy-MM-ddTHH:mm" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+        }
+        <MudItem xs="12" sm="6" md="3">
+            <MudTextField T="string" @bind-Value="State.Sources" Label="@L["Source"]" Placeholder="MsiInstaller" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="2">
+            <MudTextField T="string" @bind-Value="State.Ids" Label="@L["Event IDs"]" Placeholder="1015, 11707" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudTextField T="string" @bind-Value="State.Text" Label="@L["Text in the message"]" Placeholder="0x80070005" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="6" sm="3" md="1">
+            <MudSelect T="int" @bind-Value="State.Max" Label="@L["At most"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var max in new[] { 100, 200, 500, 1000, 2000 })
+                {
+                    <MudSelectItem T="int" Value="max">@max</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" sm="3" md="2" Class="d-flex align-center">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ManageSearch" Disabled="State.Running" OnClick="QueryAsync" FullWidth="true">
+                @(State.Running ? L["Querying …"] : L["Query"])
+            </MudButton>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (State.Running)
+{
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+        <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+        <MudText Typo="Typo.body2">@L["The runner reads the event logs on {0} …", ComputerName]</MudText>
+    </MudStack>
+}
+else if (State.Outcome is null)
+{
+    <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Nothing has been queried yet. \"Query\" reads the event logs on the computer now; nothing is stored."]</MudText>
+}
+else if (!State.Outcome.Success)
+{
+    <MudAlert Severity="Severity.Error" Dense="true">@State.Outcome.Error</MudAlert>
+}
+else
+{
+    <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Baseline" Spacing="3" Class="mb-2">
+        <MudText Typo="Typo.subtitle1"><b>@L["{0} events", State.Outcome.Data!.Entries.Count]</b></MudText>
+        <MudText Typo="Typo.caption">@L["queried {0} in {1} s", Display.LocalTimeSeconds(State.QueriedUtc), State.Outcome.Seconds.ToString("N1")]</MudText>
+        <MudText Typo="Typo.caption">@State.Summary</MudText>
+    </MudStack>
+    @if (State.Outcome.Data.Truncated)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">@L["There are more matching events than shown. Narrow the period or the levels, or raise \"At most\"."]</MudAlert>
+    }
+    @foreach (var warning in State.Outcome.Data.Warnings)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@warning</MudAlert>
+    }
+    <EventTable Rows="State.Rows" />
+}
+
+@code {
+    [Parameter, EditorRequired] public int ComputerId { get; set; }
+    [Parameter, EditorRequired] public string ComputerName { get; set; } = "";
+    /// <summary>Zeitraum vorgeben, z. B. aus dem Link "Ereignisse während der Installation" eines Deployments.</summary>
+    [Parameter] public DateTime? FromUtc { get; set; }
+    [Parameter] public DateTime? ToUtc { get; set; }
+    /// <summary>Gleich abfragen: der Link eines Deployments soll sofort zeigen, was während der Installation geschah.</summary>
+    [Parameter] public bool QueryOnStart { get; set; }
+
+    /// <summary>Hält die Rechnerseite: MudTabs rendert nur den sichtbaren Reiter, Abfrage und Ergebnis sollen einen Wechsel überstehen.</summary>
+    [Parameter, EditorRequired] public ComputerEventsState State { get; set; } = new();
+
+    private static readonly string[] KnownLogs = ["System", "Application", "Setup", EventQueries.SecurityLog];
+
+    private bool _admin;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _admin = await Access.IsAdminAsync();
+        if (!State.Initialized && (FromUtc is not null || ToUtc is not null))
+        {
+            State.Initialized = true;
+            State.Period = ComputerEventsState.Span.Custom;
+            State.From = FromUtc is { } from ? BrowserTime.ToLocal(from) : null;
+            State.To = ToUtc is { } to ? BrowserTime.ToLocal(to) : null;
+            // Für eine Installation zählt auch, was nur informativ gemeldet wurde (z. B. MsiInstaller 1033).
+            State.Levels.Add(EventLevel.Information);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Erst wenn die Seite interaktiv ist, nicht schon beim Vorab-Rendern: sonst liefe die Abfrage zweimal.
+        if (firstRender && QueryOnStart && !State.Started)
+        {
+            State.Started = true;
+            await QueryAsync();
+            StateHasChanged();
+        }
+    }
+
+    private string LogName(string log) => log switch
+    {
+        "Application" => L["Application"],
+        "System" => "System",
+        "Setup" => "Setup",
+        EventQueries.SecurityLog => L["Security"],
+        _ => log,
+    };
+
+    /// <summary>Was abgefragt wurde, in Worten der Oberfläche und in Ortszeit.</summary>
+    private string Summary(EventQuery query)
+    {
+        var period = query.FromUtc is { } from
+            ? query.ToUtc is { } to ? $"{Display.LocalTime(from)} – {Display.LocalTime(to)}" : L["since {0}", Display.LocalTime(from)].Value
+            : query.ToUtc is { } until ? L["until {0}", Display.LocalTime(until)].Value : "";
+        return string.Join(" · ", new[]
+        {
+            string.Join(", ", EventQueries.LogsOf(query).Select(LogName)),
+            string.Join(", ", Display.EventLevels.Where(query.Levels.Contains).Select(Display.EventLevelName)),
+            period,
+        }.Where(p => p.Length > 0));
+    }
+
+    private void ToggleLog(string log)
+    {
+        if (!State.Logs.Remove(log))
+            State.Logs.Add(log);
+    }
+
+    private void ToggleLevel(EventLevel level)
+    {
+        if (!State.Levels.Remove(level))
+            State.Levels.Add(level);
+    }
+
+    private static IEnumerable<string> Split(string? text) =>
+        (text ?? "").Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private async Task QueryAsync()
+    {
+        if (!await Access.DemandOperatorAsync() || !await Access.DemandComputersAsync([ComputerId], _ => ComputerName))
+            return;
+        var ids = new List<int>();
+        foreach (var part in Split(State.Ids))
+        {
+            if (!int.TryParse(part, out var id))
+            {
+                Snackbar.Add(L["Event IDs are numbers from 0 to 65535."], Severity.Warning);
+                return;
+            }
+            ids.Add(id);
+        }
+        var logs = State.Logs.Concat(Split(State.ExtraLogs)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (logs.Count == 0)
+        {
+            Snackbar.Add(L["Choose at least one log."], Severity.Warning);
+            return;
+        }
+        var now = DateTime.UtcNow;
+        var (fromUtc, toUtc) = State.Period switch
+        {
+            ComputerEventsState.Span.Hour => (now.AddHours(-1), (DateTime?)null),
+            ComputerEventsState.Span.Week => (now.AddDays(-7), null),
+            ComputerEventsState.Span.Custom => (State.From is { } from ? BrowserTime.ToUtc(from) : (DateTime?)null, State.To is { } to ? BrowserTime.ToUtc(to) : (DateTime?)null),
+            _ => (now.AddHours(-24), null),
+        };
+        // Alle Ebenen abgewählt heißt hier nicht "alle": dann gäbe es nichts zu zeigen.
+        if (State.Levels.Count == 0)
+        {
+            Snackbar.Add(L["Choose at least one level."], Severity.Warning);
+            return;
+        }
+        var query = EventLogService.Build(logs, State.Levels, fromUtc, toUtc, State.Period == ComputerEventsState.Span.Custom && fromUtc is null && toUtc is null ? 24 : null,
+            Split(State.Sources), ids, State.Text, State.Max, now);
+        if (Events.Validate(query) is { } invalid)
+        {
+            Snackbar.Add(invalid, Severity.Warning);
+            return;
+        }
+        if (EventLogService.ReadsSecurityLog(query) && !await Access.DemandAdminAsync())
+            return;
+
+        State.Running = true;
+        StateHasChanged();
+        try
+        {
+            await Audit.LogAsync(L["Event logs queried"], $"{ComputerName}: {EventLogService.Describe(query)}");
+            State.Summary = Summary(query);
+            State.Outcome = await Events.QueryAsync(ComputerId, query);
+            State.QueriedUtc = DateTime.UtcNow;
+            State.Rows = [.. (State.Outcome.Data?.Entries ?? []).Select((e, i) => new EventRow(i, e))];
+        }
+        finally
+        {
+            State.Running = false;
+        }
+    }
+}

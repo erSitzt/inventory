@@ -96,6 +96,8 @@
     <MudProgressLinear Color="Color.Info" Value="@(100d * _deployment.Targets.Count(t => t.FinishedUtc is not null) / _deployment.Targets.Count)" Class="mb-4" />
 }
 
+<MudTabs Outlined="true" Border="true" TabPanelsClass="pt-4" ApplyEffectsToContainer="true">
+<MudTabPanel Text="@($"{L["Target computers"]} ({_deployment.Targets.Count})")">
 <MudExpansionPanels MultiExpansion="true" Outlined="true" Elevation="0">
     @foreach (var target in _deployment.Targets)
     {
@@ -112,6 +114,13 @@
                     else if (target.Error is not null)
                     {
                         <MudText Typo="Typo.caption" Color="Color.Error">@target.Error</MudText>
+                    }
+                    @if (_operator && target.ComputerId is not null && target.StartedUtc is not null)
+                    {
+                        <MudSpacer />
+                        <MudTooltip Text="@L["Event logs of this computer during the installation"]">
+                            <MudIconButton Icon="@Icons.Material.Filled.EventNote" Size="Size.Small" Href="@EventsLink(target)" aria-label="@L["Event logs of this computer during the installation"]" />
+                        </MudTooltip>
                     }
                 </MudStack>
             </TitleContent>
@@ -154,6 +163,14 @@
         </MudExpansionPanel>
     }
 </MudExpansionPanels>
+</MudTabPanel>
+@if (_operator)
+{
+    <MudTabPanel Text="@L["Events"]">
+        <DeploymentEvents Deployment="_deployment" State="_events" />
+    </MudTabPanel>
+}
+</MudTabs>
 
 @code {
     [Parameter] public int Id { get; set; }
@@ -168,7 +185,23 @@
     private List<DeploymentTarget> FailedTargets =>
         _deployment!.Targets.Where(t => t.Status is TargetStatus.Failed or TargetStatus.Cancelled && t.ComputerId is not null).ToList();
 
-    protected override void OnInitialized() => DeploymentService.Changed += OnChanged;
+    private bool _operator;
+    private readonly DeploymentEventsState _events = new();
+
+    /// <summary>Ereignisse eines Zielrechners im Zeitraum seiner Installation, nach dessen Uhr, mit fünf Minuten davor und danach.</summary>
+    private static string EventsLink(DeploymentTarget target)
+    {
+        var (start, duration, _) = DeploymentTimeline.Of(target, DateTime.UtcNow);
+        var margin = TimeSpan.FromMinutes(5);
+        static string Iso(DateTime utc) => Uri.EscapeDataString(utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture));
+        return $"computers/{target.ComputerId}?tab=events&from={Iso(start - margin)}&to={Iso(start.AddSeconds(duration) + margin)}";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        DeploymentService.Changed += OnChanged;
+        _operator = await Access.IsOperatorAsync();
+    }
 
     protected override async Task OnParametersSetAsync()
     {
