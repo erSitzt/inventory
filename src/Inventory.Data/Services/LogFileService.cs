@@ -50,6 +50,7 @@ public sealed class LogFileService(RemoteJobService jobs, LogSourceService sourc
     /// <exception cref="InvalidOperationException">Die Quelle ist abgeschaltet oder gilt nicht für diesen Rechner.</exception>
     public async Task<LogFilesOutcome> ReadAsync(int computerId, LogSource source, string file, LogPart part, int lines, CancellationToken ct = default)
     {
+        source = await CurrentAsync(source, ct);
         await RequireApplicableAsync(computerId, source, ct);
         return await RunAsync(computerId, new LogQuery
         {
@@ -100,6 +101,7 @@ public sealed class LogFileService(RemoteJobService jobs, LogSourceService sourc
             throw new ArgumentException(invalid);
         if (targets.Count > MaxComputers)
             throw new ArgumentException(L["At most {0} computers per search.", MaxComputers]);
+        source = await CurrentAsync(source, ct);
         if (!source.Enabled)
             throw new InvalidOperationException(L["The log source \"{0}\" is switched off.", source.Name]);
         var applies = await sources.ComputersAsync(source, ct);
@@ -141,6 +143,13 @@ public sealed class LogFileService(RemoteJobService jobs, LogSourceService sourc
         text = Regex.Replace(text, @"0x[0-9a-fA-F]+|\d+", "n");
         return Regex.Replace(text, @"\s+", " ").Trim();
     }
+
+    /// <summary>
+    /// Die Quelle, wie sie jetzt gespeichert ist: Eine Seite hält sie womöglich seit dem Laden; hat ein Administrator Pfade oder
+    /// Grenzen inzwischen geändert, gelten die neuen.
+    /// </summary>
+    private async Task<LogSource> CurrentAsync(LogSource source, CancellationToken ct) =>
+        await sources.GetAsync(source.Id, ct) ?? throw new InvalidOperationException(L["The log source \"{0}\" no longer exists.", source.Name]);
 
     private async Task RequireApplicableAsync(int computerId, LogSource source, CancellationToken ct)
     {

@@ -30,8 +30,8 @@ public static class SimulatedLogs
                         {
                             Source = query.Sources.Count > 0 ? source.Key : null, Path = path, Size = 4_096 + lines.Sum(l => l.Length) * (path.EndsWith("ERRORLOG", StringComparison.OrdinalIgnoreCase) ? 2 : 1) * 40,
                             ModifiedUtc = nowUtc.AddMinutes(-age), Encoding = path.Contains("MSI", StringComparison.OrdinalIgnoreCase) || path.Contains("ERRORLOG") ? "UTF-16 LE" : "UTF-8",
-                            Errors = lines.Count(l => Regex.IsMatch(l, source.ErrorPattern ?? LogQueries.DefaultErrorPattern, RegexOptions.IgnoreCase)),
-                            WarningLines = lines.Count(l => Regex.IsMatch(l, source.WarningPattern ?? LogQueries.DefaultWarningPattern, RegexOptions.IgnoreCase)),
+                            Errors = Count(lines, source.ErrorPattern ?? LogQueries.DefaultErrorPattern),
+                            WarningLines = Count(lines, source.WarningPattern ?? LogQueries.DefaultWarningPattern),
                         });
                     }
                 }
@@ -80,6 +80,20 @@ public static class SimulatedLogs
                 break;
         }
         return data;
+    }
+
+    /// <summary>Wie beim Runner: Zeilen, auf die ein Muster passt, mit Zeitgrenze; ein zu aufwendiges oder ungültiges Muster zählt nichts.</summary>
+    private static int Count(List<string> lines, string pattern)
+    {
+        try
+        {
+            var regex = LogReader.Pattern(pattern, isRegex: true);
+            return lines.Count(l => regex.IsMatch(l));
+        }
+        catch (Exception ex) when (ex is ArgumentException or RegexMatchTimeoutException)
+        {
+            return 0;
+        }
     }
 
     /// <summary>Wie beim Runner: eine Datei nur, wenn sie zu den Pfaden der Quelle gehört.</summary>

@@ -157,12 +157,13 @@ namespace Inventory.Contracts
             }
         }
 
+        /// <summary>Die Datei, wenn es sie gibt und weder sie noch ein Ordner darüber eine Verknüpfung ist.</summary>
         private static string? SafeFile(string path)
         {
             try
             {
                 var info = new FileInfo(path);
-                return info.Exists && (info.Attributes & FileAttributes.ReparsePoint) == 0 ? info.FullName : null;
+                return info.Exists && !HasReparsePoint(info.FullName) ? info.FullName : null;
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException || ex is ArgumentException || ex is NotSupportedException)
             {

@@ -101,9 +101,15 @@ namespace Inventory.Contracts
             long dataStart = encoding.Preamble, available = stream.Length - dataStart;
             var length = Align(Math.Min(available, maxBytes) + dataStart, dataStart, encoding.CharSize, up: false) - dataStart;
             var all = Split(Decode(stream, encoding, dataStart, length));
-            // Abgeschnitten mitten in einer Zeile: die letzte Zeile ist unvollständig.
-            if (length < available && all.Count > 1)
-                all.RemoveAt(all.Count - 1);
+            // Abgeschnitten mitten in einer Zeile: die letzte Zeile ist unvollständig. Ist es die einzige (eine riesige Zeile),
+            // bleibt ihr Anfang stehen, als abgeschnitten gekennzeichnet.
+            if (length < available && !EndsWithNewline(stream, encoding, dataStart + length))
+            {
+                if (all.Count > 1)
+                    all.RemoveAt(all.Count - 1);
+                else if (all.Count == 1)
+                    all[0] += " …";
+            }
             truncated = length < available || all.Count > lines;
             return all.Take(lines).Select((line, i) => new LogLine { File = file, Number = i + 1, Text = Clip(line) }).ToList();
         }
@@ -249,6 +255,8 @@ namespace Inventory.Contracts
             }
             return count;
         }
+
+        private static bool EndsWithNewline(Stream stream, LogEncoding encoding, long position) => AfterNewline(stream, encoding, position);
 
         /// <summary>Steht direkt vor dieser Stelle ein Zeilenumbruch? Dann beginnt dort eine ganze Zeile.</summary>
         private static bool AfterNewline(Stream stream, LogEncoding encoding, long position)

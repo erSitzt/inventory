@@ -169,9 +169,23 @@ public sealed class LogFileTests : IDisposable
         var linked = Path.Combine(_root, "Acme", "Logs", "app.log");
 
         Assert.Empty(LogFileReader.Execute(new LogQuery { Action = LogAction.List, Paths = source }, Context()).Files);
+        // Auch ein exakter Pfad ohne Platzhalter findet die Datei hinter der Verknüpfung nicht.
+        Assert.Empty(LogPaths.Find(linked));
         Assert.True(LogPaths.HasReparsePoint(linked));
         Assert.False(LogPaths.HasReparsePoint(real));
         Assert.Throws<UnauthorizedAccessException>(() => LogFileReader.Execute(new LogQuery { Action = LogAction.Read, Paths = source, File = linked }, Context()));
+    }
+
+    [Fact]
+    public void A_single_huge_line_cut_at_the_limit_is_marked()
+    {
+        var path = Write("oneline.log", new string('x', 100), new UTF8Encoding(false));
+        using var stream = LogReader.Open(path);
+
+        var head = LogReader.Head(stream, LogReader.Detect(stream), path, 10, 20, out var truncated);
+
+        Assert.True(truncated);
+        Assert.Equal(new string('x', 20) + " …", Assert.Single(head).Text);
     }
 
     [Fact]

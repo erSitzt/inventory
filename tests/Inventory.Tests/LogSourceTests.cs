@@ -152,6 +152,13 @@ public sealed class LogSourceTests
         Assert.Equal(@"D:\App\trace.txt", adHoc.File);
         Assert.Throws<ArgumentException>(() => { files.ReadAdHocAsync(pc.Id, @"D:\App\..\secret.txt", LogPart.Head, 50).GetAwaiter().GetResult(); });
 
+        // Eine Seite hält die Quelle seit dem Laden; geändert hat sie ein Administrator inzwischen: es gelten die neuen Pfade.
+        await sources.SaveAsync(msi.Id, new LogSourceInput(msi.Name, msi.Description, [@"%SystemRoot%\Temp\only-this.log"], msi.Rules, msi.MatchAll, null, null, 2, true), "admin");
+        await files.ReadAsync(pc.Id, msi, @"C:\Windows\Temp\only-this.log", LogPart.Tail, 10);
+        var fresh = transport.Last!.Steps.Single().LogQuery!;
+        Assert.Equal([@"%SystemRoot%\Temp\only-this.log"], fresh.Paths);
+        Assert.Equal(2L * 1024 * 1024, fresh.MaxBytes);
+
         // Eine Quelle, die nicht für den Rechner gilt, liest auch kein Viewer über deren Kennung.
         var iis = (await sources.ListAsync()).Single(s => s.BuiltInKey == "iis");
         await Assert.ThrowsAsync<InvalidOperationException>(() => files.ReadAsync(pc.Id, iis, @"C:\inetpub\logs\LogFiles\W3SVC1\u_ex.log", LogPart.Tail, 10));

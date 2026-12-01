@@ -3785,6 +3785,9 @@
   <data name="Log" xml:space="preserve">
     <value>Protokoll</value>
   </data>
+  <data name="Log file followed (read again every {0} s)" xml:space="preserve">
+    <value>Protokolldatei mitlaufen lassen (alle {0} s neu gelesen)</value>
+  </data>
   <data name="Log file read" xml:space="preserve">
     <value>Protokolldatei gelesen</value>
   </data>
@@ -7477,6 +7480,9 @@
   </data>
   <data name="The log source &quot;{0}&quot; is switched off." xml:space="preserve">
     <value>Die Protokollquelle „{0}“ ist abgeschaltet.</value>
+  </data>
+  <data name="The log source &quot;{0}&quot; no longer exists." xml:space="preserve">
+    <value>Die Protokollquelle „{0}“ gibt es nicht mehr.</value>
   </data>
   <data name="The logo is larger than {0} KB." xml:space="preserve">
     <value>Das Logo ist größer als {0} KB.</value>

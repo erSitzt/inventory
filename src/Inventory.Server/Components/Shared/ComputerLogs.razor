@@ -302,12 +302,14 @@
         }
     }
 
-    private void ToggleFollow()
+    private async Task ToggleFollow()
     {
         if (State.Follow)
             StopFollow();
         else
         {
+            // Mitlaufen liest die Datei alle paar Sekunden neu: einmal im Protokoll, mit dem Takt, statt bei jedem Lesen.
+            await Audit.LogAsync(L["Log file followed (read again every {0} s)", FollowSeconds], $"{ComputerName}: {State.File}");
             State.Follow = true;
             StartFollow();
         }
