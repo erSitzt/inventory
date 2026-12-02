@@ -764,7 +764,7 @@ else if (_computer.ReverseDnsMismatch)
                             <MudDataGrid T="ComputerPendingUpdate" Items="@_computer.PendingUpdates.OrderByDescending(u => u.IsSecurity).ThenBy(u => u.Title)" Dense="true" Hover="true" SortMode="SortMode.None" Class="mt-2">
                                 <Columns>
                                     <TemplateColumn Title="KB" CellStyle="white-space: nowrap">
-                                        <CellTemplate><MudLink Href="@($"updates?q={Uri.EscapeDataString(context.Item.Key)}")">@(context.Item.KbIds ?? "–")</MudLink></CellTemplate>
+                                        <CellTemplate><MudLink Href="@($"updates?q={Uri.EscapeDataString(context.Item.Key)}&kb={Uri.EscapeDataString(context.Item.Key)}")">@(context.Item.KbIds ?? "–")</MudLink></CellTemplate>
                                     </TemplateColumn>
                                     <PropertyColumn Property="u => u.Title" Title="@L["Update title"]" />
                                     <TemplateColumn Title="@L["Classification"]">

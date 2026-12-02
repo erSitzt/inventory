@@ -199,7 +199,7 @@
 }
 
 @code {
-    /// <summary>Die Suche, z. B. aus dem Link einer KB-Nummer auf der Rechnerseite; jede Änderung steht wieder in der Adresse.</summary>
+    /// <summary>Die Suche, z. B. aus dem Link einer KB-Nummer auf der Rechnerseite (dort mit kb); jede Änderung steht wieder in der Adresse.</summary>
     [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
     /// <summary>Das gewählte Update (sein Schlüssel) und der Reiter, beide in der Adresse für Zurück und Aktualisieren.</summary>
     [SupplyParameterFromQuery(Name = "kb")] public string? Kb { get; set; }
@@ -229,9 +229,8 @@
         if (_report is null || Url.IsEcho())
             return;
         _search = Query ?? "";
-        // Das gewählte Update aus der Adresse; führt die Suche auf genau ein Update, zeigt die Seite gleich dessen Rechner.
-        var key = Kb ?? Query;
-        if (key is not null && _report.Updates.FirstOrDefault(u => string.Equals(u.Key, key, StringComparison.OrdinalIgnoreCase)) is { } match)
+        // Das gewählte Update steht nur in kb; die Suche filtert bloß, damit Schließen auch nach Aktualisieren geschlossen bleibt.
+        if (Kb is not null && _report.Updates.FirstOrDefault(u => string.Equals(u.Key, Kb, StringComparison.OrdinalIgnoreCase)) is { } match)
         {
             // Dasselbe Update (nur Reiter oder Suche anders): die Rechnerliste steht schon.
             if (match.Key != _selected?.Key)

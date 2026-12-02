@@ -218,12 +218,18 @@ else if (_results.Count > 0)
         if (Url.IsEcho())
             return;
         FromUrl();
+        // Eine noch laufende Suche gehört zur alten Adresse: ihre Treffer werden verworfen.
+        _generation++;
+        _running = false;
         _results = [];
         _groups = [];
         _group = null;
         _searched = 0;
         _skipped = 0;
     }
+
+    /// <summary>Zählt die Formularstände; eine Suche zeigt ihre Treffer nur, wenn sich der Stand inzwischen nicht geändert hat.</summary>
+    private int _generation;
 
     // Die Suche steht nach dem Start in der Adresse: Aktualisieren, Zurück und ein geteilter Link füllen das Formular wieder;
     // gestartet wird sie nicht von selbst, denn sie läuft auf den Rechnern.
@@ -336,6 +342,7 @@ else if (_results.Count > 0)
             return;
         var names = await ComputerService.NamesAsync(targets.Select(t => t.Id));
         ToUrl();
+        var generation = ++_generation;
         _running = true;
         _searched = targets.Count;
         _group = null;
@@ -344,6 +351,8 @@ else if (_results.Count > 0)
         {
             await Audit.LogAsync(L["Log files searched"], $"{source.Name} on {targets.Count} computers: {_pattern}");
             var outcomes = await Files.SearchAsync(targets, source, _pattern!, _regex, _context, 100);
+            if (generation != _generation)
+                return;
             _results = [.. outcomes.Select(o => new Result(names.GetValueOrDefault(o.ComputerId) ?? $"#{o.ComputerId}", o))];
             _groups = LogFileService.Group(_results.SelectMany(r => (r.Outcome.Data?.Lines ?? []).Select(l => (r.Computer, l))));
         }
@@ -353,7 +362,8 @@ else if (_results.Count > 0)
         }
         finally
         {
-            _running = false;
+            if (generation == _generation)
+                _running = false;
         }
     }
 }

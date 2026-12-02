@@ -114,8 +114,8 @@ public sealed class UrlTabs(QueryState query, string defaultId, string key = "ta
         if (query.IsEcho())
             return;
         var wanted = string.IsNullOrWhiteSpace(tab) ? defaultId : tab;
-        if (wanted != _current)
-            _pending = wanted;
+        // Verlangt die Adresse den gezeigten Reiter, ist ein noch nicht angewandter Wunsch überholt.
+        _pending = wanted == _current ? null : wanted;
     }
 
     /// <summary>Wählt den Reiter erneut, z. B. nachdem die Seite einen anderen Datensatz geladen hat.</summary>
