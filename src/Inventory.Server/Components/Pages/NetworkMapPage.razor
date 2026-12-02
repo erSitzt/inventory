@@ -162,11 +162,14 @@ else if (_map is not null)
             if (_rendered)
                 await JS.InvokeVoidAsync("inventoryMap.search", _search ?? "");
         }
-        // Ein neuer Fokus (Link auf ein anderes Gerät, Zurück) bei schon gezeichneter Karte.
-        if (_rendered && !string.IsNullOrEmpty(Focus) && Focus != _focused)
+        // Ein neuer Fokus (Link auf ein anderes Gerät, Zurück) bei schon gezeichneter Karte; ohne Fokus wieder die ganze Karte.
+        if (_rendered && (Focus ?? "") != (_focused ?? ""))
         {
             _focused = Focus;
-            await JS.InvokeVoidAsync("inventoryMap.focus", Focus, Ip);
+            if (string.IsNullOrEmpty(Focus))
+                await JS.InvokeVoidAsync("inventoryMap.clearFocus");
+            else
+                await JS.InvokeVoidAsync("inventoryMap.focus", Focus, Ip);
         }
     }
 

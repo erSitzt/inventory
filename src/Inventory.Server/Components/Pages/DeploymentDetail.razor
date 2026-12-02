@@ -195,7 +195,7 @@
         _deployment!.Targets.Where(t => t.Status is TargetStatus.Failed or TargetStatus.Cancelled && t.ComputerId is not null).ToList();
 
     private bool _canEvents;
-    private readonly DeploymentEventsState _events = new();
+    private DeploymentEventsState _events = new();
 
     /// <summary>Ereignisse eines Zielrechners im Zeitraum seiner Installation, nach dessen Uhr, mit fünf Minuten davor und danach.</summary>
     private static string EventsLink(DeploymentTarget target)
@@ -227,6 +227,8 @@
             return;
         }
         _loadedId = Id;
+        // Ein anderes Deployment auf derselben Seite (z. B. nach "Wiederholen"): dessen Ereignisse fangen leer an.
+        _events = new();
         TabState.Reset(Tab);
         _deployment = await DeploymentService.GetAsync(Id);
         _loaded = true;

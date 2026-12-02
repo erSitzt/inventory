@@ -73,6 +73,23 @@ public class QueryStateTests
     }
 
     [Fact]
+    public void Echoes_still_in_flight_are_never_forgotten()
+    {
+        var navigation = new FakeNavigation("http://localhost/changes");
+        var query = new QueryState(navigation);
+        Assert.False(query.IsEcho());
+
+        // Mehr Änderungen unterwegs, als die Liste sonst behält: keine darf als fremde Adresse ankommen.
+        for (var i = 0; i < 150; i++)
+            query.Replace(("q", $"text{i}"));
+        for (var i = 0; i < 150; i++)
+        {
+            navigation.Arrive();
+            Assert.True(query.IsEcho(), $"echo {i}");
+        }
+    }
+
+    [Fact]
     public void Back_and_links_to_an_earlier_own_address_restore_it()
     {
         var navigation = new FakeNavigation("http://localhost/devices");

@@ -17,6 +17,7 @@ namespace Inventory.Server.Components.Shared;
 /// </remarks>
 public sealed class QueryState(NavigationManager navigation)
 {
+    /// <summary>Ab so vielen Einträgen werden die schon angekommenen vergessen.</summary>
     private const int Remembered = 64;
     /// <summary>Adressen (normalisiert), die die Seite seit der letzten fremden Navigation selbst angesteuert hat, in dieser Reihenfolge.</summary>
     private readonly List<string> _own = [];
@@ -67,10 +68,11 @@ public sealed class QueryState(NavigationManager navigation)
     private void Remember(string uri)
     {
         _own.Add(Normalize(uri));
-        if (_own.Count > Remembered)
+        // Nur bereits angekommene Adressen vergessen; was noch unterwegs ist (ab dem letzten Echo), muss erkannt werden.
+        if (_own.Count > Remembered && _seen > 0)
         {
-            _own.RemoveAt(0);
-            _seen = Math.Max(_seen - 1, 0);
+            _own.RemoveRange(0, _seen);
+            _seen = 0;
         }
     }
 

@@ -492,6 +492,11 @@ window.inventoryMap = (() => {
             target.select();
             cy.animate({ center: { eles: target }, zoom: 1.3 }, { duration: 500 });
         },
+        clearFocus() {
+            if (!cy) return;
+            cy.elements().unselect();
+            cy.animate({ fit: { eles: cy.elements(), padding: 50 } }, { duration: 300 });
+        },
         /** Für Tests und Fehlersuche im Browser. */
         instance() { return cy; },
         fit() { cy?.animate({ fit: { eles: cy.elements(), padding: 50 } }, { duration: 300 }); },
