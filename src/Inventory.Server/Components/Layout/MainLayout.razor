@@ -20,7 +20,7 @@
                            OnClick="@(() => _drawerOpen = !_drawerOpen)" />
         </MudTooltip>
         <a href="" class="app-logo"><img src="img/logo-dark.png" alt="Inventory" height="32" /></a>
-        <MudSpacer />
+        <SearchBox />
         @if (Updates.UpdateAvailable)
         {
             <MudButton Href="settings#updates" Color="Color.Inherit" Variant="Variant.Outlined" Size="Size.Small" Class="mr-4"

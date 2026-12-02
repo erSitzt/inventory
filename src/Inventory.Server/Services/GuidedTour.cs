@@ -43,6 +43,7 @@ public sealed class GuidedTour(IJSRuntime js, IStringLocalizer<SharedResource> L
         new(Target("permissions"), L["Permissions"], L["Which role may use which function in the web interface, through the API and through AI assistants (MCP). Some limits stay fixed."]),
         new(Target("settings"), L["Settings"], L["Active Directory, agents, transport, maintenance window, AI assistants (MCP), export and import, server updates and backup."]),
         new(Target("plugins"), L["Plugins"], L["Extensions with their own pages, actions, jobs and inventory data, switched on here by an administrator."]),
+        new(Target("search"), L["Search"], L["Finds computers by name, IP, user or OU, and everything else by type: devices, subnets, software, updates, packages, deployments … Ctrl K jumps here from any page."]),
         new(Target("help"), L["Help for this page"], L["Explains the page you are on, with a link to the documentation. The tour starts from here, too."]),
     ];
 

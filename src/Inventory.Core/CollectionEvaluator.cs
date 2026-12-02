@@ -210,9 +210,9 @@ public static class CollectionEvaluator
         };
     }
 
+    // Über die statische Methode: deren Cache spart das erneute Übersetzen des Musters für jeden Rechner.
     private static bool Wildcard(string pattern, string actual) =>
-        System.Text.RegularExpressions.Regex.IsMatch(actual, "^" + string.Join(".*", pattern.Split('*').Select(System.Text.RegularExpressions.Regex.Escape)) + "$",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+        System.Text.RegularExpressions.Regex.IsMatch(actual, SearchTerms.WildcardPattern(pattern), SearchTerms.WildcardOptions, TimeSpan.FromMilliseconds(200));
 
     /// <summary>Child-Tabellen des Rechners, die ein Feld zum Auswerten braucht.</summary>
     public static IEnumerable<string> RequiredData(RuleField field) => field switch

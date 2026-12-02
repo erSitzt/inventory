@@ -96,7 +96,7 @@
         </MudTabPanel>
         <MudTabPanel ID="@("computers")" Text="@($"{L["By computer"]} ({_report.Computers.Count})")">
             <MudDataGrid T="Computer" Items="_report.Computers" Dense="true" Hover="true" SortMode="SortMode.Single" RowsPerPage="50"
-                         QuickFilter="@(c => Matches(c.Name))">
+                         QuickFilter="@(c => ComputerSearch.Matches(c, Terms))">
                 <Columns>
                     <TemplateColumn Sortable="true" Title="@L["Computer"]" SortBy="c => c.Name">
                         <CellTemplate><ComputerLink Id="context.Item.Id" Name="@context.Item.Name" Info="ComputerInfo.From(context.Item)" /></CellTemplate>
@@ -300,8 +300,11 @@
     private bool PolicyMatches(UpdatePolicyGroup policy) =>
         Matches(PolicyTitle(policy), policy.Summary.TargetGroup, policy.Summary.Source) || policy.Computers.Any(c => Matches(c.Name));
 
-    private bool Matches(params string?[] values) =>
-        string.IsNullOrWhiteSpace(_search) || values.Any(v => v?.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase) == true);
+    /// <summary>Die Suche, zerlegt in Begriffe (alle müssen passen, * als Platzhalter); nur neu zerlegt, wenn sich der Text ändert.</summary>
+    private (string Text, SearchTerms? Terms) _parsed = ("", null);
+    private SearchTerms? Terms => _parsed.Text == _search ? _parsed.Terms : (_parsed = (_search, SearchTerms.Parse(_search))).Terms;
+
+    private bool Matches(params string?[] values) => Terms is not { } terms || terms.MatchesAll(values);
 
     private async Task SelectAsync(PendingUpdateSummary update)
     {

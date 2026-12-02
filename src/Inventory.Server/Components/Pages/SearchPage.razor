@@ -1,0 +1,124 @@
+@page "/search"
+@inject GlobalSearch GlobalSearch
+@inject NavigationManager Navigation
+@inject IStringLocalizer<SharedResource> L
+@inject Display Display
+
+<PageTitle>@L["Search"] – Inventory</PageTitle>
+
+<MudText Typo="Typo.h5" Class="mb-4">@L["Search"]</MudText>
+
+<MudTextField T="string" Value="_text" ValueChanged="TextChanged" Immediate="true" DebounceInterval="300" Placeholder="@L["Search everything"]"
+              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+              AutoFocus="true" Style="max-width: 40rem" aria-label="@L["Search everything"]" />
+<MudText Typo="Typo.caption" Class="d-block mt-1 mb-4" Style="color: var(--mud-palette-text-secondary)">
+    @L["Several words must all match. * stands for any characters and then has to match the whole value, e.g. 10.0.1.* or *laptop*. An IP address also finds its subnet."]
+</MudText>
+
+@if (_text.Trim().Length < SearchService.MinLength)
+{
+    <MudText Typo="Typo.body2">@L["Type at least {0} characters.", SearchService.MinLength]</MudText>
+}
+else if (_groups is null)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else if (_groups.Count == 0)
+{
+    <MudAlert Severity="Severity.Info" Dense="true">@L["No results."]</MudAlert>
+}
+else
+{
+    <MudChipSet T="string" SelectedValue="@(_kind is { } k ? Key(k) : "")" SelectedValueChanged="KindChanged" SelectionMode="SelectionMode.SingleSelection" Class="mb-3">
+        <MudChip T="string" Value="@("")" Variant="Variant.Outlined">@L["All"] (@_groups.Sum(g => g.Total))</MudChip>
+        @foreach (var group in _groups)
+        {
+            <MudChip T="string" Value="@Key(group.Kind)" Variant="Variant.Outlined" Icon="@Display.SearchKindIcon(group.Kind)">@Display.SearchKindName(group.Kind) (@group.Total)</MudChip>
+        }
+    </MudChipSet>
+
+    @foreach (var group in _groups.Where(g => _kind is null || g.Kind == _kind))
+    {
+        var hits = _kind is null ? group.Hits.Take(PerGroup).ToList() : group.Hits;
+        <MudPaper Outlined="true" Class="pa-3 mb-3 search-results">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-1">
+                <MudIcon Icon="@Display.SearchKindIcon(group.Kind)" />
+                <MudText Typo="Typo.h6">@Display.SearchKindName(group.Kind)</MudText>
+                <MudText Typo="Typo.body2" Style="color: var(--mud-palette-text-secondary)">@group.Total</MudText>
+                <MudSpacer />
+                @if (group.Kind == SearchKind.Computer)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Href="@($"computers?q={Uri.EscapeDataString(_text.Trim())}")">@L["Open in the computer list"]</MudButton>
+                }
+                @if (_kind is null && group.Total > hits.Count)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => KindChanged(Key(group.Kind)))">@L["Show all ({0})", group.Total]</MudButton>
+                }
+            </MudStack>
+            @foreach (var hit in hits)
+            {
+                <div class="search-result">
+                    @if (hit.Kind == SearchKind.Computer && hit.Id is { } id)
+                    {
+                        <ComputerLink Id="id" Name="@hit.Title" Typo="Typo.body1" />
+                    }
+                    else
+                    {
+                        <MudLink Href="@hit.Href" Typo="Typo.body1">@hit.Title</MudLink>
+                    }
+                    @if (Display.SearchHitDetails(hit) is { Length: > 0 } details)
+                    {
+                        <div class="search-result-details mud-typography-caption">@details</div>
+                    }
+                </div>
+            }
+            @if (_kind is not null && group.Total > hits.Count)
+            {
+                <MudText Typo="Typo.caption" Class="d-block mt-2">@L["The first {0} of {1} hits; refine the search to see the rest.", hits.Count, group.Total]</MudText>
+            }
+        </MudPaper>
+    }
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    [SupplyParameterFromQuery] public string? Q { get; set; }
+    [SupplyParameterFromQuery] public string? Type { get; set; }
+
+    /// <summary>Treffer je Art in der Übersicht; mit gewählter Art bis <see cref="MaxPerKind"/>.</summary>
+    private const int PerGroup = 10;
+    private const int MaxPerKind = 200;
+
+    private string _text = "";
+    private SearchKind? _kind;
+    private List<SearchGroup>? _groups;
+    private (string Q, bool All)? _loaded;
+    private QueryState? _url;
+    private QueryState Url => _url ??= new(Navigation);
+
+    private static string Key(SearchKind kind) => kind.ToString().ToLowerInvariant();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _text = Q ?? "";
+        _kind = Enum.TryParse<SearchKind>(Type, ignoreCase: true, out var kind) && Enum.IsDefined(kind) ? kind : null;
+        // Immer alle Arten laden, damit die Zahlen an den Chips stimmen; mit gewählter Art bis zu 200 Treffer je Art.
+        // Zurück zu „Alle“ braucht dann keine neue Suche.
+        var query = Q?.Trim() ?? "";
+        var all = _kind is not null;
+        if (_loaded is { } loaded && loaded.Q == query && (loaded.All || !all))
+            return;
+        if (_loaded?.Q != query)
+            _groups = null;
+        _loaded = (query, all);
+        if (query.Length < SearchService.MinLength)
+            return;
+        var user = AuthenticationState is null ? new System.Security.Claims.ClaimsPrincipal() : (await AuthenticationState).User;
+        _groups = await GlobalSearch.SearchAsync(user, PermissionChannel.Ui, _text, perKind: _kind is null ? PerGroup : MaxPerKind);
+    }
+
+    private void TextChanged(string? value) => Url.Replace(("q", string.IsNullOrWhiteSpace(value) ? null : value));
+
+    private void KindChanged(string? kind) => Url.Replace(("type", string.IsNullOrEmpty(kind) ? null : kind));
+}

@@ -158,6 +158,13 @@ public static class HelpTopics
                 L["A token has a role and acts with its rights; the secret is shown only once."],
                 L["The interactive API documentation is at /api/docs."],
             ], L["api"]),
+            ("search", _) => new(L["Search"], L["Finds computers and everything else in Inventory, grouped by type."],
+            [
+                L["Ctrl K jumps to the search field at the top from any page; Enter without a selected hit opens this page."],
+                L["Computers are found by name, IP address (of every network adapter), logged-on or primary user, OU, serial number, asset data and plugin fields."],
+                L["Several words must all match. * stands for any characters and then has to match the whole value, e.g. 10.0.1.* or *laptop*. An IP address also finds its subnet."],
+                L["The chips narrow the hits to one type; the address keeps the search, so it can be bookmarked or shared."],
+            ], L["global-search"]),
             ("audit", _) => new(L["Audit log"], L["Who signed in, ran something or changed something – with role and source."],
             [
                 L["Filter by user, action, period and text; the CSV export takes the filter along."],

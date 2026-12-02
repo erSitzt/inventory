@@ -1,0 +1,193 @@
+@inject GlobalSearch Search
+@inject NavigationManager Navigation
+@inject IStringLocalizer<SharedResource> L
+@inject Display Display
+@inject IJSRuntime Js
+@implements IDisposable
+
+@* Globale Suche in der Kopfleiste: Treffer nach Art gruppiert, je Art die ersten vier. Pfeiltasten wählen, Enter öffnet
+   den Treffer oder ohne Auswahl die Ergebnisseite, Esc schließt. Strg+K springt hierher (wwwroot/js/search.js). *@
+<div class="search-slot" data-tour="search">
+    <div class="search-box" role="search">
+        <MudIcon Icon="@Icons.Material.Filled.Search" Class="search-box-icon" />
+        @* Ungebunden: der Server setzt den Wert nie, sonst könnte eine verspätete Antwort schnell Getipptes überschreiben. *@
+        <input id="global-search" class="search-box-input" type="text" autocomplete="off" spellcheck="false"
+               placeholder="@L["Search everything"]" aria-label="@L["Search everything"]"
+               role="combobox" aria-expanded="@(_open ? "true" : "false")" aria-controls="global-search-results" aria-autocomplete="list"
+               aria-activedescendant="@(_open && _active >= 0 ? ItemId(_active) : null)"
+               @oninput="InputAsync" @onkeydown="KeyDownAsync" @onfocus="Focused" @onblur="Blurred" />
+        <kbd class="search-box-key">Ctrl K</kbd>
+        @if (_open)
+        {
+            var index = 0;
+            <MudPaper Elevation="8" Class="search-dropdown" id="global-search-results" role="listbox" aria-label="@L["Search everything"]">
+                @if (_groups.Count == 0)
+                {
+                    <div class="search-empty">@L["No results."]</div>
+                }
+                @foreach (var group in _groups)
+                {
+                    <div class="search-group-head" role="presentation">
+                        <MudIcon Icon="@Display.SearchKindIcon(group.Kind)" Size="Size.Small" />
+                        <span>@Display.SearchKindName(group.Kind)</span>
+                        <span class="search-group-count">@group.Total</span>
+                    </div>
+                    @foreach (var hit in group.Hits)
+                    {
+                        var i = index++;
+                        @* mousedown ohne Fokuswechsel: sonst schlösse das Verlassen des Felds die Liste vor dem Klick. *@
+                        <a id="@ItemId(i)" href="@hit.Href" role="option" aria-selected="@(i == _active ? "true" : "false")"
+                           class="@($"search-item{(i == _active ? " search-item-active" : "")}")" @onmousedown:preventDefault="true">
+                            <span class="search-item-title">@hit.Title</span>
+                            @if (Display.SearchHitDetails(hit) is { Length: > 0 } details)
+                            {
+                                <span class="search-item-details">@details</span>
+                            }
+                        </a>
+                    }
+                }
+                @{ var all = index; }
+                <a id="@ItemId(all)" href="@AllHref" role="option" aria-selected="@(all == _active ? "true" : "false")"
+                   class="@($"search-item search-all{(all == _active ? " search-item-active" : "")}")" @onmousedown:preventDefault="true">
+                    @L["All results for \"{0}\"", _searched]
+                </a>
+            </MudPaper>
+        }
+    </div>
+    <MudIconButton Icon="@Icons.Material.Filled.Search" Color="Color.Inherit" Href="search" Class="search-icon" aria-label="@L["Search everything"]" />
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private const int PerKind = 4;
+
+    private string _text = "";
+    private string _searched = "";
+    private List<SearchGroup> _groups = [];
+    private bool _open;
+    private bool _focused;
+    /// <summary>Der mit den Pfeiltasten gewählte Eintrag; der letzte ist „Alle Ergebnisse“, -1 = keiner.</summary>
+    private int _active = -1;
+    private CancellationTokenSource? _pending;
+
+    private int ItemCount => _groups.Sum(g => g.Hits.Count) + 1;
+
+    private string AllHref => $"search?q={Uri.EscapeDataString(_text.Trim())}";
+
+    private static string ItemId(int index) => $"global-search-item-{index}";
+
+    protected override void OnInitialized() => Navigation.LocationChanged += LocationChanged;
+
+    private async Task InputAsync(ChangeEventArgs e)
+    {
+        _text = e.Value?.ToString() ?? "";
+        _pending?.Cancel();
+        _pending?.Dispose();
+        _pending = null;
+        if (_text.Trim().Length < SearchService.MinLength)
+        {
+            Close();
+            _groups = [];
+            return;
+        }
+        var pending = _pending = new CancellationTokenSource();
+        try
+        {
+            // Erst nach einer kurzen Tipp-Pause suchen.
+            await Task.Delay(250, pending.Token);
+            var user = AuthenticationState is null ? new System.Security.Claims.ClaimsPrincipal() : (await AuthenticationState).User;
+            var query = _text;
+            var groups = await Search.SearchAsync(user, PermissionChannel.Ui, query, perKind: PerKind, ct: pending.Token);
+            if (pending.IsCancellationRequested)
+                return;
+            _groups = groups;
+            _searched = query.Trim();
+            _active = -1;
+            _open = _focused;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task KeyDownAsync(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown" when _groups.Count > 0 || _searched.Length > 0:
+                _open = true;
+                _active = (_active + 1) % ItemCount;
+                break;
+            case "ArrowUp" when _open:
+                _active = _active <= 0 ? ItemCount - 1 : _active - 1;
+                break;
+            case "Enter":
+                if (_open && _active >= 0 && _active < ItemCount - 1)
+                    Navigation.NavigateTo(_groups.SelectMany(g => g.Hits).ElementAt(_active).Href);
+                else if (_text.Trim().Length >= SearchService.MinLength)
+                    Navigation.NavigateTo(AllHref);
+                break;
+            case "Escape":
+                if (_open)
+                    Close();
+                else
+                    await ClearAsync();
+                break;
+        }
+    }
+
+    private void Focused()
+    {
+        _focused = true;
+        if (_searched.Length > 0 && _text.Trim().Length >= SearchService.MinLength)
+            _open = true;
+    }
+
+    private void Blurred()
+    {
+        _focused = false;
+        Close();
+    }
+
+    private void Close()
+    {
+        _open = false;
+        _active = -1;
+    }
+
+    private async Task ClearAsync()
+    {
+        _pending?.Cancel();
+        _text = "";
+        _searched = "";
+        _groups = [];
+        Close();
+        try
+        {
+            await Js.InvokeVoidAsync("inventorySearch.clear");
+        }
+        catch (JSException)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    /// <summary>Nach dem Öffnen eines Treffers ist die Suche erledigt: Feld leeren, Liste schließen.</summary>
+    private void LocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        if (_text.Length == 0 && !_open)
+            return;
+        await ClearAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= LocationChanged;
+        _pending?.Cancel();
+        _pending?.Dispose();
+    }
+}

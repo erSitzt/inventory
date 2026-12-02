@@ -2,6 +2,7 @@ using System.Globalization;
 using Inventory.Contracts;
 using Inventory.Core;
 using Inventory.Core.Model;
+using Inventory.Data.Services;
 using Inventory.Server.Services;
 using Microsoft.Extensions.Localization;
 using MudBlazor;
@@ -14,6 +15,48 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
     private string T(string text) => localizer[text];
 
     private string T(string text, params object[] args) => localizer[text, args];
+
+    /// <summary>Überschrift einer Trefferart der globalen Suche, wie der Menüpunkt dazu.</summary>
+    public string SearchKindName(SearchKind kind) => kind switch
+    {
+        SearchKind.Computer => T("Computers"),
+        SearchKind.Device => T("Devices"),
+        SearchKind.Subnet => T("Subnets"),
+        SearchKind.Software => T("Software"),
+        SearchKind.Update => T("Updates"),
+        SearchKind.Package => T("Packages"),
+        SearchKind.Deployment => T("Deployments"),
+        SearchKind.Collection => T("Collections"),
+        SearchKind.Report => T("Reports"),
+        SearchKind.Schedule => T("Schedules"),
+        SearchKind.Licence => T("Licences"),
+        SearchKind.VirtualHost => T("Virtualization hosts"),
+        SearchKind.LogSource => T("Log sources"),
+        _ => kind.ToString(),
+    };
+
+    /// <summary>Dasselbe Symbol wie im Menü.</summary>
+    public static string SearchKindIcon(SearchKind kind) => kind switch
+    {
+        SearchKind.Computer => Icons.Material.Filled.Computer,
+        SearchKind.Device => Icons.Material.Filled.Router,
+        SearchKind.Subnet => Icons.Material.Filled.Lan,
+        SearchKind.Software => Icons.Material.Filled.Apps,
+        SearchKind.Update => Icons.Material.Filled.SystemUpdateAlt,
+        SearchKind.Package => Icons.Material.Filled.Inventory2,
+        SearchKind.Deployment => Icons.Material.Filled.RocketLaunch,
+        SearchKind.Collection => Icons.Material.Filled.Folder,
+        SearchKind.Report => Icons.Material.Filled.Assessment,
+        SearchKind.Schedule => Icons.Material.Filled.Schedule,
+        SearchKind.Licence => Icons.Material.Filled.WorkspacePremium,
+        SearchKind.VirtualHost => Icons.Material.Filled.Dns,
+        SearchKind.LogSource => Icons.Material.Filled.Description,
+        _ => Icons.Material.Filled.Search,
+    };
+
+    /// <summary>Kurzinfo, Grund und Zeitpunkt eines Treffers in einer Zeile.</summary>
+    public string SearchHitDetails(SearchHit hit) =>
+        string.Join(" · ", new[] { hit.Subtitle, hit.Match, hit.Utc is null ? null : LocalTime(hit.Utc) }.Where(p => !string.IsNullOrWhiteSpace(p)));
 
     public string Transport(TransportKind kind) => kind switch
     {

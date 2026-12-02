@@ -148,6 +148,10 @@
                     </MudTooltip>
                     <ComputerLink Id="context.Item.Id" Name="@context.Item.Name" Info="ComputerInfo.From(context.Item)" />
                 </span>
+                @if (HitText(context.Item) is { } hitText)
+                {
+                    <MudText Typo="Typo.caption" Class="computer-summary">@hitText</MudText>
+                }
                 @foreach (var tag in context.Item.TagList)
                 {
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@tag</MudChip>
@@ -445,13 +449,32 @@
 
     private bool Matches(Computer c) => InTypes(c) && MatchesSearch(c);
 
-    private bool MatchesSearch(Computer c) =>
-        string.IsNullOrWhiteSpace(_search)
-        || new[] { c.Name, c.ReportedName, c.IpAddress, c.Description, c.OsName, c.Model, c.LoggedOnUser, c.SerialNumber,
-                c.Owner, c.Location, c.CostCenter, c.InventoryNumber, c.Tags, c.PrimaryUser, c.Notes,
-                c.PurchaseDate?.ToString("yyyy-MM-dd"), c.WarrantyUntil?.ToString("yyyy-MM-dd") }
-            .Concat(_customValues.TryGetValue(c.Id, out var custom) ? custom.Values : Enumerable.Empty<string>())
-            .Any(v => v?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false);
+    /// <summary>Die Suche, zerlegt in Begriffe; nur neu zerlegt, wenn sich der Text ändert.</summary>
+    private (string Text, SearchTerms? Terms) _parsed = ("", null);
+    private SearchTerms? Terms => _parsed.Text == _search ? _parsed.Terms : (_parsed = (_search, SearchTerms.Parse(_search))).Terms;
+
+    private bool MatchesSearch(Computer c) => ComputerSearch.Matches(c, Terms, _customValues.GetValueOrDefault(c.Id));
+
+    /// <summary>
+    /// Warum der Rechner zur Suche passt, wenn das nicht schon eine sichtbare Spalte zeigt: z. B. "Seriennummer: …"
+    /// unter dem Namen.
+    /// </summary>
+    private string? HitText(Computer c)
+    {
+        if (Terms is null || !ComputerSearch.Matches(c, Terms, _customValues.GetValueOrDefault(c.Id), out var hit) || hit is null)
+            return null;
+        if (hit.Custom ? Shown($"custom:{hit.Label}") : HitColumns.TryGetValue(hit.Label, out var column) && Shown(column))
+            return null;
+        var label = hit.Custom ? CustomValues.Fields.FirstOrDefault(f => f.Key == hit.Label)?.Title ?? hit.Label : L[hit.Label].Value;
+        return $"{label}: {hit.Value}";
+    }
+
+    /// <summary>Felder der Suche, die eine eigene Spalte haben.</summary>
+    private static readonly Dictionary<string, string> HitColumns = new()
+    {
+        ["IP address"] = "ip", ["Logged-on user"] = "user", ["Model"] = "model", ["Operating system"] = "os", ["Primary user"] = "primaryUser",
+        ["DNS name"] = "dns", ["Description"] = "description", ["Location"] = "location", ["Owner"] = "owner", ["AD organizational unit"] = "ou",
+    };
 
     /// <summary>Die Spalten der Liste, die man ein- und ausblenden kann; der Name bleibt immer.</summary>
     private sealed record ColumnChoice(string Key, string Label, bool Default);

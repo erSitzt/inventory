@@ -26,7 +26,8 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
     [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "search_computers", Title = "Search computers", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Lists inventoried computers with status, operating system, IP, logged-on user, model, last scan and pending updates. "
-        + "query matches name, IP, operating system, model, user, owner, location, tags or the values of plugin inventory fields (substring, case-insensitive).")]
+        + "query matches name, DNS name, IP, logged-on or primary user, AD organizational unit, description, operating system, model, serial number, "
+        + "owner, location, tags, notes or the values of plugin inventory fields (case-insensitive). Several words must all match; * is a wildcard for the whole value (\"10.0.1.*\").")]
     public async Task<object> SearchComputers(
         [Description("Text to search for; empty = all computers.")] string? query = null,
         [Description("true = only reachable computers, false = only unreachable ones.")] bool? online = null,
@@ -42,13 +43,10 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
         }
         if (online is { } wanted)
             list = list.Where(c => c.IsOnline == wanted);
-        if (!string.IsNullOrWhiteSpace(query))
+        if (SearchTerms.Parse(query) is { } terms)
         {
-            var q = query.Trim();
             var custom = customValues.Fields.Count > 0 ? await customValues.AllAsync(ct) : [];
-            list = list.Where(c => new[] { c.Name, c.DnsName, c.IpAddress, c.OsName, c.OsVersion, c.Model, c.Manufacturer, c.LoggedOnUser, c.PrimaryUser, c.Owner, c.Location, c.Tags, c.Description }
-                .Concat(custom.TryGetValue(c.Id, out var values) ? values.Values : Enumerable.Empty<string>())
-                .Any(t => t?.Contains(q, StringComparison.OrdinalIgnoreCase) == true));
+            list = list.Where(c => ComputerSearch.Matches(c, terms, custom.GetValueOrDefault(c.Id)));
         }
         return McpCaller.Page(list.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).Select(Summary));
     }

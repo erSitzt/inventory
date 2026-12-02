@@ -245,6 +245,8 @@ var plugins = PluginLoader.Load(dataDirectory, builder.Services, builder.Configu
 builder.Services.AddSingleton(plugins);
 builder.Services.AddSingleton<Inventory.Core.Abstractions.ICustomFieldCatalog>(plugins);
 builder.Services.AddSingleton<CustomValueService>();
+builder.Services.AddSingleton<SearchService>();
+builder.Services.AddScoped<GlobalSearch>();
 builder.Services.AddSingleton<Inventory.Plugins.ICustomFieldStore, CustomFieldStore>();
 builder.Services.AddSingleton<PluginInstances>();
 builder.Services.AddScoped<PluginActions>();
@@ -308,6 +310,7 @@ app.MapStaticAssets();
 // Jeder API-Endpunkt nennt seine Funktion (Seite „Berechtigungen“); lesende ohne eigene Angabe verlangen „Inventar lesen“.
 var endpoints = app.MapGroup("").ReadsRequireInventory();
 endpoints.MapComputerEndpoints();
+endpoints.MapSearchEndpoints();
 endpoints.MapLogEndpoints();
 endpoints.MapPackageEndpoints();
 endpoints.MapReportEndpoints();

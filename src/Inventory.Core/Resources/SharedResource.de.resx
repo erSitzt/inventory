@@ -707,6 +707,9 @@
   <data name="All pending updates (restart if needed)" xml:space="preserve">
     <value>Alle ausstehenden Updates (Neustart bei Bedarf)</value>
   </data>
+  <data name="All results for &quot;{0}&quot;" xml:space="preserve">
+    <value>Alle Treffer für „{0}“</value>
+  </data>
   <data name="all rules" xml:space="preserve">
     <value>alle Regeln</value>
   </data>
@@ -1565,6 +1568,9 @@
   <data name="Computers added from the device scan" xml:space="preserve">
     <value>Rechner aus dem Gerätescan übernommen</value>
   </data>
+  <data name="Computers are found by name, IP address (of every network adapter), logged-on or primary user, OU, serial number, asset data and plugin fields." xml:space="preserve">
+    <value>Rechner findet sie über Name, IP-Adresse (jeder Netzwerkkarte), angemeldeten oder Hauptbenutzer, OU, Seriennummer, Bestandsdaten und Plugin-Felder.</value>
+  </data>
   <data name="Computers are scanned and grouped into collections. A package describes what to install or change; a deployment brings it to computers once, a schedule regularly." xml:space="preserve">
     <value>Rechner werden gescannt und in Sammlungen gruppiert. Ein Paket beschreibt, was installiert oder geändert wird; ein Deployment bringt es einmal auf Rechner, ein Zeitplan regelmäßig.</value>
   </data>
@@ -1651,6 +1657,9 @@
   </data>
   <data name="contains" xml:space="preserve">
     <value>enthält</value>
+  </data>
+  <data name="Contains {0}" xml:space="preserve">
+    <value>Enthält {0}</value>
   </data>
   <data name="Context lines" xml:space="preserve">
     <value>Kontextzeilen</value>
@@ -1828,6 +1837,9 @@
   </data>
   <data name="Critical Updates" xml:space="preserve">
     <value>Kritische Updates</value>
+  </data>
+  <data name="Ctrl K jumps to the search field at the top from any page; Enter without a selected hit opens this page." xml:space="preserve">
+    <value>Strg K springt von jeder Seite ins Suchfeld oben; Enter ohne gewählten Treffer öffnet diese Seite.</value>
   </data>
   <data name="current" xml:space="preserve">
     <value>aktuell</value>
@@ -2840,6 +2852,12 @@
   <data name="Find name or address …" xml:space="preserve">
     <value>Name oder Adresse suchen …</value>
   </data>
+  <data name="Finds computers and everything else in Inventory, grouped by type." xml:space="preserve">
+    <value>Findet Rechner und alles andere in Inventory, nach Art gruppiert.</value>
+  </data>
+  <data name="Finds computers by name, IP, user or OU, and everything else by type: devices, subnets, software, updates, packages, deployments … Ctrl K jumps here from any page." xml:space="preserve">
+    <value>Findet Rechner nach Name, IP, Benutzer oder OU und alles andere nach Art: Geräte, Subnetze, Software, Updates, Pakete, Bereitstellungen … Strg K springt von jeder Seite hierher.</value>
+  </data>
   <data name="finished" xml:space="preserve">
     <value>beendet</value>
   </data>
@@ -3028,6 +3046,9 @@
   </data>
   <data name="Getting started" xml:space="preserve">
     <value>Erste Schritte</value>
+  </data>
+  <data name="global-search" xml:space="preserve">
+    <value>globale-suche</value>
   </data>
   <data name="GPO name" xml:space="preserve">
     <value>GPO-Name</value>
@@ -4649,6 +4670,9 @@
   <data name="No result from {0} within {1} minutes – the computer probably restarted or lost the connection during the job." xml:space="preserve">
     <value>Kein Ergebnis von {0} innerhalb von {1} Minuten – der Rechner ist während des Jobs vermutlich neu gestartet oder hat die Verbindung verloren.</value>
   </data>
+  <data name="No results." xml:space="preserve">
+    <value>Keine Treffer.</value>
+  </data>
   <data name="No rules set up yet." xml:space="preserve">
     <value>Noch keine Regeln eingerichtet.</value>
   </data>
@@ -5119,6 +5143,9 @@
   </data>
   <data name="open for one week" xml:space="preserve">
     <value>eine Woche offen</value>
+  </data>
+  <data name="Open in the computer list" xml:space="preserve">
+    <value>In der Rechnerliste öffnen</value>
   </data>
   <data name="Open package" xml:space="preserve">
     <value>Paket öffnen</value>
@@ -6665,6 +6692,9 @@
   <data name="Search by computer, program or user; the same history is on each computer's &quot;History&quot; tab." xml:space="preserve">
     <value>Nach Rechner, Programm oder Benutzer suchen; derselbe Verlauf steht im Reiter „Verlauf“ jedes Rechners.</value>
   </data>
+  <data name="Search everything" xml:space="preserve">
+    <value>Alles durchsuchen</value>
+  </data>
   <data name="Search functions" xml:space="preserve">
     <value>Funktionen suchen</value>
   </data>
@@ -6685,6 +6715,9 @@
   </data>
   <data name="Search name, address, model, manufacturer …" xml:space="preserve">
     <value>Name, Adresse, Modell, Hersteller suchen …</value>
+  </data>
+  <data name="Search name, IP, user, OU …" xml:space="preserve">
+    <value>Name, IP, Benutzer, OU suchen …</value>
   </data>
   <data name="Search program or publisher" xml:space="preserve">
     <value>Programm oder Hersteller suchen</value>
@@ -6892,6 +6925,9 @@
   </data>
   <data name="Several addresses separated by comma or line break." xml:space="preserve">
     <value>Mehrere Adressen durch Komma oder Zeilenumbruch getrennt.</value>
+  </data>
+  <data name="Several words must all match. * stands for any characters and then has to match the whole value, e.g. 10.0.1.* or *laptop*. An IP address also finds its subnet." xml:space="preserve">
+    <value>Mehrere Wörter müssen alle passen. * steht für beliebige Zeichen, dann muss der ganze Wert passen, z. B. 10.0.1.* oder *laptop*. Eine IP-Adresse findet auch ihr Subnetz.</value>
   </data>
   <data name="Severity" xml:space="preserve">
     <value>Schweregrad</value>
@@ -7319,6 +7355,9 @@
   <data name="Subnet {0} not found" xml:space="preserve">
     <value>Subnetz {0} nicht gefunden</value>
   </data>
+  <data name="Subnets" xml:space="preserve">
+    <value>Subnetze</value>
+  </data>
   <data name="Subnets come from the address and mask of each computer's network adapters, the interfaces of routers (SNMP) and the CIDR ranges of the device scan." xml:space="preserve">
     <value>Subnetze ergeben sich aus Adresse und Maske der Netzwerkadapter jedes Rechners, den Schnittstellen der Router (SNMP) und den CIDR-Bereichen des Gerätescans.</value>
   </data>
@@ -7589,6 +7628,9 @@
   <data name='The collection "{0}" now has {1} members (threshold {2}).' xml:space="preserve">
     <value>Die Sammlung „{0}“ hat jetzt {1} Mitglieder (Schwelle {2}).</value>
   </data>
+  <data name="The chips narrow the hits to one type; the address keeps the search, so it can be bookmarked or shared." xml:space="preserve">
+    <value>Die Chips beschränken die Treffer auf eine Art; die Adresse enthält die Suche, sie lässt sich also als Lesezeichen speichern oder weitergeben.</value>
+  </data>
   <data name="The chosen certificate cannot be loaded, the self-signed one is used instead: {0}" xml:space="preserve">
     <value>Das gewählte Zertifikat lässt sich nicht laden, stattdessen gilt das selbstsignierte: {0}</value>
   </data>
@@ -7711,6 +7753,9 @@
   </data>
   <data name="The firewall rule for port {0} could not be created: {1}" xml:space="preserve">
     <value>Die Firewall-Regel für Port {0} ließ sich nicht anlegen: {1}</value>
+  </data>
+  <data name="The first {0} of {1} hits; refine the search to see the rest." xml:space="preserve">
+    <value>Die ersten {0} von {1} Treffern; für den Rest die Suche eingrenzen.</value>
   </data>
   <data name="The gateway must be an address in {0}." xml:space="preserve">
     <value>Das Gateway muss eine Adresse in {0} sein.</value>
@@ -8252,6 +8297,9 @@
   <data name="Type" xml:space="preserve">
     <value>Art</value>
   </data>
+  <data name="Type at least {0} characters." xml:space="preserve">
+    <value>Mindestens {0} Zeichen eingeben.</value>
+  </data>
   <data name="unchanged" xml:space="preserve">
     <value>unverändert</value>
   </data>
@@ -8626,6 +8674,9 @@
   </data>
   <data name="Virtualization" xml:space="preserve">
     <value>Virtualisierung</value>
+  </data>
+  <data name="Virtualization hosts" xml:space="preserve">
+    <value>Virtualisierungshosts</value>
   </data>
   <data name="virtualization-and-vcenter" xml:space="preserve">
     <value>virtualisierung-und-vcenter</value>

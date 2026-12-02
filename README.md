@@ -20,7 +20,7 @@ credentials. The user interface is available in English and German; translations
 Every feature below comes with a picture of the page that belongs to it. The pictures come from simulation mode
 (`Inventory:Simulate`), which shows a sample environment without real computers.
 
-- [Overview and trends](#overview-and-trends) · [Computer list](#computer-list) ·
+- [Overview and trends](#overview-and-trends) · [Computer list](#computer-list) · [Global search](#global-search) ·
   [Inventory per computer](#inventory-per-computer) · [Security and configuration](#security-and-configuration) ·
   [Updates and patch status](#updates-and-patch-status) · [Software and apps](#software-and-apps) ·
   [Change history](#change-history) · [Network devices](#network-devices) · [Network map](#network-map) · [IP addresses](#ip-addresses) · [Virtualization](#virtualization-and-vcenter)
@@ -66,6 +66,22 @@ addresses have a copy button that appears on hover; copying also works without H
 non-descriptive names become recognizable. *Columns* chooses what the computer list shows – besides the standard
 columns also OU, primary user, DNS name, description, location, owner and the custom fields of plugins; the browser
 remembers the choice.
+
+### Global search
+
+![Global search](docs/screenshots/en/search.png)
+
+The field at the top of every page (*Ctrl K*) searches everything at once and lists the hits by type: computers,
+devices, subnets, software, pending updates, packages, deployments, collections, reports, schedules, licences,
+virtualization hosts and – for administrators – log sources. Arrow keys and Enter open a hit; Enter without a selection
+opens the results page (`search?q=…`), where chips narrow the hits to one type.
+
+Computers are found the same way everywhere – in the global search, the computer list, the target lists for deploy,
+remote command and *Search log files*, and the updates by computer: by name, DNS name, IP address, logged-on or
+primary user, organizational unit, description, operating system, model, serial number, asset data and the custom
+fields of plugins; the global search also checks the addresses of further network adapters. A hit outside the visible
+columns says why it matches (e.g. *Serial number: 5CG1234XYZ*). Several words must all match (`laptop mueller`); `*` stands for any characters and then
+has to match the whole value (`10.0.1.*`, `*-lt-*`). An IP address also finds the subnet it belongs to.
 
 ### Inventory per computer
 
@@ -1331,7 +1347,8 @@ an unexpected one is a 500 with a `requestId` that finds the matching entry in t
 
 | Area | Endpoints |
 |---|---|
-| Computers | create, query, delete, check reachability, wake (Wake-on-LAN), inventory scan, installed software, hardware details, RDP file, run command or PowerShell script, read the event logs (`POST /api/computers/<id>/events`) |
+| Search | the global search across all types (`GET /api/search?q=…&types=computer,subnet`) |
+| Computers | list, also filtered like the computer list search (`GET /api/computers?search=10.0.1.*`), create, query, delete, check reachability, wake (Wake-on-LAN), inventory scan, installed software, hardware details, RDP file, run command or PowerShell script, read the event logs (`POST /api/computers/<id>/events`) |
 | Packages | list, create, change, delete; add, change, move and delete steps; upload and delete files (`curl -T setup.msi …/api/packages/<id>/files/setup.msi`); set the detection (`detection`, `verifyAfterInstall`) and read name, version and product code of an uploaded MSI (`…/api/packages/<id>/msi/setup.msi`) |
 | Deployments | start (also with a pilot group), list, query progress per computer, cancel, release the computers waiting for the pilot group |
 | Log files | log sources: list (all), create, change, reset, delete, test on a computer (administrators); list, read and search the files of sources (all roles), a free path only for administrators |

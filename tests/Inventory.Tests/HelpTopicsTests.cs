@@ -34,6 +34,7 @@ public class HelpTopicsTests
     [InlineData("tokens", "API tokens")]
     [InlineData("audit", "Audit log")]
     [InlineData("settings#updates", "Settings")]
+    [InlineData("search?q=pc-01&type=computer", "Search")]
     [InlineData("", "Overview")]
     [InlineData("not-found", "Overview")]
     public void PicksTopicByPath(string path, string title)

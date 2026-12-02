@@ -130,9 +130,19 @@ public static class ComputerEndpoints
 
         var group = app.MapGroup("/api/computers").WithTags("Computers");
 
-        group.MapGet("", async (ComputerService computers, CancellationToken ct) =>
-            (await computers.ListAsync(ct)).Select(ToDto))
-            .WithSummary("All computers").WithDescription("Master data, status and the most important inventory values of all computers.");
+        group.MapGet("", async (string? search, ComputerService computers, CustomValueService custom, CancellationToken ct) =>
+            {
+                IEnumerable<Computer> list = await computers.ListAsync(ct);
+                if (SearchTerms.Parse(search) is { } terms)
+                {
+                    var values = custom.Fields.Count > 0 ? await custom.AllAsync(ct) : [];
+                    list = list.Where(c => ComputerSearch.Matches(c, terms, values.GetValueOrDefault(c.Id)));
+                }
+                return list.Select(ToDto);
+            })
+            .WithSummary("All computers").WithDescription("Master data, status and the most important inventory values of all computers. "
+                + "search (optional) filters like the search of the computer list: name, DNS name, IP, logged-on or primary user, AD organizational unit, "
+                + "description, operating system, model, serial number, asset data and plugin fields; several words must all match, * is a wildcard for the whole value.");
 
         group.MapGet("{id:int}", async (int id, ComputerService computers, CustomValueService custom, CancellationToken ct) =>
             await computers.GetAsync(id, ct) is { } computer

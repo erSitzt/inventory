@@ -20,7 +20,7 @@ Zugangsdaten. Die Oberfläche gibt es auf Deutsch und Englisch; Übersetzungen i
 Zu jeder Funktion gehört unten ein Bild der passenden Seite. Die Bilder stammen aus dem Simulationsmodus
 (`Inventory:Simulate`), der ohne echte Rechner eine Beispielumgebung zeigt.
 
-- [Übersicht und Verläufe](#übersicht-und-verläufe) · [Rechnerliste](#rechnerliste) ·
+- [Übersicht und Verläufe](#übersicht-und-verläufe) · [Rechnerliste](#rechnerliste) · [Globale Suche](#globale-suche) ·
   [Inventar je Rechner](#inventar-je-rechner) · [Sicherheit und Konfiguration](#sicherheit-und-konfiguration) ·
   [Updates und Patch-Stand](#updates-und-patch-stand) · [Software und Apps](#software-und-apps) ·
   [Änderungsverlauf](#änderungsverlauf) · [Netzwerkgeräte](#netzwerkgeräte) · [Netzwerkkarte](#netzwerkkarte) · [IP-Adressen](#ip-adressen) · [Virtualisierung](#virtualisierung-und-vcenter)
@@ -66,6 +66,22 @@ Listen zur Auswahl von Zielrechnern (Bereitstellen, Remote-Befehl, *Protokolle d
 Bereitstellung zeigen *IP · Benutzer · OU* in einer zweiten Zeile, damit nicht sprechende Namen erkennbar sind.
 *Spalten* legt fest, was die Rechnerliste zeigt – neben den Standardspalten auch OU, Hauptbenutzer, DNS-Name,
 Beschreibung, Standort, Zuständig und die eigenen Felder der Plugins; der Browser merkt sich die Wahl.
+
+### Globale Suche
+
+![Globale Suche](docs/screenshots/de/search.png)
+
+Das Feld oben auf jeder Seite (*Strg K*) durchsucht alles auf einmal und listet die Treffer nach Art: Rechner, Geräte,
+Subnetze, Software, offene Updates, Pakete, Bereitstellungen, Sammlungen, Berichte, Zeitpläne, Lizenzen,
+Virtualisierungshosts und – für Administratoren – Protokollquellen. Pfeiltasten und Enter öffnen einen Treffer; Enter
+ohne Auswahl öffnet die Ergebnisseite (`search?q=…`), auf der Chips die Treffer auf eine Art beschränken.
+
+Rechner findet die Suche überall gleich – in der globalen Suche, der Rechnerliste, den Ziellisten für Bereitstellen,
+Remote-Befehl und *Protokolle durchsuchen* und bei den Updates nach Rechnern: über Name, DNS-Name, IP-Adresse,
+angemeldeten oder Hauptbenutzer, Organisationseinheit, Beschreibung, Betriebssystem, Modell, Seriennummer, Bestandsdaten
+und die eigenen Felder der Plugins; die globale Suche prüft zusätzlich die Adressen weiterer Netzwerkkarten. Ein Treffer
+außerhalb der sichtbaren Spalten sagt, warum er passt (z. B. *Seriennummer: 5CG1234XYZ*). Mehrere Wörter müssen alle passen (`laptop mueller`); `*` steht für
+beliebige Zeichen, dann muss der ganze Wert passen (`10.0.1.*`, `*-lt-*`). Eine IP-Adresse findet auch ihr Subnetz.
 
 ### Inventar je Rechner
 
@@ -1387,7 +1403,8 @@ auch für `/mcp`. Ein vorübergehender Fehler (der Server startet neu, die Daten
 
 | Bereich | Endpunkte |
 |---|---|
-| Rechner | anlegen, abfragen, löschen, Erreichbarkeit prüfen, wecken (Wake-on-LAN), Inventar-Scan, installierte Software, Hardware-Details, RDP-Datei, Befehl oder PowerShell-Skript ausführen, Ereignisprotokolle lesen (`POST /api/computers/<id>/events`) |
+| Suche | die globale Suche über alle Arten (`GET /api/search?q=…&types=computer,subnet`) |
+| Rechner | auflisten, auch gefiltert wie die Suche der Rechnerliste (`GET /api/computers?search=10.0.1.*`), anlegen, abfragen, löschen, Erreichbarkeit prüfen, wecken (Wake-on-LAN), Inventar-Scan, installierte Software, Hardware-Details, RDP-Datei, Befehl oder PowerShell-Skript ausführen, Ereignisprotokolle lesen (`POST /api/computers/<id>/events`) |
 | Pakete | auflisten, anlegen, ändern, löschen; Schritte hinzufügen, ändern, verschieben und löschen; Dateien hochladen und löschen (`curl -T setup.msi …/api/packages/<id>/files/setup.msi`); Erkennung festlegen (`detection`, `verifyAfterInstall`) und Name, Version und Produktcode einer hochgeladenen MSI lesen (`…/api/packages/<id>/msi/setup.msi`) |
 | Deployments | starten (auch mit Pilotgruppe), auflisten, Fortschritt je Rechner abfragen, abbrechen, die auf die Pilotgruppe wartenden Rechner freigeben |
 | Protokolldateien | Protokollquellen: auflisten (alle), anlegen, ändern, zurücksetzen, löschen, auf einem Rechner testen (Administratoren); Dateien aus Quellen auflisten, lesen und durchsuchen (alle Rollen), freie Pfade nur für Administratoren |
