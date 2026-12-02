@@ -11,6 +11,12 @@
         <MudStack Spacing="3">
             <MudTextField @bind-Value="_name" Label="@L["Name"]" Variant="Variant.Outlined" Required="true" AutoFocus="true" Immediate="true" />
             <MudTextField @bind-Value="_description" Label="@L["Description"]" Variant="Variant.Outlined" />
+            <MudSelect T="int?" @bind-Value="_parentId" Label="@L["Parent collection"]" HelperText="@L["Only for the tree view; does not change the members."]" Variant="Variant.Outlined" Clearable="true">
+                @foreach (var parent in _others.Where(c => !IsBelow(c.Id)))
+                {
+                    <MudSelectItem T="int?" Value="@parent.Id">@parent.Name</MudSelectItem>
+                }
+            </MudSelect>
 
             @if (IsDynamic)
             {
@@ -133,6 +139,16 @@
     private string? _error;
     private MaintenanceWindow? _window;
     private List<Collection> _others = [];
+    private int? _parentId;
+
+    /// <summary>Liegt die Sammlung unterhalb der bearbeiteten? Dann käme als übergeordnete ein Kreis heraus.</summary>
+    private bool IsBelow(int id)
+    {
+        for (int? current = id; Collection is not null && current is { } node; current = _others.FirstOrDefault(c => c.Id == node)?.ParentId)
+            if (node == Collection.Id)
+                return true;
+        return false;
+    }
 
     /// <summary>Nach Bezeichnung geordnet: bei dieser Zahl von Feldern findet man sie sonst nicht.</summary>
     private IEnumerable<RuleField> Fields => Enum.GetValues<RuleField>()
@@ -152,6 +168,7 @@
             _description = Collection.Description;
             _matchAll = Collection.MatchAll;
             _window = Collection.MaintenanceWindow;
+            _parentId = Collection.ParentId;
             // Kopien bearbeiten, damit "Abbrechen" nichts an der angezeigten Liste verändert.
             _rules = Collection.Rules.Select(r => new CollectionRule { Field = r.Field, Operator = r.Operator, Value = r.Value, Value2 = r.Value2 }).ToList();
         }
@@ -185,6 +202,7 @@
         {
             var saved = await CollectionService.SaveAsync(Collection?.Id, _name, _description, IsDynamic, _matchAll, _rules);
             await Maintenance.SetAsync(saved.Id, _window);
+            await CollectionService.SetParentAsync(saved.Id, _parentId);
             var kind = IsDynamic ? L["dynamic, {0} rules", _rules.Count(r => !string.IsNullOrWhiteSpace(r.Value))] : L["static"];
             var renamed = Collection is not null && !string.Equals(Collection.Name, saved.Name, StringComparison.Ordinal) ? $"{Collection.Name} → " : "";
             await Audit.LogAsync(Collection is null ? L["Collection created"] : L["Collection changed"],

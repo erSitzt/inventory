@@ -198,6 +198,9 @@ namespace Inventory.Data.Migrations
                         .HasColumnType("TEXT")
                         .UseCollation("NOCASE");
 
+                    b.Property<int?>("ParentId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Rules")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -206,6 +209,8 @@ namespace Inventory.Data.Migrations
 
                     b.HasIndex("Name")
                         .IsUnique();
+
+                    b.HasIndex("ParentId");
 
                     b.ToTable("Collections");
                 });
@@ -2790,6 +2795,14 @@ namespace Inventory.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Collection");
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.Collection", b =>
+                {
+                    b.HasOne("Inventory.Core.Model.Collection", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Inventory.Core.Model.Computer", b =>

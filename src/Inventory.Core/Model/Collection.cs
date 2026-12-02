@@ -14,6 +14,8 @@ public class Collection
     public List<Computer> Members { get; set; } = [];
     /// <summary>Gesetzt = Deployments, die Wartungsfenster beachten, laufen auf den Mitgliedern nur in diesem Zeitraum.</summary>
     public MaintenanceWindow? MaintenanceWindow { get; set; }
+    /// <summary>Übergeordnete Sammlung in der Baumansicht; ordnet nur, die Mitgliedschaft bleibt unberührt.</summary>
+    public int? ParentId { get; set; }
 }
 
 public enum RuleField

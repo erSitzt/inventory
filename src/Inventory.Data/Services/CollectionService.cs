@@ -102,7 +102,30 @@ public sealed class CollectionService(IDbContextFactory<InventoryDbContext> dbFa
             .Where(c => RuleContext.References(c).Contains(id)).Select(c => c.Name).ToList();
         if (referencing.Count > 0)
             throw new InvalidOperationException(L["This collection is used in the rules of: {0}. Change those rules first.", string.Join(", ", referencing)]);
+        var parentId = await db.Collections.Where(c => c.Id == id).Select(c => c.ParentId).FirstOrDefaultAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Collections.Where(c => c.ParentId == id).ExecuteUpdateAsync(s => s.SetProperty(c => c.ParentId, parentId), ct);
         await db.Collections.Where(c => c.Id == id).ExecuteDeleteAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>Hängt die Sammlung im Baum unter <paramref name="parentId"/> (null = oberste Ebene).</summary>
+    /// <exception cref="InvalidOperationException">Die übergeordnete Sammlung fehlt oder läge unterhalb dieser.</exception>
+    public async Task SetParentAsync(int id, int? parentId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var collection = await db.Collections.FindAsync([id], ct) ?? throw new KeyNotFoundException(L["Collection {0} not found", id]);
+        if (parentId is { } start)
+        {
+            var parents = await db.Collections.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.ParentId, ct);
+            if (!parents.ContainsKey(start))
+                throw new InvalidOperationException(L["The parent collection does not exist (anymore)."]);
+            for (int? current = start; current is { } node; current = parents.GetValueOrDefault(node))
+                if (node == id)
+                    throw new InvalidOperationException(L["A collection cannot be placed below itself."]);
+        }
+        collection.ParentId = parentId;
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task<int> AddMembersAsync(int collectionId, IEnumerable<int> computerIds, CancellationToken ct = default)

@@ -173,7 +173,7 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
     [McpServerTool(Name = "list_collections", Title = "Collections", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Collections (groups of computers, static or rule-based) with their number of members.")]
     public async Task<object> ListCollections(CancellationToken ct = default) =>
-        McpCaller.Page((await collections.ListAsync(ct)).Select(s => new { s.Collection.Id, s.Collection.Name, s.Collection.Description, s.Collection.IsDynamic, members = s.Count }));
+        McpCaller.Page((await collections.ListAsync(ct)).Select(s => new { s.Collection.Id, s.Collection.Name, s.Collection.Description, s.Collection.IsDynamic, s.Collection.ParentId, members = s.Count }));
 
     [McpServerTool(Name = "list_packages", Title = "Packages", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Software packages that can be deployed. Operators can only deploy approved ones.")]
