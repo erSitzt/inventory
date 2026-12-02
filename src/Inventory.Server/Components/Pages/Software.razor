@@ -114,8 +114,8 @@
                 <MudList T="string" Dense="true">
                     @foreach (var computer in _computers)
                     {
-                        <MudListItem T="string" Href="@($"computers/{computer.Computer.Id}")">
-                            @computer.Computer.Name
+                        <MudListItem T="string">
+                            <ComputerLink Id="computer.Computer.Id" Name="@computer.Computer.Name" Info="ComputerInfo.From(computer.Computer)" />
                             @if (computer.PerUser)
                             {
                                 <MudText Typo="Typo.caption" Inline="true" Style="color: var(--mud-palette-text-secondary)"> · @L["per user"]@(computer.CarriedOver ? " – " + L["from an earlier scan, user not logged on"] : "")</MudText>

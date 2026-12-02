@@ -1,0 +1,38 @@
+@inject IStringLocalizer<SharedResource> L
+
+@* Zweite Zeile unter einem Rechnernamen in Auswahllisten und Bereitstellungszielen: IP · Benutzer · OU. Jeder Teil hat
+   beim Überfahren einen eigenen Kopieren-Knopf. *@
+@if (Info is not null)
+{
+    var parts = Parts().ToList();
+    if (parts.Count > 0)
+    {
+        <span class="computer-summary mud-typography-caption">
+            @for (var i = 0; i < parts.Count; i++)
+            {
+                var (label, value) = parts[i];
+                @if (i > 0)
+                {
+                    <span class="computer-summary-dot">·</span>
+                }
+                <span class="copy-host" title="@label">@value<CopyButton Text="@value" Label="@label" Hover="true" /></span>
+            }
+        </span>
+    }
+}
+
+@code {
+    [Parameter] public ComputerInfo? Info { get; set; }
+
+    private IEnumerable<(string Label, string Value)> Parts()
+    {
+        if (!string.IsNullOrWhiteSpace(Info!.IpAddress))
+            yield return (L["IP address"], Info.IpAddress);
+        if (!string.IsNullOrWhiteSpace(Info.LoggedOnUser))
+            yield return (L["Logged-on user"], Info.LoggedOnUser);
+        else if (!string.IsNullOrWhiteSpace(Info.PrimaryUser))
+            yield return (L["Primary user"], Info.PrimaryUser);
+        if (!string.IsNullOrWhiteSpace(Info.DirectoryOu))
+            yield return (L["AD organizational unit"], Info.DirectoryOu);
+    }
+}

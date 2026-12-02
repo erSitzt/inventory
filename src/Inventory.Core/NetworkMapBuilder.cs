@@ -23,8 +23,9 @@ public static class MapNodeType
 /// <param name="Assumed">Bei Subnetzen: nur angenommen (/24 um eine Adresse), weil keine Maske bekannt ist.</param>
 /// <param name="Count">Bei Sammelknoten die Zahl der Rechner, bei Gateways und Routern die Zahl ihrer Subnetze.</param>
 /// <param name="Named">Bei Gateways und Routern: es gibt einen Namen (sonst ist das Label die Adresse).</param>
+/// <param name="User">Bei Rechnern: der angemeldete Benutzer, sonst der Hauptbenutzer; für Hinweis und Suche.</param>
 public sealed record MapNode(string Id, string Type, string Label, string? Detail, string? Parent, string? Href, string Icon,
-    string? Group = null, bool Online = true, int Count = 0, bool Assumed = false, bool Named = false);
+    string? Group = null, bool Online = true, int Count = 0, bool Assumed = false, bool Named = false, string? User = null);
 
 public sealed record MapEdge(string Source, string Target);
 
@@ -37,8 +38,9 @@ public sealed record NetworkMap(List<MapNode> Nodes, List<MapEdge> Edges, IReadO
 /// <summary>Ein Rechner mit seinen Adressen, wie die Karte ihn braucht.</summary>
 /// <param name="Addresses">Je Adresse die Präfixlänge (null = Maske unbekannt).</param>
 /// <param name="ReachableIp">Die Adresse, unter der der Server den Rechner erreicht (DNS bzw. Erreichbarkeitsprüfung).</param>
+/// <param name="User">Angemeldeter Benutzer, sonst Hauptbenutzer.</param>
 public sealed record MapComputer(int Id, string Name, bool Online, ChassisKind Role, IReadOnlyList<(string Ip, int? Prefix)> Addresses, IReadOnlyList<string> Gateways,
-    string? ReachableIp = null);
+    string? ReachableIp = null, string? User = null);
 
 /// <summary>
 /// Leitet aus dem Inventar eine Netzwerkkarte ab: Subnetze aus Adresse und Maske der Rechner, den Schnittstellen der Router und
@@ -260,7 +262,8 @@ public static class NetworkMapBuilder
                 var ip = cidr == MapNodeType.Remote ? computer.Addresses.First(a => IsRemote(a.Ip)).Ip : computer.Addresses.First(a => IpRanges.Contains(cidr, a.Ip)).Ip;
                 if (!members.TryGetValue(cidr, out var list))
                     members[cidr] = list = [];
-                list.Add(new MapNode($"c{computer.Id}@{cidr}", MapNodeType.Computer, computer.Name, ip, cidr, $"computers/{computer.Id}", computer.Role.ToString(), group, computer.Online));
+                list.Add(new MapNode($"c{computer.Id}@{cidr}", MapNodeType.Computer, computer.Name, ip, cidr, $"computers/{computer.Id}", computer.Role.ToString(), group, computer.Online,
+                    User: computer.User));
             }
         }
         foreach (var (cidr, list) in members)

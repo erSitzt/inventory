@@ -380,6 +380,7 @@ window.inventoryMap = (() => {
         } else {
             lines.push(raw.label);
             if (raw.detail) lines.push(raw.detail);
+            if (raw.user) lines.push(`${labels.user}: ${raw.user}`);
             if (raw.type === 'computer' && !individually) lines.push(labels.collapseComputers);
             if (raw.href) lines.push(labels.open);
             else if (raw.type === 'gateway' && labels.rename) lines.push(labels.rename);
@@ -417,7 +418,7 @@ window.inventoryMap = (() => {
 
     function find(text) {
         const query = text.trim().toLowerCase();
-        return query ? map.nodes.filter(n => n.type !== 'subnet' && n.type !== 'group' && `${n.label} ${n.detail || ''}`.toLowerCase().includes(query)) : [];
+        return query ? map.nodes.filter(n => n.type !== 'subnet' && n.type !== 'group' && `${n.label} ${n.detail || ''} ${n.user || ''}`.toLowerCase().includes(query)) : [];
     }
 
     return {

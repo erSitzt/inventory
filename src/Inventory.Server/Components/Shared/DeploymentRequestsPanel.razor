@@ -23,7 +23,16 @@
                 {
                     <tr>
                         <td>@request.Package?.Name @request.Package?.Version</td>
-                        <td>@Names(request)</td>
+                        <td>
+                            @if (request.ComputerIds.Count > 5)
+                            {
+                                @L["{0} computers", request.ComputerIds.Count]
+                            }
+                            else
+                            {
+                                <ComputerChips Items="@Targets(request)" />
+                            }
+                        </td>
                         <td>@request.RequestedBy<br /><MudText Typo="Typo.caption">@Display.LocalTime(request.RequestedUtc)</MudText></td>
                         <td>@request.Reason</td>
                         <td style="width: 1%; white-space: nowrap">
@@ -66,10 +75,8 @@
             _names = (await Computers.ListAsync()).ToDictionary(c => c.Id, c => c.Name);
     }
 
-    private string Names(DeploymentRequest request) =>
-        request.ComputerIds.Count > 5
-            ? L["{0} computers", request.ComputerIds.Count]
-            : string.Join(", ", request.ComputerIds.Select(id => _names.GetValueOrDefault(id, $"#{id}")));
+    private List<(int? Id, string Name)> Targets(DeploymentRequest request) =>
+        [.. request.ComputerIds.Select(id => _names.TryGetValue(id, out var name) ? ((int?)id, name) : (null, $"#{id}"))];
 
     private async Task ReviewAsync(DeploymentRequest request)
     {

@@ -1,5 +1,4 @@
-@inject IJSRuntime Js
-@inject ISnackbar Snackbar
+@inject Clipboard Clipboard
 @inject Display Display
 @inject IStringLocalizer<SharedResource> L
 
@@ -54,17 +53,5 @@
         Style="font-family: monospace" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.ContentCopy" AdornmentAriaLabel="@L["Copy {0}", label]"
         OnAdornmentClick="@(() => CopyAsync(command))" />;
 
-    private async Task CopyAsync(string command)
-    {
-        try
-        {
-            await Js.InvokeVoidAsync("navigator.clipboard.writeText", command);
-            Snackbar.Add(L["Command copied."], Severity.Success);
-        }
-        catch (JSException)
-        {
-            // Die Zwischenablage steht Webseiten nur über HTTPS oder localhost zur Verfügung.
-            Snackbar.Add(L["Copying only works over HTTPS – please select the command and copy it with Ctrl+C."], Severity.Info);
-        }
-    }
+    private Task CopyAsync(string command) => Clipboard.CopyAsync(command, L["Command copied."]);
 }

@@ -90,7 +90,7 @@
                 <MudText Typo="Typo.caption" Color="Color.Secondary">@L["Counted programs"]</MudText>
                 <div class="mb-2"><ChipList Items="context.Item.Programs" /></div>
                 <MudText Typo="Typo.caption" Color="Color.Secondary">@L["Computers"]</MudText>
-                <ChipList Items="context.Item.Computers" />
+                <ComputerChips Items="@Chips(context.Item)" />
             }
         </div>
     </ChildRowContent>
@@ -106,6 +106,9 @@
 
 @code {
     private List<LicenseUsage> _usage = [];
+
+    private static List<(int? Id, string Name)> Chips(LicenseUsage usage) =>
+        [.. usage.Computers.Select((name, i) => ((int?)usage.ComputerIds?.ElementAtOrDefault(i), name))];
 
     protected override async Task OnInitializedAsync() => _usage = await LicenseService.UsageAsync();
 

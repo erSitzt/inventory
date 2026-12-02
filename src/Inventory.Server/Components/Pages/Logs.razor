@@ -130,7 +130,7 @@ else if (_results.Count > 0)
             <MudExpansionPanel @key="result.Outcome.ComputerId" Expanded="@(result == _results.OrderByDescending(r => r.Hits).First() && result.Hits > 0)">
                 <TitleContent>
                     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-                        <MudText Style="min-width: 10rem"><b>@result.Computer</b></MudText>
+                        <div style="min-width: 10rem"><ComputerLink Id="result.Outcome.ComputerId" Name="@result.Computer" Typo="Typo.subtitle2" /></div>
                         @if (!result.Outcome.Success)
                         {
                             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L["not searched"]</MudChip>

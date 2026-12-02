@@ -205,6 +205,7 @@ else if (_map is not null)
             collapse = L["Click the frame to fold the subnet"].Value,
             collapseComputers = L["Right-click folds the computers again"].Value,
             open = L["Click to open"].Value,
+            user = L["User"].Value,
             rename = operator_ ? L["Click to rename"].Value : null,
         };
         await JS.InvokeVoidAsync("inventoryMap.render", _element, _map, NodeIcons(), labels, _callbacks, "lib/cytoscape/cytoscape.min.js");

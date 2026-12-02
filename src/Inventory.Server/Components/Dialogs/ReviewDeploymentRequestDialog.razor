@@ -67,7 +67,7 @@
                 }
 
                 <MudText Typo="Typo.subtitle2" Class="mt-2">@L["Target computers ({0})", _request.ComputerIds.Count]</MudText>
-                <ChipList Items="_targets" />
+                <ComputerChips Items="_targets" />
 
                 <MudTextField @bind-Value="_note" Label="@L["Reason for rejecting (optional)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
                 <MudAlert Severity="Severity.Warning" Dense="true">@L["Approving releases the package for deployment and starts it on these computers. The steps run as Local System unless stated otherwise."]</MudAlert>
@@ -93,7 +93,7 @@
     private Package? _package;
     private List<Credential> _credentials = [];
     private List<Inventory.Data.RepositoryFile> _files = [];
-    private List<string> _targets = [];
+    private List<(int? Id, string Name)> _targets = [];
     private string? _note;
     private string? _error;
     private bool _busy;
@@ -108,7 +108,7 @@
             _credentials = await Credentials.ListAsync();
         _files = Packages.Repository.List(_request.PackageId);
         var names = (await Computers.ListAsync()).ToDictionary(c => c.Id, c => c.Name);
-        _targets = [.. _request.ComputerIds.Select(id => names.GetValueOrDefault(id, $"#{id}")).Order(StringComparer.OrdinalIgnoreCase)];
+        _targets = [.. _request.ComputerIds.Select(id => names.TryGetValue(id, out var name) ? (Id: (int?)id, Name: name) : (Id: (int?)null, Name: $"#{id}")).OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
     private async Task ApproveAsync()

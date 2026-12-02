@@ -1,0 +1,27 @@
+@inject Clipboard Clipboard
+@inject IStringLocalizer<SharedResource> L
+
+@* Kleiner Kopieren-Knopf neben einem Wert. Mit Hover erscheint er erst beim Überfahren der Zeile (siehe app.css), auf
+   Touch-Geräten immer. Der Hinweis kommt bewusst aus title statt MudTooltip: in langen Listen wären das sonst
+   Hunderte Popover. *@
+@if (!string.IsNullOrWhiteSpace(Text))
+{
+    @* Der Klick soll keine Zeile oder Aufklappleiste darunter auslösen. *@
+    <span class="@($"copy-button{(Hover ? " copy-on-hover" : "")} {Class}")" @onclick:stopPropagation="true">
+        <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" Size="Size.Small" OnClick="CopyAsync" title="@Title" aria-label="@Title" />
+    </span>
+}
+
+@code {
+    /// <summary>Der Wert, der kopiert wird; leer = kein Knopf.</summary>
+    [Parameter, EditorRequired] public string? Text { get; set; }
+    /// <summary>Was kopiert wird, für Hinweis und Screenreader ("IP-Adresse kopieren"); ohne Angabe der Wert selbst.</summary>
+    [Parameter] public string? Label { get; set; }
+    /// <summary>Nur beim Überfahren der Zeile sichtbar.</summary>
+    [Parameter] public bool Hover { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    private string Title => L["Copy {0}", Label ?? Text ?? ""];
+
+    private Task CopyAsync() => Clipboard.CopyAsync(Text!);
+}

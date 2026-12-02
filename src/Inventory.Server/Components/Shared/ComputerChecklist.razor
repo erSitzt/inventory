@@ -20,11 +20,15 @@
         @foreach (var computer in Visible)
         {
             <MudCheckBox T="bool" Value="@Selected.Contains(computer.Id)" ValueChanged="@(on => ToggleAsync(computer.Id, on))" Dense="true" Size="Size.Small" Disabled="Disabled">
-                @computer.Name
-                @if (!computer.IsOnline)
-                {
-                    <MudText Typo="Typo.caption" Inline="true" Class="ml-1">(@L["offline"])</MudText>
-                }
+                <span>
+                    @computer.Name
+                    @if (!computer.IsOnline)
+                    {
+                        <MudText Typo="Typo.caption" Inline="true" Class="ml-1">(@L["offline"])</MudText>
+                    }
+                    @* IP · Benutzer · OU, damit nicht sprechende Namen erkennbar sind. *@
+                    <ComputerSummary Info="@ComputerInfo.From(computer)" />
+                </span>
             </MudCheckBox>
         }
         @if (!Visible.Any())

@@ -55,10 +55,10 @@
     <MudItem xs="12" md="6">
         <MudSimpleTable Dense="true" Outlined="true" Elevation="0">
             <tbody>
-                @Row(L["IP address"], _device.IpAddress)
-                @Row(L["Discovered name"], _device.DiscoveredName)
-                @Row(L["Reverse DNS"], _device.ReverseName)
-                @Row(L["MAC address"], _device.MacAddress)
+                @Row(L["IP address"], _device.IpAddress, copy: true)
+                @Row(L["Discovered name"], _device.DiscoveredName, copy: true)
+                @Row(L["Reverse DNS"], _device.ReverseName, copy: true)
+                @Row(L["MAC address"], _device.MacAddress, copy: true)
                 @Row(L["MAC vendor"], _device.MacVendor)
                 @Row(L["Manufacturer"], _device.Manufacturer)
                 @Row(L["Model"], _device.Model)
@@ -77,7 +77,7 @@
                     <td>
                         @if (_device.Computer is { } computer)
                         {
-                            <MudLink Href="@($"computers/{computer.Id}")">@computer.Name</MudLink>
+                            <ComputerLink Id="computer.Id" Name="@computer.Name" Info="ComputerInfo.From(computer)" />
                         }
                         else
                         {
@@ -236,8 +236,11 @@
         Navigation.NavigateTo("devices", replace: true);
     }
 
-    private static RenderFragment Row(string label, string? value) => @<tr>
+    private static RenderFragment Row(string label, string? value, bool copy = false) => @<tr>
         <td style="width: 40%; color: var(--mud-palette-text-secondary)">@label</td>
-        <td style="word-break: break-word">@(string.IsNullOrWhiteSpace(value) ? "–" : value)</td>
+        <td style="word-break: break-word">@(string.IsNullOrWhiteSpace(value) ? "–" : value)@if (copy)
+            {
+                <CopyButton Text="@value" Label="@label" Hover="true" />
+            }</td>
     </tr>;
 }

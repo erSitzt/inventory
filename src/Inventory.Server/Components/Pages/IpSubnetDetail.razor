@@ -80,7 +80,7 @@ else if (_view is { } view)
         </ToolBarContent>
         <Columns>
             <TemplateColumn Sortable="true" Title="@L["IP address"]" SortBy="e => e.Value" HeaderStyle="white-space: nowrap">
-                <CellTemplate>@context.Item.Address</CellTemplate>
+                <CellTemplate>@context.Item.Address<CopyButton Text="@context.Item.Address" Label="@L["IP address"]" Hover="true" /></CellTemplate>
             </TemplateColumn>
             <TemplateColumn Sortable="true" Title="@L["Status"]" SortBy="e => e.Status">
                 <CellTemplate>
@@ -92,8 +92,16 @@ else if (_view is { } view)
                     @foreach (var e in context.Item.Evidence.Where(e => e.Kind is not (IpEvidenceKind.Reservation or IpEvidenceKind.Excluded)))
                     {
                         <MudTooltip Text="@(e.TimeUtc is { } time ? Display.LocalTime(time) : null)" Disabled="@(e.TimeUtc is null)">
-                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Href="@Link(e)"
-                                     Style="@(e.Status == IpAddressStatus.Stale ? "opacity: 0.6; text-decoration: line-through" : null)">@Display.IpEvidence(e)</MudChip>
+                            @if (e.Kind is IpEvidenceKind.Computer or IpEvidenceKind.VirtualMachine && e.LinkId is { } computerId)
+                            {
+                                @* Rechner mit Infokarte: wer die Adresse belegt, mit Benutzer und OU. *@
+                                <ComputerLink Id="computerId" Name="@(e.Text ?? "")" Chip="true" Class="@(e.Status == IpAddressStatus.Stale ? "computer-chip-stale" : null)">@Display.IpEvidence(e)</ComputerLink>
+                            }
+                            else
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Href="@Link(e)"
+                                         Style="@(e.Status == IpAddressStatus.Stale ? "opacity: 0.6; text-decoration: line-through" : null)">@Display.IpEvidence(e)</MudChip>
+                            }
                         </MudTooltip>
                     }
                 </CellTemplate>

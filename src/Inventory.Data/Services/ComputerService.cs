@@ -49,6 +49,29 @@ public sealed class ComputerService(IDbContextFactory<InventoryDbContext> dbFact
         return await db.Computers.Where(c => wanted.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
     }
 
+    /// <summary>
+    /// Das Wichtigste zu den angegebenen Rechnern (Infokarte, zweite Zeile in Auswahllisten) in einer Abfrage, ohne die
+    /// Inventardaten zu laden. Unbekannte Ids fehlen im Ergebnis.
+    /// </summary>
+    public async Task<Dictionary<int, ComputerInfo>> InfoAsync(IEnumerable<int> ids, CancellationToken ct = default)
+    {
+        var wanted = ids.Distinct().ToList();
+        if (wanted.Count == 0)
+            return [];
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var rows = await db.Computers.AsNoTracking().Where(c => wanted.Contains(c.Id))
+            .Select(c => new
+            {
+                c.Id, c.Name, c.DnsName, c.IpAddress, c.LoggedOnUser, c.PrimaryUser, c.DirectoryPath, c.OsName, c.OsRelease, c.Model,
+                c.IsOnline, HasAgent = c.AgentKeyHash != null, c.LastSeenUtc, c.AgentLastSeenUtc,
+            })
+            .ToListAsync(ct);
+        // Die OU-Schreibweise und das letzte Lebenszeichen rechnet die Anwendung, nicht die Datenbank.
+        return rows.ToDictionary(r => r.Id, r => new ComputerInfo(r.Id, r.Name, r.DnsName, r.IpAddress, r.LoggedOnUser, r.PrimaryUser,
+            DirectoryNames.Path(r.DirectoryPath), r.OsName, r.OsRelease, r.Model, r.IsOnline, r.HasAgent,
+            new[] { r.LastSeenUtc, r.AgentLastSeenUtc }.Max()));
+    }
+
     /// <summary>Die virtuellen Maschinen, die einem Host zugeordnet sind (auch ohne Eintrag in seiner eigenen VM-Liste).</summary>
     public async Task<List<Computer>> GuestsAsync(int hostId, CancellationToken ct = default)
     {

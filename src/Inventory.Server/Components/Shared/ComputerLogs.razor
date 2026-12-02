@@ -1,4 +1,5 @@
 @implements IDisposable
+@inject Clipboard Clipboard
 @inject LogFileService Files
 @inject Access Access
 @inject Auditor Audit
@@ -364,18 +365,7 @@
         builder.AddContent(4, text[position..]);
     };
 
-    private async Task CopyAsync(List<LogViewLine> lines)
-    {
-        try
-        {
-            await Js.InvokeVoidAsync("navigator.clipboard.writeText", string.Join("\n", lines.Select(l => l.Line.Text)));
-            Snackbar.Add(L["Copied."], Severity.Success);
-        }
-        catch (JSException)
-        {
-            Snackbar.Add(L["The browser does not allow copying here."], Severity.Warning);
-        }
-    }
+    private Task CopyAsync(List<LogViewLine> lines) => Clipboard.CopyAsync(string.Join("\n", lines.Select(l => l.Line.Text)));
 
     public void Dispose()
     {

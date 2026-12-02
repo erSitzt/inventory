@@ -7,6 +7,7 @@
 @inject Display Display
 @inject IStringLocalizer<SharedResource> L
 @inject Access Access
+@inject ComputerService ComputerService
 
 <PageTitle>@L["Deployment"] – Inventory</PageTitle>
 
@@ -105,7 +106,10 @@
         <MudExpansionPanel @key="target.Id" Expanded="@(_deployment.Targets.Count == 1)">
             <TitleContent>
                 <MudStack Row="true" AlignItems="AlignItems.Center">
-                    <MudText Style="min-width: 12rem">@target.ComputerName</MudText>
+                    <div style="min-width: 12rem">
+                        <ComputerLink Id="target.ComputerId" Name="@target.ComputerName" Info="@InfoOf(target)" />
+                        <ComputerSummary Info="@InfoOf(target)" />
+                    </div>
                     <MudChip T="string" Size="Size.Small" Color="@Display.StatusColor(target.Status)">@Display.Status(target.Status)</MudChip>
                     @if (live?.CurrentStep is not null)
                     {
@@ -183,6 +187,7 @@
     private UrlTabs? _tabState;
     private UrlTabs TabState => _tabState ??= new(Url, "targets");
     private int? _loadedId;
+    private Dictionary<int, ComputerInfo> _infos = [];
 
     private Deployment? _deployment;
     private bool _loaded;
@@ -231,6 +236,7 @@
         _events = new();
         TabState.Reset(Tab);
         _deployment = await DeploymentService.GetAsync(Id);
+        await LoadInfoAsync();
         _loaded = true;
         // Die Live-Ausgabe ändert sich zeilenweise ohne eigenes Ereignis; solange etwas läuft, regelmäßig neu zeichnen.
         _liveRefresh ??= new Timer(_ =>
@@ -239,6 +245,15 @@
                 InvokeAsync(StateHasChanged);
         }, null, 500, 500);
     }
+
+    /// <summary>IP, Benutzer und OU der Zielrechner für die zweite Zeile und die Infokarte, in einer Abfrage.</summary>
+    private async Task LoadInfoAsync()
+    {
+        var ids = _deployment?.Targets.Where(t => t.ComputerId is not null).Select(t => t.ComputerId!.Value).ToList() ?? [];
+        _infos = ids.Count == 0 ? [] : await ComputerService.InfoAsync(ids);
+    }
+
+    private ComputerInfo? InfoOf(DeploymentTarget target) => target.ComputerId is { } id ? _infos.GetValueOrDefault(id) : null;
 
     private void OnChanged(int deploymentId)
     {

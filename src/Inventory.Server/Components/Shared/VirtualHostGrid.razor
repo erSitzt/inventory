@@ -8,7 +8,7 @@
             <CellTemplate>
                 @if (context.Item.ComputerId is { } computerId)
                 {
-                    <MudLink Href="@($"computers/{computerId}")">@context.Item.Name</MudLink>
+                    <ComputerLink Id="computerId" Name="@context.Item.Name" />
                 }
                 else
                 {
@@ -43,7 +43,7 @@
                         <td>
                             @if (vm.GuestComputerId is { } guestId)
                             {
-                                <MudLink Href="@($"computers/{guestId}")">@vm.GuestName</MudLink>
+                                <ComputerLink Id="guestId" Name="@(vm.GuestName ?? "")" />
                             }
                             else
                             {

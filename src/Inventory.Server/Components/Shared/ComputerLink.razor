@@ -1,0 +1,67 @@
+@inject IStringLocalizer<SharedResource> L
+
+@* Ein Rechnername überall gleich: Link auf den Rechner, Kopieren beim Überfahren und ein ⓘ, das beim Überfahren (kurz
+   verzögert) oder per Klick die Infokarte mit IP, Benutzer und OU öffnet. Die Karte öffnet bewusst nur über das ⓘ, damit
+   sie beim Überfahren von Listen keine anderen Einträge verdeckt. *@
+<span class="@($"computer-link copy-host{(Chip ? " computer-chip" : "")} {Class}")">
+    @if (Id is { } id)
+    {
+        <MudLink Href="@(Href ?? $"computers/{id}")" Typo="@Typo" Color="@(Chip ? Color.Default : Color.Primary)">@ChildContentOrName</MudLink>
+    }
+    else
+    {
+        <MudText Typo="@Typo" Inline="true">@ChildContentOrName</MudText>
+    }
+    @if (Copy)
+    {
+        <CopyButton Text="@Name" Label="@L["Computer name"]" Hover="true" />
+    }
+    @if (Id is { } computerId)
+    {
+        @* Klicks im ⓘ und in der Karte sollen keine Zeile, Aufklappleiste oder Auswahl darunter auslösen. *@
+        <span class="computer-info" @onclick:stopPropagation="true">
+            @* Open nur mitlesen, nicht binden: ein zurückgegebenes Open=true öffnete das Menü erneut als angeklickt, dann
+               schlösse es beim Wegfahren nicht mehr. *@
+            <MudMenu ActivationEvent="MouseEvent.MouseOver" AnchorOrigin="Origin.CenterRight" TransformOrigin="Origin.CenterLeft"
+                     OpenChanged="@(open => _open = open)" ListClass="computer-card-list" PopoverClass="computer-card-popover">
+                <ActivatorContent>
+                    @* Ein Mausklick hält die Karte offen, bis man daneben klickt. Enter und Leertaste schaltet das Menü selbst um
+                       (ihr Klick hat Detail 0 und wird hier übergangen), Esc schließt. *@
+                    <MudIconButton Icon="@Icons.Material.Outlined.Info" Size="Size.Small" Class="computer-info-button"
+                                   OnClick="@(e => e.Detail == 0 ? Task.CompletedTask : context.OpenAsync(e))"
+                                   @onkeydown="@(e => e.Key == "Escape" ? context.CloseAsync() : Task.CompletedTask)"
+                                   aria-label="@L["Details of {0}", Name]" />
+                </ActivatorContent>
+                <ChildContent>
+                    @* Erst beim Öffnen rendern: sonst fragte jede Zeile einer Liste die Datenbank. *@
+                    @if (_open)
+                    {
+                        <ComputerCard Id="computerId" Info="Info" />
+                    }
+                </ChildContent>
+            </MudMenu>
+        </span>
+    }
+</span>
+
+@code {
+    /// <summary>Id des Rechners; ohne sie ist der Name nur Text (z. B. ein gelöschter Rechner in alten Bereitstellungen).</summary>
+    [Parameter] public int? Id { get; set; }
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    /// <summary>Schon geladene Daten für die Karte; ohne sie lädt die Karte beim Öffnen nach.</summary>
+    [Parameter] public ComputerInfo? Info { get; set; }
+    /// <summary>Kopieren-Knopf für den Namen, sichtbar beim Überfahren.</summary>
+    [Parameter] public bool Copy { get; set; } = true;
+    /// <summary>Anderes Ziel als die Rechnerseite, z. B. ein bestimmter Reiter.</summary>
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public Typo Typo { get; set; } = Typo.body2;
+    /// <summary>Als Chip mit Rahmen, für Listen von Rechnern nebeneinander.</summary>
+    [Parameter] public bool Chip { get; set; }
+    [Parameter] public string? Class { get; set; }
+    /// <summary>Statt des Namens anzeigen, z. B. mit Symbol davor; kopiert wird trotzdem der Name.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private bool _open;
+
+    private RenderFragment ChildContentOrName => ChildContent ?? (__builder => __builder.AddContent(0, Name));
+}

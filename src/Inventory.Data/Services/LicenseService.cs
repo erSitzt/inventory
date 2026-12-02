@@ -6,7 +6,8 @@ using Microsoft.Extensions.Localization;
 namespace Inventory.Data.Services;
 
 /// <param name="Programs">Die gefundenen Programmnamen, auf die das Muster passt – zum Prüfen, ob es zu weit oder zu eng gefasst ist.</param>
-public sealed record LicenseUsage(SoftwareLicense License, int Installed, List<string> Computers, List<string> Programs)
+/// <param name="ComputerIds">Die Ids zu <paramref name="Computers"/>, in derselben Reihenfolge (für Links und Infokarte).</param>
+public sealed record LicenseUsage(SoftwareLicense License, int Installed, List<string> Computers, List<string> Programs, List<int>? ComputerIds = null)
 {
     /// <summary>Positiv = so viele Lizenzen fehlen; negativ = so viele sind frei.</summary>
     public int Missing => Installed - License.Owned;
@@ -33,8 +34,9 @@ public sealed class LicenseService(IDbContextFactory<InventoryDbContext> dbFacto
         {
             var programs = byProgram.Keys.Where(program => SoftwareLicense.Matches(license.Pattern, program)).Order(StringComparer.OrdinalIgnoreCase).ToList();
             // Mehrere passende Programme (oder Versionen) auf einem Rechner verbrauchen eine Lizenz.
-            var computers = programs.SelectMany(program => byProgram[program]).Distinct().Select(id => names.GetValueOrDefault(id, "?")).Order(StringComparer.OrdinalIgnoreCase).ToList();
-            return new LicenseUsage(license, computers.Count, computers, programs);
+            var computers = programs.SelectMany(program => byProgram[program]).Distinct()
+                .Select(id => (Id: id, Name: names.GetValueOrDefault(id, "?"))).OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            return new LicenseUsage(license, computers.Count, [.. computers.Select(c => c.Name)], programs, [.. computers.Select(c => c.Id)]);
         }).ToList();
     }
 

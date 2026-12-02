@@ -1,7 +1,6 @@
+@inject Clipboard Clipboard
 @inject Display Display
 @inject IStringLocalizer<SharedResource> L
-@inject IJSRuntime Js
-@inject ISnackbar Snackbar
 
 @* Ergebnis einer Ereignisabfrage: Ebenen als Schnellfilter mit Zählern, Suche, Protokoll, sortierbare Spalten, aufklappbare Zeilen.
    Gefiltert wird hier im Browser, ohne neue Abfrage. *@
@@ -225,17 +224,6 @@
         }
     };
 
-    private async Task CopyAsync(EventEntry entry)
-    {
-        try
-        {
-            await Js.InvokeVoidAsync("navigator.clipboard.writeText",
-                $"{Display.LocalTimeSeconds(entry.TimeUtc)} {Display.EventLevelName(entry.Level)} {entry.Log} {entry.Source} {entry.EventId}{Environment.NewLine}{entry.Message}");
-            Snackbar.Add(L["Copied."], Severity.Success);
-        }
-        catch (JSException)
-        {
-            Snackbar.Add(L["The browser does not allow copying here."], Severity.Warning);
-        }
-    }
+    private Task CopyAsync(EventEntry entry) => Clipboard.CopyAsync(
+        $"{Display.LocalTimeSeconds(entry.TimeUtc)} {Display.EventLevelName(entry.Level)} {entry.Log} {entry.Source} {entry.EventId}{Environment.NewLine}{entry.Message}");
 }

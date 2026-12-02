@@ -86,7 +86,7 @@
                             <MudList T="string" Dense="true">
                                 @foreach (var computer in _computers)
                                 {
-                                    <MudListItem T="string" Href="@($"computers/{computer.Id}")">@computer.Name</MudListItem>
+                                    <MudListItem T="string"><ComputerLink Id="computer.Id" Name="@computer.Name" Info="ComputerInfo.From(computer)" /></MudListItem>
                                 }
                             </MudList>
                         </MudPaper>
@@ -99,7 +99,7 @@
                          QuickFilter="@(c => Matches(c.Name))">
                 <Columns>
                     <TemplateColumn Sortable="true" Title="@L["Computer"]" SortBy="c => c.Name">
-                        <CellTemplate><MudLink Href="@($"computers/{context.Item.Id}")">@context.Item.Name</MudLink></CellTemplate>
+                        <CellTemplate><ComputerLink Id="context.Item.Id" Name="@context.Item.Name" Info="ComputerInfo.From(context.Item)" /></CellTemplate>
                     </TemplateColumn>
                     <TemplateColumn Sortable="true" Title="@L["Status"]" SortBy="c => c.UpdatePendingSecurityCount">
                         <CellTemplate>
@@ -162,7 +162,7 @@
                                 <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1" Class="mt-3">
                                     @foreach (var computer in policy.Computers)
                                     {
-                                        <MudChip T="string" Size="Size.Small" Href="@($"computers/{computer.Id}")" Color="@(computer.Conflicts ? Color.Warning : Color.Default)">@computer.Name</MudChip>
+                                        <ComputerLink Id="computer.Id" Name="@computer.Name" Chip="true" Class="@(computer.Conflicts ? "computer-chip-warning" : null)" />
                                     }
                                 </MudStack>
                             </ChildContent>
@@ -186,7 +186,7 @@
                                 <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
                                     @foreach (var computer in notCaptured)
                                     {
-                                        <MudChip T="string" Size="Size.Small" Href="@($"computers/{computer.Id}")">@computer.Name</MudChip>
+                                        <ComputerLink Id="computer.Id" Name="@computer.Name" Chip="true" />
                                     }
                                 </MudStack>
                             </ChildContent>

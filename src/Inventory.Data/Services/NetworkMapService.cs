@@ -13,7 +13,7 @@ public sealed class NetworkMapService(IDbContextFactory<InventoryDbContext> dbFa
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var computers = await db.Computers.AsNoTracking()
-            .Select(c => new { c.Id, c.Name, c.IsOnline, c.ChassisType, c.Model, c.OsName, c.IpAddress, Adapters = c.NetworkAdapters.Select(a => new { a.IpAddresses, a.SubnetMasks, a.Gateways }).ToList() })
+            .Select(c => new { c.Id, c.Name, c.IsOnline, c.ChassisType, c.Model, c.OsName, c.IpAddress, User = c.LoggedOnUser ?? c.PrimaryUser, Adapters = c.NetworkAdapters.Select(a => new { a.IpAddresses, a.SubnetMasks, a.Gateways }).ToList() })
             .ToListAsync(ct);
         var devices = await db.NetworkDevices.AsNoTracking().ToListAsync(ct);
         var ranges = await db.NetworkRanges.AsNoTracking().Select(r => new { r.Name, r.Addresses }).ToListAsync(ct);
@@ -35,7 +35,7 @@ public sealed class NetworkMapService(IDbContextFactory<InventoryDbContext> dbFa
                     addresses.Add((ips[i], i < masks.Length ? IpRanges.PrefixLength(masks[i]) : null));
             }
             return new MapComputer(c.Id, c.Name, c.IsOnline, Chassis.Role(c.ChassisType, c.Model, c.OsName), addresses,
-                [.. c.Adapters.SelectMany(a => Split(a.Gateways)).Distinct()], c.IpAddress);
+                [.. c.Adapters.SelectMany(a => Split(a.Gateways)).Distinct()], c.IpAddress, c.User);
         }).ToList();
         // Geräte, die zu einem nicht sichtbaren Rechner gehören, bleiben ebenfalls weg.
         var visibleDevices = devices.Where(d => d.ComputerId is not { } id || allowedComputers is null || allowedComputers.Contains(id)).ToList();

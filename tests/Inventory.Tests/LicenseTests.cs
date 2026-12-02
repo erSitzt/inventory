@@ -51,6 +51,9 @@ public class LicenseTests
         // Zwei Einträge auf pc-01 verbrauchen eine Lizenz; pc-02 die zweite.
         Assert.Equal((2, 1, true), (acrobat.Installed, acrobat.Missing, acrobat.Exceeded));
         Assert.Equal(["pc-01", "pc-02"], acrobat.Computers);
+        // Die Ids stehen in derselben Reihenfolge wie die Namen (Links und Infokarte der Lizenzseite).
+        var names = await new ComputerService(db, new SimulatedHostProbe()).NamesAsync(acrobat.ComputerIds!);
+        Assert.Equal(acrobat.Computers, acrobat.ComputerIds!.Select(id => names[id]));
         Assert.Equal(["Acrobat Pro DC", "Acrobat Pro DC (64-bit)"], acrobat.Programs);
         Assert.Equal((2, -3, false), (usage[1].Installed, usage[1].Missing, usage[1].Exceeded));
         Assert.Equal((0, -2), (usage[2].Installed, usage[2].Missing));

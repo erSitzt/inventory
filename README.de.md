@@ -56,6 +56,17 @@ speichern oder weitergeben. Das gilt in der ganzen Oberfläche: Reiter, Suche, F
 der Adresse (z. B. `computers/12?tab=software&q=office`, `updates?kb=KB5034441`, `audit?user=admin&from=2026-11-01`).
 Aktualisieren behält die Ansicht, und *Zurück* führt zur vorigen Seite statt durch jeden Reiterwechsel oder Buchstaben.
 
+![Infokarte eines Rechners](docs/screenshots/de/computer-card.png)
+
+Wo ein Rechnername steht – Bereitstellungsziele, Updates, Software, Änderungen, *Protokolle durchsuchen*, Lizenzen,
+*Protokoll* –, steht ein kleines ⓘ daneben. Überfahren öffnet eine Karte mit IP-Adresse, DNS-Name, angemeldetem Benutzer
+und Hauptbenutzer, Organisationseinheit, Betriebssystem und Modell; ein Klick hält sie offen, bis man daneben klickt.
+Namen, IP- und MAC-Adressen haben einen Kopieren-Knopf, der beim Überfahren erscheint; Kopieren geht auch ohne HTTPS.
+Listen zur Auswahl von Zielrechnern (Bereitstellen, Remote-Befehl, *Protokolle durchsuchen*) und die Ziele einer
+Bereitstellung zeigen *IP · Benutzer · OU* in einer zweiten Zeile, damit nicht sprechende Namen erkennbar sind.
+*Spalten* legt fest, was die Rechnerliste zeigt – neben den Standardspalten auch OU, Hauptbenutzer, DNS-Name,
+Beschreibung, Standort, Zuständig und die eigenen Felder der Plugins; der Browser merkt sich die Wahl.
+
 ### Inventar je Rechner
 
 ![Rechner im Detail](docs/screenshots/de/computer-detail.png)
@@ -1481,7 +1492,7 @@ Zahl, Datum oder Ja/Nein) und füllt sie auf einem von zwei Wegen:
   lässt die bisherigen Werte stehen; letzter Lauf und Fehler stehen beim Rechner;
 - mit `ICustomFieldStore.SetAsync` aus dem eigenen Code des Plugins, etwa aus einem Auftrag, der eine CMDB abgleicht.
 
-Die Werte erscheinen auf der Rechnerseite unter *Eigene Daten*, als zuschaltbare Spalten und in der Suche der
+Die Werte erscheinen auf der Rechnerseite unter *Eigene Daten*, als zuschaltbare Spalten (*Spalten*) und in der Suche der
 Rechnerliste, in Sammlungsregeln (*Eigenes Feld*), als Berichtsspalten, im Änderungsverlauf des Rechners (Kategorie =
 Name des Plugins), in `GET /api/computers/{id}` (`customValues`) und in den MCP-Werkzeugen `get_computer` und
 `search_computers`. Sie werden mit dem Rechner gelöscht und sind Teil des Exports.

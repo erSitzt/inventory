@@ -4,6 +4,7 @@ using Inventory.Core.Model;
 using Inventory.Data.Services;
 using Inventory.Remoting;
 using Inventory.Remoting.Devices;
+using Microsoft.EntityFrameworkCore;
 
 namespace Inventory.Tests;
 
@@ -162,10 +163,18 @@ public class NetworkMapTests
             context.NetworkAdapters.Add(new ComputerNetworkAdapter { ComputerId = computers[1].Id, Name = "LAN", IpAddresses = "10.20.0.10", SubnetMasks = "255.255.255.0", Gateways = "10.20.0.1" });
             await context.SaveChangesAsync();
         }
+        await using (var context = db.CreateDbContext())
+        {
+            await context.Computers.Where(c => c.Id == computers[0].Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.LoggedOnUser, @"CORP\m.mueller"));
+            await context.Computers.Where(c => c.Id == computers[1].Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.PrimaryUser, @"CORP\a.schmidt"));
+        }
         var service = new NetworkMapService(db);
 
         var all = await service.BuildAsync();
         Assert.Equal(2, all.Subnets);
+        // Hinweis und Suche der Karte kennen den Benutzer: angemeldet, sonst Hauptbenutzer.
+        Assert.Equal(@"CORP\m.mueller", all.Nodes.Single(n => n.Href == $"computers/{computers[0].Id}").User);
+        Assert.Equal(@"CORP\a.schmidt", all.Nodes.Single(n => n.Href == $"computers/{computers[1].Id}").User);
         var limited = await service.BuildAsync(new HashSet<int> { computers[0].Id });
         Assert.Equal(["10.0.0.0/24"], limited.Nodes.Where(n => n.Type == MapNodeType.Subnet).Select(n => n.Id));
         Assert.DoesNotContain(limited.Nodes, n => n.Href == $"computers/{computers[1].Id}");

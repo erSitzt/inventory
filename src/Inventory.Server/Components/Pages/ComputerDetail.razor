@@ -35,6 +35,7 @@
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4" Wrap="Wrap.Wrap">
     <MudTooltip Text="@L["Back to the list"]"><MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Href="computers" aria-label="@L["Back to the list"]" /></MudTooltip>
     <MudText Typo="Typo.h5">@_computer.Name</MudText>
+    <CopyButton Text="@_computer.Name" Label="@L["Computer name"]" Class="ml-n2" />
     @if (_computer.IsMac)
     {
         <MudChip T="string" Size="Size.Small" Icon="@Icons.Custom.Brands.Apple" Variant="Variant.Outlined">macOS</MudChip>
@@ -125,7 +126,7 @@ else if (_computer.ReverseDnsMismatch)
                         @Row(L["Reported name"], _computer.ReportedName)
                         @if (_computer.DnsName is not null)
                         {
-                            @Row(L["DNS name"], _computer.DnsName)
+                            @Row(L["DNS name"], _computer.DnsName, copy: _computer.DnsName)
                         }
                         @Row(L["Operating system"], Display.Os(_computer))
                         @if (_computer.IsMac)
@@ -135,15 +136,15 @@ else if (_computer.ReverseDnsMismatch)
                         @Row(L["Version"], $"{_computer.OsVersion} {_computer.OsArchitecture}".Trim())
                         @Row(L["Installed on"], Display.LocalTime(_computer.OsInstalledUtc))
                         @Row(L["Last boot"], Display.LocalTime(_computer.LastBootUtc))
-                        @Row(L["Logged-on user"], _computer.LoggedOnUser)
-                        @Row(L["Primary user"], _computer.PrimaryUser)
+                        @Row(L["Logged-on user"], _computer.LoggedOnUser, copy: _computer.LoggedOnUser)
+                        @Row(L["Primary user"], _computer.PrimaryUser, copy: _computer.PrimaryUser)
                         @Row(L["Domain"], _computer.Domain)
-                        @Row(L["IP address"], _computer.IpAddress)
+                        @Row(L["IP address"], _computer.IpAddress, copy: _computer.IpAddress)
                         @if (ConnectionText is { } connection)
                         {
-                            @Row(L["Connection"], connection)
+                            @Row(L["Connection"], connection, copy: _computer.ConnectAddress ?? (_computer.NameNotInDns ? _computer.FallbackAddress : null))
                         }
-                        @Row(L["Reverse DNS"], _computer.ReverseDnsName)
+                        @Row(L["Reverse DNS"], _computer.ReverseDnsName, copy: _computer.ReverseDnsName)
                         @Row(L["Last scan"], Display.LocalTime(_computer.LastScanUtc))
                         @Row(L["Last seen"], Display.LocalTime(_computer.LastSeenUtc))
                     </tbody>
@@ -448,8 +449,18 @@ else if (_computer.ReverseDnsMismatch)
         <MudDataGrid T="ComputerNetworkAdapter" Items="_computer.NetworkAdapters" Dense="true" Hover="true" SortMode="SortMode.None">
             <Columns>
                 <PropertyColumn Property="n => n.Name" Title="@L["Adapter"]" />
-                <PropertyColumn Property="n => n.MacAddress" Title="@L["MAC address"]" />
-                <PropertyColumn Property="n => n.IpAddresses" Title="@L["IP addresses"]" />
+                <TemplateColumn Title="@L["MAC address"]">
+                    <CellTemplate>@context.Item.MacAddress<CopyButton Text="@context.Item.MacAddress" Label="@L["MAC address"]" Hover="true" /></CellTemplate>
+                </TemplateColumn>
+                <TemplateColumn Title="@L["IP addresses"]">
+                    <CellTemplate>
+                        @* Jede Adresse einzeln kopierbar; mehrere stehen durch Komma getrennt in einem Feld. *@
+                        @foreach (var (address, i) in (context.Item.IpAddresses ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select((a, i) => (a, i)))
+                        {
+                            @(i > 0 ? ", " : "")<span class="copy-host">@address<CopyButton Text="@address" Label="@L["IP address"]" Hover="true" /></span>
+                        }
+                    </CellTemplate>
+                </TemplateColumn>
                 <PropertyColumn Property="n => n.Gateways" Title="Gateway" />
                 <PropertyColumn Property="n => n.DnsServers" Title="@L["DNS servers"]" />
                 <TemplateColumn Title="DHCP"><CellTemplate>@Display.YesNo(context.Item.DhcpEnabled)</CellTemplate></TemplateColumn>
@@ -528,7 +539,7 @@ else if (_computer.ReverseDnsMismatch)
                                             <td>
                                                 @if (vm.GuestComputerId is { } guestId && _names.TryGetValue(guestId, out var guestName))
                                                 {
-                                                    <MudLink Href="@($"computers/{guestId}")">@guestName</MudLink>
+                                                    <ComputerLink Id="guestId" Name="@guestName" />
                                                 }
                                                 else
                                                 {
@@ -544,7 +555,7 @@ else if (_computer.ReverseDnsMismatch)
                                             <td>@guest.Name</td>
                                             <td>@guest.CpuCores</td>
                                             <td>–</td>
-                                            <td><MudLink Href="@($"computers/{guest.Id}")">@guest.Name</MudLink></td>
+                                            <td><ComputerLink Id="guest.Id" Name="@guest.Name" Info="ComputerInfo.From(guest)" /></td>
                                         </tr>
                                     }
                                 </tbody>
@@ -1175,7 +1186,7 @@ else if (_computer.ReverseDnsMismatch)
             }
             else if (_computer!.HostComputerId is { } hostId && _names.TryGetValue(hostId, out var hostName))
             {
-                <MudLink Href="@($"computers/{hostId}")">@hostName</MudLink>
+                <ComputerLink Id="hostId" Name="@hostName" />
                 <MudText Typo="Typo.caption" Color="Color.Secondary" Class="ml-2">@(_computer.HostSource == HostSources.BiosUuid ? L["matched by BIOS UUID"] : L["reported by the guest"])</MudText>
             }
             else
@@ -1200,8 +1211,12 @@ else if (_computer.ReverseDnsMismatch)
         _ => null,
     };
 
-    private static RenderFragment Row(string label, string? value) => @<tr>
+    /// <param name="copy">Was der Kopieren-Knopf beim Überfahren kopiert; null = kein Knopf.</param>
+    private static RenderFragment Row(string label, string? value, string? copy = null) => @<tr>
         <td style="width: 40%; color: var(--mud-palette-text-secondary)">@label</td>
-        <td>@(string.IsNullOrWhiteSpace(value) ? "–" : value)</td>
+        <td>@(string.IsNullOrWhiteSpace(value) ? "–" : value)@if (copy is not null)
+            {
+                <CopyButton Text="@copy" Label="@label" Hover="true" />
+            }</td>
     </tr>;
 }

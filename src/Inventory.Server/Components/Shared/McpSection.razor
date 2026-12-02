@@ -1,9 +1,9 @@
+@inject Clipboard Clipboard
 @inject SettingsService Settings
 @inject NavigationManager Navigation
 @inject Auditor Audit
 @inject Access Access
 @inject ISnackbar Snackbar
-@inject IJSRuntime Js
 @inject IStringLocalizer<SharedResource> L
 
 @* MCP-Server für KI-Assistenten: Schalter, Adresse und fertige Einträge für die gängigen Clients. *@
@@ -84,16 +84,5 @@
         await Audit.LogAsync(L["Setting changed"], enabled ? L["MCP server switched on"] : L["MCP server switched off"]);
     }
 
-    private async Task CopyAsync(string text)
-    {
-        try
-        {
-            await Js.InvokeVoidAsync("navigator.clipboard.writeText", text);
-            Snackbar.Add(L["Copied."], Severity.Success);
-        }
-        catch (JSException)
-        {
-            Snackbar.Add(L["The browser does not allow copying here."], Severity.Warning);
-        }
-    }
+    private Task CopyAsync(string text) => Clipboard.CopyAsync(text);
 }

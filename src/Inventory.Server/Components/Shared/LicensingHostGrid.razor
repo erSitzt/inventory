@@ -11,7 +11,7 @@
             <CellTemplate>
                 @if (context.Item.Host.ComputerId is { } id)
                 {
-                    <MudLink Href="@($"computers/{id}")">@context.Item.Host.Name</MudLink>
+                    <ComputerLink Id="id" Name="@context.Item.Host.Name" />
                 }
                 else
                 {
@@ -226,7 +226,7 @@
     private string Label(LicenseVariant variant) => string.Join(" + ", variant.Parts.Select(p => ProductName(p.Product) + (variant.Parts.Count > 1 ? $" ({p.Cores})" : "")));
 
     private RenderFragment VmName(LicensingVm vm) => vm.ComputerId is { } id
-        ? @<MudLink Href="@($"computers/{id}")" Typo="Typo.body2">@vm.Name</MudLink>
+        ? @<ComputerLink Id="id" Name="@vm.Name" />
         : @<span>@vm.Name</span>;
 
     private string SourceName(string source) => source switch

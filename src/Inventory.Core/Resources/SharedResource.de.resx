@@ -1685,9 +1685,6 @@
   <data name="Copy {0}" xml:space="preserve">
     <value>{0} kopieren</value>
   </data>
-  <data name="Copying only works over HTTPS – please select the command and copy it with Ctrl+C." xml:space="preserve">
-    <value>Kopieren ist nur über HTTPS möglich – bitte den Befehl markieren und mit Strg+C kopieren.</value>
-  </data>
   <data name="Copying to \\{0}\ADMIN$ failed: {1}" xml:space="preserve">
     <value>Kopieren nach \\{0}\ADMIN$ fehlgeschlagen: {1}</value>
   </data>
@@ -1955,6 +1952,9 @@
   <data name="Default" xml:space="preserve">
     <value>Standard</value>
   </data>
+  <data name="Default columns" xml:space="preserve">
+    <value>Standardspalten</value>
+  </data>
   <data name="Default credentials changed" xml:space="preserve">
     <value>Standard-Zugangsdaten geändert</value>
   </data>
@@ -2173,6 +2173,9 @@
   </data>
   <data name="Details" xml:space="preserve">
     <value>Details</value>
+  </data>
+  <data name="Details of {0}" xml:space="preserve">
+    <value>Details zu {0}</value>
   </data>
   <data name="Detected by" xml:space="preserve">
     <value>Erkannt an</value>
@@ -5105,6 +5108,9 @@
   <data name="Open a report to view it, or export it as CSV, Excel or PDF." xml:space="preserve">
     <value>Einen Bericht öffnen, um ihn anzusehen oder als CSV, Excel oder PDF zu exportieren.</value>
   </data>
+  <data name="Open computer" xml:space="preserve">
+    <value>Rechner öffnen</value>
+  </data>
   <data name="open for one day" xml:space="preserve">
     <value>einen Tag offen</value>
   </data>
@@ -7618,6 +7624,9 @@
   </data>
   <data name="The computer has not reported a name yet." xml:space="preserve">
     <value>Der Rechner hat noch keinen Namen gemeldet.</value>
+  </data>
+  <data name="The computer no longer exists." xml:space="preserve">
+    <value>Den Rechner gibt es nicht mehr.</value>
   </data>
   <data name="The computer returned no events. Its runner or agent may be too old: update the agent." xml:space="preserve">
     <value>Der Rechner hat keine Ereignisse geliefert. Vielleicht ist sein Runner oder Agent zu alt: Agent aktualisieren.</value>

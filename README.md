@@ -56,6 +56,17 @@ The same holds across the interface: tabs, searches, filters and the selected en
 `computers/12?tab=software&q=office`, `updates?kb=KB5034441`, `audit?user=admin&from=2026-11-01`). Reloading the page
 keeps the view, and *Back* returns to the previous page instead of stepping through every tab or keystroke.
 
+![Info card of a computer](docs/screenshots/en/computer-card.png)
+
+Wherever a computer name appears – deployment targets, updates, software, changes, *Search log files*, licences, the
+audit log – a small ⓘ sits next to it. Hovering it opens a card with IP address, DNS name, logged-on and primary user,
+organizational unit, operating system and model; a click keeps it open until you click elsewhere. Names, IP and MAC
+addresses have a copy button that appears on hover; copying also works without HTTPS. Lists for picking target computers
+(deploy, remote command, *Search log files*) and the targets of a deployment show *IP · user · OU* in a second line, so
+non-descriptive names become recognizable. *Columns* chooses what the computer list shows – besides the standard
+columns also OU, primary user, DNS name, description, location, owner and the custom fields of plugins; the browser
+remembers the choice.
+
 ### Inventory per computer
 
 ![Computer details](docs/screenshots/en/computer-detail.png)
@@ -1421,7 +1432,7 @@ date or yes/no) and fills them in one of two ways:
   and any error appear on the computer;
 - `ICustomFieldStore.SetAsync` from the plugin's own code, e.g. a job that syncs from a CMDB.
 
-The values appear on the computer page under *Custom data*, as optional columns and in the search of the computer list,
+The values appear on the computer page under *Custom data*, as optional columns (*Columns*) and in the search of the computer list,
 in collection rules (*Custom field*), as report columns, in the computer's change history (category = plugin name), in
 `GET /api/computers/{id}` (`customValues`) and in the MCP tools `get_computer` and `search_computers`. They are deleted
 with the computer and are part of the export.

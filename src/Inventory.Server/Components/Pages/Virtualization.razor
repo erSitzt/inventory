@@ -91,7 +91,7 @@
     <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
         @foreach (var computer in _withoutHost)
         {
-            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Href="@($"computers/{computer.Id}")">@computer.Name</MudChip>
+            <ComputerLink Id="computer.Id" Name="@computer.Name" Info="ComputerInfo.From(computer)" Chip="true" />
         }
     </MudStack>
 }

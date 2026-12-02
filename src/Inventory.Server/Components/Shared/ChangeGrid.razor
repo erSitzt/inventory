@@ -8,7 +8,7 @@
         @if (ShowComputer)
         {
             <TemplateColumn Title="@L["Computer"]">
-                <CellTemplate><MudLink Href="@($"computers/{context.Item.Change.ComputerId}")">@context.Item.Computer</MudLink></CellTemplate>
+                <CellTemplate><ComputerLink Id="context.Item.Change.ComputerId" Name="@context.Item.Computer" /></CellTemplate>
             </TemplateColumn>
         }
         <TemplateColumn Title="@L["Area"]">

@@ -5,6 +5,10 @@
     {
         @segment.Text
     }
+    else if (ComputerId(segment.Href) is { } id)
+    {
+        <ComputerLink Id="id" Name="@segment.Text" />
+    }
     else
     {
         <MudLink Href="@segment.Href">@segment.Text</MudLink>
@@ -15,4 +19,8 @@
     [Parameter] public string? Text { get; set; }
     [Parameter] public string Action { get; set; } = "";
     [Parameter] public AuditLinkMap? Map { get; set; }
+
+    /// <summary>Verweise auf Rechner bekommen Infokarte und Kopieren wie überall sonst.</summary>
+    private static int? ComputerId(string href) =>
+        href.StartsWith("computers/", StringComparison.Ordinal) && int.TryParse(href["computers/".Length..], out var id) ? id : null;
 }

@@ -1,7 +1,7 @@
+@inject Clipboard Clipboard
 @inject IpAddressService IpAddresses
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
-@inject IJSRuntime Js
 @inject IStringLocalizer<SharedResource> L
 @inject Access Access
 
@@ -85,18 +85,7 @@
         }
     }
 
-    private async Task CopyAsync()
-    {
-        try
-        {
-            await Js.InvokeVoidAsync("navigator.clipboard.writeText", string.Join(Environment.NewLine, _result!.Addresses));
-            Snackbar.Add(L["Addresses copied."], Severity.Success);
-        }
-        catch (JSException)
-        {
-            Snackbar.Add(L["The browser does not allow copying here."], Severity.Warning);
-        }
-    }
+    private Task CopyAsync() => Clipboard.CopyAsync(string.Join(Environment.NewLine, _result!.Addresses), L["Addresses copied."]);
 
     private async Task ReserveAsync()
     {

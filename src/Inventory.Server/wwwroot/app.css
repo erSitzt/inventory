@@ -574,3 +574,38 @@ a:hover > .kpi {
 .perm-savebar { position: sticky; bottom: 16px; z-index: 5; margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
     padding: 10px 16px; border-radius: 10px; background: var(--mud-palette-surface); border: 1px solid var(--mud-palette-lines-default); box-shadow: 0 6px 24px rgba(0,0,0,.18); }
 .perm-savelist { flex: 1 1 300px; min-width: 0; font-size: 0.8rem; color: var(--mud-palette-text-secondary); }
+
+/* Kopieren-Knopf neben Werten. Mit copy-on-hover erscheint er erst beim Überfahren der Zeile, des Listeneintrags oder
+   des Werts; auf Touch-Geräten ohne Überfahren immer. */
+.copy-button { display: inline-flex; vertical-align: middle; }
+.copy-button .mud-icon-button, .computer-info .mud-icon-button { padding: 2px; }
+.copy-button .mud-icon-button .mud-icon-root, .computer-info .mud-icon-button .mud-icon-root { font-size: 1rem; }
+.copy-on-hover { visibility: hidden; }
+tr:hover .copy-on-hover, .mud-list-item:hover .copy-on-hover, .mud-expand-panel-header:hover .copy-on-hover,
+.copy-host:hover .copy-on-hover, .copy-on-hover:focus-within { visibility: visible; }
+@media (hover: none) { .copy-on-hover { visibility: visible; } }
+
+/* Rechnername mit Kopieren und ⓘ für die Infokarte. */
+.computer-link { display: inline-flex; align-items: center; gap: 1px; max-width: 100%; vertical-align: middle; }
+.computer-link > .mud-link, .computer-link > .mud-typography { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.computer-info { display: inline-flex; }
+.computer-info-button { color: var(--mud-palette-text-secondary); }
+.computer-chip { border: 1px solid var(--mud-palette-lines-inputs); border-radius: 16px; padding: 0 4px 0 10px; margin: 2px; min-height: 26px; }
+.computer-chip.computer-chip-warning { border-color: var(--mud-palette-warning); background: var(--mud-palette-warning-hover); }
+.computer-chip.computer-chip-stale { opacity: 0.6; text-decoration: line-through; }
+.computer-chip .mud-typography, .computer-chip .mud-link { font-size: 0.8125rem; }
+.computer-card-list { padding: 0 !important; }
+.computer-card { padding: 12px 14px 8px; min-width: 300px; max-width: 420px; }
+.computer-card-head { display: flex; align-items: center; gap: 6px; }
+.computer-card-name { font-weight: 600; overflow-wrap: anywhere; }
+.computer-card-status { color: var(--mud-palette-text-secondary); }
+.computer-card-rows { border-collapse: collapse; width: 100%; font-size: 0.8125rem; }
+.computer-card-rows th { text-align: left; font-weight: 400; color: var(--mud-palette-text-secondary); padding: 2px 12px 2px 0; white-space: nowrap; vertical-align: top; }
+.computer-card-rows td { padding: 2px 0; overflow-wrap: anywhere; vertical-align: top; }
+.computer-card-rows td:last-child { width: 1px; padding-left: 4px; }
+
+/* Zweite Zeile unter einem Rechnernamen in Auswahllisten: IP · Benutzer · OU. */
+.computer-summary { display: block; color: var(--mud-palette-text-secondary); line-height: 1.4; }
+.computer-summary-dot { margin: 0 4px 0 2px; }
+.computer-summary .copy-button .mud-icon-button { padding: 0 0 0 2px; }
+.computer-summary .copy-button .mud-icon-button .mud-icon-root { font-size: 0.8rem; }

@@ -1,0 +1,31 @@
+@inject IStringLocalizer<SharedResource> L
+
+@* Rechner als Chips mit Link, Kopieren und Infokarte; bei vielen erst die ersten, der Rest auf Klick (wie ChipList). *@
+@if (Items.Count == 0)
+{
+    <span>–</span>
+}
+else
+{
+    <div class="d-flex flex-wrap align-center">
+        @foreach (var (id, name) in _all || Items.Count <= Limit ? Items : Items.Take(Limit))
+        {
+            <ComputerLink Id="id" Name="@name" Chip="true" />
+        }
+        @if (Items.Count > Limit)
+        {
+            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => _all = !_all)">
+                @(_all ? L["Show fewer"] : L["Show all ({0})", Items.Count])
+            </MudButton>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>Id (null = nicht mehr im Inventar, dann nur der Name) und Name je Rechner.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<(int? Id, string Name)> Items { get; set; } = [];
+    /// <summary>So viele Chips stehen sofort da; die übrigen erst nach "Alle anzeigen".</summary>
+    [Parameter] public int Limit { get; set; } = 24;
+
+    private bool _all;
+}

@@ -18,6 +18,7 @@
 @inject UpdateInstaller Updates
 @inject Inventory.Server.Plugins.PluginActions PluginActions
 @inject AuthenticationStateProvider Authentication
+@inject IJSRuntime Js
 
 <PageTitle>@L["Computers"] – Inventory</PageTitle>
 
@@ -53,17 +54,17 @@
     </MudSelect>
     <MudTextField T="string" Value="_search" ValueChanged="SearchChanged" Placeholder="@L["Search"]" Adornment="Adornment.Start" Immediate="true"
                   AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 240px" />
-    @if (CustomValues.Fields.Count > 0)
-    {
-        @* Eigene Inventarfelder der Plugins als zusätzliche Spalten. *@
-        <MudSelect T="string" MultiSelection="true" @bind-SelectedValues="_customColumns" Label="@L["Custom fields"]" Variant="Variant.Outlined" Margin="Margin.Dense"
-                   Dense="true" Style="max-width: 240px" Clearable="true" MultiSelectionTextFunc="@(keys => keys.Count == 0 ? "" : L["{0} shown", keys.Count])">
-            @foreach (var field in CustomValues.Fields)
+    @* Welche Spalten die Liste zeigt, auch weitere Felder und die eigenen Felder der Plugins; der Browser merkt sich die Wahl. *@
+    <MudMenu StartIcon="@Icons.Material.Filled.ViewColumn" Label="@L["Columns"]" Variant="Variant.Outlined" Dense="true" MaxHeight="480"
+             AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft" aria-label="@L["Columns"]">
+        <div class="px-3 py-1 column-choices">
+            @foreach (var column in ColumnChoices)
             {
-                <MudSelectItem T="string" Value="@field.Key">@field.Source: @field.Title</MudSelectItem>
+                <MudCheckBox T="bool" Value="@Shown(column.Key)" ValueChanged="@(on => SetColumnAsync(column.Key, on))" Dense="true" Size="Size.Small" Label="@column.Label" />
             }
-        </MudSelect>
-    }
+            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="ResetColumnsAsync" Disabled="@(_columns.Count == 0)">@L["Default columns"]</MudButton>
+        </div>
+    </MudMenu>
     <Permitted Key="@Permissions.ComputersEdit">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">@L["Add"]</MudButton>
         <MudTooltip Text="@L["Import asset data (CSV)"]">
@@ -145,7 +146,7 @@
                         <MudIcon Icon="@Display.DeviceIcon(context.Item)" Size="Size.Small" Color="Color.Default"
                                  Style="@($"vertical-align: text-bottom; margin-right: 6px; opacity: {(context.Item.LastScanUtc is null ? "0.4" : "0.75")}")" aria-label="@Display.DeviceLabel(context.Item)" />
                     </MudTooltip>
-                    <MudLink Href="@($"computers/{context.Item.Id}")">@context.Item.Name</MudLink>
+                    <ComputerLink Id="context.Item.Id" Name="@context.Item.Name" Info="ComputerInfo.From(context.Item)" />
                 </span>
                 @foreach (var tag in context.Item.TagList)
                 {
@@ -177,7 +178,7 @@
                 }
             </CellTemplate>
         </TemplateColumn>
-        <TemplateColumn Sortable="true" Title="Status" SortBy="c => c.IsOnline">
+        <TemplateColumn Sortable="true" Title="Status" SortBy="c => c.IsOnline" Hidden="@(!Shown("status"))">
             <CellTemplate>
                 @if (context.Item.AgentKeyHash is not null)
                 {
@@ -207,7 +208,7 @@
                 }
             </CellTemplate>
         </TemplateColumn>
-        <TemplateColumn Sortable="true" Title="@L["Operating system"]" SortBy="c => Display.Os(c)">
+        <TemplateColumn Sortable="true" Title="@L["Operating system"]" SortBy="c => Display.Os(c)" Hidden="@(!Shown("os"))">
             <CellTemplate>
                 @if (context.Item.IsMac)
                 {
@@ -216,7 +217,7 @@
                 @Display.Os(context.Item)
             </CellTemplate>
         </TemplateColumn>
-        <TemplateColumn Title="@L["Security"]" Sortable="false">
+        <TemplateColumn Title="@L["Security"]" Sortable="false" Hidden="@(!Shown("security"))">
             <CellTemplate>
                 @if (context.Item.FirewallOff)
                 {
@@ -248,17 +249,34 @@
                 }
             </CellTemplate>
         </TemplateColumn>
-        <PropertyColumn Property="c => c.Model" Title="@L["Model"]" />
-        <PropertyColumn Property="c => c.LoggedOnUser" Title="@L["User"]" />
-        <PropertyColumn Property="c => c.IpAddress" Title="@L["IP address"]" />
-        @* Immer angelegt und nur ein- oder ausgeblendet: später hinzugefügte Spalten landeten sonst hinter der Aktionsspalte. *@
+        <PropertyColumn Property="c => c.Model" Title="@L["Model"]" Hidden="@(!Shown("model"))" />
+        <PropertyColumn Property="c => c.LoggedOnUser" Title="@L["User"]" Hidden="@(!Shown("user"))" />
+        <TemplateColumn Sortable="true" Title="@L["IP address"]" SortBy="c => c.IpAddress" Hidden="@(!Shown("ip"))">
+            <CellTemplate>
+                @context.Item.IpAddress
+                <CopyButton Text="@context.Item.IpAddress" Label="@L["IP address"]" Hover="true" />
+            </CellTemplate>
+        </TemplateColumn>
+        @* Weitere Spalten, nur auf Wunsch. Immer angelegt und nur ein- oder ausgeblendet: später hinzugefügte Spalten landeten
+           sonst hinter der Aktionsspalte. *@
+        <PropertyColumn Property="c => c.PrimaryUser" Title="@L["Primary user"]" Hidden="@(!Shown("primaryUser"))" />
+        <PropertyColumn Property="c => c.DirectoryOu" Title="@L["AD organizational unit"]" Hidden="@(!Shown("ou"))" />
+        <TemplateColumn Sortable="true" Title="@L["DNS name"]" SortBy="c => c.DnsName" Hidden="@(!Shown("dns"))">
+            <CellTemplate>
+                @context.Item.DnsName
+                <CopyButton Text="@context.Item.DnsName" Label="@L["DNS name"]" Hover="true" />
+            </CellTemplate>
+        </TemplateColumn>
+        <PropertyColumn Property="c => c.Description" Title="@L["Description"]" Hidden="@(!Shown("description"))" />
+        <PropertyColumn Property="c => c.Location" Title="@L["Location"]" Hidden="@(!Shown("location"))" />
+        <PropertyColumn Property="c => c.Owner" Title="@L["Owner"]" Hidden="@(!Shown("owner"))" />
         @foreach (var field in CustomValues.Fields)
         {
-            <TemplateColumn Sortable="true" Title="@field.Title" SortBy="@(c => CustomSortKey(c, field))" Hidden="@(!_customColumns.Contains(field.Key))">
+            <TemplateColumn Sortable="true" Title="@field.Title" SortBy="@(c => CustomSortKey(c, field))" Hidden="@(!Shown(CustomColumn(field.Key)))">
                 <CellTemplate>@Display.CustomValue(field.Kind, CustomValue(context.Item, field.Key))</CellTemplate>
             </TemplateColumn>
         }
-        <TemplateColumn Sortable="true" Title="@L["Last scan"]" SortBy="c => c.LastScanUtc">
+        <TemplateColumn Sortable="true" Title="@L["Last scan"]" SortBy="c => c.LastScanUtc" Hidden="@(!Shown("lastScan"))">
             <CellTemplate>
                 @if (context.Item.LastScanError is not null)
                 {
@@ -435,7 +453,88 @@
             .Concat(_customValues.TryGetValue(c.Id, out var custom) ? custom.Values : Enumerable.Empty<string>())
             .Any(v => v?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false);
 
-    private IReadOnlyCollection<string> _customColumns = [];
+    /// <summary>Die Spalten der Liste, die man ein- und ausblenden kann; der Name bleibt immer.</summary>
+    private sealed record ColumnChoice(string Key, string Label, bool Default);
+
+    private IEnumerable<ColumnChoice> ColumnChoices =>
+    [
+        new("status", L["Status"], true),
+        new("os", L["Operating system"], true),
+        new("security", L["Security"], true),
+        new("model", L["Model"], true),
+        new("user", L["User"], true),
+        new("ip", L["IP address"], true),
+        new("primaryUser", L["Primary user"], false),
+        new("ou", L["AD organizational unit"], false),
+        new("dns", L["DNS name"], false),
+        new("description", L["Description"], false),
+        new("location", L["Location"], false),
+        new("owner", L["Owner"], false),
+        .. CustomValues.Fields.Select(f => new ColumnChoice(CustomColumn(f.Key), $"{f.Source}: {f.Title}", false)),
+        new("lastScan", L["Last scan"], true),
+    ];
+
+    private const string ColumnsStorageKey = "inventory.computers.columns";
+
+    /// <summary>Nur die Abweichungen von der Vorgabe; so erscheinen später neue Standardspalten auch bei gespeicherter Wahl.</summary>
+    private Dictionary<string, bool> _columns = [];
+
+    private static string CustomColumn(string fieldKey) => $"custom:{fieldKey}";
+
+    private Dictionary<string, bool>? _columnDefaults;
+    private Dictionary<string, bool> ColumnDefaults => _columnDefaults ??= ColumnChoices.ToDictionary(c => c.Key, c => c.Default);
+
+    private bool Shown(string key) => _columns.TryGetValue(key, out var shown) ? shown : ColumnDefaults.GetValueOrDefault(key);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        try
+        {
+            var stored = await Js.InvokeAsync<string?>("localStorage.getItem", ColumnsStorageKey);
+            if (!string.IsNullOrEmpty(stored) && System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, bool>>(stored) is { Count: > 0 } choices)
+            {
+                _columns = choices;
+                StateHasChanged();
+            }
+        }
+        catch (Exception e) when (e is JSException or System.Text.Json.JsonException)
+        {
+            // Ohne localStorage (privates Fenster, gesperrte Website-Daten) oder mit kaputtem Eintrag gilt die Vorgabe.
+        }
+    }
+
+    private async Task SetColumnAsync(string key, bool shown)
+    {
+        if (ColumnDefaults.GetValueOrDefault(key) == shown)
+            _columns.Remove(key);
+        else
+            _columns[key] = shown;
+        await SaveColumnsAsync();
+    }
+
+    private async Task ResetColumnsAsync()
+    {
+        _columns = [];
+        await SaveColumnsAsync();
+    }
+
+    private async Task SaveColumnsAsync()
+    {
+        try
+        {
+            if (_columns.Count == 0)
+                await Js.InvokeVoidAsync("localStorage.removeItem", ColumnsStorageKey);
+            else
+                await Js.InvokeVoidAsync("localStorage.setItem", ColumnsStorageKey, System.Text.Json.JsonSerializer.Serialize(_columns));
+        }
+        catch (JSException)
+        {
+            // Nicht speicherbar: die Wahl gilt dann nur bis zum Neuladen.
+        }
+    }
+
     private Dictionary<int, Dictionary<string, string>> _customValues = [];
 
     private string? CustomValue(Computer c, string key) => _customValues.GetValueOrDefault(c.Id)?.GetValueOrDefault(key);

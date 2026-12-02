@@ -1,0 +1,79 @@
+@inject ComputerService ComputerService
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+@* Inhalt der Infokarte hinter dem ⓘ: das Wichtigste zu einem Rechner, jeder Wert mit Kopieren. Ohne mitgegebene Daten
+   lädt die Karte sie beim Öffnen nach. *@
+<div class="computer-card">
+    @if (_info is null)
+    {
+        @if (_missing)
+        {
+            <MudText Typo="Typo.body2" Class="computer-card-status">@L["The computer no longer exists."]</MudText>
+        }
+        else
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Size="Size.Small" />
+        }
+    }
+    else
+    {
+        <div class="computer-card-head">
+            <MudIcon Icon="@Icons.Material.Filled.Computer" Size="Size.Small" Color="@(_info.IsOnline ? Color.Success : Color.Default)" />
+            <MudText Typo="Typo.subtitle2" Class="computer-card-name">@_info.Name</MudText>
+            <CopyButton Text="@_info.Name" Label="@L["Computer name"]" />
+        </div>
+        <MudText Typo="Typo.caption" Class="computer-card-status d-block mb-1">
+            @(_info.IsOnline ? L["Online"] : L["Offline"])@(_info.HasAgent ? $" · {L["Agent"]}" : "") · @L["Last seen"]: @Display.LocalTime(_info.LastSeenUtc)
+        </MudText>
+        <table class="computer-card-rows">
+            @Row(L["IP address"], _info.IpAddress)
+            @Row(L["DNS name"], _info.DnsName)
+            @Row(L["Logged-on user"], _info.LoggedOnUser)
+            @Row(L["Primary user"], _info.PrimaryUser)
+            @Row(L["AD organizational unit"], _info.DirectoryOu)
+            @Row(L["Operating system"], _info.Os, copy: false)
+            @Row(L["Model"], _info.Model, copy: false)
+        </table>
+        <MudButton Href="@($"computers/{_info.Id}")" Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ChevronRight" Class="mt-1">
+            @L["Open computer"]
+        </MudButton>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public int Id { get; set; }
+    /// <summary>Schon geladene Daten; ohne sie fragt die Karte die Datenbank.</summary>
+    [Parameter] public ComputerInfo? Info { get; set; }
+
+    private ComputerInfo? _info;
+    private bool _missing;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Info is not null)
+        {
+            _info = Info;
+            return;
+        }
+        if (_info?.Id == Id)
+            return;
+        var found = await ComputerService.InfoAsync([Id]);
+        _info = found.GetValueOrDefault(Id);
+        _missing = _info is null;
+    }
+
+    private RenderFragment Row(string label, string? value, bool copy = true) => __builder =>
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return;
+        <tr>
+            <th>@label</th>
+            <td>@value</td>
+            <td>@if (copy)
+                {
+                    <CopyButton Text="@value" Label="@label" />
+                }</td>
+        </tr>
+    };
+}
