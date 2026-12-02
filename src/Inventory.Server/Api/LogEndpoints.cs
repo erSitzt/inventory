@@ -48,6 +48,7 @@ public static class LogEndpoints
         var sources = app.MapGroup("/api/log-sources").WithTags("Log files").AddEndpointFilter(MapErrors);
 
         sources.MapGet("", async (LogSourceService service, CancellationToken ct) => (await service.ListAsync(ct)).Select(ToDto))
+            .RequirePermission(Permissions.LogsRead)
             .WithSummary("Log sources").WithDescription("Which log files exist and for which computers (rules as for dynamic collections; none = all Windows computers). "
                 + "Standard sources (builtInKey) come with Inventory and apply when the scan finds the matching service, role or agent.")
             .Produces<IEnumerable<LogSourceDto>>();
@@ -57,7 +58,7 @@ public static class LogEndpoints
             var source = await service.SaveAsync(null, Input(request), http.User.Identity?.Name, ct);
             await audit.LogAsync(http.Actor(), "Log source created via API", source.Name, ct);
             return Results.Created($"/api/log-sources/{source.Id}", ToDto(source));
-        }).RequireAdmin().WithSummary("Create log source").WithDescription("Paths: one pattern each, with environment variables, * and ? in any segment, {User} for every user profile, {IisLogDirs} for the IIS site log folders.")
+        }).RequirePermission(Permissions.LogSources).WithSummary("Create log source").WithDescription("Paths: one pattern each, with environment variables, * and ? in any segment, {User} for every user profile, {IisLogDirs} for the IIS site log folders.")
             .Produces<LogSourceDto>(201).Produces(400);
 
         sources.MapPut("{id:int}", async (int id, LogSourceRequest request, LogSourceService service, AuditService audit, HttpContext http, CancellationToken ct) =>
@@ -65,7 +66,7 @@ public static class LogEndpoints
             var source = await service.SaveAsync(id, Input(request), http.User.Identity?.Name, ct);
             await audit.LogAsync(http.Actor(), "Log source changed via API", source.Name, ct);
             return Results.Ok(ToDto(source));
-        }).RequireAdmin().WithSummary("Change log source").Produces<LogSourceDto>().Produces(400).Produces(404);
+        }).RequirePermission(Permissions.LogSources).WithSummary("Change log source").Produces<LogSourceDto>().Produces(400).Produces(404);
 
         sources.MapDelete("{id:int}", async (int id, LogSourceService service, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
@@ -73,14 +74,14 @@ public static class LogEndpoints
             await service.DeleteAsync(id, ct);
             await audit.LogAsync(http.Actor(), "Log source deleted via API", source.Name, ct);
             return Results.NoContent();
-        }).RequireAdmin().WithSummary("Delete log source").WithDescription("Standard sources cannot be deleted (400); switch them off with enabled = false.").Produces(204).Produces(400).Produces(404);
+        }).RequirePermission(Permissions.LogSources).WithSummary("Delete log source").WithDescription("Standard sources cannot be deleted (400); switch them off with enabled = false.").Produces(204).Produces(400).Produces(404);
 
         sources.MapPost("{id:int}/reset", async (int id, LogSourceService service, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
             var source = await service.ResetAsync(id, http.User.Identity?.Name, ct);
             await audit.LogAsync(http.Actor(), "Log source reset via API", source.Name, ct);
             return Results.Ok(ToDto(source));
-        }).RequireAdmin().WithSummary("Reset standard log source").Produces<LogSourceDto>().Produces(400).Produces(404);
+        }).RequirePermission(Permissions.LogSources).WithSummary("Reset standard log source").Produces<LogSourceDto>().Produces(400).Produces(404);
 
         sources.MapPost("test", async (LogTestRequest request, LogFileService files, ComputerService computers, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
@@ -90,7 +91,7 @@ public static class LogEndpoints
             await audit.LogAsync(http.Actor(), "Log source tested via API", $"{computer.Name}: {string.Join(", ", request.Paths)}", ct);
             var outcome = await files.TestAsync(computer.Id, request.Paths, request.ErrorPattern, request.WarningPattern, ct);
             return Results.Ok(ToListDto(computer.Name, outcome, [new LogSourceFilesDto(null, "test", outcome.Data?.Files ?? [])]));
-        }).RequireAdmin().WithSummary("Test log paths on a computer").WithDescription("Lists the files the (unsaved) paths find on the computer.").Produces<LogListDto>();
+        }).RequirePermission(Permissions.LogSources).WithSummary("Test log paths on a computer").WithDescription("Lists the files the (unsaved) paths find on the computer.").Produces<LogListDto>();
 
         var computersGroup = app.MapGroup("/api/computers").WithTags("Log files").AddEndpointFilter(MapErrors);
 
@@ -102,8 +103,8 @@ public static class LogEndpoints
             var computer = await computers.GetAsync(id, ct) ?? throw new KeyNotFoundException($"Computer {id} not found.");
             if (request?.Path is { Length: > 0 } path)
             {
-                if (!await IsAdminAsync(authorization, http))
-                    return Results.Problem("Only administrators may read free paths; others read the files of log sources.", statusCode: StatusCodes.Status403Forbidden);
+                if (!await http.AllowsAsync(Permissions.LogsFree))
+                    return Results.Problem("Your role may not read free paths (Settings > Permissions); read the files of log sources instead.", statusCode: StatusCodes.Status403Forbidden);
                 await audit.LogAsync(http.Actor(), "Log files listed via API (ad hoc)", $"{computer.Name}: {path}", ct);
                 var adHoc = await files.ListAdHocAsync(id, path, ct);
                 return Results.Ok(ToListDto(computer.Name, adHoc, [new LogSourceFilesDto(null, path, adHoc.Data?.Files ?? [])]));
@@ -111,7 +112,7 @@ public static class LogEndpoints
             await audit.LogAsync(http.Actor(), "Log files listed via API", computer.Name, ct);
             var (applicable, outcome) = await files.ListAsync(id, ct);
             return Results.Ok(ToListDto(computer.Name, outcome, Group(applicable, outcome)));
-        }).RequireAuthorization(AccessControl.ViewerPolicy).WithSummary("List log files")
+        }).RequirePermission(Permissions.LogsRead).WithSummary("List log files")
             .WithDescription("Lists the files of all enabled log sources that apply to the computer, newest first, with error and warning lines in the end of the newest. "
                 + "path (administrators only): list the files of a free path or pattern instead. Logged.")
             .Produces<LogListDto>().Produces(403).Produces(404);
@@ -134,8 +135,8 @@ public static class LogEndpoints
             }
             else if (request.Path is { Length: > 0 } path)
             {
-                if (!await IsAdminAsync(authorization, http))
-                    return Results.Problem("Only administrators may read free paths; others read the files of log sources.", statusCode: StatusCodes.Status403Forbidden);
+                if (!await http.AllowsAsync(Permissions.LogsFree))
+                    return Results.Problem("Your role may not read free paths (Settings > Permissions); read the files of log sources instead.", statusCode: StatusCodes.Status403Forbidden);
                 await audit.LogAsync(http.Actor(), "Log file read via API (ad hoc)", $"{computer.Name}: {path}", ct);
                 outcome = await files.ReadAdHocAsync(id, path, request.Part, lines, ct);
             }
@@ -145,7 +146,7 @@ public static class LogEndpoints
             }
             return Results.Ok(new LogReadDto(id, computer.Name, outcome.Success, outcome.Error, outcome.Data?.Files.FirstOrDefault(), outcome.Data?.Lines ?? [],
                 outcome.Data?.Truncated ?? false, outcome.Data?.Warnings ?? []));
-        }).RequireAuthorization(AccessControl.ViewerPolicy).WithSummary("Read a log file")
+        }).RequirePermission(Permissions.LogsRead).WithSummary("Read a log file")
             .WithDescription("Reads the end (Tail), the start (Head) or all (up to the source's size limit) of a file of a log source; the file must match one of the source's paths. "
                 + "path (administrators only): any file. Logged.")
             .Produces<LogReadDto>().Produces(400).Produces(403).Produces(404);
@@ -167,7 +168,7 @@ public static class LogEndpoints
             var outcomes = await files.SearchAsync([.. ids.Select(i => (i, since))], source, request.Pattern, request.Regex, LogQueries.LimitContext(request.Context),
                 Math.Clamp(request.MaxHitsPerComputer, 1, LogQueries.MaxHits), ct: ct);
             return Results.Ok(ToSearchDto(source.Name, request.Pattern, outcomes, names));
-        }).AddEndpointFilter(MapErrors).RequireAuthorization(AccessControl.ViewerPolicy).WithTags("Log files").WithSummary("Search log files on several computers")
+        }).AddEndpointFilter(MapErrors).RequirePermission(Permissions.LogsRead).WithTags("Log files").WithSummary("Search log files on several computers")
             .WithDescription("Searches the files of one log source on the given computers (at most 50) in parallel; returns equal lines grouped across computers and the hits "
                 + "with context per computer. Computers the source does not apply to are reported with an error. Logged.")
             .Produces<LogSearchDto>().Produces(400).Produces(403).Produces(404);
@@ -194,9 +195,6 @@ public static class LogEndpoints
 
     private static LogSourceInput Input(LogSourceRequest r) =>
         new(r.Name, r.Description, r.Paths ?? [], r.Rules ?? [], r.MatchAll, r.ErrorPattern, r.WarningPattern, r.MaxReadMb, r.Enabled);
-
-    private static async Task<bool> IsAdminAsync(IAuthorizationService authorization, HttpContext http) =>
-        (await authorization.AuthorizeAsync(http.User, AccessControl.AdminPolicy)).Succeeded;
 
     private static async ValueTask<object?> MapErrors(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {

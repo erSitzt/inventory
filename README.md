@@ -1129,6 +1129,8 @@ paths lead to the same session. The agent interface is independent of this (own 
 
 Every sign-in gets the highest role its groups grant; an account without any role is rejected.
 
+These are the defaults; an administrator can change them per function under *Permissions* (see below).
+
 | Role | May |
 |---|---|
 | **Viewer** | see everything: computers, software, changes, deployments, packages, collections, schedules, reports |
@@ -1148,11 +1150,25 @@ offered and API calls answer `403`.
 }
 ```
 
-**Operator areas.** An operator can be limited to the computers of certain collections ("may only act on Site B"):
+**Permissions.** Under *Permissions* an administrator sets the minimum role per function and channel – web interface,
+REST API and MCP (AI assistants) – or switches a channel off for everyone ("Off (nobody)"). Example: viewer tokens may
+read event logs through MCP while the API stays with operators. "All channels" sets a whole row at once, a preview shows
+what a viewer, operator or administrator may then do and which MCP tools such a token gets, and every change lands in
+the audit log as `Permissions changed`. The API and MCP use a change right away, open pages of other users after
+reloading. Some fields stay fixed and show a lock with the reason: AI assistants never get remote commands, free log
+paths or approving packages; fields without an MCP tool or API call are off; reading the inventory in the web interface
+is the basis of every role. Credentials, API tokens, settings, notifications, plugins, the package library, agent setup,
+data export and the permissions themselves always stay with administrators; plugin actions keep the role their plugin
+sets. The defaults are the behaviour of earlier versions; *All to defaults* returns to them.
+
+![Permissions](docs/screenshots/en/permissions.png)
+
+**Operator areas.** Operators and viewers can be limited to the computers of certain collections ("may only act on Site B"):
 `Inventory:OperatorScopes` lists groups (Windows groups, or for OIDC the group IDs or app roles) and the collections
-their members may act on. Such operators still *see* everything, but scanning, waking, deploying, cancelling, retrying
-and remote access only work on computers that are currently members of those collections – dynamic collections count
-as they are at that moment. Several matching entries add up; an operator without a matching entry is not limited, and
+their members may act on. Such users still *see* everything, but whatever they may do on computers – scanning, waking,
+deploying, cancelling, retrying, remote access, and what *Permissions* grants them beyond that – only works on computers
+that are currently members of those collections – dynamic collections count
+as they are at that moment. Several matching entries add up; a user without a matching entry is not limited, and
 administrators never are. A collection name that does not exist grants nothing. The areas are read at sign-in, so a
 change applies with the next sign-in. API tokens are not limited (only administrators create them). Remote access is
 started from the operator's own PC with their own Windows rights; the area only decides what Inventory offers.
@@ -1333,7 +1349,7 @@ reserve them for the new SQL cluster", "scan PC-0815", or "which errors did depl
 
 An administrator switches it on under *Settings → AI assistants (MCP)*; it is off until then. The endpoint is
 `https://<server>/mcp` (Streamable HTTP). Clients sign in with an [API token](#api) (`Authorization: Bearer inv_…`),
-and the token's role decides what the assistant may do:
+and the token's role decides what the assistant may do (by default as below; *Permissions* changes it per tool group, see [Roles](#roles)):
 
 | Role | Tools |
 |---|---|

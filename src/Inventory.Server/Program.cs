@@ -137,6 +137,7 @@ builder.Services.AddSingleton<DeviceService>();
 builder.Services.AddSingleton<NetworkMapService>();
 builder.Services.AddSingleton<IpAddressService>();
 builder.Services.AddSingleton<AuditService>();
+builder.Services.AddSingleton<PermissionService>();
 builder.Services.AddSingleton<SignInLog>();
 builder.Services.AddSingleton(sp => new DataTransferService(sp.GetRequiredService<IDbContextFactory<InventoryDbContext>>(), sp.GetRequiredService<ISecretProtector>(), dataDirectory, TimeProvider.System));
 builder.Services.AddSingleton(sp => new BackupService(sp.GetRequiredService<IDbContextFactory<InventoryDbContext>>(), Path.Combine(dataDirectory, "backups"), TimeProvider.System, Path.Combine(dataDirectory, "keys")));
@@ -303,17 +304,19 @@ app.UseWhen(context => !ApiErrors.IsMachineRequest(context),
 app.UseAntiforgery();
 
 app.MapStaticAssets();
-app.MapComputerEndpoints();
-app.MapLogEndpoints();
-app.MapPackageEndpoints();
-app.MapReportEndpoints();
-app.MapLicensingEndpoints();
-app.MapDeviceEndpoints();
-app.MapIpAddressEndpoints();
-app.MapManagementEndpoints();
-app.MapAgentEndpoints();
-app.MapTransferEndpoints();
-app.MapPluginEndpoints();
+// Jeder API-Endpunkt nennt seine Funktion (Seite „Berechtigungen“); lesende ohne eigene Angabe verlangen „Inventar lesen“.
+var endpoints = app.MapGroup("").ReadsRequireInventory();
+endpoints.MapComputerEndpoints();
+endpoints.MapLogEndpoints();
+endpoints.MapPackageEndpoints();
+endpoints.MapReportEndpoints();
+endpoints.MapLicensingEndpoints();
+endpoints.MapDeviceEndpoints();
+endpoints.MapIpAddressEndpoints();
+endpoints.MapManagementEndpoints();
+endpoints.MapAgentEndpoints();
+endpoints.MapTransferEndpoints();
+endpoints.MapPluginEndpoints();
 app.MapInventoryMcp();
 // Dokumentation unter /api/docs, Beschreibung unter /api/openapi.json; gleiche Anmeldung wie die übrige API.
 app.MapOpenApi("/api/openapi.json");

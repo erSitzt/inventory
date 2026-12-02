@@ -1,3 +1,4 @@
+using Inventory.Core;
 using Inventory.Server.Services;
 using Inventory.Contracts;
 using Inventory.Core.Model;
@@ -67,7 +68,7 @@ public static class ManagementEndpoints
 
     public static IEndpointRouteBuilder MapManagementEndpoints(this IEndpointRouteBuilder app)
     {
-        var packages = app.MapGroup("/api/packages").WithTags("Packages").AddEndpointFilter(MapErrors).WritesRequire(AccessControl.AdminPolicy);
+        var packages = app.MapGroup("/api/packages").WithTags("Packages").AddEndpointFilter(MapErrors).WritesRequire(Permissions.PackagesEdit);
 
         packages.MapGet("{id:int}", async (int id, PackageService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } package ? Results.Ok(ToDetail(package, service)) : Results.NotFound())
@@ -164,7 +165,7 @@ public static class ManagementEndpoints
             var package = (await service.GetAsync(id, ct))!;
             await audit.LogAsync(http.Actor(), "Package approved via API", $"{package.Name} {package.Version}".Trim(), ct);
             return Results.Ok(ToDetail(package, service));
-        }).WithSummary("Approve package").WithDescription("Releases the package for deployment by operators and schedules. Every later change to steps, detection or files withdraws the approval. Packages created by an AI assistant (MCP) can only be approved in the web interface (403).")
+        }).RequirePermission(Permissions.PackagesApprove).WithSummary("Approve package").WithDescription("Releases the package for deployment by operators and schedules. Every later change to steps, detection or files withdraws the approval. Packages created by an AI assistant (MCP) can only be approved in the web interface (403).")
             .Produces<PackageDetailDto>().Produces(400).Produces(403).Produces(404);
 
         packages.MapDelete("{id:int}/approve", async (int id, PackageService service, AuditService audit, HttpContext http, CancellationToken ct) =>
@@ -174,7 +175,7 @@ public static class ManagementEndpoints
             await service.RevokeApprovalAsync(id, ct);
             await audit.LogAsync(http.Actor(), "Package approval withdrawn via API", package.Name, ct);
             return Results.NoContent();
-        }).WithSummary("Withdraw approval").Produces(204).Produces(404);
+        }).RequirePermission(Permissions.PackagesApprove).WithSummary("Withdraw approval").Produces(204).Produces(404);
 
         packages.MapGet("{id:int}/msi/{**path}", async (int id, string path, PackageService service, CancellationToken ct) =>
         {
@@ -196,7 +197,7 @@ public static class ManagementEndpoints
             return Results.NoContent();
         }).WithSummary("Delete file").Produces(204).Produces(400).Produces(404);
 
-        var deployments = app.MapGroup("/api/deployments").WithTags("Deployments").AddEndpointFilter(MapErrors).WritesRequire(AccessControl.OperatorPolicy);
+        var deployments = app.MapGroup("/api/deployments").WithTags("Deployments").AddEndpointFilter(MapErrors).WritesRequire(Permissions.DeployStart);
 
         deployments.MapGet("", async (DeploymentService service, int? take, CancellationToken ct) =>
             (await service.ListAsync(Math.Clamp(take ?? 50, 1, 500), ct)).Select(d => new DeploymentSummaryDto(d.Id, d.PackageId, d.PackageName, d.PackageVersion, d.CreatedUtc, d.FinishedUtc,
@@ -308,7 +309,7 @@ public static class ManagementEndpoints
             return Results.NoContent();
         }).WithSummary("Delete credentials").WithDescription("Computers that used them fall back to the default; a directory synchronization that used them signs in with the account of the server service again. The default credentials can only be deleted when they are the last ones – make others the default first.").Produces(204).Produces(400).Produces(404);
 
-        var maintenanceDefault = app.MapGroup("/api/settings/maintenance-window").WithTags("Settings").AddEndpointFilter(MapErrors).WritesRequire(AccessControl.AdminPolicy);
+        var maintenanceDefault = app.MapGroup("/api/settings/maintenance-window").WithTags("Settings").AddEndpointFilter(MapErrors).WritesRequireAdmin();
 
         maintenanceDefault.MapGet("", async (MaintenanceService service, CancellationToken ct) => Results.Json(await service.GetDefaultAsync(ct)))
             .WithSummary("Default maintenance window").WithDescription("Applies to computers that are in no collection with a window of its own; null = no restriction.").Produces<MaintenanceWindow>();
@@ -320,7 +321,7 @@ public static class ManagementEndpoints
             return Results.Json(await service.GetDefaultAsync(ct));
         }).WithSummary("Set default maintenance window").WithDescription("Body: a window ({daysOfWeek, from, to}) or null to remove it.").Produces<MaintenanceWindow>();
 
-        var collections = app.MapGroup("/api/collections").WithTags("Collections").AddEndpointFilter(MapErrors).WritesRequire(AccessControl.AdminPolicy);
+        var collections = app.MapGroup("/api/collections").WithTags("Collections").AddEndpointFilter(MapErrors).WritesRequire(Permissions.CollectionsEdit);
 
         collections.MapGet("", async (CollectionService service, CancellationToken ct) =>
             (await service.ListAsync(ct)).Select(s => new CollectionDto(s.Collection.Id, s.Collection.Name, s.Collection.Description, s.Collection.IsDynamic, s.Collection.MatchAll, s.Collection.Rules, s.Count, s.Collection.MaintenanceWindow)))
@@ -375,7 +376,7 @@ public static class ManagementEndpoints
             return Results.Ok(new ResultDto($"{removed} removed"));
         }).WithSummary("Remove members").WithDescription("Body: JSON array of computer IDs.");
 
-        var schedules = app.MapGroup("/api/schedules").WithTags("Schedules").AddEndpointFilter(MapErrors).WritesRequire(AccessControl.AdminPolicy);
+        var schedules = app.MapGroup("/api/schedules").WithTags("Schedules").AddEndpointFilter(MapErrors).WritesRequire(Permissions.CollectionsEdit);
 
         schedules.MapGet("", async (ScheduleService service, CancellationToken ct) => (await service.ListAsync(ct)).Select(ToDto))
             .WithSummary("All schedules");

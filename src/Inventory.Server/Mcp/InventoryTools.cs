@@ -1,3 +1,4 @@
+using Inventory.Core;
 using System.ComponentModel;
 using Inventory.Core.Model;
 using Inventory.Data;
@@ -12,7 +13,7 @@ using ModelContextProtocol.Server;
 namespace Inventory.Server.Mcp;
 
 /// <summary>Lesende Werkzeuge zu Rechnern, Software, Updates, Paketen und Deployments; für jede Rolle.</summary>
-[McpServerToolType, Authorize(Policy = AccessControl.ViewerPolicy)]
+[McpServerToolType]
 public sealed class InventoryTools(McpCaller caller, IDbContextFactory<InventoryDbContext> dbFactory, CustomValueService customValues, ComputerService computerService, CollectionService collections, ReportService reports, PackageService packages,
     DeploymentService deployments, VirtualizationService virtualization)
 {
@@ -22,6 +23,7 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
     private static ComputerSummary Summary(Computer c) => new(c.Id, c.Name, c.IsOnline, c.OsName, c.OsVersion, c.IpAddress, c.LoggedOnUser, c.Model,
         c.LastSeenUtc, c.LastScanUtc, c.LastScanError, c.UpdatePendingCount, c.UpdatePendingSecurityCount, c.UpdateRebootRequired);
 
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "search_computers", Title = "Search computers", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Lists inventoried computers with status, operating system, IP, logged-on user, model, last scan and pending updates. "
         + "query matches name, IP, operating system, model, user, owner, location, tags or the values of plugin inventory fields (substring, case-insensitive).")]
@@ -51,6 +53,7 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
         return McpCaller.Page(list.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).Select(Summary));
     }
 
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "get_computer", Title = "Computer details", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Master data, status, hardware, security (Defender, firewall, BitLocker, TPM, Secure Boot; on Macs FileVault, firewall, Gatekeeper, SIP), update state, "
         + "optional Windows features that are turned on, WSL (Windows Subsystem for Linux: version and the users' distributions with their last use) of one computer, "
@@ -113,6 +116,7 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
         };
     }
 
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "computer_software", Title = "Software on a computer", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Programs installed on one computer (name, version, publisher, install date).")]
     public async Task<object> ComputerSoftware([Description("Computer name, DNS name or id.")] string computer,
@@ -127,6 +131,7 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
     /// <summary>Mit Rechnernamen werden höchstens so viele Versionen ausgewertet.</summary>
     private const int MaxVersionsWithComputers = 50;
 
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "find_software", Title = "Find software", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Which versions of a program are installed and on how many computers. With computers = true also lists the computer names per version.")]
     public async Task<object> FindSoftware([Description("Program name or part of it, e.g. 'Office', '7-Zip', 'Java'.")] string name,
@@ -150,6 +155,7 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
         return new { total = matches.Count, truncated = matches.Count > keys.Count, items = result };
     }
 
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "missing_updates", Title = "Missing updates", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Pending Windows updates. With a computer: its pending updates. Without: every pending update across all computers with the number and names of computers missing it, security updates first.")]
     public async Task<object> MissingUpdates([Description("Computer name or id; empty = overview over all computers.")] string? computer = null,
@@ -170,17 +176,20 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
             .Select(u => new { u.Title, u.KbIds, u.Classification, u.Severity, u.IsSecurity, u.Computers, computerNames = u.ComputerNames.Take(50) }));
     }
 
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "list_collections", Title = "Collections", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Collections (groups of computers, static or rule-based) with their number of members.")]
     public async Task<object> ListCollections(CancellationToken ct = default) =>
         McpCaller.Page((await collections.ListAsync(ct)).Select(s => new { s.Collection.Id, s.Collection.Name, s.Collection.Description, s.Collection.IsDynamic, members = s.Count }));
 
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "list_packages", Title = "Packages", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Software packages that can be deployed. Operators can only deploy approved ones.")]
+    [Description("Software packages that can be deployed. Assistants can only deploy approved ones directly; others need an approval in the web interface.")]
     public async Task<object> ListPackages([Description("Optional filter on the name (substring).")] string? filter = null, CancellationToken ct = default) =>
         McpCaller.Page((await packages.ListAsync(ct)).Where(p => string.IsNullOrWhiteSpace(filter) || p.Name.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase))
             .OrderBy(p => p.Name).Select(p => new { p.Id, p.Name, p.Version, p.Description, approved = p.IsApproved, steps = p.Steps.Count }));
 
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "list_deployments", Title = "Deployments", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Recent deployments, newest first, with counts per outcome.")]
     public async Task<object> ListDeployments([Description("How many (default 20, at most 200).")] int take = 20,
@@ -193,6 +202,7 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
             waiting = d.Targets.Count(t => t.Status.IsWaiting()), d.StopReason,
         }));
 
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "get_deployment", Title = "Deployment details", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Status per computer of one deployment, with errors.")]
     public async Task<object> GetDeployment([Description("Deployment id.")] int id, CancellationToken ct = default)

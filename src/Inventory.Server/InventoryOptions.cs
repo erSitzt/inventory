@@ -52,7 +52,8 @@ public sealed class InventoryOptions
     /// <summary>
     /// Bereiche für Operatoren: Mitglieder dieser Gruppen (Windows-Gruppen oder, bei OIDC, Gruppen-IDs bzw. App-Rollen)
     /// handeln nur auf Rechnern der genannten Sammlungen. Sehen dürfen sie weiterhin alles. Operatoren ohne passenden Eintrag
-    /// bleiben uneingeschränkt; für Administratoren gelten Bereiche nie.
+    /// bleiben uneingeschränkt; für Administratoren gelten Bereiche nie. Betrachter, denen die Seite „Berechtigungen“ eine
+    /// Handlung erlaubt, sind genauso beschränkt.
     /// </summary>
     public OperatorScope[] OperatorScopes { get; set; } = [];
 

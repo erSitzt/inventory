@@ -1,3 +1,4 @@
+using Inventory.Core;
 using System.ComponentModel;
 using System.Security.Cryptography;
 using Inventory.Contracts;
@@ -14,7 +15,7 @@ namespace Inventory.Server.Mcp;
 /// Pakete und schnelle Skripte von KI-Assistenten. Alles, was hier entsteht, ist als KI-Paket gekennzeichnet und läuft erst,
 /// nachdem ein angemeldeter Administrator es in der Oberfläche freigegeben hat (wartende Anfrage unter Deployments).
 /// </summary>
-[McpServerToolType, Authorize(Policy = AccessControl.OperatorPolicy)]
+[McpServerToolType]
 public sealed class PackageTools(McpCaller caller, PackageService packages, DeploymentRequestService requests, CollectionService collections, IHttpContextAccessor http,
     SettingsService settings)
 {
@@ -25,6 +26,7 @@ public sealed class PackageTools(McpCaller caller, PackageService packages, Depl
 
     private string Actor => caller.User.Identity?.Name ?? "MCP";
 
+    [McpPermission(Permissions.PackagesEdit)]
     [McpServerTool(Name = "create_package", Title = "Create a package", Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description("Creates a software package from steps. It is marked as created by an AI assistant, named \"MCP: <name>\", and is NOT approved: "
         + "deploying it creates a request that an administrator approves in the web interface. Step types: PowerShell or Command (script), "
@@ -37,7 +39,7 @@ public sealed class PackageTools(McpCaller caller, PackageService packages, Depl
         [Description("What the package does and why.")] string? description = null,
         CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.PackagesEdit);
         try
         {
             var package = await requests.CreatePackageAsync(name, version, description, steps, Actor, ct);
@@ -50,11 +52,12 @@ public sealed class PackageTools(McpCaller caller, PackageService packages, Depl
         }
     }
 
+    [McpPermission(Permissions.PackagesEdit)]
     [McpServerTool(Name = "set_package_steps", Title = "Replace the steps of a package", Destructive = true, Idempotent = true, OpenWorld = false)]
     [Description("Replaces all steps of a package created by an AI assistant (packages created by people cannot be changed). Withdraws an approval.")]
     public async Task<object> SetPackageSteps([Description("Package name or id.")] string package, [Description("Steps in order.")] AiStep[] steps, CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.PackagesEdit);
         var target = await AiPackageAsync(package, ct);
         try
         {
@@ -68,6 +71,7 @@ public sealed class PackageTools(McpCaller caller, PackageService packages, Depl
         return Describe((await packages.GetAsync(target.Id, ct))!);
     }
 
+    [McpPermission(Permissions.PackagesEdit)]
     [McpServerTool(Name = "add_package_file", Title = "Add a file to a package", Destructive = false, Idempotent = true, OpenWorld = true)]
     [Description("Puts a file into a package created by an AI assistant: either the server downloads it from url (http/https, optionally checked "
         + "against sha256), or the content comes as contentBase64 (up to 10 MB). Larger local files: HTTP PUT to the package's uploadUrl. "
@@ -80,7 +84,7 @@ public sealed class PackageTools(McpCaller caller, PackageService packages, Depl
         [Description("File content, Base64-encoded, instead of url.")] string? contentBase64 = null,
         CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.PackagesEdit);
         var target = await AiPackageAsync(package, ct);
         if ((url is null) == (contentBase64 is null))
             throw new McpException("Give either url or contentBase64.");
@@ -166,6 +170,7 @@ public sealed class PackageTools(McpCaller caller, PackageService packages, Depl
         }
     }
 
+    [McpPermission(Permissions.PackagesEdit)]
     [McpServerTool(Name = "deploy_script", Title = "Run a script on computers (with approval)", Destructive = true, Idempotent = false, OpenWorld = false)]
     [Description("Quick way to run a PowerShell or command script on computers: creates an AI package \"MCP: <name>\" with this one step and a "
         + "deployment request. Nothing runs until an administrator approves the request in the web interface; follow it with list_deployment_requests "
@@ -180,7 +185,7 @@ public sealed class PackageTools(McpCaller caller, PackageService packages, Depl
         [Description("System (default) or LoggedOnUser.")] StepRunAs runAs = StepRunAs.System,
         CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.PackagesEdit);
         if (type is not (StepType.PowerShell or StepType.Command))
             throw new McpException("type must be PowerShell or Command.");
         var ids = await TargetsAsync(computers, collection, ct);
@@ -198,6 +203,7 @@ public sealed class PackageTools(McpCaller caller, PackageService packages, Depl
         }
     }
 
+    [McpPermission(Permissions.PackagesEdit)]
     [McpServerTool(Name = "list_deployment_requests", Title = "Deployment requests", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Requests to deploy packages that are not approved yet: Pending (waiting for an administrator), Started (deploymentId: follow with get_deployment) or Rejected (note = reason).")]
     public async Task<object> ListDeploymentRequests([Description("Only those still waiting.")] bool pendingOnly = false, CancellationToken ct = default) =>

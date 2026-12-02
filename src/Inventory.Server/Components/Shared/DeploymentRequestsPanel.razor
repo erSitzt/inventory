@@ -27,9 +27,9 @@
                         <td>@request.RequestedBy<br /><MudText Typo="Typo.caption">@Display.LocalTime(request.RequestedUtc)</MudText></td>
                         <td>@request.Reason</td>
                         <td style="width: 1%; white-space: nowrap">
-                            <AdminOnly>
+                            <Permitted Key="@Permissions.PackagesApprove">
                                 <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.FactCheck" OnClick="@(() => ReviewAsync(request))">@L["Review"]</MudButton>
-                            </AdminOnly>
+                            </Permitted>
                         </td>
                     </tr>
                 }

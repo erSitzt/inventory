@@ -40,6 +40,7 @@ public sealed class GuidedTour(IJSRuntime js, IStringLocalizer<SharedResource> L
         new(Target("tokens"), L["API tokens"], L["Tokens for scripts, the REST API and AI assistants (MCP), each with its own role."]),
         new(Target("audit"), L["Audit log"], L["Who did what and when – in the web interface, through the API or an AI assistant."]),
         new(Target("log-sources"), L["Log sources"], L["Which log files can be read on the computers: standard ones such as IIS or SQL Server apply by themselves, add your own for other programs."]),
+        new(Target("permissions"), L["Permissions"], L["Which role may use which function in the web interface, through the API and through AI assistants (MCP). Some limits stay fixed."]),
         new(Target("settings"), L["Settings"], L["Active Directory, agents, transport, maintenance window, AI assistants (MCP), export and import, server updates and backup."]),
         new(Target("plugins"), L["Plugins"], L["Extensions with their own pages, actions, jobs and inventory data, switched on here by an administrator."]),
         new(Target("help"), L["Help for this page"], L["Explains the page you are on, with a link to the documentation. The tour starts from here, too."]),

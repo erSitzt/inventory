@@ -180,7 +180,7 @@
 
     private async Task TestAsync()
     {
-        if (_testComputer is not { } computer || !await Access.DemandAdminAsync())
+        if (_testComputer is not { } computer || !await Access.DemandAsync(Permissions.LogSources))
             return;
         if (Paths.FirstOrDefault(p => !LogSourceService.IsValidPattern(p)) is { } invalid)
         {
@@ -202,7 +202,7 @@
 
     private async Task SaveAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.LogSources))
             return;
         var (matchAll, rules) = Rules();
         if (_scope is Scope.Software or Scope.Service or Scope.Collection or Scope.Computers && rules.All(r => string.IsNullOrWhiteSpace(r.Value)))

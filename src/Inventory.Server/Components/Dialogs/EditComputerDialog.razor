@@ -92,7 +92,7 @@
 
     private async Task RemoveAgentAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.ComputersMaintain))
             return;
         if (await Dialogs.ShowMessageBoxAsync(L["Remove agent"], L["Uninstall the agent on {0}? Afterwards the computer is reached agentless again (a Mac not at all until the agent is installed again).", Computer.Name],
                 yesText: L["Remove"], cancelText: L["Cancel"]) != true)
@@ -120,7 +120,7 @@
 
     private async Task ForgetAgentAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.ComputersMaintain))
             return;
         await Agents.ForgetAsync(Computer.Id);
         await Audit.LogAsync(L["Agent forgotten"], Computer.Name);
@@ -129,7 +129,7 @@
 
     private async Task SaveAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.ComputersEdit))
             return;
         try
         {

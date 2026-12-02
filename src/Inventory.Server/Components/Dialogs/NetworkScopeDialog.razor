@@ -43,7 +43,7 @@
 
     private async Task SaveAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.NetworkEdit))
             return;
         await MapService.SetNetworksAsync(_text);
         await Audit.LogAsync(L["Relevant networks changed"], string.Join(", ", IpRanges.ParseNetworks(_text)));

@@ -1,3 +1,4 @@
+using Inventory.Core;
 using System.Text;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
@@ -16,7 +17,7 @@ public static class DeviceEndpoints
 {
     public static IEndpointRouteBuilder MapDeviceEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/devices").WithTags("Devices").WritesRequire(AccessControl.OperatorPolicy);
+        var group = app.MapGroup("/api/devices").WithTags("Devices").WritesRequire(Permissions.NetworkScan);
 
         group.MapGet("", async (DeviceService devices, CancellationToken ct) =>
             (await devices.ListAsync(ct)).Select(ToDto))

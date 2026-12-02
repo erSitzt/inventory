@@ -188,6 +188,9 @@
   <data name='1 open item – details under "Needs attention".' xml:space="preserve">
     <value>1 offener Punkt – Einzelheiten unter „Handlungsbedarf“.</value>
   </data>
+  <data name="1 change" xml:space="preserve">
+    <value>1 Änderung</value>
+  </data>
   <data name="1 to 3 days" xml:space="preserve">
     <value>1 bis 3 Tage</value>
   </data>
@@ -341,6 +344,9 @@
   <data name="A vCenter account with read-only rights is enough, e.g. user@vsphere.local or DOMAIN\user." xml:space="preserve">
     <value>Ein vCenter-Konto mit Leserechten genügt, z. B. user@vsphere.local oder DOMÄNE\benutzer.</value>
   </data>
+  <data name="a viewer" xml:space="preserve">
+    <value>ein Betrachter</value>
+  </data>
   <data name="A Windows computer that is not in the inventory. Add it to the computer list to scan it and deploy software." xml:space="preserve">
     <value>Ein Windows-Rechner, der nicht im Inventar steht. Übernimm ihn in die Rechnerliste, um ihn zu scannen und Software zu verteilen.</value>
   </data>
@@ -491,6 +497,9 @@
   <data name="Add to computers ({0})" xml:space="preserve">
     <value>In Rechnerliste übernehmen ({0})</value>
   </data>
+  <data name="Add, change and delete computers" xml:space="preserve">
+    <value>Rechner anlegen, ändern und löschen</value>
+  </data>
   <data name="Address" xml:space="preserve">
     <value>Adresse</value>
   </data>
@@ -523,6 +532,9 @@
   </data>
   <data name="Addresses copied." xml:space="preserve">
     <value>Adressen kopiert.</value>
+  </data>
+  <data name="Administration" xml:space="preserve">
+    <value>Verwaltung</value>
   </data>
   <data name="Administrator" xml:space="preserve">
     <value>Administrator</value>
@@ -608,6 +620,9 @@
   <data name="AI assistants asked to deploy these packages. Nothing runs until an administrator has looked at the package and approved it here." xml:space="preserve">
     <value>KI-Assistenten möchten diese Pakete verteilen. Nichts läuft, bevor ein Administrator das Paket angesehen und hier freigegeben hat.</value>
   </data>
+  <data name="AI assistants never run commands directly; deploy_script creates a request that a person approves." xml:space="preserve">
+    <value>KI-Assistenten führen nie direkt Befehle aus; deploy_script erzeugt eine Anfrage, die ein Mensch freigibt.</value>
+  </data>
   <data name="AI assistants such as Claude, GitHub Copilot in VS Code or other MCP clients can query the inventory and, with an operator token, scan computers, roll out approved packages and reserve IP addresses. They sign in with an API token; its role decides what they may do. Administrator actions are not offered." xml:space="preserve">
     <value>KI-Assistenten wie Claude, GitHub Copilot in VS Code oder andere MCP-Clients können das Inventar abfragen und mit einem Operator-Token auch Rechner scannen, freigegebene Pakete verteilen und IP-Adressen reservieren. Sie melden sich mit einem API-Token an; dessen Rolle bestimmt, was sie dürfen. Administrator-Aktionen werden nicht angeboten.</value>
   </data>
@@ -634,6 +649,9 @@
   </data>
   <data name='All amounts use your prices per pack under "Prices and rules", otherwise the list prices from the rules files as a reference. The thresholds therefore move with your prices.' xml:space="preserve">
     <value>Alle Beträge rechnen mit Ihren Preisen je Paket unter „Preise und Regeln“, sonst mit den Listenpreisen der Regeldateien als Vergleichswert. Die Schwellen verschieben sich deshalb mit Ihren Preisen.</value>
+  </data>
+  <data name="All channels" xml:space="preserve">
+    <value>Alle Wege</value>
   </data>
   <data name="all columns" xml:space="preserve">
     <value>alle Spalten</value>
@@ -695,6 +713,9 @@
   <data name="All selected computers are online." xml:space="preserve">
     <value>Alle ausgewählten Rechner sind online.</value>
   </data>
+  <data name="All to defaults" xml:space="preserve">
+    <value>Alle auf Standard</value>
+  </data>
   <data name="all users" xml:space="preserve">
     <value>alle Benutzer</value>
   </data>
@@ -725,11 +746,29 @@
   <data name="already running" xml:space="preserve">
     <value>läuft bereits</value>
   </data>
+  <data name="Also adding computers to static collections" xml:space="preserve">
+    <value>Auch Rechner zu statischen Sammlungen hinzufügen</value>
+  </data>
+  <data name="Also asset data and its import, and adding scanned devices as computers" xml:space="preserve">
+    <value>Auch Asset-Daten und deren Import sowie gescannte Geräte als Rechner übernehmen</value>
+  </data>
+  <data name="Also cancel, retry and release after the pilot group" xml:space="preserve">
+    <value>Auch abbrechen, wiederholen und nach der Pilotgruppe freigeben</value>
+  </data>
+  <data name="Also deployment requests of AI assistants, and deploying unapproved packages for a test" xml:space="preserve">
+    <value>Auch Verteilungsanfragen von KI-Assistenten, und nicht freigegebene Pakete zum Test verteilen</value>
+  </data>
   <data name="Also drivers offered by Windows Update" xml:space="preserve">
     <value>Auch Treiber, die Windows Update anbietet</value>
   </data>
+  <data name="Also notifications, plugins, the package library, agent setup and data export" xml:space="preserve">
+    <value>Auch Benachrichtigungen, Plugins, Paketbibliothek, Agent-Setup und Datenexport</value>
+  </data>
   <data name="Also offer stale addresses (only old DNS entries or not seen for 30 days)" xml:space="preserve">
     <value>Auch veraltete Adressen anbieten (nur alte DNS-Einträge oder seit 30 Tagen nicht gesehen)</value>
+  </data>
+  <data name="Also release reservations" xml:space="preserve">
+    <value>Auch Reservierungen freigeben</value>
   </data>
   <data name="Also sent through the agent on {0}." xml:space="preserve">
     <value>Zusätzlich über den Agenten auf {0} gesendet.</value>
@@ -749,6 +788,9 @@
   <data name="Alternative to the direct XCP-ng connection: reads pools, hosts and virtual machines from Xen Orchestra through its REST API with an authentication token, read-only. Set up only one of the two for the same pools." xml:space="preserve">
     <value>Alternative zur direkten XCP-ng-Verbindung: liest Pools, Hosts und virtuelle Maschinen aus Xen Orchestra über dessen REST-Schnittstelle mit einem Authentication Token, nur lesend. Für dieselben Pools nur eins von beiden einrichten.</value>
   </data>
+  <data name="Always fixed" xml:space="preserve">
+    <value>Immer fest</value>
+  </data>
   <data name="always notify" xml:space="preserve">
     <value>immer benachrichtigen</value>
   </data>
@@ -761,6 +803,9 @@
   <data name="An account with the read-only role is enough (pool-wide, e.g. from Active Directory); otherwise root." xml:space="preserve">
     <value>Ein Konto mit der Rolle read-only genügt (poolweit, z. B. aus dem Active Directory); sonst root.</value>
   </data>
+  <data name="an administrator" xml:space="preserve">
+    <value>ein Administrator</value>
+  </data>
   <data name="An administrator approves the package before operators and schedules may deploy it; changes withdraw the approval." xml:space="preserve">
     <value>Ein Administrator gibt das Paket frei, bevor Operatoren und Zeitpläne es verteilen dürfen; Änderungen heben die Freigabe auf.</value>
   </data>
@@ -769,6 +814,12 @@
   </data>
   <data name='An empty cell leaves the value unchanged, "-" clears it. The easiest start is the computer CSV export: edit it in a spreadsheet and import it here.' xml:space="preserve">
     <value>Eine leere Zelle lässt den Wert unverändert, „-“ löscht ihn. Am einfachsten geht es mit dem CSV-Export der Rechner: in der Tabellenkalkulation bearbeiten und hier wieder einlesen.</value>
+  </data>
+  <data name="An assistant could be steered to files with passwords by manipulated text." xml:space="preserve">
+    <value>Ein Assistent könnte durch manipulierten Text zu Dateien mit Passwörtern gelenkt werden.</value>
+  </data>
+  <data name="An assistant may never approve its own packages." xml:space="preserve">
+    <value>Ein Assistent darf seine eigenen Pakete nie freigeben.</value>
   </data>
   <data name="An estimate from the inventory data according to the rules below, not a binding statement for an audit. Check the result against your contracts and the current Microsoft Product Terms." xml:space="preserve">
     <value>Eine Schätzung aus den Inventardaten nach den unten genannten Regeln, keine verbindliche Aussage für ein Audit. Prüfen Sie das Ergebnis gegen Ihre Verträge und die aktuellen Microsoft Product Terms.</value>
@@ -787,6 +838,9 @@
   </data>
   <data name="An IP address scan is already running." xml:space="preserve">
     <value>Es läuft schon ein IP-Scan.</value>
+  </data>
+  <data name="an operator" xml:space="preserve">
+    <value>ein Operator</value>
   </data>
   <data name="An unexpected error occurred." xml:space="preserve">
     <value>Ein unerwarteter Fehler ist aufgetreten.</value>
@@ -817,6 +871,15 @@
   </data>
   <data name="any" xml:space="preserve">
     <value>beliebig</value>
+  </data>
+  <data name="Any command or PowerShell script as Local System" xml:space="preserve">
+    <value>Beliebige Befehle oder PowerShell-Skripte als Lokales System</value>
+  </data>
+  <data name="Any file or a pattern such as D:\App\logs\*.log" xml:space="preserve">
+    <value>Eine beliebige Datei oder ein Muster wie D:\App\logs\*.log</value>
+  </data>
+  <data name="Any file or pattern on a computer" xml:space="preserve">
+    <value>Beliebige Datei oder beliebiges Muster auf einem Rechner</value>
   </data>
   <data name="any time" xml:space="preserve">
     <value>egal wann</value>
@@ -887,11 +950,17 @@
   <data name="Approve and start" xml:space="preserve">
     <value>Freigeben und starten</value>
   </data>
+  <data name="Approve packages" xml:space="preserve">
+    <value>Pakete freigeben</value>
+  </data>
   <data name="approved" xml:space="preserve">
     <value>freigegeben</value>
   </data>
   <data name="Approved for deployment by {0} on {1}." xml:space="preserve">
     <value>Zum Verteilen freigegeben von {0} am {1}.</value>
+  </data>
+  <data name="Approved packages can be deployed by everyone who may deploy, also by schedules." xml:space="preserve">
+    <value>Freigegebene Pakete kann jeder verteilen, der verteilen darf, auch über Zeitpläne.</value>
   </data>
   <data name="Approving releases the package for deployment and starts it on these computers. The steps run as Local System unless stated otherwise." xml:space="preserve">
     <value>Die Freigabe gibt das Paket zum Verteilen frei und startet es auf diesen Rechnern. Die Schritte laufen als Lokales System, sofern nicht anders angegeben.</value>
@@ -1049,6 +1118,9 @@
   <data name="Back" xml:space="preserve">
     <value>Zurück</value>
   </data>
+  <data name="Back to default" xml:space="preserve">
+    <value>Zurück auf Standard</value>
+  </data>
   <data name="Back to the list" xml:space="preserve">
     <value>Zur Übersicht</value>
   </data>
@@ -1120,6 +1192,12 @@
   </data>
   <data name="By default, VMs move between the hosts of their cluster" xml:space="preserve">
     <value>Voreinstellung: VMs wandern zwischen den Hosts ihres Clusters</value>
+  </data>
+  <data name="By default: view everything, change and run nothing." xml:space="preserve">
+    <value>Standard: alles ansehen, nichts ändern und nichts ausführen.</value>
+  </data>
+  <data name="By default: view everything; scan, deploy existing packages, cancel and retry deployments, remote access." xml:space="preserve">
+    <value>Standard: alles ansehen; scannen, vorhandene Pakete verteilen, Deployments abbrechen und wiederholen, Fernzugriff.</value>
   </data>
   <data name="by host cores" xml:space="preserve">
     <value>nach Kernen der Hosts</value>
@@ -1538,6 +1616,9 @@
   <data name="Computers without AD logon or sign of life for a long time, or no longer in AD – the longest silent first" xml:space="preserve">
     <value>Rechner, die sich lange weder an der Domäne angemeldet noch sonst gemeldet haben oder nicht mehr im AD stehen – die am längsten stillen zuerst</value>
   </data>
+  <data name="Computers, software, hardware, updates, devices, IP addresses, packages, deployments and reports" xml:space="preserve">
+    <value>Rechner, Software, Hardware, Updates, Geräte, IP-Adressen, Pakete, Deployments und Berichte</value>
+  </data>
   <data name="Condition" xml:space="preserve">
     <value>Bedingung</value>
   </data>
@@ -1670,11 +1751,20 @@
   <data name="Create a token under" xml:space="preserve">
     <value>Ein Token legen Sie unter</value>
   </data>
+  <data name="Create and change packages" xml:space="preserve">
+    <value>Pakete anlegen und ändern</value>
+  </data>
   <data name="Create export" xml:space="preserve">
     <value>Export erstellen</value>
   </data>
   <data name="Create or import a package" xml:space="preserve">
     <value>Ein Paket anlegen oder importieren</value>
+  </data>
+  <data name="Create, change and delete saved reports" xml:space="preserve">
+    <value>Gespeicherte Berichte anlegen, ändern und löschen</value>
+  </data>
+  <data name="Create, change and test log sources" xml:space="preserve">
+    <value>Protokollquellen anlegen, ändern und testen</value>
   </data>
   <data name="Created" xml:space="preserve">
     <value>Angelegt</value>
@@ -1732,6 +1822,9 @@
   </data>
   <data name="Credentials {0} not found" xml:space="preserve">
     <value>Zugangsdaten {0} nicht gefunden</value>
+  </data>
+  <data name="Credentials, API tokens, settings and permissions" xml:space="preserve">
+    <value>Zugangsdaten, API-Tokens, Einstellungen und Berechtigungen</value>
   </data>
   <data name="Critical" xml:space="preserve">
     <value>Kritisch</value>
@@ -1874,6 +1967,9 @@
   <data name="Default transport" xml:space="preserve">
     <value>Standard-Transport</value>
   </data>
+  <data name="Default: {0}" xml:space="preserve">
+    <value>Standard: {0}</value>
+  </data>
   <data name="Default: {0} ({1})" xml:space="preserve">
     <value>Standard: {0} ({1})</value>
   </data>
@@ -1984,6 +2080,9 @@
   </data>
   <data name="Deploy a package" xml:space="preserve">
     <value>Ein Paket bereitstellen</value>
+  </data>
+  <data name="Deploy approved packages" xml:space="preserve">
+    <value>Freigegebene Pakete verteilen</value>
   </data>
   <data name="Deploy package" xml:space="preserve">
     <value>Paket bereitstellen</value>
@@ -2150,6 +2249,9 @@
   <data name="DHCP Server" xml:space="preserve">
     <value>DHCP-Server</value>
   </data>
+  <data name="Diagnostics" xml:space="preserve">
+    <value>Diagnose</value>
+  </data>
   <data name="Difference" xml:space="preserve">
     <value>Differenz</value>
   </data>
@@ -2164,6 +2266,9 @@
   </data>
   <data name="disabled in AD" xml:space="preserve">
     <value>im AD deaktiviert</value>
+  </data>
+  <data name="Discard" xml:space="preserve">
+    <value>Verwerfen</value>
   </data>
   <data name="Discard import" xml:space="preserve">
     <value>Import verwerfen</value>
@@ -2204,11 +2309,20 @@
   <data name="DNS zones from Active Directory not readable ({0}); the resolver was used instead." xml:space="preserve">
     <value>DNS-Zonen aus dem Active Directory nicht lesbar ({0}); stattdessen wurde der Resolver gefragt.</value>
   </data>
+  <data name="do in the web interface" xml:space="preserve">
+    <value>in der Weboberfläche tun</value>
+  </data>
   <data name="Do not connect to Windows Update internet locations" xml:space="preserve">
     <value>Keine Verbindung zu Windows-Update-Internetadressen</value>
   </data>
   <data name="Do not scan Windows Update when deferrals are set" xml:space="preserve">
     <value>Bei Zurückstellungen nicht bei Windows Update suchen</value>
+  </data>
+  <data name="do through MCP" xml:space="preserve">
+    <value>per MCP tun</value>
+  </data>
+  <data name="do through the API" xml:space="preserve">
+    <value>über die API tun</value>
   </data>
   <data name="Documentation" xml:space="preserve">
     <value>Dokumentation</value>
@@ -2332,6 +2446,9 @@
   </data>
   <data name="e.g. new SQL server, ticket 4711" xml:space="preserve">
     <value>z. B. neuer SQL-Server, Ticket 4711</value>
+  </data>
+  <data name="Each plugin sets the minimum role of its actions and pages itself." xml:space="preserve">
+    <value>Jedes Plugin legt die Mindestrolle seiner Aktionen und Seiten selbst fest.</value>
   </data>
   <data name="Each target computer: only files changed since 5 minutes before its installation." xml:space="preserve">
     <value>Je Zielrechner nur Dateien, die seit 5 Minuten vor seiner Installation geändert wurden.</value>
@@ -2711,6 +2828,9 @@
   <data name="Find" xml:space="preserve">
     <value>Suchen</value>
   </data>
+  <data name="Find and reserve IP addresses" xml:space="preserve">
+    <value>IP-Adressen suchen und reservieren</value>
+  </data>
   <data name="Find free IPs" xml:space="preserve">
     <value>Freie IPs suchen</value>
   </data>
@@ -2779,6 +2899,9 @@
   </data>
   <data name='Fixed version: a separate package "{0}" is created that is never updated automatically. Vendors sometimes remove older setups from their servers; then the download fails. Older versions usually also contain known security vulnerabilities.' xml:space="preserve">
     <value>Feste Version: Es entsteht ein eigenständiges Paket „{0}“, das nicht automatisch aktualisiert wird. Ältere Setups nehmen Hersteller manchmal vom Server; dann schlägt der Download fehl. Ältere Versionen enthalten außerdem meist bekannte Sicherheitslücken.</value>
+  </data>
+  <data name="fixed" xml:space="preserve">
+    <value>fest</value>
   </data>
   <data name="Folder" xml:space="preserve">
     <value>Ordner</value>
@@ -2867,6 +2990,9 @@
   <data name="Full rights on the computer, but no access to a user's profile and settings." xml:space="preserve">
     <value>Volle Rechte auf dem Rechner, aber kein Zugriff auf Profil und Einstellungen eines Benutzers.</value>
   </data>
+  <data name="Function" xml:space="preserve">
+    <value>Funktion</value>
+  </data>
   <data name="Further logs" xml:space="preserve">
     <value>Weitere Protokolle</value>
   </data>
@@ -2920,6 +3046,9 @@
   </data>
   <data name="greater or equal" xml:space="preserve">
     <value>größer oder gleich</value>
+  </data>
+  <data name="Green = new through your changes, struck through = no longer." xml:space="preserve">
+    <value>Grün = neu durch deine Änderungen, durchgestrichen = fällt weg.</value>
   </data>
   <data name="Group" xml:space="preserve">
     <value>Gruppe</value>
@@ -3248,6 +3377,9 @@
   <data name="Install minor updates right away" xml:space="preserve">
     <value>Kleinere Updates sofort installieren</value>
   </data>
+  <data name="Install or remove the agent, install updates and .NET Framework, uninstall software, assign credentials" xml:space="preserve">
+    <value>Agent installieren oder entfernen, Updates und .NET Framework installieren, Software deinstallieren, Zugangsdaten zuweisen</value>
+  </data>
   <data name="Install pending security updates" xml:space="preserve">
     <value>Ausstehende Sicherheitsupdates installieren</value>
   </data>
@@ -3371,6 +3503,9 @@
   <data name="Inventoried VMs without a known host" xml:space="preserve">
     <value>Inventarisierte VMs ohne bekannten Host</value>
   </data>
+  <data name="Inventory" xml:space="preserve">
+    <value>Inventar</value>
+  </data>
   <data name="Inventory Agent" xml:space="preserve">
     <value>Inventory Agent</value>
   </data>
@@ -3433,6 +3568,9 @@
   </data>
   <data name="IP addresses reserved via MCP" xml:space="preserve">
     <value>IP-Adressen über MCP reserviert</value>
+  </data>
+  <data name="IP and device scans, network paths for the network map" xml:space="preserve">
+    <value>IP- und Gerätescans, Netzwege für die Netzwerkkarte</value>
   </data>
   <data name="IP phone" xml:space="preserve">
     <value>IP-Telefon</value>
@@ -3746,6 +3884,9 @@
   <data name="Linux/Unix" xml:space="preserve">
     <value>Linux/Unix</value>
   </data>
+  <data name="List, read and search across computers" xml:space="preserve">
+    <value>Auflisten, lesen und über Rechner hinweg suchen</value>
+  </data>
   <data name="Load file" xml:space="preserve">
     <value>Datei laden</value>
   </data>
@@ -3932,6 +4073,9 @@
   <data name="Mail server (SMTP)" xml:space="preserve">
     <value>Mailserver (SMTP)</value>
   </data>
+  <data name="Maintain computers" xml:space="preserve">
+    <value>Rechner warten</value>
+  </data>
   <data name="Maintenance window" xml:space="preserve">
     <value>Wartungsfenster</value>
   </data>
@@ -3940,6 +4084,21 @@
   </data>
   <data name="Makes HKCU mean the settings of the logged-on user. The change itself is still written by the system account. If nobody is logged on, the step is skipped." xml:space="preserve">
     <value>HKCU meint damit die Einstellungen des angemeldeten Benutzers. Geschrieben wird weiterhin mit dem Systemkonto. Ist niemand angemeldet, wird der Schritt übersprungen.</value>
+  </data>
+  <data name="Manage collections and schedules" xml:space="preserve">
+    <value>Sammlungen und Zeitpläne verwalten</value>
+  </data>
+  <data name="Manage licences" xml:space="preserve">
+    <value>Lizenzen verwalten</value>
+  </data>
+  <data name="Manage log sources" xml:space="preserve">
+    <value>Protokollquellen verwalten</value>
+  </data>
+  <data name="Manage saved reports" xml:space="preserve">
+    <value>Gespeicherte Berichte verwalten</value>
+  </data>
+  <data name="Manage subnets and scan ranges" xml:space="preserve">
+    <value>Subnetze und Scanbereiche verwalten</value>
   </data>
   <data name="Manufacturer" xml:space="preserve">
     <value>Hersteller</value>
@@ -3965,6 +4124,9 @@
   <data name="may move here: {0}" xml:space="preserve">
     <value>kann hierher wandern: {0}</value>
   </data>
+  <data name="MCP (AI assistants)" xml:space="preserve">
+    <value>MCP (KI-Assistenten)</value>
+  </data>
   <data name="MCP server on" xml:space="preserve">
     <value>MCP-Server eingeschaltet</value>
   </data>
@@ -3973,6 +4135,9 @@
   </data>
   <data name="MCP server switched on" xml:space="preserve">
     <value>MCP-Server eingeschaltet</value>
+  </data>
+  <data name="MCP tools of such a token" xml:space="preserve">
+    <value>MCP-Werkzeuge eines solchen Tokens</value>
   </data>
   <data name="Member" xml:space="preserve">
     <value>Mitglied</value>
@@ -4028,6 +4193,9 @@
   <data name="microsoft-licensing" xml:space="preserve">
     <value>microsoft-lizenzierung</value>
   </data>
+  <data name="Minimum role per function and channel, or &quot;Off (nobody)&quot; for nobody through this channel. Fields with a lock stay fixed. The API and MCP use a change right away, open pages of other users after reloading. Operator areas (collections) still apply to everyone below administrator." xml:space="preserve">
+    <value>Mindestrolle je Funktion und Weg, oder „Aus“ für niemanden über diesen Weg. Felder mit Schloss bleiben fest. API und MCP übernehmen eine Änderung sofort, geöffnete Seiten anderer Benutzer nach dem Neuladen. Die Bereiche der Operatoren (Sammlungen) gelten weiter für alle unterhalb von Administrator.</value>
+  </data>
   <data name="Minimum version" xml:space="preserve">
     <value>Mindestversion</value>
   </data>
@@ -4042,6 +4210,9 @@
   </data>
   <data name="Missing Windows updates across all computers, security updates first – installed with one click or on a schedule." xml:space="preserve">
     <value>Fehlende Windows-Updates über alle Rechner, Sicherheitsupdates zuerst – per Klick oder per Zeitplan installiert.</value>
+  </data>
+  <data name="mixed" xml:space="preserve">
+    <value>gemischt</value>
   </data>
   <data name="Mode" xml:space="preserve">
     <value>Betriebsart</value>
@@ -4106,11 +4277,17 @@
   <data name='Name as shown in "Programs and Features". Without * it must occur as whole words, with * it is a pattern for the whole name.' xml:space="preserve">
     <value>Name wie unter „Programme und Features“. Ohne * muss er als ganze Wörter vorkommen, mit * ist er ein Muster für den ganzen Namen.</value>
   </data>
+  <data name="Name and notes of network devices, names of gateways on the network map" xml:space="preserve">
+    <value>Name und Notizen von Netzwerkgeräten, Namen von Gateways auf der Netzwerkkarte</value>
+  </data>
   <data name="Name as the computer's &quot;Apps&quot; tab shows it. * stands for any text, e.g. Microsoft.Xbox*." xml:space="preserve">
     <value>Name, wie ihn der Reiter „Apps“ des Rechners zeigt. * steht für beliebigen Text, z. B. Microsoft.Xbox*.</value>
   </data>
   <data name="Name contains" xml:space="preserve">
     <value>Name enthält</value>
+  </data>
+  <data name="Name devices and gateways" xml:space="preserve">
+    <value>Geräte und Gateways benennen</value>
   </data>
   <data name="Name in the certificate" xml:space="preserve">
     <value>Name im Zertifikat</value>
@@ -4186,6 +4363,9 @@
   </data>
   <data name="never" xml:space="preserve">
     <value>nie</value>
+  </data>
+  <data name="Never for AI assistants." xml:space="preserve">
+    <value>Nie für KI-Assistenten.</value>
   </data>
   <data name="never notify" xml:space="preserve">
     <value>nie benachrichtigen</value>
@@ -4375,6 +4555,9 @@
   </data>
   <data name="No files." xml:space="preserve">
     <value>Keine Dateien.</value>
+  </data>
+  <data name="No function matches." xml:space="preserve">
+    <value>Keine Funktion passt.</value>
   </data>
   <data name="No further match." xml:space="preserve">
     <value>Kein weiterer Treffer.</value>
@@ -4739,6 +4922,9 @@
   <data name="off" xml:space="preserve">
     <value>aus</value>
   </data>
+  <data name="Off (nobody)" xml:space="preserve">
+    <value>Aus</value>
+  </data>
   <data name="Offer Remote Assistance" xml:space="preserve">
     <value>Remoteunterstützung anbieten</value>
   </data>
@@ -4843,6 +5029,9 @@
   </data>
   <data name="Only approved packages can be deployed by operators and schedules." xml:space="preserve">
     <value>Operatoren und Zeitpläne können nur freigegebene Pakete verteilen.</value>
+  </data>
+  <data name="Only changed" xml:space="preserve">
+    <value>Nur geänderte</value>
   </data>
   <data name="Only Command and PowerShell can be run directly." xml:space="preserve">
     <value>Direkt ausführen lassen sich nur Command und PowerShell.</value>
@@ -5285,6 +5474,9 @@
   <data name="Period (days back)" xml:space="preserve">
     <value>Zeitraum (Tage zurück)</value>
   </data>
+  <data name="Permissions" xml:space="preserve">
+    <value>Berechtigungen</value>
+  </data>
   <data name="Phased rollout: {0} computers wait for the pilot group ({1} computers, {2} failed, at most {3} % allowed)." xml:space="preserve">
     <value>Gestufter Rollout: {0} Rechner warten auf die Pilotgruppe ({1} Rechner, {2} fehlgeschlagen, höchstens {3} % zulässig).</value>
   </data>
@@ -5372,6 +5564,9 @@
   <data name="Please save your work. The installation starts when you choose OK, at the latest in {0} minutes." xml:space="preserve">
     <value>Bitte speichern Sie Ihre Arbeit. Die Installation beginnt, sobald Sie OK wählen, spätestens in {0} Minuten.</value>
   </data>
+  <data name="Plugin actions" xml:space="preserve">
+    <value>Plugin-Aktionen</value>
+  </data>
   <data name="Plugin switched off" xml:space="preserve">
     <value>Plugin ausgeschaltet</value>
   </data>
@@ -5383,6 +5578,9 @@
   </data>
   <data name="Plugins add pages, computer tabs, settings, actions, regular jobs and MCP tools. Copy a plugin into its own folder under {0} (the main DLL named like the folder), switch it on here and restart the service." xml:space="preserve">
     <value>Plugins ergänzen Seiten, Reiter auf der Rechnerseite, Einstellungen, Aktionen, regelmäßige Aufträge und MCP-Werkzeuge. Kopieren Sie ein Plugin in einen eigenen Ordner unter {0} (die Haupt-DLL heißt wie der Ordner), schalten Sie es hier ein und starten Sie den Dienst neu.</value>
+  </data>
+  <data name="Plus the actions of plugins, which set their own minimum role." xml:space="preserve">
+    <value>Dazu die Aktionen der Plugins, die ihre Mindestrolle selbst festlegen.</value>
   </data>
   <data name="Plus {0} VMs on other hosts of cluster {1}, which may move here." xml:space="preserve">
     <value>Dazu {0} VMs auf anderen Hosts von Cluster {1}, die hierher wandern können.</value>
@@ -5606,6 +5804,9 @@
   <data name="Range {0} not found" xml:space="preserve">
     <value>Bereich {0} nicht gefunden</value>
   </data>
+  <data name="RDP file, remote assistance and the other remote access links" xml:space="preserve">
+    <value>RDP-Datei, Remoteunterstützung und die übrigen Fernzugriffe</value>
+  </data>
   <data name="Re-captures the computer's hardware and software, e.g. after an installation." xml:space="preserve">
     <value>Erfasst Hard- und Software des Rechners neu, z. B. nach einer Installation.</value>
   </data>
@@ -5618,14 +5819,35 @@
   <data name="Reaches the computers with this account." xml:space="preserve">
     <value>Verbindet sich mit diesem Konto zu den Rechnern.</value>
   </data>
+  <data name="Read event logs" xml:space="preserve">
+    <value>Ereignisprotokolle lesen</value>
+  </data>
+  <data name="Read free paths" xml:space="preserve">
+    <value>Freie Pfade lesen</value>
+  </data>
+  <data name="Read log files of log sources" xml:space="preserve">
+    <value>Protokolldateien aus Quellen lesen</value>
+  </data>
+  <data name="Read the audit log" xml:space="preserve">
+    <value>Protokoll lesen</value>
+  </data>
+  <data name="Read the inventory" xml:space="preserve">
+    <value>Inventar lesen</value>
+  </data>
   <data name="Read the list again" xml:space="preserve">
     <value>Liste neu lesen</value>
+  </data>
+  <data name="Read the Security log" xml:space="preserve">
+    <value>Sicherheitsprotokoll lesen</value>
   </data>
   <data name="read {0}" xml:space="preserve">
     <value>gelesen {0}</value>
   </data>
   <data name="Reading the file on {0} …" xml:space="preserve">
     <value>Lese die Datei auf {0} …</value>
+  </data>
+  <data name="Reads every file, also configuration files with passwords." xml:space="preserve">
+    <value>Liest jede Datei, auch Konfigurationsdateien mit Passwörtern.</value>
   </data>
   <data name="Reads hosts, clusters and virtual machines from the vCenter, read-only, and matches the virtual machines to the inventoried computers. The licence calculation needs this for virtual machines on VMware." xml:space="preserve">
     <value>Liest Hosts, Cluster und virtuelle Maschinen aus dem vCenter, nur lesend, und ordnet die virtuellen Maschinen den inventarisierten Rechnern zu. Die Lizenzberechnung braucht das für virtuelle Maschinen auf VMware.</value>
@@ -5794,6 +6016,9 @@
   </data>
   <data name="Remote access launcher installed" xml:space="preserve">
     <value>Starter für Fernzugriff installiert</value>
+  </data>
+  <data name="Remote access needs a person at the screen." xml:space="preserve">
+    <value>Fernzugriff braucht einen Menschen am Bildschirm.</value>
   </data>
   <data name="Remote access to {0}" xml:space="preserve">
     <value>Fernzugriff auf {0}</value>
@@ -6041,6 +6266,9 @@
   <data name="Responds to SNMP" xml:space="preserve">
     <value>Antwortet auf SNMP</value>
   </data>
+  <data name="REST API" xml:space="preserve">
+    <value>REST-API</value>
+  </data>
   <data name="Restart" xml:space="preserve">
     <value>Neu starten</value>
   </data>
@@ -6188,6 +6416,9 @@
   <data name="Run package" xml:space="preserve">
     <value>Paket ausführen</value>
   </data>
+  <data name="Run remote commands" xml:space="preserve">
+    <value>Remote-Befehle ausführen</value>
+  </data>
   <data name="Runner allowed in Microsoft Defender" xml:space="preserve">
     <value>Runner in Microsoft Defender freigegeben</value>
   </data>
@@ -6214,6 +6445,9 @@
   </data>
   <data name="Runs in the session of the logged-on user; nothing runs without a logged-on user." xml:space="preserve">
     <value>Läuft in der Sitzung des angemeldeten Benutzers; ohne Anmeldung wird nichts ausgeführt.</value>
+  </data>
+  <data name="Runs installations as Local System on the computers." xml:space="preserve">
+    <value>Führt Installationen als Lokales System auf den Rechnern aus.</value>
   </data>
   <data name="Runs on host" xml:space="preserve">
     <value>Läuft auf Host</value>
@@ -6269,6 +6503,12 @@
   <data name="Saved. Restart Inventory to use the new port." xml:space="preserve">
     <value>Gespeichert. Starten Sie Inventory neu, damit der neue Port gilt.</value>
   </data>
+  <data name="Saved: 1 change. The API and MCP use it right away, open pages of other users after reloading." xml:space="preserve">
+    <value>Gespeichert: 1 Änderung. API und MCP übernehmen sie sofort, geöffnete Seiten anderer Benutzer nach dem Neuladen.</value>
+  </data>
+  <data name="Saved: {0} changes. The API and MCP use them right away, open pages of other users after reloading." xml:space="preserve">
+    <value>Gespeichert: {0} Änderungen. API und MCP übernehmen sie sofort, geöffnete Seiten anderer Benutzer nach dem Neuladen.</value>
+  </data>
   <data name="Say for which computers the source applies." xml:space="preserve">
     <value>Angeben, für welche Rechner die Quelle gilt.</value>
   </data>
@@ -6308,6 +6548,9 @@
   <data name="Scan failed: {0}" xml:space="preserve">
     <value>Scan fehlgeschlagen: {0}</value>
   </data>
+  <data name="Scan networks and devices" xml:space="preserve">
+    <value>Netze und Geräte scannen</value>
+  </data>
   <data name="Scan now" xml:space="preserve">
     <value>Jetzt scannen</value>
   </data>
@@ -6325,6 +6568,9 @@
   </data>
   <data name="Scan the computers" xml:space="preserve">
     <value>Die Rechner scannen</value>
+  </data>
+  <data name="Scan, check reachability, wake" xml:space="preserve">
+    <value>Scannen, Erreichbarkeit prüfen, wecken</value>
   </data>
   <data name="Scanned" xml:space="preserve">
     <value>Gescannt</value>
@@ -6409,6 +6655,12 @@
   </data>
   <data name="Search by computer, program or user; the same history is on each computer's &quot;History&quot; tab." xml:space="preserve">
     <value>Nach Rechner, Programm oder Benutzer suchen; derselbe Verlauf steht im Reiter „Verlauf“ jedes Rechners.</value>
+  </data>
+  <data name="Search functions" xml:space="preserve">
+    <value>Funktionen suchen</value>
+  </data>
+  <data name="Search functions, e.g. event, package, IP" xml:space="preserve">
+    <value>Funktion suchen, z. B. Ereignis, Paket, IP</value>
   </data>
   <data name="Search in the results: source, ID or text" xml:space="preserve">
     <value>In den Ergebnissen suchen: Quelle, ID oder Text</value>
@@ -6608,6 +6860,9 @@
   <data name="set by hand (detected: {0})" xml:space="preserve">
     <value>von Hand festgelegt (erkannt: {0})</value>
   </data>
+  <data name="set by the plugin" xml:space="preserve">
+    <value>legt das Plugin fest</value>
+  </data>
   <data name="Set credentials" xml:space="preserve">
     <value>Zugangsdaten setzen</value>
   </data>
@@ -6695,6 +6950,9 @@
   <data name="Showing the latest {0} entries. Narrow the filter or use the export for everything." xml:space="preserve">
     <value>Angezeigt werden die jüngsten {0} Einträge. Für alles den Filter eingrenzen oder den Export nutzen.</value>
   </data>
+  <data name="Shows sign-ins and user names of all accounts." xml:space="preserve">
+    <value>Zeigt Anmeldungen und Benutzernamen aller Konten.</value>
+  </data>
   <data name="Sign in" xml:space="preserve">
     <value>Anmelden</value>
   </data>
@@ -6721,6 +6979,9 @@
   </data>
   <data name="Sign-in:" xml:space="preserve">
     <value>Anmeldung:</value>
+  </data>
+  <data name="Sign-ins of all users, e.g. NPS events 6272/6273" xml:space="preserve">
+    <value>Anmeldungen aller Benutzer, z. B. NPS-Ereignisse 6272/6273</value>
   </data>
   <data name="Signature: {0} from {1}" xml:space="preserve">
     <value>Signatur: {0} vom {1}</value>
@@ -6814,6 +7075,9 @@
   </data>
   <data name="Software installation" xml:space="preserve">
     <value>Softwareinstallation</value>
+  </data>
+  <data name="Software licences, Microsoft licence entitlements, prices and rules" xml:space="preserve">
+    <value>Softwarelizenzen, Microsoft-Lizenzbestand, Preise und Regeln</value>
   </data>
   <data name="software-and-apps" xml:space="preserve">
     <value>software-und-apps</value>
@@ -6925,6 +7189,9 @@
   </data>
   <data name="Started {0}" xml:space="preserve">
     <value>Gestartet {0}</value>
+  </data>
+  <data name="Starts inventory scans and reachability checks, sends Wake-on-LAN" xml:space="preserve">
+    <value>Startet Inventarscans und Erreichbarkeitsprüfungen, sendet Wake-on-LAN</value>
   </data>
   <data name="starts with" xml:space="preserve">
     <value>beginnt mit</value>
@@ -7043,6 +7310,9 @@
   <data name="Subnets come from the address and mask of each computer's network adapters, the interfaces of routers (SNMP) and the CIDR ranges of the device scan." xml:space="preserve">
     <value>Subnetze ergeben sich aus Adresse und Maske der Netzwerkadapter jedes Rechners, den Schnittstellen der Router (SNMP) und den CIDR-Bereichen des Gerätescans.</value>
   </data>
+  <data name="Subnets, device scan ranges, relevant networks; delete devices" xml:space="preserve">
+    <value>Subnetze, Scanbereiche für Geräte, relevante Netze; Geräte löschen</value>
+  </data>
   <data name="Subnets, routers, devices and computers as an interactive diagram." xml:space="preserve">
     <value>Subnetze, Router, Geräte und Rechner als interaktives Diagramm.</value>
   </data>
@@ -7120,6 +7390,9 @@
   </data>
   <data name="System setting" xml:space="preserve">
     <value>Systemeinstellung</value>
+  </data>
+  <data name="System, Application and further channels" xml:space="preserve">
+    <value>System, Anwendung und weitere Kanäle</value>
   </data>
   <data name="Table" xml:space="preserve">
     <value>Tabelle</value>
@@ -7258,6 +7531,9 @@
   </data>
   <data name="The allowed variant with the least still to buy wins; with the same amount, the cheaper one and then the one with fewer cores." xml:space="preserve">
     <value>Gewählt wird die zulässige Variante, bei der am wenigsten zu kaufen bleibt; bei gleichem Betrag die günstigere, dann die mit weniger Kernen.</value>
+  </data>
+  <data name="The basis of the web interface: whoever should see nothing gets no role." xml:space="preserve">
+    <value>Grundlage der Weboberfläche: Wer nichts sehen soll, bekommt keine Rolle.</value>
   </data>
   <data name="The browser does not allow copying here." xml:space="preserve">
     <value>Der Browser erlaubt hier kein Kopieren.</value>
@@ -7772,6 +8048,12 @@
   <data name="There are more matching events than shown. Narrow the period or the levels, or raise &quot;At most&quot;." xml:space="preserve">
     <value>Es gibt mehr passende Ereignisse als angezeigt. Zeitraum oder Ebenen eingrenzen oder „Höchstens“ erhöhen.</value>
   </data>
+  <data name="There is no API call for this." xml:space="preserve">
+    <value>Dafür gibt es keinen API-Aufruf.</value>
+  </data>
+  <data name="There is no MCP tool for this." xml:space="preserve">
+    <value>Dafür gibt es kein MCP-Werkzeug.</value>
+  </data>
   <data name="There is no newer version with a setup." xml:space="preserve">
     <value>Es liegt keine neuere Version mit Setup vor.</value>
   </data>
@@ -8285,6 +8567,9 @@
   <data name="Versions" xml:space="preserve">
     <value>Versionen</value>
   </data>
+  <data name="Via MCP only own packages, which need an approval in the web interface" xml:space="preserve">
+    <value>Per MCP nur eigene Pakete, die eine Freigabe in der Weboberfläche brauchen</value>
+  </data>
   <data name="View" xml:space="preserve">
     <value>Ansicht</value>
   </data>
@@ -8513,6 +8798,9 @@
   <data name='What happens to such computers is set under "Active Directory" in the settings.' xml:space="preserve">
     <value>Was mit solchen Rechnern geschieht, legen die Einstellungen unter „Active Directory“ fest.</value>
   </data>
+  <data name="What may …" xml:space="preserve">
+    <value>Was darf …</value>
+  </data>
   <data name="What the device reports" xml:space="preserve">
     <value>Was das Gerät meldet</value>
   </data>
@@ -8537,11 +8825,17 @@
   <data name="Which log files can be read on the computers and for which. Viewers and operators, and AI assistants also with an administrator token, read only these files; administrators can also open a free path on a computer. Standard sources apply by themselves as soon as the scan finds the matching service or agent; switch them off instead of deleting them." xml:space="preserve">
     <value>Welche Protokolldateien sich auf den Rechnern lesen lassen und auf welchen. Betrachter und Operatoren, und KI-Assistenten auch mit Administrator-Token, lesen nur diese Dateien; Administratoren können auf einem Rechner auch einen freien Pfad öffnen. Standardquellen gelten von selbst, sobald der Scan den passenden Dienst oder Agenten findet; sie werden abgeschaltet statt gelöscht.</value>
   </data>
+  <data name="Which log files can be read on the computers and for which. Whoever may read log files reads only these files, AI assistants also with an administrator token; whoever may read free paths (by default administrators) can also open any file on a computer. Standard sources apply by themselves as soon as the scan finds the matching service or agent; switch them off instead of deleting them." xml:space="preserve">
+    <value>Welche Protokolldateien sich auf den Rechnern lesen lassen und auf welchen. Wer Protokolldateien lesen darf, liest nur diese Dateien, KI-Assistenten auch mit Administrator-Token; wer freie Pfade lesen darf (Standard: Administratoren), kann auf einem Rechner auch jede andere Datei öffnen. Standardquellen gelten von selbst, sobald der Scan den passenden Dienst oder Agenten findet; sie werden abgeschaltet statt gelöscht.</value>
+  </data>
   <data name="Which log files can be read on the computers: standard ones such as IIS or SQL Server apply by themselves, add your own for other programs." xml:space="preserve">
     <value>Welche Protokolldateien sich auf den Rechnern lesen lassen: Standardquellen wie IIS oder SQL Server gelten von selbst, für andere Programme legst du eigene an.</value>
   </data>
   <data name="Which programs and versions are installed where, including Store apps." xml:space="preserve">
     <value>Welche Programme und Versionen wo installiert sind, einschließlich Store-Apps.</value>
+  </data>
+  <data name="Which role may use which function in the web interface, through the API and through AI assistants (MCP). Some limits stay fixed." xml:space="preserve">
+    <value>Welche Rolle welche Funktion in der Weboberfläche, über die API und über KI-Assistenten (MCP) nutzen darf. Einige Grenzen bleiben fest.</value>
   </data>
   <data name="While the page is open, everyone who can reach this server can download the setup with the enrollment secret and register a computer – also under the name of an existing one, which would then receive that computer's jobs. Open it only as long as you need it, keep an eye on &quot;Agent enrolled&quot; in the audit log, and renew the secret afterwards if in doubt." xml:space="preserve">
     <value>Solange die Seite offen ist, kann jeder, der diesen Server erreicht, das Setup mit dem Anmeldegeheimnis herunterladen und einen Rechner anmelden – auch unter dem Namen eines vorhandenen, der dann dessen Jobs bekäme. Nur so lange öffnen wie nötig, im Protokoll auf „Agent enrolled“ achten und das Geheimnis im Zweifel danach erneuern.</value>
@@ -8549,11 +8843,17 @@
   <data name="Who did what and when – in the web interface, through the API or an AI assistant." xml:space="preserve">
     <value>Wer wann was getan hat – in der Oberfläche, über die API oder einen KI-Assistenten.</value>
   </data>
+  <data name="Who did what, also on the overview" xml:space="preserve">
+    <value>Wer hat was getan, auch auf der Übersicht</value>
+  </data>
   <data name="Who signed in, ran something or changed something – with role and source." xml:space="preserve">
     <value>Wer sich angemeldet, etwas ausgeführt oder geändert hat – mit Rolle und Herkunft.</value>
   </data>
   <data name="Who uses which device, where it is and how long the warranty lasts" xml:space="preserve">
     <value>Wer welches Gerät nutzt, wo es steht und wie lange die Garantie läuft</value>
+  </data>
+  <data name="Whoever may do this can do anything on every computer." xml:space="preserve">
+    <value>Wer das darf, kann auf jedem Rechner alles.</value>
   </data>
   <data name="Whole file (up to {0} MB)" xml:space="preserve">
     <value>Ganz (bis {0} MB)</value>
@@ -8908,6 +9208,9 @@
   </data>
   <data name="{0} cannot be resolved here. Add it to the internal DNS so that it points to this server." xml:space="preserve">
     <value>{0} lässt sich hier nicht auflösen. Tragen Sie den Namen im internen DNS ein, sodass er auf diesen Server zeigt.</value>
+  </data>
+  <data name="{0} changes" xml:space="preserve">
+    <value>{0} Änderungen</value>
   </data>
   <data name="{0} computer accounts found ({1} disabled). To be created: {2}{3}. Not in AD: {4}{5}." xml:space="preserve">
     <value>{0} Computerkonten gefunden ({1} deaktiviert). Neu anzulegen: {2}{3}. Nicht im AD: {4}{5}.</value>

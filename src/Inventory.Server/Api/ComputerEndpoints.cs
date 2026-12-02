@@ -142,7 +142,7 @@ public static class ComputerEndpoints
 
         group.MapPost("", async (ImportRequest request, ComputerService computers, CancellationToken ct) =>
             (await computers.ImportAsync(request.Names, ct)).Select(ToDto))
-            .RequireAdmin().WithSummary("Create computers").WithDescription("Names separated by newline, comma, semicolon or space. Returns only the newly created computers; existing ones stay unchanged.");
+            .RequirePermission(Permissions.ComputersEdit).WithSummary("Create computers").WithDescription("Names separated by newline, comma, semicolon or space. Returns only the newly created computers; existing ones stay unchanged.");
 
         group.MapPatch("{id:int}", async (int id, AssetRequest request, ComputerService computers, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
@@ -171,7 +171,7 @@ public static class ComputerEndpoints
                 await computers.UpdateAsync(id, request.Description, computer.Transport, computer.CredentialId, ct);
             await audit.LogAsync(http.Actor(), "Computer changed via API", computer.Name, ct);
             return Results.Ok(ToDto((await computers.GetAsync(id, ct))!));
-        }).RequireAdmin().WithSummary("Change asset data").WithDescription("Sets description, owner, location, cost center, inventory number, purchase date, end of warranty, tags (comma-separated) and notes. Omitted fields stay unchanged; an empty string clears a text field; clear = [\"purchaseDate\", \"warrantyUntil\"] clears the dates. wakeMac: MAC address for Wake-on-LAN (empty = the adapters of the last scan). connectAddress: IP address or DNS name the server uses instead of the name, e.g. for computers the domain's DNS does not know (empty = by name).").Produces<ComputerDto>().Produces(400).Produces(404);
+        }).RequirePermission(Permissions.ComputersEdit).WithSummary("Change asset data").WithDescription("Sets description, owner, location, cost center, inventory number, purchase date, end of warranty, tags (comma-separated) and notes. Omitted fields stay unchanged; an empty string clears a text field; clear = [\"purchaseDate\", \"warrantyUntil\"] clears the dates. wakeMac: MAC address for Wake-on-LAN (empty = the adapters of the last scan). connectAddress: IP address or DNS name the server uses instead of the name, e.g. for computers the domain's DNS does not know (empty = by name).").Produces<ComputerDto>().Produces(400).Produces(404);
 
         group.MapPost("assets/import", async (HttpContext http, ComputerService computers, AuditService audit, CancellationToken ct) =>
         {
@@ -187,15 +187,15 @@ public static class ComputerEndpoints
             {
                 return Results.Problem(ex.Message, statusCode: 400);
             }
-        }).RequireAdmin().WithSummary("Import asset data").WithDescription("Body: CSV text (semicolon, comma or tab; first row = column names as in the computer CSV export or in English: Name, Owner, Location, Cost center, Inventory number, Purchase date, Warranty until, Tags, Notes, Description). An empty cell leaves the value unchanged, \"-\" clears it.").Accepts<string>("text/csv").Produces<AssetImportResult>().Produces(400);
+        }).RequirePermission(Permissions.ComputersEdit).WithSummary("Import asset data").WithDescription("Body: CSV text (semicolon, comma or tab; first row = column names as in the computer CSV export or in English: Name, Owner, Location, Cost center, Inventory number, Purchase date, Warranty until, Tags, Notes, Description). An empty cell leaves the value unchanged, \"-\" clears it.").Accepts<string>("text/csv").Produces<AssetImportResult>().Produces(400);
 
         group.MapDelete("{id:int}", async (int id, ComputerService computers, CancellationToken ct) =>
             await computers.DeleteAsync([id], ct) > 0 ? Results.NoContent() : Results.NotFound())
-            .RequireAdmin().WithSummary("Delete computer").WithDescription("Deletes the computer including its inventory data and history.").Produces(204).Produces(404);
+            .RequirePermission(Permissions.ComputersEdit).WithSummary("Delete computer").WithDescription("Deletes the computer including its inventory data and history.").Produces(204).Produces(404);
 
         group.MapPost("probe", async (int[]? ids, ComputerService computers, CancellationToken ct) =>
             new ProbeResponse(await computers.ProbeAsync(ids is { Length: > 0 } ? ids : null, ct)))
-            .RequireOperator().WithSummary("Check reachability").WithDescription("Body: JSON array of computer IDs; empty or null = all computers. Returns the number of reachable computers.");
+            .RequirePermission(Permissions.ComputersScan).WithSummary("Check reachability").WithDescription("Body: JSON array of computer IDs; empty or null = all computers. Returns the number of reachable computers.");
 
         group.MapPost("{id:int}/wake", async (int id, WakeService wake, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
@@ -206,11 +206,11 @@ public static class ComputerEndpoints
             if (result.Sent)
                 await audit.LogAsync(http.Actor(), "Wake-up sent via API", result.ComputerName, ct);
             return Results.Ok(new WakeDto(result.Sent, result.Macs, result.Packets, result.Relays));
-        }).RequireOperator().WithSummary("Wake computer").WithDescription("Sends Wake-on-LAN magic packets (UDP port 9), from the server and through agents in the target's subnet, to the MAC addresses of the last scan, or to the one entered for the computer. sent = false with empty macs: no MAC address known; relays: computers with an agent in the target's subnet that were asked to send the packet there. sent = false with macs: the server could not send a packet and no agent was available. Sent does not mean awake: check reachability about two minutes later.").Produces<WakeDto>().Produces(404);
+        }).RequirePermission(Permissions.ComputersScan).WithSummary("Wake computer").WithDescription("Sends Wake-on-LAN magic packets (UDP port 9), from the server and through agents in the target's subnet, to the MAC addresses of the last scan, or to the one entered for the computer. sent = false with empty macs: no MAC address known; relays: computers with an agent in the target's subnet that were asked to send the packet there. sent = false with macs: the server could not send a packet and no agent was available. Sent does not mean awake: check reachability about two minutes later.").Produces<WakeDto>().Produces(404);
 
         group.MapPost("{id:int}/scan", async (int id, ScanService scans, HttpContext http, CancellationToken ct) =>
             await Inventory.Server.Services.ComputerScope.ForbiddenAsync(http, [id]) ?? Results.Ok(await scans.ScanAsync(id, ct)))
-            .RequireOperator().WithSummary("Inventory scan").WithDescription("Scans the computer immediately and waits for the result (seconds to minutes depending on the transport).");
+            .RequirePermission(Permissions.ComputersScan).WithSummary("Inventory scan").WithDescription("Scans the computer immediately and waits for the result (seconds to minutes depending on the transport).");
 
         group.MapGet("{id:int}/software", async (int id, ComputerService computers, CancellationToken ct) =>
             await computers.GetDetailAsync(id, ct) is { } computer
@@ -245,7 +245,7 @@ public static class ComputerEndpoints
                 return Results.NotFound();
             await audit.LogAsync(http.Actor(), L["Remote access: Remote Desktop"], computer.Name, ct);
             return Results.File(System.Text.Encoding.ASCII.GetBytes(RemoteAccessLinks.RdpFile(computer.Address)), "application/x-rdp", $"{computer.Name}.rdp");
-        }).RequireOperator().WithSummary("RDP file").WithDescription("Connection file for Remote Desktop Connection; the download is logged.").Produces(404);
+        }).RequirePermission(Permissions.RemoteAccess).WithSummary("RDP file").WithDescription("Connection file for Remote Desktop Connection; the download is logged.").Produces(404);
 
         group.MapPost("{id:int}/run", async (int id, RunRequest request, RemoteJobService jobs, CredentialService credentials, AuditService audit, HttpContext http,
             IStringLocalizer<SharedResource> L, CancellationToken ct) =>
@@ -263,7 +263,7 @@ public static class ComputerEndpoints
                 Steps = [new JobStep { Name = L["Command"], Type = request.Type, Script = request.Script, TimeoutSeconds = request.TimeoutSeconds ?? 600, RunAs = request.RunAs }],
             };
             return Results.Ok(await jobs.RunAsync(id, job, null, ct, credentialId: request.CredentialId));
-        }).RequireAdmin().WithSummary("Run command").WithDescription("Runs a command (Type = Command) or PowerShell script (Type = PowerShell) on the computer and waits for the result. RunAs: System (default, Local System), CredentialsUser (the account of the credentials, with its profile and network access) or LoggedOnUser. CredentialId: credentials to reach the computer with (see /api/credentials), instead of the ones set on the computer or the default. Logged.");
+        }).RequirePermission(Permissions.RemoteCommand).WithSummary("Run command").WithDescription("Runs a command (Type = Command) or PowerShell script (Type = PowerShell) on the computer and waits for the result. RunAs: System (default, Local System), CredentialsUser (the account of the credentials, with its profile and network access) or LoggedOnUser. CredentialId: credentials to reach the computer with (see /api/credentials), instead of the ones set on the computer or the default. Logged.");
 
         group.MapPost("{id:int}/events", async (int id, EventQueryRequest request, EventLogService events, ComputerService computers, AuditService audit,
             IAuthorizationService authorization, HttpContext http, IStringLocalizer<SharedResource> L, CancellationToken ct) =>
@@ -276,11 +276,11 @@ public static class ComputerEndpoints
                 request.Sources, request.EventIds, request.Text, request.Max, DateTime.UtcNow);
             if (events.Validate(query) is { } invalid)
                 return Results.Problem(invalid, statusCode: StatusCodes.Status400BadRequest);
-            if (EventLogService.ReadsSecurityLog(query) && !(await authorization.AuthorizeAsync(http.User, AccessControl.AdminPolicy)).Succeeded)
+            if (EventLogService.ReadsSecurityLog(query) && !await http.AllowsAsync(Permissions.EventsSecurity))
                 return Results.Problem(L["Only administrators may read the Security log."], statusCode: StatusCodes.Status403Forbidden);
             await audit.LogAsync(http.Actor(), L["Event logs queried via API"], $"{computer.Name}: {EventLogService.Describe(query)}", ct);
             return Results.Ok(ToDto(computer.Name, await events.QueryAsync(id, query, ct)));
-        }).RequireOperator().WithSummary("Query event logs")
+        }).RequirePermission(Permissions.EventsRead).WithSummary("Query event logs")
             .WithDescription("Reads the event logs on the computer now and waits for the result (seconds; the runner reads them there, nothing is stored). "
                 + "Logs: names or channels, default System and Application; the Security log only for administrators. Levels: Critical, Error, Warning, Information, Verbose; "
                 + "default Critical, Error and Warning. Period: From and To, or the last Hours (default 24). Sources: exact provider names, e.g. MsiInstaller. "

@@ -290,8 +290,8 @@ else
     private async Task QueryAsync()
     {
         var chosen = Startable.Take(EventLogService.MaxComputers).ToList();
-        if (chosen.Count == 0 || !await Access.DemandOperatorAsync()
-            || !await Access.DemandComputersAsync(chosen.Select(t => t.ComputerId!.Value), id => chosen.First(t => t.ComputerId == id).ComputerName))
+        if (chosen.Count == 0 || !await Access.DemandAsync(Permissions.EventsRead)
+            || !await Access.DemandComputersAsync(Permissions.EventsRead, chosen.Select(t => t.ComputerId!.Value), id => chosen.First(t => t.ComputerId == id).ComputerName))
             return;
         if (State.Levels.Count == 0 || State.Logs.Count == 0)
         {

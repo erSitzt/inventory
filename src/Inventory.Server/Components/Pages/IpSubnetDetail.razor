@@ -30,13 +30,15 @@ else if (_view is { } view)
             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L["Gateway"] @gateway</MudChip>
         }
         <MudSpacer />
-        <OperatorOnly>
+        <Permitted Key="@Permissions.NetworkScan">
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Radar" Disabled="@(_progress is not null)" OnClick="ScanAsync">@L["Scan now"]</MudButton>
+        </Permitted>
+        <Permitted Key="@Permissions.IpReserve">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ManageSearch" OnClick="FindFreeAsync">@L["Find free IPs"]</MudButton>
-        </OperatorOnly>
-        <AdminOnly>
+        </Permitted>
+        <Permitted Key="@Permissions.NetworkEdit">
             <MudTooltip Text="@L["Edit"]"><MudIconButton Icon="@Icons.Material.Filled.Edit" aria-label="@L["Edit"]" OnClick="EditAsync" /></MudTooltip>
-        </AdminOnly>
+        </Permitted>
     </MudStack>
     @if (subnet.Notes is { } notes)
     {
@@ -108,7 +110,7 @@ else if (_view is { } view)
             </TemplateColumn>
             <TemplateColumn CellStyle="width: 1%; white-space: nowrap" Sortable="false">
                 <CellTemplate>
-                    <OperatorOnly>
+                    <Permitted Key="@Permissions.IpReserve">
                         @if (context.Item.Reservation is { } r)
                         {
                             <MudTooltip Text="@L["Release"]"><MudIconButton Icon="@Icons.Material.Filled.LockOpen" Size="Size.Small" aria-label="@L["Release"]" OnClick="@(() => ReleaseAsync(r))" /></MudTooltip>
@@ -117,7 +119,7 @@ else if (_view is { } view)
                         {
                             <MudTooltip Text="@L["Reserve"]"><MudIconButton Icon="@Icons.Material.Filled.Lock" Size="Size.Small" aria-label="@L["Reserve"]" OnClick="@(() => ReserveAsync(context.Item))" /></MudTooltip>
                         }
-                    </OperatorOnly>
+                    </Permitted>
                 </CellTemplate>
             </TemplateColumn>
         </Columns>
@@ -199,7 +201,7 @@ else if (_view is { } view)
 
     private async Task ScanAsync()
     {
-        if (_view is null || !await Access.DemandOperatorAsync())
+        if (_view is null || !await Access.DemandAsync(Permissions.NetworkScan))
             return;
         var subnet = _view.Subnet;
         await Audit.LogAsync(L["IP address scan started"], subnet.Name);
@@ -236,7 +238,7 @@ else if (_view is { } view)
 
     private async Task FindFreeAsync()
     {
-        if (_view is null || !await Access.DemandOperatorAsync())
+        if (_view is null || !await Access.DemandAsync(Permissions.IpReserve))
             return;
         var parameters = new DialogParameters<FindFreeIpsDialog> { { d => d.Subnet, _view.Subnet } };
         var dialog = await Dialogs.ShowAsync<FindFreeIpsDialog>(L["Free IPs in {0}", _view.Subnet.Name], parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
@@ -246,7 +248,7 @@ else if (_view is { } view)
 
     private async Task ReserveAsync(IpAddressEntry entry)
     {
-        if (_view is null || !await Access.DemandOperatorAsync())
+        if (_view is null || !await Access.DemandAsync(Permissions.IpReserve))
             return;
         var parameters = new DialogParameters<ReserveIpDialog> { { d => d.Subnet, _view.Subnet }, { d => d.Addresses, [entry.Address] }, { d => d.Warning, entry.Status is IpAddressStatus.InUse or IpAddressStatus.DnsOnly } };
         var dialog = await Dialogs.ShowAsync<ReserveIpDialog>(L["Reserve {0}", entry.Address], parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
@@ -256,7 +258,7 @@ else if (_view is { } view)
 
     private async Task ReleaseAsync(IpReservation reservation)
     {
-        if (!await Access.DemandOperatorAsync())
+        if (!await Access.DemandAsync(Permissions.IpReserve))
             return;
         if (await Dialogs.ShowMessageBoxAsync(L["Release"], L["Release the reservation of {0}?", reservation.Address], yesText: L["Release"], cancelText: L["Cancel"]) != true)
             return;
@@ -267,7 +269,7 @@ else if (_view is { } view)
 
     private async Task EditAsync()
     {
-        if (_view is null || !await Access.DemandAdminAsync())
+        if (_view is null || !await Access.DemandAsync(Permissions.NetworkEdit))
             return;
         var parameters = new DialogParameters<EditSubnetDialog> { { d => d.Subnet, _view.Subnet } };
         var dialog = await Dialogs.ShowAsync<EditSubnetDialog>(_view.Subnet.Name, parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });

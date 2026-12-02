@@ -14,23 +14,23 @@ namespace Inventory.Server.Services;
 public sealed class Access(AuthenticationStateProvider authentication, IAuthorizationService authorization, ISnackbar snackbar, IStringLocalizer<SharedResource> L,
     ComputerScope scope)
 {
-    public Task<bool> IsAdminAsync() => HasAsync(AccessControl.AdminPolicy);
+    /// <summary>false und ein Hinweis an den Benutzer, wenn die Anmeldung kein Administrator ist. Nur für das, was fest bei den
+    /// Administratoren bleibt (Zugangsdaten, Einstellungen, Plugins …); alles Einstellbare über <see cref="DemandAsync(string)"/>.</summary>
+    public Task<bool> DemandAdminAsync() => DemandPolicyAsync(AccessControl.AdminPolicy);
 
-    public Task<bool> IsOperatorAsync() => HasAsync(AccessControl.OperatorPolicy);
+    /// <summary>Darf die Anmeldung diese Funktion in der Oberfläche nutzen (Seite „Berechtigungen“)?</summary>
+    public Task<bool> CanAsync(string permission) => HasAsync(PermissionPolicies.Ui(permission));
 
-    /// <summary>false und ein Hinweis an den Benutzer, wenn die Anmeldung kein Administrator ist.</summary>
-    public Task<bool> DemandAdminAsync() => DemandAsync(AccessControl.AdminPolicy);
-
-    /// <summary>false und ein Hinweis an den Benutzer, wenn die Anmeldung weder Operator noch Administrator ist.</summary>
-    public Task<bool> DemandOperatorAsync() => DemandAsync(AccessControl.OperatorPolicy);
+    /// <summary>false und ein Hinweis an den Benutzer, wenn die Anmeldung diese Funktion in der Oberfläche nicht nutzen darf.</summary>
+    public Task<bool> DemandAsync(string permission) => DemandPolicyAsync(PermissionPolicies.Ui(permission));
 
     /// <summary>
-    /// Wie <see cref="DemandOperatorAsync"/>, und alle Rechner liegen im Bereich des Operators. Sonst false und ein Hinweis,
+    /// Wie <see cref="DemandAsync(string)"/>, und alle Rechner liegen im Bereich des Benutzers. Sonst false und ein Hinweis,
     /// welche Rechner nicht erlaubt sind.
     /// </summary>
-    public async Task<bool> DemandComputersAsync(IEnumerable<int> computerIds, Func<int, string>? nameOf = null)
+    public async Task<bool> DemandComputersAsync(string permission, IEnumerable<int> computerIds, Func<int, string>? nameOf = null)
     {
-        if (!await DemandOperatorAsync())
+        if (!await DemandAsync(permission))
             return false;
         var outside = await scope.OutsideAsync((await authentication.GetAuthenticationStateAsync()).User, computerIds);
         if (outside.Count == 0)
@@ -50,7 +50,7 @@ public sealed class Access(AuthenticationStateProvider authentication, IAuthoriz
     public async Task<bool> HasAsync(string policy) =>
         (await authorization.AuthorizeAsync((await authentication.GetAuthenticationStateAsync()).User, policy)).Succeeded;
 
-    private async Task<bool> DemandAsync(string policy)
+    private async Task<bool> DemandPolicyAsync(string policy)
     {
         if (await HasAsync(policy))
             return true;

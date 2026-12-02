@@ -1,5 +1,5 @@
 @page "/audit"
-@attribute [Authorize(Policy = AccessControl.OperatorPolicy)]
+@attribute [UiPermission(Permissions.AuditRead)]
 @inject AuditService AuditService
 @inject ComputerService Computers
 @inject PackageService Packages

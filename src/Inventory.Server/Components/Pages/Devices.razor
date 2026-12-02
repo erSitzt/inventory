@@ -16,10 +16,10 @@
     <MudSpacer />
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.AccountTree" Href="network">@L["Network map"]</MudButton>
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" Href="api/devices/export.csv" Target="_blank">@L["Export (CSV)"]</MudButton>
-    <OperatorOnly>
+    <Permitted Key="@Permissions.NetworkScan">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Radar" Disabled="@(_progress is not null || _ranges.Count == 0)"
                    OnClick="@(() => ScanAsync(null))">@L["Scan all ranges"]</MudButton>
-    </OperatorOnly>
+    </Permitted>
 </MudStack>
 <MudText Typo="Typo.body2" Class="mb-4">@L["Printers, switches, routers, storage, Linux servers and everything else that answers on the network – found without signing in, by ping, common ports, SNMP and the web interface of the devices."]</MudText>
 
@@ -54,14 +54,14 @@
                 <MudTextField @bind-Value="_search" Placeholder="@L["Search name, address, model, manufacturer …"]" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                               Immediate="true" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 420px" />
                 <MudSpacer />
-                <AdminOnly>
+                <Permitted Key="@Permissions.ComputersEdit">
                     @if (AdoptTargets().Count is > 0 and var count)
                     {
                         <MudTooltip Text="@L["Windows computers that are not inventoried yet; already listed ones are only linked"]">
                             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.AddToQueue" Disabled="_adopting" OnClick="AdoptAsync">@L["Add to computers ({0})", count]</MudButton>
                         </MudTooltip>
                     }
-                </AdminOnly>
+                </Permitted>
             </ToolBarContent>
             <Columns>
                 <SelectColumn T="NetworkDevice" />
@@ -128,8 +128,10 @@
             <MudSpacer />
             <AdminOnly>
                 <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Key" OnClick="EditCommunitiesAsync">@L["SNMP communities"]</MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditRangeAsync(null))">@L["Add range"]</MudButton>
             </AdminOnly>
+            <Permitted Key="@Permissions.NetworkEdit">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditRangeAsync(null))">@L["Add range"]</MudButton>
+            </Permitted>
         </MudStack>
         <MudDataGrid T="NetworkRange" Items="_ranges" Dense="true" Hover="true" SortMode="SortMode.None">
             <Columns>
@@ -152,13 +154,13 @@
                 </TemplateColumn>
                 <TemplateColumn CellStyle="width: 1%; white-space: nowrap" Sortable="false">
                     <CellTemplate>
-                        <OperatorOnly>
+                        <Permitted Key="@Permissions.NetworkScan">
                             <MudTooltip Text="@L["Scan now"]"><MudIconButton Icon="@Icons.Material.Filled.Radar" Size="Size.Small" aria-label="@L["Scan now"]" Disabled="@(_progress is not null)" OnClick="@(() => ScanAsync(context.Item))" /></MudTooltip>
-                        </OperatorOnly>
-                        <AdminOnly>
+                        </Permitted>
+                        <Permitted Key="@Permissions.NetworkEdit">
                             <MudTooltip Text="@L["Edit"]"><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" aria-label="@L["Edit"]" OnClick="@(() => EditRangeAsync(context.Item))" /></MudTooltip>
                             <MudTooltip Text="@L["Delete"]"><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" aria-label="@L["Delete"]" OnClick="@(() => DeleteRangeAsync(context.Item))" /></MudTooltip>
-                        </AdminOnly>
+                        </Permitted>
                     </CellTemplate>
                 </TemplateColumn>
             </Columns>
@@ -202,7 +204,7 @@
 
     private async Task AdoptAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.ComputersEdit))
             return;
         var targets = AdoptTargets();
         if (_selected.Count == 0 && await Dialogs.ShowMessageBoxAsync(L["Add to computers"],
@@ -270,7 +272,7 @@
 
     private async Task ScanAsync(NetworkRange? range)
     {
-        if (!await Access.DemandOperatorAsync())
+        if (!await Access.DemandAsync(Permissions.NetworkScan))
             return;
         // Alle Bereiche zusammen können Tausende Adressen sein: erst nachfragen.
         if (range is null)
@@ -300,7 +302,7 @@
 
     private async Task EditRangeAsync(NetworkRange? range)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.NetworkEdit))
             return;
         var parameters = new DialogParameters<EditRangeDialog> { { d => d.Range, range } };
         var dialog = await Dialogs.ShowAsync<EditRangeDialog>(range?.Name ?? L["Add range"], parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
@@ -310,7 +312,7 @@
 
     private async Task DeleteRangeAsync(NetworkRange range)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.NetworkEdit))
             return;
         var confirmed = await Dialogs.ShowMessageBoxAsync(L["Delete range"], L["Really delete \"{0}\"? The devices found in it remain.", range.Name], yesText: L["Delete"], cancelText: L["Cancel"]);
         if (confirmed != true)

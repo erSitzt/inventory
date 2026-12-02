@@ -107,9 +107,9 @@
                     </div>
                     <MudTooltip Text="@L["Close"]"><MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="@L["Close"]" OnClick="@(() => _selected = null)" /></MudTooltip>
                 </MudStack>
-                <AdminOnly>
+                <Permitted Key="@Permissions.ComputersMaintain">
                     <MudButton Variant="Variant.Outlined" Size="Size.Small" Class="mt-2" StartIcon="@Icons.Material.Filled.DeleteSweep" Disabled="@(_computers.Count == 0)" OnClick="UninstallAsync">@L["Uninstall …"]</MudButton>
-                </AdminOnly>
+                </Permitted>
                 <MudList T="string" Dense="true">
                     @foreach (var computer in _computers)
                     {
@@ -138,7 +138,7 @@
     /// <summary>Legt bei Bedarf das Deinstallations-Paket für genau dieses Programm an und öffnet den Deploy-Dialog mit den betroffenen Rechnern.</summary>
     private async Task UninstallAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.ComputersMaintain))
             return;
         var (package, created) = await PackageService.EnsureUninstallPackageAsync(_selected!.Name, _selected.Name, null, approvedBy: await Audit.UserNameAsync());
         if (created)

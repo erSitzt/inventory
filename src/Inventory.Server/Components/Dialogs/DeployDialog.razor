@@ -77,7 +77,7 @@
     private int? _maxFailurePercent;
     private int? _maxParallel;
     private bool _starting;
-    private bool _isAdmin;
+    private bool _mayDeployUnapproved;
     /// <summary>IDs der nicht freigegebenen Pakete, für den Hinweis an Administratoren.</summary>
     private HashSet<int> _unapproved = [];
     private string? _error;
@@ -85,12 +85,12 @@
     protected override async Task OnInitializedAsync()
     {
         _packageId = PackageId;
-        _isAdmin = await Access.IsAdminAsync();
+        _mayDeployUnapproved = await Access.CanAsync(Permissions.PackagesApprove);
         var all = await PackageService.ListAsync();
         _unapproved = all.Where(p => !p.IsApproved).Select(p => p.Id).ToHashSet();
         // Operatoren bekommen nur freigegebene Pakete angeboten.
         if (PackageId is null)
-            _packages = all.Where(p => p.Steps.Count > 0 && (_isAdmin || p.IsApproved)).ToList();
+            _packages = all.Where(p => p.Steps.Count > 0 && (_mayDeployUnapproved || p.IsApproved)).ToList();
         _computers = await ComputerService.ListAsync();
         _collections = await CollectionService.ListAsync();
         _selected = [.. _computers.Where(c => ComputerIds.Contains(c.Id)).Select(c => c.Id)];
@@ -110,14 +110,14 @@
 
     private async Task StartAsync()
     {
-        if (!await Access.DemandComputersAsync(_targets.Select(c => c.Id), id => _computers.FirstOrDefault(c => c.Id == id)?.Name ?? $"#{id}"))
+        if (!await Access.DemandComputersAsync(Permissions.DeployStart, _targets.Select(c => c.Id), id => _computers.FirstOrDefault(c => c.Id == id)?.Name ?? $"#{id}"))
             return;
         _starting = true;
         try
         {
             var deployment = await DeploymentService.StartAsync(_packageId!.Value, _targets.Select(c => c.Id),
                 new DeploymentOptions(_scanAfter, _retryOffline, _respectWindow, _maxFailures, _maxFailurePercent, _maxParallel) {
-                    RequireApproved = !_isAdmin, Wake = _wake,
+                    RequireApproved = !_mayDeployUnapproved, Wake = _wake,
                     PilotCollectionId = _pilotCollectionId, PilotHoldHours = _pilotHoldHours, PilotMaxFailurePercent = _pilotMaxFailurePercent,
                 });
             await Audit.LogAsync(L["Deployment started"], L["#{0} {1} on {2}", deployment.Id, $"{deployment.PackageName} {deployment.PackageVersion}", string.Join(", ", deployment.Targets.Select(t => t.ComputerName))]);

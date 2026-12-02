@@ -219,7 +219,7 @@
 
     private async Task SaveAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.CollectionsEdit))
             return;
         _s.TimeOfDay = _time ?? _s.TimeOfDay;
         _s.MonthDay = _byWeekday ? 0 : _monthDay;

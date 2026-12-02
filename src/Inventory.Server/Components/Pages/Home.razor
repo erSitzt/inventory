@@ -41,9 +41,9 @@
             </MudText>
             <MudStack Row="true" Spacing="2" Class="mt-4" Wrap="Wrap.Wrap">
                 <MudButton Href="computers" Variant="Variant.Filled" Style="background: rgba(255,255,255,0.92); color: #01244f" StartIcon="@Icons.Material.Filled.Computer">@L["Computers"]</MudButton>
-                <AdminOnly>
+                <Permitted Key="@Permissions.RemoteCommand">
                     <MudButton Href="run" Variant="Variant.Outlined" Style="color: #fff; border-color: rgba(255,255,255,0.6)" StartIcon="@Icons.Material.Filled.Terminal">@L["Run command"]</MudButton>
-                </AdminOnly>
+                </Permitted>
                 <MudButton Href="deployments" Variant="Variant.Outlined" Style="color: #fff; border-color: rgba(255,255,255,0.6)" StartIcon="@Icons.Material.Filled.RocketLaunch">@L["Deployment"]</MudButton>
             </MudStack>
         </div>
@@ -241,7 +241,7 @@
         </div>
     </MudItem>
 
-    <OperatorOnly>
+    <Permitted Key="@Permissions.AuditRead">
         <MudItem xs="12" lg="6">
             <div class="dash-card">
                 <div class="title">
@@ -261,7 +261,7 @@
                 }
             </div>
         </MudItem>
-    </OperatorOnly>
+    </Permitted>
 </MudGrid>
 
 @code {
@@ -272,7 +272,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _stats = await Reports.DashboardAsync(includeAudit: await Access.IsOperatorAsync());
+        _stats = await Reports.DashboardAsync(includeAudit: await Access.CanAsync(Permissions.AuditRead));
         _links = await AuditLinkMap.LoadAsync(Computers, Packages, Collections, Schedules);
         await LoadTrendsAsync();
     }
@@ -309,7 +309,7 @@
 
     private async Task RefreshAsync()
     {
-        _stats = await Reports.DashboardAsync(includeAudit: await Access.IsOperatorAsync());
+        _stats = await Reports.DashboardAsync(includeAudit: await Access.CanAsync(Permissions.AuditRead));
         _links = await AuditLinkMap.LoadAsync(Computers, Packages, Collections, Schedules);
         await LoadTrendsAsync();
     }

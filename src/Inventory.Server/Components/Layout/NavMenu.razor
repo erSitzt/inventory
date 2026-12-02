@@ -3,7 +3,7 @@
 <MudNavMenu>
     <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">@L["Overview"]</MudNavLink>
     <MudNavLink Href="computers" data-tour="computers" Icon="@Icons.Material.Filled.Computer">@L["Computers"]</MudNavLink>
-    <AdminOnly><MudNavLink Href="run" data-tour="run" Icon="@Icons.Material.Filled.Terminal">@L["Remote command"]</MudNavLink></AdminOnly>
+    <Permitted Key="@Permissions.RemoteCommand"><MudNavLink Href="run" data-tour="run" Icon="@Icons.Material.Filled.Terminal">@L["Remote command"]</MudNavLink></Permitted>
     <MudNavLink Href="devices" data-tour="devices" Icon="@Icons.Material.Filled.Router">@L["Devices"]</MudNavLink>
     <MudNavLink Href="network" data-tour="network" Icon="@Icons.Material.Filled.AccountTree">@L["Network map"]</MudNavLink>
     <MudNavLink Href="ip-addresses" data-tour="ip-addresses" Icon="@Icons.Material.Filled.Lan">@L["IP addresses"]</MudNavLink>
@@ -18,14 +18,15 @@
     <MudNavLink Href="licensing" data-tour="licensing" Icon="@Icons.Material.Filled.Calculate">@L["Microsoft licensing"]</MudNavLink>
     <MudNavLink Href="updates" data-tour="updates" Icon="@Icons.Material.Filled.SystemUpdateAlt">@L["Updates"]</MudNavLink>
     <MudNavLink Href="changes" data-tour="changes" Icon="@Icons.Material.Filled.Timeline">@L["Changes"]</MudNavLink>
-    <MudNavLink Href="logs" data-tour="logs" Icon="@Icons.Material.Filled.ManageSearch">@L["Search log files"]</MudNavLink>
+    <Permitted Key="@Permissions.LogsRead"><MudNavLink Href="logs" data-tour="logs" Icon="@Icons.Material.Filled.ManageSearch">@L["Search log files"]</MudNavLink></Permitted>
     <MudNavLink Href="reports" data-tour="reports" Icon="@Icons.Material.Filled.Assessment">@L["Reports"]</MudNavLink>
     <PluginNavItems />
     <AdminOnly><MudNavLink Href="credentials" data-tour="credentials" Icon="@Icons.Material.Filled.Key">@L["Credentials"]</MudNavLink></AdminOnly>
     <AdminOnly><MudNavLink Href="notifications" data-tour="notifications" Icon="@Icons.Material.Filled.NotificationsNone">@L["Notifications"]</MudNavLink></AdminOnly>
     <AdminOnly><MudNavLink Href="tokens" data-tour="tokens" Icon="@Icons.Material.Filled.VpnKey">@L["API tokens"]</MudNavLink></AdminOnly>
-    <OperatorOnly><MudNavLink Href="audit" data-tour="audit" Icon="@Icons.Material.Filled.History">@L["Audit log"]</MudNavLink></OperatorOnly>
-    <AdminOnly><MudNavLink Href="log-sources" data-tour="log-sources" Icon="@Icons.Material.Filled.Description">@L["Log sources"]</MudNavLink></AdminOnly>
+    <Permitted Key="@Permissions.AuditRead"><MudNavLink Href="audit" data-tour="audit" Icon="@Icons.Material.Filled.History">@L["Audit log"]</MudNavLink></Permitted>
+    <Permitted Key="@Permissions.LogSources"><MudNavLink Href="log-sources" data-tour="log-sources" Icon="@Icons.Material.Filled.Description">@L["Log sources"]</MudNavLink></Permitted>
+    <AdminOnly><MudNavLink Href="permissions" data-tour="permissions" Icon="@Icons.Material.Filled.AdminPanelSettings">@L["Permissions"]</MudNavLink></AdminOnly>
     <AdminOnly><MudNavLink Href="settings" data-tour="settings" Icon="@Icons.Material.Filled.Settings">@L["Settings"]</MudNavLink></AdminOnly>
     <AdminOnly><MudNavLink Href="plugins" data-tour="plugins" Icon="@Icons.Material.Filled.Extension">@L["Plugins"]</MudNavLink></AdminOnly>
 </MudNavMenu>

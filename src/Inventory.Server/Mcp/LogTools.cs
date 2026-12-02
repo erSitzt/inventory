@@ -1,3 +1,4 @@
+using Inventory.Core;
 using System.ComponentModel;
 using System.Text;
 using Inventory.Contracts;
@@ -15,19 +16,21 @@ namespace Inventory.Server.Mcp;
 /// Protokolldateien für KI-Assistenten, für jede Rolle: nur Dateien aus Protokollquellen, auch mit Administrator-Token. Freie
 /// Pfade gibt es hier bewusst nicht: ein Assistent soll sich nicht durch einen manipulierten Text zu beliebigen Dateien lenken lassen.
 /// </summary>
-[McpServerToolType, Authorize(Policy = AccessControl.ViewerPolicy)]
+[McpServerToolType]
 public sealed class LogTools(McpCaller caller, LogSourceService sources, LogFileService files, CollectionService collections, DeploymentService deployments)
 {
     /// <summary>Antworten mit Zeilen werden auf so viele Zeichen gekürzt; mehr liest kein Modell sinnvoll.</summary>
     public const int MaxTextLength = 64 * 1024;
     public const int MaxSearchComputers = 20;
 
+    [McpPermission(Permissions.LogsRead)]
     [McpServerTool(Name = "list_log_sources", Title = "List log sources", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("The log sources: named sets of log file paths (e.g. IIS, SQL Server, Intune Management Extension, or third-party software set up by an administrator) "
         + "and for which computers they apply. Only files of these sources can be read.")]
     public async Task<object> ListLogSources(CancellationToken ct = default) =>
         (await sources.ListAsync(ct)).Where(s => s.Enabled).Select(s => new { s.Id, s.Name, s.Description, s.Paths, appliesTo = AppliesTo(s) });
 
+    [McpPermission(Permissions.LogsRead)]
     [McpServerTool(Name = "list_logs", Title = "List log files of a computer", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Lists the log files of all log sources that apply to the computer (reads the computer now, seconds), newest first, with the number of error "
         + "and warning lines in the end of the newest files. Use read_log or search_logs next.")]
@@ -53,6 +56,7 @@ public sealed class LogTools(McpCaller caller, LogSourceService sources, LogFile
         };
     }
 
+    [McpPermission(Permissions.LogsRead)]
     [McpServerTool(Name = "read_log", Title = "Read a log file", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Reads a log file of a log source on the computer: the end (default), the start or all of it. With filter only the matching lines with context. "
         + "The file must be one of list_logs. Lines come as '<line number>: <text>'.")]
@@ -86,6 +90,7 @@ public sealed class LogTools(McpCaller caller, LogSourceService sources, LogFile
         }
     }
 
+    [McpPermission(Permissions.LogsRead)]
     [McpServerTool(Name = "search_logs", Title = "Search log files on computers", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Searches the files of one log source on several computers at once (reads them now): either computers, a collection or a deployment (its started target "
         + "computers, only files changed since 5 minutes before their installation). Returns equal lines grouped across computers (numbers, paths and quoted text "

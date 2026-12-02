@@ -24,9 +24,9 @@
     <MudTooltip Text="@L["Back to the list"]"><MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Href="packages" aria-label="@L["Back to the list"]" /></MudTooltip>
     <MudText Typo="Typo.h5">@_package.Name</MudText>
     <MudSpacer />
-    <OperatorOnly>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.RocketLaunch" Disabled="@(_package.Steps.Count == 0 || (!_package.IsApproved && !_isAdmin))" OnClick="DeployAsync">@L["Deploy"]</MudButton>
-    </OperatorOnly>
+    <Permitted Key="@Permissions.DeployStart">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.RocketLaunch" Disabled="@(_package.Steps.Count == 0 || (!_package.IsApproved && !_mayDeployUnapproved))" OnClick="DeployAsync">@L["Deploy"]</MudButton>
+    </Permitted>
 </MudStack>
 
 @if (_package.IsAiGenerated)
@@ -40,12 +40,12 @@
         @if (_package.IsApproved)
         {
             <span>@L["Approved for deployment by {0} on {1}.", _package.ApprovedBy, Display.LocalTime(_package.ApprovedUtc)]</span>
-            <AdminOnly><MudButton Size="Size.Small" Variant="Variant.Text" OnClick="RevokeApprovalAsync">@L["Withdraw approval"]</MudButton></AdminOnly>
+            <Permitted Key="@Permissions.PackagesApprove"><MudButton Size="Size.Small" Variant="Variant.Text" OnClick="RevokeApprovalAsync">@L["Withdraw approval"]</MudButton></Permitted>
         }
         else
         {
             <span>@L["Not approved: operators and schedules cannot deploy this package. Every change to steps, detection or files withdraws the approval."]</span>
-            <AdminOnly><MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(_package.Steps.Count == 0)" OnClick="ApproveAsync">@L["Approve"]</MudButton></AdminOnly>
+            <Permitted Key="@Permissions.PackagesApprove"><MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(_package.Steps.Count == 0)" OnClick="ApproveAsync">@L["Approve"]</MudButton></Permitted>
         }
     </MudStack>
 </MudAlert>
@@ -65,7 +65,7 @@
             <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
                 <MudText Typo="Typo.h6">@L["Steps"]</MudText>
                 <MudSpacer />
-                <AdminOnly>
+                <Permitted Key="@Permissions.PackagesEdit">
                     <MudMenu Label="@L["Add step"]" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" EndIcon="@Icons.Material.Filled.KeyboardArrowDown">
                         @foreach (var type in AddableTypes)
                         {
@@ -74,7 +74,7 @@
                         <MudDivider />
                         <MenuAction Icon="@Icons.Material.Filled.Inventory2" OnClick="@(() => EditStepAsync(null, StepType.Command, true))">@L["Run another package"]</MenuAction>
                     </MudMenu>
-                </AdminOnly>
+                </Permitted>
             </MudStack>
 
             @if (_package.Steps.Count == 0)
@@ -124,12 +124,12 @@
                                     }
                                 </MudText>
                             </div>
-                            <AdminOnly>
+                            <Permitted Key="@Permissions.PackagesEdit">
                                 <MudTooltip Text="@L["Move up"]"><MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" aria-label="@L["Move up"]" Disabled="@(index == 0)" OnClick="@(() => MoveAsync(step, -1))" /></MudTooltip>
                                 <MudTooltip Text="@L["Move down"]"><MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" aria-label="@L["Move down"]" Disabled="@(index == _package.Steps.Count - 1)" OnClick="@(() => MoveAsync(step, 1))" /></MudTooltip>
                                 <MudTooltip Text="@L["Edit"]"><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" aria-label="@L["Edit"]" OnClick="@(() => EditStepAsync(step, step.Definition.Type, step.NestedPackageId is not null))" /></MudTooltip>
                                 <MudTooltip Text="@L["Delete"]"><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="@L["Delete"]" OnClick="@(() => DeleteStepAsync(step))" /></MudTooltip>
-                            </AdminOnly>
+                            </Permitted>
                         </MudStack>
                     </MudListItem>
                 }
@@ -144,11 +144,11 @@
                 <MudTextField @bind-Value="_name" Label="@L["Name"]" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
                 <MudTextField @bind-Value="_version" Label="@L["Version"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 <MudTextField @bind-Value="_description" Label="@L["Description"]" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" Sizing="InputSizing.Auto" MaxLines="12" />
-                <AdminOnly>
+                <Permitted Key="@Permissions.PackagesEdit">
                     <div>
                         <MudButton Variant="Variant.Outlined" Disabled="@string.IsNullOrWhiteSpace(_name)" OnClick="SaveHeaderAsync">@L["Save"]</MudButton>
                     </div>
-                </AdminOnly>
+                </Permitted>
             </MudStack>
         </MudPaper>
 
@@ -161,16 +161,16 @@
                 @L["Before the first step the logged-on user is asked whether the installation may start now. \"No\" postpones it; once the postponements are used up, a notice appears and the installation starts. Without an answer it starts after {0} minutes; if nobody is logged on, it starts at once. Not over WinRM.", UserNotice.PromptSeconds / 60]
             </MudText>
             <MudStack Spacing="2" Style="max-width: 28rem">
-                <MudSwitch T="bool" @bind-Value="_askUser" Color="Color.Primary" Label="@L["Ask the logged-on user before starting"]" Disabled="@(!_isAdmin)" />
+                <MudSwitch T="bool" @bind-Value="_askUser" Color="Color.Primary" Label="@L["Ask the logged-on user before starting"]" Disabled="@(!_canEdit)" />
                 <MudNumericField T="int" @bind-Value="_maxDeferrals" Label="@L["Postponements allowed"]" Min="0" Max="@UserNotice.MaxDeferrals" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                 Disabled="@(!_askUser || !_isAdmin)" HelperText="@L["0 = notice only, the user cannot postpone"]" />
+                                 Disabled="@(!_askUser || !_canEdit)" HelperText="@L["0 = notice only, the user cannot postpone"]" />
                 <MudNumericField T="int" @bind-Value="_deferMinutes" Label="@L["Ask again after (minutes)"]" Min="@UserNotice.MinMinutes" Max="@UserNotice.MaxMinutes" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                 Disabled="@(!_askUser || !_isAdmin)" />
-                <AdminOnly>
+                                 Disabled="@(!_askUser || !_canEdit)" />
+                <Permitted Key="@Permissions.PackagesEdit">
                     <div>
                         <MudButton Variant="Variant.Outlined" OnClick="SaveNoticeAsync">@L["Save"]</MudButton>
                     </div>
-                </AdminOnly>
+                </Permitted>
             </MudStack>
         </MudPaper>
 
@@ -196,12 +196,12 @@
                         </MudTooltip>
                     }
                     <MudSpacer />
-                    <AdminOnly>
+                    <Permitted Key="@Permissions.PackagesEdit">
                         <MudTooltip Text="@L["Remove"]"><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="@L["Remove"]" OnClick="@(() => RemoveDependencyAsync(dependency))" /></MudTooltip>
-                    </AdminOnly>
+                    </Permitted>
                 </MudStack>
             }
-            <AdminOnly>
+            <Permitted Key="@Permissions.PackagesEdit">
                 <MudSelect T="int?" Value="@((int?)null)" ValueChanged="AddDependencyAsync" Label="@L["Add prerequisite"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Style="max-width: 28rem"
                            Disabled="@(_candidates.Count == 0)">
                     @foreach (var candidate in _candidates)
@@ -209,7 +209,7 @@
                         <MudSelectItem T="int?" Value="@candidate.Id">@candidate.Name</MudSelectItem>
                     }
                 </MudSelect>
-            </AdminOnly>
+            </Permitted>
         </MudPaper>
 
         <MudPaper Class="pa-4 mb-4" Outlined="true">
@@ -217,7 +217,7 @@
                 <MudText Typo="Typo.h6">@L["Detection"]</MudText>
                 <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(_package.Detection is null ? Color.Default : Color.Success)">@(_package.Detection is null ? L["off"] : L["active"])</MudChip>
                 <MudSpacer />
-                <AdminOnly>
+                <Permitted Key="@Permissions.PackagesEdit">
                     @if (MsiFiles.Count > 0)
                     {
                         <MudMenu Label="@L["Fill from MSI"]" Variant="Variant.Text" EndIcon="@Icons.Material.Filled.KeyboardArrowDown" Dense="true">
@@ -228,7 +228,7 @@
                             }
                         </MudMenu>
                     }
-                </AdminOnly>
+                </Permitted>
             </MudStack>
             <MudText Typo="Typo.body2" Class="mb-3">
                 @L["If all conditions entered here apply, the package counts as already installed: the computer is skipped and reported as \"already installed\". Without detection the package always runs."]
@@ -245,7 +245,7 @@
                 <MudText Typo="Typo.caption">
                     @L["With verification the detection must also apply after the last step; otherwise the deployment fails for this computer even if every step reported success."]
                 </MudText>
-                <AdminOnly>
+                <Permitted Key="@Permissions.PackagesEdit">
                     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                         <MudButton Variant="Variant.Outlined" OnClick="SaveDetectionAsync">@L["Save"]</MudButton>
                         @if (!string.IsNullOrWhiteSpace(_package.Detection?.SoftwareInstalled) || !string.IsNullOrWhiteSpace(_package.Detection?.MsiProductCode))
@@ -253,7 +253,7 @@
                             <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.DeleteSweep" OnClick="CreateUninstallAsync">@L["Uninstall package"]</MudButton>
                         }
                     </MudStack>
-                </AdminOnly>
+                </Permitted>
             </MudStack>
         </MudPaper>
 
@@ -261,12 +261,12 @@
             <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
                 <MudText Typo="Typo.h6">@L["Files"]</MudText>
                 <MudSpacer />
-                <AdminOnly>
+                <Permitted Key="@Permissions.PackagesEdit">
                     <MudButton HtmlTag="label" for="package-files" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.UploadFile" Disabled="_uploading">
                         @(_uploading ? _uploadText : L["Upload"])
                     </MudButton>
                     <InputFile id="package-files" OnChange="UploadAsync" multiple hidden />
-                </AdminOnly>
+                </Permitted>
             </MudStack>
             <MudText Typo="Typo.body2" Class="mb-2">
                 @L["All files of the package are copied to the target computer with every deployment. Large files can also be placed directly on the server:"] <code>@PackageService.Repository.DirectoryFor(Id)</code>
@@ -284,9 +284,9 @@
                             <tr>
                                 <td style="word-break: break-all">@file.RelativePath</td>
                                 <td style="white-space: nowrap; text-align: right">@Display.FileSize(file.Size)</td>
-                                <AdminOnly>
+                                <Permitted Key="@Permissions.PackagesEdit">
                                     <td style="width: 1%"><MudTooltip Text="@L["Delete file"]"><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="@L["Delete file"]" OnClick="@(() => DeleteFile(file))" /></MudTooltip></td>
-                                </AdminOnly>
+                                </Permitted>
                             </tr>
                         }
                     </tbody>
@@ -311,7 +311,8 @@
     private string? _description;
     private List<Inventory.Data.RepositoryFile> _files = [];
     private bool _uploading;
-    private bool _isAdmin;
+    private bool _mayDeployUnapproved;
+    private bool _canEdit;
     private List<Package> _candidates = [];
     private List<Credential> _credentials = [];
     private bool _askUser;
@@ -325,7 +326,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        _isAdmin = await Access.IsAdminAsync();
+        _mayDeployUnapproved = await Access.CanAsync(Permissions.PackagesApprove);
+        _canEdit = await Access.CanAsync(Permissions.PackagesEdit);
         await ReloadAsync();
         _loaded = true;
         if (_package is not null)
@@ -351,7 +353,7 @@
 
     private async Task SaveNoticeAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
             return;
         await PackageService.SaveNoticeAsync(Id, _askUser, _maxDeferrals, _deferMinutes);
         await Audit.LogAsync(L["Package user notice changed"], $"{_package!.Name}: {(_askUser ? L["{0} postponements, {1} minutes each", _maxDeferrals, _deferMinutes] : L["off"])}");
@@ -361,7 +363,7 @@
 
     private async Task AddDependencyAsync(int? requiredId)
     {
-        if (requiredId is null || !await Access.DemandAdminAsync())
+        if (requiredId is null || !await Access.DemandAsync(Permissions.PackagesEdit))
             return;
         var required = _candidates.First(p => p.Id == requiredId);
         try
@@ -378,7 +380,7 @@
 
     private async Task RemoveDependencyAsync(PackageDependency dependency)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
             return;
         await PackageService.SetDependenciesAsync(Id, [.. _package!.Dependencies.Where(d => d.Id != dependency.Id).Select(d => d.RequiredPackageId)]);
         await Audit.LogAsync(L["Package prerequisite removed"], $"{_package.Name}: {dependency.RequiredPackage?.Name}");
@@ -387,7 +389,7 @@
 
     private async Task SaveHeaderAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
             return;
         try
         {
@@ -406,7 +408,7 @@
 
     private async Task ApproveAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.PackagesApprove))
             return;
         await PackageService.ApproveAsync(Id, await Audit.UserNameAsync());
         await Audit.LogAsync(L["Package approved"], $"{_package!.Name} {_package.Version}".Trim());
@@ -415,7 +417,7 @@
 
     private async Task RevokeApprovalAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.PackagesApprove))
             return;
         await PackageService.RevokeApprovalAsync(Id);
         await Audit.LogAsync(L["Package approval withdrawn"], _package!.Name);
@@ -431,7 +433,7 @@
 
     private async Task SaveDetectionAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
             return;
         await PackageService.SaveDetectionAsync(Id, _detection, _verify);
         await Audit.LogAsync(L["Package detection changed"], $"{_package!.Name}: {(_detection.IsEmpty ? L["off"] : Display.Detection(_detection))}");
@@ -443,7 +445,7 @@
     /// <summary>Gegenstück zum Paket: entfernt das Programm, das die Erkennung beschreibt.</summary>
     private async Task CreateUninstallAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
             return;
         var detection = _package!.Detection!;
         var (package, created) = await PackageService.EnsureUninstallPackageAsync(
@@ -475,7 +477,7 @@
 
     private async Task EditStepAsync(PackageStep? step, StepType type, bool nested)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
             return;
         var parameters = new DialogParameters<EditStepDialog>
         {
@@ -493,7 +495,7 @@
 
     private async Task MoveAsync(PackageStep step, int direction)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
             return;
         await PackageService.MoveStepAsync(Id, step.Id, direction);
         await Audit.LogAsync(L["Package step moved"], $"{_package!.Name}: {step.Definition.Name}");
@@ -502,7 +504,7 @@
 
     private async Task DeleteStepAsync(PackageStep step)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
             return;
         await PackageService.DeleteStepAsync(Id, step.Id);
         await Audit.LogAsync(L["Package step deleted"], $"{_package!.Name}: {step.Definition.Name}");
@@ -511,7 +513,7 @@
 
     private async Task UploadAsync(InputFileChangeEventArgs e)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
             return;
         _uploading = true;
         try
@@ -545,7 +547,7 @@
 
     private async Task DeleteFile(Inventory.Data.RepositoryFile file)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
             return;
         await PackageService.RevokeApprovalAsync(Id);
         PackageService.Repository.Delete(Id, file.RelativePath);

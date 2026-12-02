@@ -69,7 +69,7 @@
 
     private async Task ImportAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.ComputersEdit))
             return;
         _error = null;
         _result = null;

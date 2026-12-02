@@ -68,7 +68,7 @@
 
     private async Task FindAsync()
     {
-        if (!await Access.DemandOperatorAsync())
+        if (!await Access.DemandAsync(Permissions.IpReserve))
             return;
         _searching = true;
         try

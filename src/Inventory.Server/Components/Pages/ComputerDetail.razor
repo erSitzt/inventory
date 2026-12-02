@@ -44,9 +44,9 @@
     @* Fernhilfe, RDP und Befehle sind Windows-Wege; für Macs gibt es sie (noch) nicht. *@
     @if (!_computer.IsMac)
     {
-        <OperatorOnly>
+        <Permitted Key="@Permissions.RemoteAccess">
             <RemoteAccessMenu Computer="_computer" />
-        </OperatorOnly>
+        </Permitted>
     }
     @if (_pluginActions)
     {
@@ -54,14 +54,16 @@
             <PluginActionItems Targets="@(() => [Id])" />
         </MudMenu>
     }
-    <AdminOnly>
+    <Permitted Key="@Permissions.ComputersEdit">
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Edit" OnClick="EditAsync">@L["Edit"]</MudButton>
-        @if (!_computer.IsMac)
-        {
+    </Permitted>
+    @if (!_computer.IsMac)
+    {
+        <Permitted Key="@Permissions.RemoteCommand">
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Terminal" Href="@($"run?ids={Id}")">@L["Run command"]</MudButton>
-        }
-    </AdminOnly>
-    <OperatorOnly>
+        </Permitted>
+    }
+    <Permitted Key="@Permissions.ComputersScan">
         @if (!_computer.IsOnline)
         {
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.PowerSettingsNew" OnClick="WakeAsync">@L["Wake"]</MudButton>
@@ -69,7 +71,7 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ManageSearch" Disabled="_scanning" OnClick="ScanAsync">
             @(_scanning ? L["Scanning …"] : L["Scan now"])
         </MudButton>
-    </OperatorOnly>
+    </Permitted>
 </MudStack>
 
 @if (_computer.NameMismatch)
@@ -77,9 +79,9 @@
     <MudAlert Severity="Severity.Warning" Class="mb-4">
         @L["Under the name {0} the computer {1} responds (address {2}). Probably a stale DNS entry or an alias (CNAME) points to this computer; existing inventory data belongs to {1}. Commands and deployments are not executed on this entry while the names differ. Scans still run – but they capture {1}, not {0}.", _computer.Name, _computer.ReportedName, _computer.IpAddress]
         <div class="mt-2">
-            <AdminOnly>
+            <Permitted Key="@Permissions.ComputersEdit">
                 <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="RenameAsync">@L["Rename entry to {0}", _computer.ReportedName]</MudButton>
-            </AdminOnly>
+            </Permitted>
         </div>
     </MudAlert>
 }
@@ -344,14 +346,14 @@ else if (_computer.ReverseDnsMismatch)
                 </TemplateColumn>
                 <TemplateColumn Sortable="false" CellStyle="width: 1%; white-space: nowrap">
                     <CellTemplate>
-                        <AdminOnly>
+                        <Permitted Key="@Permissions.ComputersMaintain">
                             @if (!_computer.IsMac)
                             {
                                 <MudTooltip Text="@L["Uninstall …"]">
                                     <MudIconButton Icon="@Icons.Material.Filled.DeleteSweep" Size="Size.Small" aria-label="@L["Uninstall …"]" OnClick="@(() => UninstallAsync(context.Item))" />
                                 </MudTooltip>
                             }
-                        </AdminOnly>
+                        </Permitted>
                     </CellTemplate>
                 </TemplateColumn>
             </Columns>
@@ -745,7 +747,7 @@ else if (_computer.ReverseDnsMismatch)
                         <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Wrap="Wrap.Wrap">
                             <MudText Typo="Typo.subtitle1">@L["Pending updates"]</MudText>
                             <MudSpacer />
-                            <AdminOnly>
+                            <Permitted Key="@Permissions.ComputersMaintain">
                                 <MudMenu Label="@L["Install …"]" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" EndIcon="@Icons.Material.Filled.KeyboardArrowDown" Variant="Variant.Outlined" Size="Size.Small">
                                     <MenuAction OnClick="@(() => Updates.OpenAsync([Id], securityOnly: false))">@L["All pending updates (restart if needed)"]</MenuAction>
                                     <MenuAction OnClick="@(() => Updates.OpenAsync([Id], securityOnly: true))">@L["Security and critical updates only (restart if needed)"]</MenuAction>
@@ -753,7 +755,7 @@ else if (_computer.ReverseDnsMismatch)
                                     <MenuAction OnClick="@(() => Updates.OpenAsync([Id], securityOnly: false, restart: false))">@L["All pending updates (never restart)"]</MenuAction>
                                     <MenuAction OnClick="@(() => Updates.OpenAsync([Id], securityOnly: true, restart: false))">@L["Security and critical updates only (never restart)"]</MenuAction>
                                 </MudMenu>
-                            </AdminOnly>
+                            </Permitted>
                         </MudStack>
                         <MudText Typo="Typo.caption">@L["As of the computer's last search ({0}); the scan does not trigger a new search.", Display.LocalTime(_computer.UpdateLastSearchUtc)]</MudText>
                         @if (_computer.PendingUpdates.Count > 0)
@@ -881,14 +883,14 @@ else if (_computer.ReverseDnsMismatch)
             <PluginContent Component="tab.Component" Parameters="@(new Dictionary<string, object> { ["ComputerId"] = Id })" />
         </MudTabPanel>
     }
-    @if (_operator && !_computer.IsMac)
+    @if (_canEvents && !_computer.IsMac)
     {
         <MudTabPanel ID="@("events")" Text="@L["Events"]">
             @* Neu aufgebaut je Rechner und Zeitraum: so gilt auch ein zweiter Link (anderer Zielrechner, anderes Deployment) mit seiner Abfrage. *@
             <ComputerEvents @key="_eventsFor" ComputerId="_computer.Id" ComputerName="@_computer.Name" State="_events" FromUtc="EventsFrom" ToUtc="EventsTo" QueryOnStart="@(EventsFrom is not null)" />
         </MudTabPanel>
     }
-    @if (!_computer.IsMac)
+    @if (_canLogs && !_computer.IsMac)
     {
         <MudTabPanel ID="@("logs")" Text="@L["Log files"]">
             <ComputerLogs @key="_computer.Id" ComputerId="_computer.Id" ComputerName="@_computer.Name" State="_logs" />
@@ -910,7 +912,7 @@ else if (_computer.ReverseDnsMismatch)
     /// <summary>Legt bei Bedarf das Deinstallations-Paket für dieses Programm an und öffnet den Deploy-Dialog für diesen Rechner.</summary>
     private async Task UninstallAsync(ComputerSoftware software)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.ComputersMaintain))
             return;
         var (package, created) = await PackageService.EnsureUninstallPackageAsync(software.Name, software.Name, null, approvedBy: await Audit.UserNameAsync());
         if (created)
@@ -928,7 +930,8 @@ else if (_computer.ReverseDnsMismatch)
     [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
 
     private MudTabs? _tabs;
-    private bool _operator;
+    private bool _canEvents;
+    private bool _canLogs;
     private ComputerEventsState _events = new();
     private ComputerLogsState _logs = new();
     /// <summary>Rechner und Zeitraum, für die <see cref="_events"/> gilt.</summary>
@@ -945,7 +948,7 @@ else if (_computer.ReverseDnsMismatch)
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         // Den Reiter erst wählen, wenn er gerendert ist; die Seite lädt den Rechner nach dem ersten Rendern.
-        if (!_tabActivated && _tabs is not null && _computer is not null && !_computer.IsMac && (Tab == "events" && _operator || Tab == "logs"))
+        if (!_tabActivated && _tabs is not null && _computer is not null && !_computer.IsMac && (Tab == "events" && _canEvents || Tab == "logs" && _canLogs))
         {
             _tabActivated = true;
             await _tabs.ActivatePanelAsync(Tab);
@@ -954,7 +957,7 @@ else if (_computer.ReverseDnsMismatch)
 
     private async Task EditAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.ComputersEdit))
             return;
         var parameters = new DialogParameters<EditComputerDialog> { { d => d.Computer, _computer! }, { d => d.Credentials, await CredentialService.ListAsync() } };
         var dialog = await Dialogs.ShowAsync<EditComputerDialog>(_computer!.Name, parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
@@ -1007,7 +1010,8 @@ else if (_computer.ReverseDnsMismatch)
 
     protected override async Task OnInitializedAsync()
     {
-        _operator = await Access.IsOperatorAsync();
+        _canEvents = await Access.CanAsync(Permissions.EventsRead);
+        _canLogs = await Access.CanAsync(Permissions.LogsRead);
         foreach (var tab in PluginTabs)
             if (await Access.HasAsync(Inventory.Server.Plugins.PluginActions.Policy(tab.MinRole)))
                 _pluginTabs.Add(tab);
@@ -1060,7 +1064,7 @@ else if (_computer.ReverseDnsMismatch)
 
     private async Task WakeAsync()
     {
-        if (!await Access.DemandComputersAsync([Id], _ => _computer!.Name))
+        if (!await Access.DemandComputersAsync(Permissions.ComputersScan, [Id], _ => _computer!.Name))
             return;
         var result = await WakeService.WakeAsync(Id);
         if (result is null)
@@ -1079,7 +1083,7 @@ else if (_computer.ReverseDnsMismatch)
 
     private async Task ScanAsync()
     {
-        if (!await Access.DemandComputersAsync([Id], _ => _computer!.Name))
+        if (!await Access.DemandComputersAsync(Permissions.ComputersScan, [Id], _ => _computer!.Name))
             return;
         _scanning = true;
         try
@@ -1100,7 +1104,7 @@ else if (_computer.ReverseDnsMismatch)
 
     private async Task RenameAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.ComputersEdit))
             return;
         try
         {

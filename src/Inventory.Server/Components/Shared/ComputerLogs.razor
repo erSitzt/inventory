@@ -66,10 +66,10 @@
             {
                 <MudText Typo="Typo.caption" Color="Color.Warning" Class="d-block px-2">@warning</MudText>
             }
-            <AdminOnly>
+            <Permitted Key="@Permissions.LogsFree">
                 <div class="log-source">
                     <div class="log-source-head"><b>@L["Free path"]</b></div>
-                    <div class="log-source-why">@L["Administrators only: a file or a pattern such as D:\\App\\logs\\*.log"]</div>
+                    <div class="log-source-why">@L["Any file or a pattern such as D:\\App\\logs\\*.log"]</div>
                     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mt-1">
                         <MudTextField T="string" @bind-Value="State.AdHocPath" Placeholder="C:\ProgramData\Vendor\Logs\*.log" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mono-input" />
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(string.IsNullOrWhiteSpace(State.AdHocPath))" OnClick="AdHocAsync">@L["Open"]</MudButton>
@@ -86,7 +86,7 @@
                         </button>
                     }
                 </div>
-            </AdminOnly>
+            </Permitted>
         </MudPaper>
     </MudItem>
 
@@ -209,7 +209,7 @@
 
     private async Task ListAsync()
     {
-        if (!await Access.DemandComputersAsync([ComputerId], _ => ComputerName))
+        if (!await Access.DemandComputersAsync(Permissions.LogsRead, [ComputerId], _ => ComputerName))
             return;
         State.Listing = true;
         StateHasChanged();
@@ -246,9 +246,9 @@
 
     private async Task ReadAsync()
     {
-        if (State.File is not { } file || !await Access.DemandComputersAsync([ComputerId], _ => ComputerName))
+        if (State.File is not { } file || !await Access.DemandComputersAsync(Permissions.LogsRead, [ComputerId], _ => ComputerName))
             return;
-        if (State.Source is null && !await Access.DemandAdminAsync())
+        if (State.Source is null && !await Access.DemandAsync(Permissions.LogsFree))
             return;
         State.Reading = true;
         StateHasChanged();
@@ -281,7 +281,7 @@
     /// <summary>Freier Pfad: mit Platzhalter die Dateien auflisten, sonst die Datei gleich lesen.</summary>
     private async Task AdHocAsync()
     {
-        if (State.AdHocPath is not { } path || !await Access.DemandAdminAsync() || !await Access.DemandComputersAsync([ComputerId], _ => ComputerName))
+        if (State.AdHocPath is not { } path || !await Access.DemandAsync(Permissions.LogsFree) || !await Access.DemandComputersAsync(Permissions.LogsFree, [ComputerId], _ => ComputerName))
             return;
         path = path.Trim();
         try

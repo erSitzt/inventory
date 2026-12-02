@@ -1,3 +1,4 @@
+using Inventory.Core;
 using System.Security.Claims;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
@@ -18,13 +19,14 @@ public sealed class McpCaller(IHttpContextAccessor http, IAuthorizationService a
 
     public ClaimsPrincipal User => http.HttpContext?.User ?? new ClaimsPrincipal(new ClaimsIdentity());
 
-    public async Task<bool> IsAdminAsync() => (await authorization.AuthorizeAsync(User, AccessControl.AdminPolicy)).Succeeded;
+    /// <summary>Darf das Token diese Funktion per MCP nutzen (Seite „Berechtigungen“)?</summary>
+    public async Task<bool> CanAsync(string permission) => (await authorization.AuthorizeAsync(User, PermissionPolicies.Mcp(permission))).Succeeded;
 
-    /// <summary>Zweite Prüfung neben dem Filter des SDK, damit ein Werkzeug auch bei direktem Aufruf nicht mehr darf als die Rolle.</summary>
-    public async Task RequireOperatorAsync()
+    /// <summary>Zweite Prüfung neben dem Filter des SDK, damit ein Werkzeug auch bei direktem Aufruf nicht mehr darf als eingestellt.</summary>
+    public async Task RequireAsync(string permission)
     {
-        if (!(await authorization.AuthorizeAsync(User, AccessControl.OperatorPolicy)).Succeeded)
-            throw new McpException("This needs an API token with the Operator or Administrator role.");
+        if (!await CanAsync(permission))
+            throw new McpException($"The role of this API token may not use this via MCP ({permission}); an administrator sets this under Settings > Permissions.");
     }
 
     /// <summary>Wie in der API: Rechner außerhalb des Operator-Bereichs werden abgelehnt.</summary>

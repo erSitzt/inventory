@@ -32,9 +32,12 @@ public static class PackageEndpoints
         {
             if (await packages.GetAsync(id, ct) is not { } package)
                 return Results.NotFound();
-            // Operatoren nur in Pakete, die ein KI-Assistent angelegt hat (sie warten ohnehin auf eine Freigabe in der Oberfläche).
-            if (!package.IsAiGenerated && !(await authorization.AuthorizeAsync(http.User, Inventory.Server.Services.AccessControl.AdminPolicy)).Succeeded)
-                return Results.Problem("Operators can only upload files to packages created by an AI assistant.", statusCode: StatusCodes.Status403Forbidden);
+            // Pakete ändern dürfen; Dateien für Pakete eines KI-Assistenten auch, wer solche Pakete per MCP bauen darf (sie
+            // warten ohnehin auf eine Freigabe in der Oberfläche).
+            if (!await http.AllowsAsync(Permissions.PackagesEdit)
+                && !(package.IsAiGenerated && await http.AllowsAsync(Permissions.PackagesEdit, PermissionChannel.Mcp)))
+                return Results.Problem(package.IsAiGenerated ? "Your role may not change packages." : "Your role may only upload files to packages created by an AI assistant.",
+                    statusCode: StatusCodes.Status403Forbidden);
             // Große Installer: ohne Größengrenze (wo der Server sie überhaupt anbietet und noch ändern lässt).
             if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
                 limit.MaxRequestBodySize = null;
@@ -52,7 +55,7 @@ public static class PackageEndpoints
                 return Results.BadRequest(ex.Message);
             }
             return Results.NoContent();
-        }).RequireOperator().WithTags("Packages").WithSummary("Upload file").WithDescription("Stores the file under the given path in the package; the body is the raw file content (e.g. curl -T setup.msi). Existing files are replaced and the approval is withdrawn. Administrators; operators only for packages created by an AI assistant.")
+        }).RequirePermissionInHandler(Permissions.PackagesEdit).WithTags("Packages").WithSummary("Upload file").WithDescription("Stores the file under the given path in the package; the body is the raw file content (e.g. curl -T setup.msi). Existing files are replaced and the approval is withdrawn. Needs the permission to change packages via the API; for packages created by an AI assistant the permission to build packages via MCP is enough (by default administrators, and operators only for AI packages).")
             .Accepts<byte[]>("application/octet-stream").Produces(204).Produces(404).Produces(400);
 
         app.MapPost("/api/deployments", async (DeployRequest request, DeploymentService deployments, PackageService packages, AuditService audit, HttpContext http, IStringLocalizer<SharedResource> L,
@@ -62,13 +65,13 @@ public static class PackageEndpoints
                 return forbidden;
             try
             {
-                // Nur Administratoren dürfen ein noch nicht freigegebenes Paket verteilen.
+                // Ein noch nicht freigegebenes Paket verteilt nur, wer Pakete freigeben darf (Vorgabe: Administratoren).
                 // Ein Paket eines KI-Assistenten läuft nie ohne Freigabe in der Oberfläche, auch nicht mit Administrator-Token.
-                var admin = (await authorization.AuthorizeAsync(http.User, Inventory.Server.Services.AccessControl.AdminPolicy)).Succeeded
+                var mayTest = await http.AllowsAsync(Permissions.PackagesApprove)
                     && (await packages.GetAsync(request.PackageId, ct))?.IsAiGenerated != true;
                 var deployment = await deployments.StartAsync(request.PackageId, request.ComputerIds, new DeploymentOptions(request.ScanAfter, request.RetryOffline, request.RespectMaintenanceWindow,
                     request.MaxFailures, request.MaxFailurePercent, request.MaxParallel) {
-                    RequireApproved = !admin, Wake = request.WakeTargets,
+                    RequireApproved = !mayTest, Wake = request.WakeTargets,
                     PilotCollectionId = request.PilotCollectionId, PilotHoldHours = request.PilotHoldHours, PilotMaxFailurePercent = request.PilotMaxFailurePercent,
                 }, ct);
                 await audit.LogAsync(http.Actor(), L["Deployment started via API"],
@@ -79,7 +82,7 @@ public static class PackageEndpoints
             {
                 return Results.BadRequest(ex.Message);
             }
-        }).RequireOperator().WithTags("Deployments").WithSummary("Start deployment").WithDescription("Deploys the package to the computers and returns immediately; operators can only deploy approved packages. GET /api/deployments/{id} delivers the progress. ScanAfter: rescan inventory afterwards. RetryOffline: retry unreachable computers for up to 3 days. RespectMaintenanceWindow: computers outside their maintenance window wait until it opens (at most 8 days). MaxFailures / MaxFailurePercent: stop starting further computers once that many failed (the rate counts after five finished and two failed computers); MaxParallel: computers of this deployment running at once. WakeTargets: send Wake-on-LAN to unreachable computers; implies RetryOffline. PilotCollectionId: phased rollout – the targets that are members of this collection run first, the others follow PilotHoldHours (default 24) after the last of them finished, unless more than PilotMaxFailurePercent (default 0) of the pilot group failed.")
+        }).RequirePermission(Permissions.DeployStart).WithTags("Deployments").WithSummary("Start deployment").WithDescription("Deploys the package to the computers and returns immediately; only roles that may approve packages can deploy unapproved ones (by default administrators). GET /api/deployments/{id} delivers the progress. ScanAfter: rescan inventory afterwards. RetryOffline: retry unreachable computers for up to 3 days. RespectMaintenanceWindow: computers outside their maintenance window wait until it opens (at most 8 days). MaxFailures / MaxFailurePercent: stop starting further computers once that many failed (the rate counts after five finished and two failed computers); MaxParallel: computers of this deployment running at once. WakeTargets: send Wake-on-LAN to unreachable computers; implies RetryOffline. PilotCollectionId: phased rollout – the targets that are members of this collection run first, the others follow PilotHoldHours (default 24) after the last of them finished, unless more than PilotMaxFailurePercent (default 0) of the pilot group failed.")
             .Produces<DeploymentDto>(201).Produces(400);
 
         app.MapGet("/api/deployments/{id:int}", async (int id, DeploymentService deployments, CancellationToken ct) =>

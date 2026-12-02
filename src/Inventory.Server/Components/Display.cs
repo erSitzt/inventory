@@ -528,8 +528,121 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
     public string RoleHint(AccessRole role) => role switch
     {
         AccessRole.Admin => T("Everything, including packages, credentials, settings and commands on target computers."),
-        AccessRole.Operator => T("View everything; scan, deploy existing packages, cancel and retry deployments, remote access."),
-        _ => T("View everything, change and run nothing."),
+        AccessRole.Operator => T("By default: view everything; scan, deploy existing packages, cancel and retry deployments, remote access."),
+        _ => T("By default: view everything, change and run nothing."),
+    };
+
+    /// <summary>Mindestrolle einer Funktion, kurz für die Felder der Matrix; <see cref="AccessRole.None"/> = der Weg ist für niemanden offen.</summary>
+    public string RequiredRole(AccessRole role) => role switch
+    {
+        AccessRole.None => T("Off (nobody)"),
+        AccessRole.Admin => "Admin",
+        _ => Role(role),
+    };
+
+    public string Channel(PermissionChannel channel) => channel switch
+    {
+        PermissionChannel.Ui => T("Web interface"),
+        PermissionChannel.Api => T("REST API"),
+        _ => T("MCP (AI assistants)"),
+    };
+
+    public string ChannelShort(PermissionChannel channel) => channel switch
+    {
+        PermissionChannel.Ui => T("Web interface"),
+        PermissionChannel.Api => "API",
+        _ => "MCP",
+    };
+
+    public string PermissionArea(PermissionArea area) => area switch
+    {
+        Core.PermissionArea.Inventory => T("Inventory"),
+        Core.PermissionArea.Diagnostics => T("Diagnostics"),
+        Core.PermissionArea.Deployment => T("Deployment"),
+        Core.PermissionArea.Network => T("Network"),
+        _ => T("Administration"),
+    };
+
+    public string PermissionName(string key) => key switch
+    {
+        Permissions.InventoryRead => T("Read the inventory"),
+        Permissions.ComputersScan => T("Scan, check reachability, wake"),
+        Permissions.ComputersEdit => T("Add, change and delete computers"),
+        Permissions.ComputersMaintain => T("Maintain computers"),
+        Permissions.ReportsEdit => T("Manage saved reports"),
+        Permissions.RemoteAccess => T("Remote access"),
+        Permissions.RemoteCommand => T("Run remote commands"),
+        Permissions.EventsRead => T("Read event logs"),
+        Permissions.EventsSecurity => T("Read the Security log"),
+        Permissions.LogsRead => T("Read log files of log sources"),
+        Permissions.LogsFree => T("Read free paths"),
+        Permissions.LogSources => T("Manage log sources"),
+        Permissions.DeployStart => T("Deploy approved packages"),
+        Permissions.PackagesEdit => T("Create and change packages"),
+        Permissions.PackagesApprove => T("Approve packages"),
+        Permissions.CollectionsEdit => T("Manage collections and schedules"),
+        Permissions.IpReserve => T("Find and reserve IP addresses"),
+        Permissions.NetworkScan => T("Scan networks and devices"),
+        Permissions.DevicesEdit => T("Name devices and gateways"),
+        Permissions.NetworkEdit => T("Manage subnets and scan ranges"),
+        Permissions.AuditRead => T("Read the audit log"),
+        Permissions.LicensesEdit => T("Manage licences"),
+        _ => key,
+    };
+
+    public string PermissionDescription(string key) => key switch
+    {
+        Permissions.InventoryRead => T("Computers, software, hardware, updates, devices, IP addresses, packages, deployments and reports"),
+        Permissions.ComputersScan => T("Starts inventory scans and reachability checks, sends Wake-on-LAN"),
+        Permissions.ComputersEdit => T("Also asset data and its import, and adding scanned devices as computers"),
+        Permissions.ComputersMaintain => T("Install or remove the agent, install updates and .NET Framework, uninstall software, assign credentials"),
+        Permissions.ReportsEdit => T("Create, change and delete saved reports"),
+        Permissions.RemoteAccess => T("RDP file, remote assistance and the other remote access links"),
+        Permissions.RemoteCommand => T("Any command or PowerShell script as Local System"),
+        Permissions.EventsRead => T("System, Application and further channels"),
+        Permissions.EventsSecurity => T("Sign-ins of all users, e.g. NPS events 6272/6273"),
+        Permissions.LogsRead => T("List, read and search across computers"),
+        Permissions.LogsFree => T("Any file or pattern on a computer"),
+        Permissions.LogSources => T("Create, change and test log sources"),
+        Permissions.DeployStart => T("Also cancel, retry and release after the pilot group"),
+        Permissions.PackagesEdit => T("Via MCP only own packages, which need an approval in the web interface"),
+        Permissions.PackagesApprove => T("Also deployment requests of AI assistants, and deploying unapproved packages for a test"),
+        Permissions.CollectionsEdit => T("Also adding computers to static collections"),
+        Permissions.IpReserve => T("Also release reservations"),
+        Permissions.NetworkScan => T("IP and device scans, network paths for the network map"),
+        Permissions.DevicesEdit => T("Name and notes of network devices, names of gateways on the network map"),
+        Permissions.NetworkEdit => T("Subnets, device scan ranges, relevant networks; delete devices"),
+        Permissions.AuditRead => T("Who did what, also on the overview"),
+        Permissions.LicensesEdit => T("Software licences, Microsoft licence entitlements, prices and rules"),
+        _ => "",
+    };
+
+    /// <summary>Warum ein Feld fest ist.</summary>
+    public string PermissionLockReason(string key, PermissionLock reason) => reason switch
+    {
+        PermissionLock.Basis => T("The basis of the web interface: whoever should see nothing gets no role."),
+        PermissionLock.NoTool => T("There is no MCP tool for this."),
+        PermissionLock.NoApi => T("There is no API call for this."),
+        PermissionLock.NeedsPerson => T("Remote access needs a person at the screen."),
+        PermissionLock.NeverAssistant => key switch
+        {
+            Permissions.RemoteCommand => T("AI assistants never run commands directly; deploy_script creates a request that a person approves."),
+            Permissions.LogsFree => T("An assistant could be steered to files with passwords by manipulated text."),
+            Permissions.PackagesApprove => T("An assistant may never approve its own packages."),
+            _ => T("Never for AI assistants."),
+        },
+        _ => "",
+    };
+
+    /// <summary>Hinweis, wenn eine riskante Funktion für mehr Rollen geöffnet wird; null = keiner.</summary>
+    public string? PermissionWarning(string key) => key switch
+    {
+        Permissions.RemoteCommand => T("Whoever may do this can do anything on every computer."),
+        Permissions.EventsSecurity => T("Shows sign-ins and user names of all accounts."),
+        Permissions.LogsFree => T("Reads every file, also configuration files with passwords."),
+        Permissions.ComputersMaintain => T("Runs installations as Local System on the computers."),
+        Permissions.PackagesApprove => T("Approved packages can be deployed by everyone who may deploy, also by schedules."),
+        _ => null,
     };
 
     /// <summary>Wartungsfenster in einer Zeile, z. B. "Mo, Di 19:00–06:00".</summary>

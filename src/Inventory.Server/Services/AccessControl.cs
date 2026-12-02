@@ -29,19 +29,23 @@ public static class AccessControl
     public const string AdminPolicy = "Admin";
 
     /// <summary>Rolle einer Anmeldung; ohne Rollenangabe <see cref="AccessRole.None"/>.</summary>
-    /// <summary>Eine Sammlung, auf die ein Operator beschränkt ist (je Sammlung ein Claim).</summary>
+    /// <summary>Eine Sammlung, auf die ein Benutzer beschränkt ist (je Sammlung ein Claim).</summary>
     public const string ScopeClaim = "inventory:scope";
-    /// <summary>Gesetzt = der Operator ist beschränkt; ohne <see cref="ScopeClaim"/> dann auf gar keine Rechner.</summary>
+    /// <summary>Gesetzt = der Benutzer ist beschränkt; ohne <see cref="ScopeClaim"/> dann auf gar keine Rechner.</summary>
     public const string ScopedClaim = "inventory:scoped";
 
-    /// <summary>Sammlungen, auf deren Rechnern der Benutzer handeln darf; null = keine Beschränkung (Administratoren, unbeschränkte Operatoren).</summary>
+    /// <summary>
+    /// Sammlungen, auf deren Rechnern der Benutzer handeln darf; null = keine Beschränkung (Administratoren, unbeschränkte
+    /// Benutzer). Gilt für jede Rolle unter Administrator: erlaubt die Seite „Berechtigungen“ einem Betrachter das
+    /// Scannen, bleibt er so beschränkt wie ein Operator aus denselben Gruppen.
+    /// </summary>
     public static IReadOnlyList<string>? ScopeOf(ClaimsPrincipal user) =>
-        RoleOf(user) == AccessRole.Operator && user.HasClaim(c => c.Type == ScopedClaim)
+        RoleOf(user) is AccessRole.Operator or AccessRole.Viewer && user.HasClaim(c => c.Type == ScopedClaim)
             ? user.FindAll(ScopeClaim).Select(c => c.Value).ToList()
             : null;
 
     private static IEnumerable<Claim> ScopeClaims(AccessRole role, string[]? scope) =>
-        role != AccessRole.Operator || scope is null ? [] : [new Claim(ScopedClaim, "1"), .. scope.Select(name => new Claim(ScopeClaim, name))];
+        role is not (AccessRole.Operator or AccessRole.Viewer) || scope is null ? [] : [new Claim(ScopedClaim, "1"), .. scope.Select(name => new Claim(ScopeClaim, name))];
 
     public static AccessRole RoleOf(ClaimsPrincipal user) =>
         Enum.TryParse<AccessRole>(user.FindFirst(RoleClaim)?.Value, out var role) ? role : AccessRole.None;
@@ -52,6 +56,11 @@ public static class AccessControl
     {
         var windows = options.ResolveWindowsAuthentication();
         var oidc = options.OidcEnabled;
+        // Die einstellbaren Berechtigungen (perm:...) gelten in jedem Fall, auch ohne Anmeldung: ein abgeschalteter Weg bleibt zu.
+        var authenticationEnabled = windows || oidc;
+        services.AddSingleton<IAuthorizationPolicyProvider>(sp =>
+            new PermissionPolicyProvider(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthorizationOptions>>(), authenticationEnabled));
+        services.AddSingleton<IAuthorizationHandler>(sp => new PermissionHandler(sp.GetRequiredService<PermissionService>(), authenticationEnabled));
         if (!windows && !oidc)
         {
             // Ohne Anmeldung darf jeder alles; die Richtlinien müssen trotzdem existieren, weil Seiten und Endpunkte sie nennen.

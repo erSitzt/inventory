@@ -1,5 +1,5 @@
 @page "/log-sources"
-@attribute [Authorize(Policy = AccessControl.AdminPolicy)]
+@attribute [UiPermission(Permissions.LogSources)]
 @inject LogSourceService Sources
 @inject CollectionService Collections
 @inject IDialogService Dialogs
@@ -17,7 +17,7 @@
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditAsync(null))">@L["New source"]</MudButton>
 </MudStack>
 <MudText Typo="Typo.body2" Class="mb-4">
-    @L["Which log files can be read on the computers and for which. Viewers and operators, and AI assistants also with an administrator token, read only these files; administrators can also open a free path on a computer. Standard sources apply by themselves as soon as the scan finds the matching service or agent; switch them off instead of deleting them."]
+    @L["Which log files can be read on the computers and for which. Whoever may read log files reads only these files, AI assistants also with an administrator token; whoever may read free paths (by default administrators) can also open any file on a computer. Standard sources apply by themselves as soon as the scan finds the matching service or agent; switch them off instead of deleting them."]
 </MudText>
 
 <MudPaper Outlined="true">
@@ -82,7 +82,7 @@
 
     private async Task EditAsync(LogSource? source)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.LogSources))
             return;
         var parameters = new DialogParameters<EditLogSourceDialog> { { d => d.Source, source } };
         var dialog = await Dialogs.ShowAsync<EditLogSourceDialog>(source is null ? L["New log source"] : Display.LogSourceName(source), parameters,
@@ -93,7 +93,7 @@
 
     private async Task ToggleAsync(LogSource source, bool enabled)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.LogSources))
             return;
         try
         {
@@ -110,7 +110,7 @@
 
     private async Task ResetAsync(LogSource source)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.LogSources))
             return;
         if (await Dialogs.ShowMessageBoxAsync(L["Reset"], L["Reset \"{0}\" to the standard of Inventory? Your changes to it are lost.", Display.LogSourceName(source)], L["Reset"], cancelText: L["Cancel"]) != true)
             return;
@@ -121,7 +121,7 @@
 
     private async Task DeleteAsync(LogSource source)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.LogSources))
             return;
         if (await Dialogs.ShowMessageBoxAsync(L["Delete"], L["Delete the log source \"{0}\"?", source.Name], L["Delete"], cancelText: L["Cancel"]) != true)
             return;

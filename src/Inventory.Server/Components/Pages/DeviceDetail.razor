@@ -31,12 +31,12 @@
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.OpenInNew" Href="@url" Target="_blank" rel="noopener noreferrer">@label</MudButton>
     }
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.AccountTree" Href="@MapLink(_device)">@L["Show on the map"]</MudButton>
-    <OperatorOnly>
+    <Permitted Key="@Permissions.DevicesEdit">
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Edit" OnClick="EditAsync">@L["Edit"]</MudButton>
-    </OperatorOnly>
-    <AdminOnly>
+    </Permitted>
+    <Permitted Key="@Permissions.NetworkEdit">
         <MudTooltip Text="@L["Delete"]"><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" aria-label="@L["Delete"]" OnClick="DeleteAsync" /></MudTooltip>
-    </AdminOnly>
+    </Permitted>
 </MudStack>
 
 @if (_device.CanAdopt)
@@ -44,9 +44,9 @@
     <MudAlert Severity="Severity.Warning" Class="mb-4">
         <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
             <span>@L["A Windows computer that is not in the inventory. Add it to the computer list to scan it and deploy software."]</span>
-            <AdminOnly>
+            <Permitted Key="@Permissions.ComputersEdit">
                 <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.AddToQueue" Disabled="_adopting" OnClick="AdoptAsync">@L["Add to computers"]</MudButton>
-            </AdminOnly>
+            </Permitted>
         </MudStack>
     </MudAlert>
 }
@@ -192,7 +192,7 @@
 
     private async Task AdoptAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.ComputersEdit))
             return;
         _adopting = true;
         try
@@ -215,7 +215,7 @@
 
     private async Task EditAsync()
     {
-        if (!await Access.DemandOperatorAsync())
+        if (!await Access.DemandAsync(Permissions.DevicesEdit))
             return;
         var parameters = new DialogParameters<EditDeviceDialog> { { d => d.Device, _device } };
         var dialog = await Dialogs.ShowAsync<EditDeviceDialog>(_device!.DisplayName, parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
@@ -225,7 +225,7 @@
 
     private async Task DeleteAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.NetworkEdit))
             return;
         var confirmed = await Dialogs.ShowMessageBoxAsync(L["Delete device"], L["Really delete \"{0}\"? The next scan finds it again if it still answers.", _device!.DisplayName], yesText: L["Delete"], cancelText: L["Cancel"]);
         if (confirmed != true)

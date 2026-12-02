@@ -131,7 +131,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        _admin = await Access.IsAdminAsync();
+        _admin = await Access.CanAsync(Permissions.EventsSecurity);
         if (!State.Initialized && (FromUtc is not null || ToUtc is not null))
         {
             State.Initialized = true;
@@ -194,7 +194,7 @@ else
 
     private async Task QueryAsync()
     {
-        if (!await Access.DemandOperatorAsync() || !await Access.DemandComputersAsync([ComputerId], _ => ComputerName))
+        if (!await Access.DemandAsync(Permissions.EventsRead) || !await Access.DemandComputersAsync(Permissions.EventsRead, [ComputerId], _ => ComputerName))
             return;
         var ids = new List<int>();
         foreach (var part in Split(State.Ids))
@@ -233,7 +233,7 @@ else
             Snackbar.Add(invalid, Severity.Warning);
             return;
         }
-        if (EventLogService.ReadsSecurityLog(query) && !await Access.DemandAdminAsync())
+        if (EventLogService.ReadsSecurityLog(query) && !await Access.DemandAsync(Permissions.EventsSecurity))
             return;
 
         State.Running = true;

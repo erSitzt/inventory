@@ -1180,6 +1180,8 @@ beide Wege führen zur selben Sitzung. Die Agenten-Schnittstelle ist davon unabh
 
 Jede Anmeldung bekommt die höchste Rolle, die ihre Gruppen hergeben; ein Konto ohne Rolle wird abgewiesen.
 
+Das sind die Standardwerte; ein Administrator kann sie je Funktion unter *Berechtigungen* ändern (siehe unten).
+
 | Rolle | Darf |
 |---|---|
 | **Betrachter** (Viewer) | alles ansehen: Rechner, Software, Änderungen, Deployments, Pakete, Sammlungen, Zeitpläne, Berichte |
@@ -1199,11 +1201,25 @@ nicht angeboten, und API-Aufrufe antworten mit `403`.
 }
 ```
 
-**Operator-Bereiche.** Ein Operator lässt sich auf die Rechner bestimmter Sammlungen beschränken („darf nur Standort B“):
-`Inventory:OperatorScopes` nennt Gruppen (Windows-Gruppen bzw. bei OIDC Gruppen-IDs oder App-Rollen) und die
-Sammlungen, auf denen deren Mitglieder handeln dürfen. Solche Operatoren *sehen* weiterhin alles, aber Scannen, Wecken,
-Bereitstellen, Abbrechen, Wiederholen und Fernzugriff gehen nur auf Rechnern, die gerade Mitglied dieser Sammlungen
-sind – dynamische Sammlungen zählen so, wie sie in dem Moment sind. Mehrere passende Einträge addieren sich; ein Operator
+**Berechtigungen.** Unter *Berechtigungen* legt ein Administrator die Mindestrolle je Funktion und Weg fest –
+Weboberfläche, REST-API und MCP (KI-Assistenten) – oder schaltet einen Weg für alle ab („Aus“). Beispiel: Betrachter-Tokens
+dürfen Ereignisprotokolle per MCP lesen, die API bleibt bei Operatoren. „Alle Wege“ setzt eine ganze Zeile auf einmal,
+eine Vorschau zeigt, was ein Betrachter, Operator oder Administrator dann darf und welche MCP-Werkzeuge ein solches Token
+bekommt, und jede Änderung landet als `Permissions changed` im Protokoll. API und MCP übernehmen eine Änderung sofort,
+geöffnete Seiten anderer Benutzer nach dem Neuladen. Einige Felder bleiben fest und zeigen ein Schloss mit dem Grund:
+KI-Assistenten bekommen nie Remote-Befehle, freie Protokollpfade oder das Freigeben von Paketen; Felder ohne
+MCP-Werkzeug oder API-Aufruf sind aus; Inventar lesen in der Weboberfläche ist die Grundlage jeder Rolle. Zugangsdaten,
+API-Tokens, Einstellungen, Benachrichtigungen, Plugins, Paketbibliothek, Agent-Setup, Datenexport und die Berechtigungen
+selbst bleiben immer bei den Administratoren; Plugin-Aktionen behalten die Rolle, die ihr Plugin festlegt. Die
+Standardwerte entsprechen dem Verhalten früherer Versionen; *Alle auf Standard* stellt sie wieder her.
+
+![Berechtigungen](docs/screenshots/de/permissions.png)
+
+**Operator-Bereiche.** Operatoren und Betrachter lassen sich auf die Rechner bestimmter Sammlungen beschränken („darf nur
+Standort B“): `Inventory:OperatorScopes` nennt Gruppen (Windows-Gruppen bzw. bei OIDC Gruppen-IDs oder App-Rollen) und
+die Sammlungen, auf denen deren Mitglieder handeln dürfen. Solche Benutzer *sehen* weiterhin alles, aber was sie auf
+Rechnern tun dürfen – Scannen, Wecken, Bereitstellen, Abbrechen, Wiederholen, Fernzugriff und was *Berechtigungen* ihnen
+darüber hinaus erlaubt – geht nur auf Rechnern, die gerade Mitglied dieser Sammlungen sind – dynamische Sammlungen zählen so, wie sie in dem Moment sind. Mehrere passende Einträge addieren sich; ein Benutzer
 ohne passenden Eintrag ist nicht beschränkt, Administratoren sind es nie. Ein Sammlungsname, den es nicht gibt, gibt
 nichts frei. Die Bereiche werden bei der Anmeldung gelesen, eine Änderung gilt also ab der nächsten Anmeldung.
 API-Tokens sind nicht beschränkt (nur Administratoren legen sie an). Fernzugriff startet vom PC des Operators mit dessen
@@ -1392,7 +1408,7 @@ Ereignisprotokollen hinterlassen?“.
 
 Ein Administrator schaltet ihn unter *Einstellungen → KI-Assistenten (MCP)* ein; bis dahin ist er aus. Die Adresse ist
 `https://<server>/mcp` (Streamable HTTP). Clients melden sich mit einem [API-Token](#api) an
-(`Authorization: Bearer inv_…`), und dessen Rolle bestimmt, was der Assistent darf:
+(`Authorization: Bearer inv_…`), und dessen Rolle bestimmt, was der Assistent darf (standardmäßig wie unten; *Berechtigungen* ändert das je Werkzeuggruppe, siehe [Rollen](#rollen)):
 
 | Rolle | Werkzeuge |
 |---|---|

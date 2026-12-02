@@ -1,3 +1,4 @@
+using Inventory.Core;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Inventory.Core.Model;
@@ -5,17 +6,30 @@ using Inventory.Data.Services;
 using Inventory.Server.Services;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 namespace Inventory.Server.Mcp;
 
 /// <summary>
-/// MCP-Server unter /mcp (Streamable HTTP, zustandslos): KI-Assistenten fragen das Inventar ab und handeln als Operator.
-/// Angemeldet wird mit einem API-Token; welche Werkzeuge es gibt, bestimmt dessen Rolle. Ausgeschaltet, bis ein
+/// MCP-Server unter /mcp (Streamable HTTP, zustandslos): KI-Assistenten fragen das Inventar ab und handeln.
+/// Angemeldet wird mit einem API-Token; welche Werkzeuge es gibt, bestimmen dessen Rolle und die Seite „Berechtigungen“. Ausgeschaltet, bis ein
 /// Administrator ihn in den Einstellungen einschaltet.
 /// </summary>
 public static class McpSetup
 {
     public const string Path = "/mcp";
+
+    /// <summary>Die eingebauten Werkzeugklassen; Plugins bringen eigene mit, deren Mindestrolle sie selbst festlegen.</summary>
+    public static readonly Type[] BuiltInToolTypes = [typeof(InventoryTools), typeof(NetworkTools), typeof(LogTools), typeof(OperatorTools), typeof(PackageTools)];
+
+    /// <summary>Die eingebauten Werkzeuge je Funktion, aus den Attributen gelesen (Vorschau auf der Seite „Berechtigungen“).</summary>
+    public static IReadOnlyDictionary<string, string[]> ToolsByPermission { get; } = BuiltInToolTypes
+        .SelectMany(type => type.GetMethods())
+        .Select(method => (Tool: method.GetCustomAttributes(typeof(McpServerToolAttribute), false).OfType<McpServerToolAttribute>().FirstOrDefault(),
+            Permission: method.GetCustomAttributes(typeof(McpPermissionAttribute), false).OfType<McpPermissionAttribute>().FirstOrDefault()))
+        .Where(x => x.Tool?.Name is not null && x.Permission is not null)
+        .GroupBy(x => x.Permission!.Key)
+        .ToDictionary(g => g.Key, g => g.Select(x => x.Tool!.Name!).Order(StringComparer.Ordinal).ToArray());
 
     /// <summary>Aufzählungen als Namen, wie in der REST-API; leere Werte fallen weg und sparen dem Modell Zeichen.</summary>
     internal static readonly JsonSerializerOptions Json = new(McpJsonUtilities.DefaultOptions)
@@ -37,7 +51,8 @@ public static class McpSetup
                 options.ServerInstructions = "Inventory of Windows computers, software, updates, network devices and IP subnets, plus software deployment, "
                     + "event logs and log files (only the files of log sources). "
                     + "Computers, packages, collections and subnets are accepted by name or id. Lists are capped; narrow them with the filter parameters. "
-                    + "Write actions (scan, wake, deploy, reserve) need an Operator token and are logged in the audit log.";
+                    + "Which tools a token gets depends on its role and on the permissions an administrator set (write actions such as scan, wake, deploy and reserve need an Operator token by default). "
+                    + "Every action is logged in the audit log.";
             })
             .WithHttpTransport(options => options.Stateless = true)
             .AddAuthorizationFilters()

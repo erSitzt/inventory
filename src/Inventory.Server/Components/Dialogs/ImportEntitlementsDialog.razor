@@ -68,7 +68,7 @@ WindowsServerUserCal;250;2022;;EA-12345;</MudText>
 
     private async Task RunAsync(bool apply)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.LicensesEdit))
             return;
         _error = null;
         try

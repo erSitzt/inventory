@@ -1,4 +1,5 @@
 @page "/logs"
+@attribute [UiPermission(Permissions.LogsRead)]
 @inject LogSourceService Sources
 @inject LogFileService Files
 @inject ComputerService ComputerService
@@ -275,7 +276,7 @@ else if (_results.Count > 0)
             Snackbar.Add(L["At most {0} computers per search.", LogFileService.MaxComputers], Severity.Warning);
             return;
         }
-        if (!await Access.DemandComputersAsync(targets.Select(t => t.Id), id => _computers.FirstOrDefault(c => c.Id == id)?.Name ?? $"#{id}"))
+        if (!await Access.DemandComputersAsync(Permissions.LogsRead, targets.Select(t => t.Id), id => _computers.FirstOrDefault(c => c.Id == id)?.Name ?? $"#{id}"))
             return;
         var names = await ComputerService.NamesAsync(targets.Select(t => t.Id));
         _running = true;

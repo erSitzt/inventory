@@ -21,7 +21,7 @@ public static class IpAddressEndpoints
 {
     public static IEndpointRouteBuilder MapIpAddressEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/subnets").WithTags("IP addresses").AddEndpointFilter(MapErrors).WritesRequire(AccessControl.OperatorPolicy);
+        var group = app.MapGroup("/api/subnets").WithTags("IP addresses").AddEndpointFilter(MapErrors).WritesRequire(Permissions.IpReserve);
 
         group.MapGet("", async (IpAddressService service, CancellationToken ct) =>
             (await service.GetViewsAsync(ct)).Select(ToDto))
@@ -33,7 +33,7 @@ public static class IpAddressEndpoints
 
         group.MapGet("{id:int}/free", async (int id, int? count, bool? contiguous, bool? includeStale, IpAddressService service, CancellationToken ct) =>
             (await service.FindFreeAsync(id, count ?? 1, contiguous ?? false, includeStale ?? false, fromTop: false, ct)).Addresses)
-            .RequireOperator()
+            .RequirePermission(Permissions.IpReserve)
             .WithSummary("Find free addresses").WithDescription("Free addresses, checked again by ping before they are returned; candidates that answer are recorded as in use. Empty when not enough are free. Does not reserve them. Operators and administrators.");
 
         group.MapPost("{id:int}/reservations", async (int id, IpReserveRequest request, IpAddressService service, AuditService audit, HttpContext http, CancellationToken ct) =>

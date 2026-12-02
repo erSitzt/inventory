@@ -121,12 +121,12 @@ else
         </MudTabPanel>
 
         <MudTabPanel Text="@($"{L["Stock"]} ({_entitlements.Count})")">
-            <AdminOnly>
+            <Permitted Key="@Permissions.LicensesEdit">
                 <MudStack Row="true" Spacing="2" Class="mb-2">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditAsync(null))">@L["Add"]</MudButton>
                     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="ImportAsync">@L["Import (CSV)"]</MudButton>
                 </MudStack>
-            </AdminOnly>
+            </Permitted>
             <MudDataGrid T="LicenseEntitlement" Items="_entitlements" Dense="true" Hover="true" SortMode="SortMode.Single">
                 <Columns>
                     <TemplateColumn Sortable="true" Title="@L["Product"]" SortBy="e => e.Product"><CellTemplate>@ProductName(context.Item.Product)</CellTemplate></TemplateColumn>
@@ -144,10 +144,10 @@ else
                     <PropertyColumn Property="e => e.Notes" Title="@L["Notes"]" Sortable="false" />
                     <TemplateColumn CellStyle="width: 1%; white-space: nowrap" Sortable="false">
                         <CellTemplate>
-                            <AdminOnly>
+                            <Permitted Key="@Permissions.LicensesEdit">
                                 <MudTooltip Text="@L["Edit"]"><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" aria-label="@L["Edit"]" OnClick="@(() => EditAsync(context.Item))" /></MudTooltip>
                                 <MudTooltip Text="@L["Delete"]"><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="@L["Delete"]" OnClick="@(() => DeleteAsync(context.Item))" /></MudTooltip>
-                            </AdminOnly>
+                            </Permitted>
                         </CellTemplate>
                     </TemplateColumn>
                 </Columns>
@@ -172,7 +172,7 @@ else
             }
         </MudTabPanel>
 
-        <AdminOnly>
+        <Permitted Key="@Permissions.LicensesEdit">
             <MudTabPanel Text="@L["Prices and rules"]">
                 <MudStack Spacing="3" Style="max-width: 640px">
                     <MudText Typo="Typo.body2">@L["Prices per 2-core pack (server licence and CAL: per licence) decide which variant is cheaper. Empty = the list price from the rules files is used as a reference."]</MudText>
@@ -189,7 +189,7 @@ else
                     <MudText Typo="Typo.caption" Style="color: var(--mud-palette-text-secondary)">@L["Rules: {0}", _overview.Rules.Source]</MudText>
                 </MudStack>
             </MudTabPanel>
-        </AdminOnly>
+        </Permitted>
     </MudTabs>
 }
 
@@ -233,7 +233,7 @@ else
 
     private async Task EditAsync(LicenseEntitlement? entitlement)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.LicensesEdit))
             return;
         var dialog = await Dialogs.ShowAsync<EditEntitlementDialog>(entitlement is null ? L["Add licences"] : L["Edit licences"],
             new DialogParameters<EditEntitlementDialog> { { d => d.Entitlement, entitlement } }, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
@@ -243,7 +243,7 @@ else
 
     private async Task ImportAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.LicensesEdit))
             return;
         var dialog = await Dialogs.ShowAsync<ImportEntitlementsDialog>(L["Import licence stock"], new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Medium });
         if (await dialog.Result is { Canceled: false })
@@ -252,7 +252,7 @@ else
 
     private async Task DeleteAsync(LicenseEntitlement entitlement)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.LicensesEdit))
             return;
         if (await Dialogs.ShowMessageBoxAsync(L["Delete"], L["Delete {0} × {1}?", entitlement.Quantity, ProductName(entitlement.Product)], yesText: L["Delete"], cancelText: L["Cancel"]) != true)
             return;
@@ -263,7 +263,7 @@ else
 
     private async Task SaveSettingsAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.LicensesEdit))
             return;
         await Service.SaveSettingsAsync(_prices, _clusterWide);
         await Audit.LogAsync(L["Setting changed"], L["Licensing: prices {0}, cluster-wide {1}", string.Join(", ", _prices.Where(p => p.Value is not null).Select(p => $"{p.Key}={p.Value}")), Display.OnOff(_clusterWide)]);

@@ -1,0 +1,42 @@
+@* Inhalt nur für Anmeldungen, die eine dieser Funktionen in der Oberfläche nutzen dürfen (Seite „Berechtigungen“); sonst wird nichts gerendert. *@
+@inject IAuthorizationService Authorization
+@if (_allowed is true)
+{
+    @ChildContent
+}
+else if (_allowed is false)
+{
+    @Otherwise
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    /// <summary>Die Funktion aus <see cref="Inventory.Core.Permissions"/>.</summary>
+    [Parameter] public string? Key { get; set; }
+    /// <summary>Oder: mindestens eine dieser Funktionen (z. B. für ein Menü mit mehreren Einträgen).</summary>
+    [Parameter] public IReadOnlyCollection<string>? Any { get; set; }
+    /// <summary>Zusätzlich erlaubt mit dieser festen Richtlinie (z. B. für Plugin-Aktionen, deren Mindestrolle das Plugin festlegt).</summary>
+    [Parameter] public string? OrPolicy { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Ersatzinhalt für alle ohne diese Berechtigung.</summary>
+    [Parameter] public RenderFragment? Otherwise { get; set; }
+
+    private bool? _allowed;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var user = AuthenticationState is null ? new System.Security.Claims.ClaimsPrincipal() : (await AuthenticationState).User;
+        var policies = (Any ?? []).Append(Key).OfType<string>().Select(PermissionPolicies.Ui).Append(OrPolicy).OfType<string>();
+        var allowed = false;
+        foreach (var policy in policies)
+        {
+            if ((await Authorization.AuthorizeAsync(user, policy)).Succeeded)
+            {
+                allowed = true;
+                break;
+            }
+        }
+        _allowed = allowed;
+    }
+}

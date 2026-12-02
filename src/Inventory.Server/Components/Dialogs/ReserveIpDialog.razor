@@ -42,7 +42,7 @@
 
     private async Task SaveAsync()
     {
-        if (!await Access.DemandOperatorAsync())
+        if (!await Access.DemandAsync(Permissions.IpReserve))
             return;
         _saving = true;
         try

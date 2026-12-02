@@ -43,7 +43,7 @@ public static class LicensingEndpoints
 {
     public static void MapLicensingEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/licensing").WithTags("Microsoft licensing").AddEndpointFilter(ReportEndpoints.MapErrors).WritesRequire(AccessControl.AdminPolicy);
+        var group = app.MapGroup("/api/licensing").WithTags("Microsoft licensing").AddEndpointFilter(ReportEndpoints.MapErrors).WritesRequire(Permissions.LicensesEdit);
 
         group.MapGet("", async (LicensingService service, IStringLocalizer<SharedResource> L, CancellationToken ct) =>
         {

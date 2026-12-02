@@ -12,10 +12,10 @@ using ModelContextProtocol.Server;
 namespace Inventory.Server.Mcp;
 
 /// <summary>
-/// Handelnde Werkzeuge für Operatoren und Administratoren: scannen, wecken, verteilen, IP-Adressen reservieren, Protokoll.
-/// Was nur Administratoren dürfen (Pakete ändern, Fernbefehle, Zugangsdaten, Einstellungen), gibt es hier bewusst nicht.
+/// Handelnde Werkzeuge: scannen, wecken, verteilen, IP-Adressen reservieren, Protokoll. Wer sie sieht, bestimmt je Werkzeug
+/// die Seite „Berechtigungen“ (Vorgabe: Operatoren). Fernbefehle, Zugangsdaten und Einstellungen gibt es hier bewusst nicht.
 /// </summary>
-[McpServerToolType, Authorize(Policy = AccessControl.OperatorPolicy)]
+[McpServerToolType]
 public sealed class OperatorTools(McpCaller caller, ComputerService computerService, ScanService scans, WakeService wake, CollectionService collections, PackageService packages,
     DeploymentService deployments, IpAddressService ipAddresses, DeviceService devices, AuditService audit, DeploymentRequestService requests, PackageTools packageTools,
     EventLogService events)
@@ -23,11 +23,12 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
     /// <summary>Ein Scan wartet auf jeden Rechner; mehr würde den Aufruf minutenlang blockieren.</summary>
     public const int MaxScan = 20;
 
+    [McpPermission(Permissions.ComputersScan)]
     [McpServerTool(Name = "scan_computers", Title = "Scan computers", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Runs an inventory scan on the computers now and waits for the result (seconds to minutes each). At most 20 per call.")]
     public async Task<object> ScanComputers([Description("Computer names or ids.")] string[] computers, CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.ComputersScan);
         if (computers.Length > MaxScan)
             throw new McpException($"At most {MaxScan} computers per call.");
         var targets = await caller.ComputersAsync(computers, ct);
@@ -45,13 +46,14 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
     /// <summary>Der Zeitraum einer Installation beginnt so viel früher und endet so viel später als der Job selbst.</summary>
     public static readonly TimeSpan DeploymentMargin = TimeSpan.FromMinutes(5);
 
+    [McpPermission(Permissions.EventsRead)]
     [McpServerTool(Name = "query_event_log", Title = "Query event logs", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Reads the Windows event logs of computers now (seconds each) and returns the matching events, newest first. Nothing is stored. "
         + "Give either computers or a deployment: with a deployment, each of its started target computers is read for the time of its installation "
         + "(5 minutes before its start to 5 minutes after its end), e.g. to find the errors an installation caused. "
         + "Defaults: logs System and Application, levels Critical, Error and Warning, the last 24 hours, 50 events per computer. "
         + "With several computers the events come grouped by level, source and event ID (how many, on which computers). "
-        + "The Security log needs an administrator token.")]
+        + "The Security log needs a token whose role may read it (by default administrators).")]
     public async Task<object> QueryEventLog(
         [Description("Computer names or ids (at most 20). Either this or deployment.")] string[]? computers = null,
         [Description("Deployment id: its target computers, each for the time of its installation. Either this or computers.")] int? deployment = null,
@@ -67,7 +69,7 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         [Description("Group equal events across computers. Default: grouped with several computers, a plain list with one.")] bool? grouped = null,
         CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.EventsRead);
         if ((computers is { Length: > 0 }) == (deployment is not null))
             throw new McpException("Give either computers or a deployment.");
         var now = DateTime.UtcNow;
@@ -112,8 +114,8 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         var first = requests[0].Query;
         if (events.Validate(first) is { } invalid)
             throw new McpException(invalid);
-        if (EventLogService.ReadsSecurityLog(first) && !await caller.IsAdminAsync())
-            throw new McpException("Only administrators may read the Security log.");
+        if (EventLogService.ReadsSecurityLog(first) && !await caller.CanAsync(Permissions.EventsSecurity))
+            throw new McpException("The role of this API token may not read the Security log; by default only administrators may (Settings > Permissions).");
         await caller.LogAsync("Event logs queried via MCP",
             $"{string.Join(", ", requests.Select(r => r.Name))}: {(deployment is null ? EventLogService.Describe(first) : $"deployment #{deployment} · {EventLogService.Describe(first, withTime: false)}")}", ct);
 
@@ -142,11 +144,12 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         static string? Clip(string? message) => message is null || message.Length <= EventMessageLength ? message : message[..EventMessageLength] + " …";
     }
 
+    [McpPermission(Permissions.ComputersScan)]
     [McpServerTool(Name = "check_reachability", Title = "Check reachability", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Checks whether the computers answer on the network and updates their online status.")]
     public async Task<object> CheckReachability([Description("Computer names or ids.")] string[] computers, CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.ComputersScan);
         var targets = await caller.ComputersAsync(computers, ct);
         await caller.RequireScopeAsync(targets.Select(c => c.Id), ct);
         await computerService.ProbeAsync(targets.Select(c => c.Id), ct);
@@ -155,11 +158,12 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         return (await computerService.ListAsync(ct)).Where(c => ids.Contains(c.Id)).Select(c => new { c.Name, c.IsOnline, c.IpAddress, c.LastSeenUtc });
     }
 
+    [McpPermission(Permissions.ComputersScan)]
     [McpServerTool(Name = "wake_computers", Title = "Wake computers", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Sends Wake-on-LAN to the computers (from the server and through agents in their subnet). Sent does not mean awake: check reachability about two minutes later.")]
     public async Task<object> WakeComputers([Description("Computer names or ids.")] string[] computers, CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.ComputersScan);
         var targets = await caller.ComputersAsync(computers, ct);
         await caller.RequireScopeAsync(targets.Select(c => c.Id), ct);
         var results = await wake.WakeAsync(targets.Select(c => c.Id).ToList(), ct);
@@ -168,6 +172,7 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         return results.Select(r => new { computer = r.ComputerName, r.Sent, r.Macs, r.Relays });
     }
 
+    [McpPermission(Permissions.DeployStart)]
     [McpServerTool(Name = "deploy_package", Title = "Deploy a package", Destructive = true, Idempotent = false, OpenWorld = false)]
     [Description("Installs a package on computers (or on all members of a collection). An approved package starts at once (follow it with get_deployment); "
         + "for a package that is not approved, e.g. one created with create_package, this creates a request that an administrator approves in the web "
@@ -181,7 +186,7 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         [Description("Why, shown to the administrator if the package still needs approval.")] string? reason = null,
         CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.DeployStart);
         var ids = await packageTools.TargetsAsync(computers, collection, ct);
         var target = McpCaller.Pick(await packages.ListAsync(ct), package, p => p.Id, p => p.Name, "package");
         try
@@ -206,11 +211,12 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         }
     }
 
+    [McpPermission(Permissions.DeployStart)]
     [McpServerTool(Name = "cancel_deployment", Title = "Cancel a deployment", Destructive = true, Idempotent = true, OpenWorld = false)]
     [Description("Stops the running computers of a deployment and drops those still waiting.")]
     public async Task<string> CancelDeployment([Description("Deployment id.")] int id, CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.DeployStart);
         var deployment = await deployments.GetAsync(id, ct) ?? throw new McpException($"Deployment {id} not found.");
         await caller.RequireScopeAsync(deployment.Targets.Where(t => t.ComputerId is not null).Select(t => t.ComputerId!.Value), ct);
         await deployments.CancelAsync(id);
@@ -218,6 +224,7 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         return $"Deployment #{id} ({deployment.PackageName}) cancelled.";
     }
 
+    [McpPermission(Permissions.IpReserve)]
     [McpServerTool(Name = "find_free_ips", Title = "Find free IP addresses", Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description("Finds free addresses in a subnet and pings each candidate again before returning it; candidates that answer are skipped and recorded as in use. "
         + "Does not reserve them: use reserve_ips for that. Empty when not enough are free.")]
@@ -229,7 +236,7 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         [Description("Also offer stale addresses (only old DNS entries or not seen for 30 days).")] bool includeStale = false,
         CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.IpReserve);
         var view = await NetworkTools.ViewAsync(ipAddresses, subnet, ct);
         try
         {
@@ -245,6 +252,7 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         }
     }
 
+    [McpPermission(Permissions.IpReserve)]
     [McpServerTool(Name = "reserve_ips", Title = "Reserve IP addresses", Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description("Reserves addresses in a subnet so nobody else takes them: either the given addresses, or count free ones found (and checked by ping) right now. "
         + "Reserved addresses are never offered as free. Give a note saying what they are for.")]
@@ -257,7 +265,7 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         [Description("Release automatically after this date (yyyy-MM-dd); empty = until released by hand.")] DateOnly? until = null,
         CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.IpReserve);
         var view = await NetworkTools.ViewAsync(ipAddresses, subnet, ct);
         DateTime? expires = until is { } day ? day.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Local).ToUniversalTime() : null;
         var user = caller.User.Identity?.Name;
@@ -275,11 +283,12 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         }
     }
 
+    [McpPermission(Permissions.IpReserve)]
     [McpServerTool(Name = "release_ip_reservation", Title = "Release an IP reservation", Destructive = true, Idempotent = true, OpenWorld = false)]
     [Description("Releases the reservation of an address so it can be offered as free again.")]
     public async Task<string> ReleaseIpReservation([Description("The reserved IP address.")] string address, CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.IpReserve);
         foreach (var subnet in await ipAddresses.ListSubnetsAsync(ct))
         {
             if (!IpRanges.Contains(subnet.Cidr, address.Trim()))
@@ -293,11 +302,12 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         throw new McpException($"{address} is in none of the subnets.");
     }
 
+    [McpPermission(Permissions.NetworkScan)]
     [McpServerTool(Name = "start_ip_scan", Title = "Scan IP subnets", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Starts a scan of one subnet (or all) in the background: ping, ARP and DNS. Takes seconds to a few minutes; check list_subnets afterwards.")]
     public async Task<string> StartIpScan([Description("Subnet name, CIDR or id; empty = all subnets.")] string? subnet = null, CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.NetworkScan);
         if (ipAddresses.Current is not null)
             return "An IP address scan is already running.";
         int? id = string.IsNullOrWhiteSpace(subnet) ? null : (await NetworkTools.ViewAsync(ipAddresses, subnet, ct)).Subnet.Id;
@@ -306,11 +316,12 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         return "IP address scan started.";
     }
 
+    [McpPermission(Permissions.NetworkScan)]
     [McpServerTool(Name = "start_device_scan", Title = "Scan for network devices", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Starts the device scan of one address range (or all enabled ones) in the background. Takes minutes; check list_devices afterwards.")]
     public async Task<string> StartDeviceScan([Description("Range name or id; empty = all enabled ranges.")] string? range = null, CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.NetworkScan);
         if (devices.Current is not null)
             return "A device scan is already running.";
         int? id = string.IsNullOrWhiteSpace(range) ? null : McpCaller.Pick(await devices.ListRangesAsync(ct), range, r => r.Id, r => r.Name, "address range").Id;
@@ -319,6 +330,7 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         return "Device scan started.";
     }
 
+    [McpPermission(Permissions.AuditRead)]
     [McpServerTool(Name = "audit_log", Title = "Audit log", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Who did what and when (sign-ins, deployments, changes), newest first.")]
     public async Task<object> AuditLog(
@@ -327,7 +339,7 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
         [Description("How many entries (default 100, at most 500).")] int take = 100,
         CancellationToken ct = default)
     {
-        await caller.RequireOperatorAsync();
+        await caller.RequireAsync(Permissions.AuditRead);
         var entries = await audit.ListAsync(Math.Clamp(take, 1, 500), ct, new AuditFilter(FromUtc: DateTime.UtcNow.AddDays(-Math.Clamp(days, 1, 3650)), Search: search));
         return entries.Select(e => new { timeUtc = DateTime.SpecifyKind(e.TimeUtc, DateTimeKind.Utc), e.User, e.Role, e.Source, e.Action, e.Details });
     }

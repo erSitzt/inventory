@@ -14,7 +14,7 @@ public sealed class UpdateInstaller(PackageService packages, IDialogService dial
 {
     public async Task OpenAsync(IReadOnlyCollection<int> computerIds, bool securityOnly, bool restart = true)
     {
-        if (computerIds.Count == 0 || !await access.DemandAdminAsync())
+        if (computerIds.Count == 0 || !await access.DemandAsync(Permissions.ComputersMaintain))
             return;
         try
         {

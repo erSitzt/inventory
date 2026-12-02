@@ -11,10 +11,11 @@ using ModelContextProtocol.Server;
 namespace Inventory.Server.Mcp;
 
 /// <summary>Lesende Werkzeuge zu Netzwerkgeräten, IP-Adressen, Virtualisierung und der Microsoft-Lizenzierung; für jede Rolle.</summary>
-[McpServerToolType, Authorize(Policy = AccessControl.ViewerPolicy)]
+[McpServerToolType]
 public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddresses, LicensingService licensing, VirtualizationService virtualization,
     HypervisorSyncService hypervisors)
 {
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "list_devices", Title = "Network devices", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Printers, switches, routers, storage and other devices found by the device scan. "
         + "kind: Printer, Switch, Router, Firewall, AccessPoint, Storage, Linux, Windows, Hypervisor, Camera, Phone, Ups, Management, Iot, Apple, Unknown.")]
@@ -33,6 +34,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         return McpCaller.Page(list.Select(DeviceEndpoints.ToDto));
     }
 
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "list_subnets", Title = "IP subnets", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Subnets of the IP address management with the number of addresses per status (in use, DNS only, stale, free, reserved, excluded).")]
     public async Task<object> ListSubnets(CancellationToken ct = default) => McpCaller.Page((await ipAddresses.GetViewsAsync(ct)).Select(IpAddressEndpoints.ToDto));
@@ -40,6 +42,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
     /// <summary>Ein ganzes /24 passt in eine Antwort; größere Netze lassen sich über status eingrenzen.</summary>
     public const int MaxAddresses = 256;
 
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "subnet_addresses", Title = "Addresses of a subnet", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Every address of a subnet with its status and the evidence behind it (ping, ARP, inventory, DNS records, reservation). "
         + "status: Free, Stale, DnsOnly, InUse, Excluded, Reserved. Stale = only old traces such as an orphaned PTR record. "
@@ -58,6 +61,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         return await ipAddresses.GetViewAsync(match.Id, ct) ?? throw new McpException("The subnet no longer exists.");
     }
 
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "list_virtual_hosts", Title = "Virtualization hosts and their VMs", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Physical virtualization hosts (ESXi hosts read from vCenter, XCP-ng hosts, inventoried Hyper-V hosts) with cluster, cores, DRS/HA and "
         + "the virtual machines on each, including VMs without an agent such as Linux servers. Answers which host a VM runs on. "
@@ -99,6 +103,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         };
     }
 
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "licensing_summary", Title = "Microsoft licensing", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Estimated Microsoft licence need (Windows Server and SQL Server per core) versus licences owned, per product, plus the data gaps that keep the estimate incomplete. An estimate, not an audit result.")]
     public async Task<object> LicensingSummary(CancellationToken ct = default)

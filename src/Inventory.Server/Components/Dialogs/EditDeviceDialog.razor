@@ -38,7 +38,7 @@
 
     private async Task SaveAsync()
     {
-        if (!await Access.DemandOperatorAsync())
+        if (!await Access.DemandAsync(Permissions.DevicesEdit))
             return;
         await Devices.UpdateAsync(Device.Id, _name, _kind, _notes);
         await Audit.LogAsync(L["Device changed"], $"{_name ?? Device.DisplayName} ({Device.IpAddress})");

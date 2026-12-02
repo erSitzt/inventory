@@ -1,0 +1,303 @@
+@page "/permissions"
+@attribute [Authorize(Policy = AccessControl.AdminPolicy)]
+@inject PermissionService PermissionService
+@inject Access Access
+@inject Auditor Audit
+@inject ISnackbar Snackbar
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+@* Mindestrolle je Funktion und Weg (Entwurf A + B): Matrix mit „Alle Wege“, Vorschau rechts, Speicherleiste. *@
+
+<PageTitle>@L["Permissions"] – Inventory</PageTitle>
+
+<MudText Typo="Typo.h5" Class="mb-1">@L["Permissions"]</MudText>
+<MudText Typo="Typo.body2" Class="mb-4">
+    @L["Minimum role per function and channel, or \"Off (nobody)\" for nobody through this channel. Fields with a lock stay fixed. The API and MCP use a change right away, open pages of other users after reloading. Operator areas (collections) still apply to everyone below administrator."]
+</MudText>
+
+@if (_saved is not null)
+{
+    <div class="perm-grid">
+        <MudPaper Outlined="true" Class="perm-main">
+            <div class="perm-tools">
+                <MudTextField T="string" @bind-Value="_search" Immediate="true" DebounceInterval="150" Placeholder="@L["Search functions, e.g. event, package, IP"]"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
+                              Class="perm-search" aria-label="@L["Search functions"]" />
+                <MudSwitch T="bool" @bind-Value="_onlyChanged" Color="Color.Primary" Label="@L["Only changed"]" />
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="AllToDefaults">@L["All to defaults"]</MudButton>
+            </div>
+            <div class="perm-scroll" data-testid="perm-scroll">
+                <table class="perm-table">
+                    <thead>
+                        <tr>
+                            <th>@L["Function"]</th>
+                            <th>@L["All channels"]</th>
+                            @foreach (var channel in Permissions.Channels)
+                            {
+                                <th>@Display.Channel(channel)</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @{ var visible = Visible().ToList(); }
+                        @foreach (var group in visible.GroupBy(d => d.Area))
+                        {
+                            <tr class="perm-area"><td colspan="5">@Display.PermissionArea(group.Key)</td></tr>
+                            @foreach (var def in group)
+                            {
+                                var differs = DiffersFromDefault(def);
+                                <tr @key="def.Key" class="@(differs ? "perm-changed" : null)">
+                                    <td class="perm-cap">
+                                        <b>@Display.PermissionName(def.Key)</b>
+                                        <span>@Display.PermissionDescription(def.Key)</span>
+                                        @if (differs)
+                                        {
+                                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" Class="perm-reset" OnClick="@(() => ResetRow(def))">@L["Back to default"]</MudButton>
+                                        }
+                                        @if (Opens(def) && Display.PermissionWarning(def.Key) is { } warning)
+                                        {
+                                            <div class="perm-warn"><MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Small" /> @warning</div>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (FreeChannels(def).ToList() is { Count: > 0 } free)
+                                        {
+                                            var same = free.Select(c => Draft(def.Key, c)).Distinct().Count() == 1 ? Draft(def.Key, free[0]) : (AccessRole?)null;
+                                            <MudSelect T="AccessRole?" Value="same" ValueChanged="@(role => SetAll(def, role))" Placeholder="@L["mixed"]" Variant="Variant.Outlined"
+                                                       Margin="Margin.Dense" Dense="true" Class="perm-select perm-all" aria-label="@($"{Display.PermissionName(def.Key)}, {L["All channels"]}")">
+                                                @foreach (var role in Choices)
+                                                {
+                                                    <MudSelectItem T="AccessRole?" Value="@((AccessRole?)role)">@Display.RequiredRole(role)</MudSelectItem>
+                                                }
+                                            </MudSelect>
+                                        }
+                                        else
+                                        {
+                                            <span class="perm-note">@L["fixed"]</span>
+                                        }
+                                    </td>
+                                    @foreach (var channel in Permissions.Channels)
+                                    {
+                                        var current = Draft(def.Key, channel);
+                                        <td>
+                                            @if (def.IsLocked(channel))
+                                            {
+                                                <span class="perm-pill perm-r@((int)current)" title="@Display.PermissionLockReason(def.Key, def.Lock(channel))">
+                                                    <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /> @(current == AccessRole.None ? "–" : Display.RequiredRole(current))
+                                                </span>
+                                                <span class="perm-note">@Display.PermissionLockReason(def.Key, def.Lock(channel))</span>
+                                            }
+                                            else
+                                            {
+                                                <MudSelect T="AccessRole" Value="current" ValueChanged="@(role => Set(def.Key, channel, role))" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                                           Dense="true" Class="@($"perm-select perm-r{(int)current}{(current != def.Default(channel) ? " perm-diff" : "")}")"
+                                                           aria-label="@($"{Display.PermissionName(def.Key)}, {Display.Channel(channel)}")">
+                                                    @foreach (var role in Choices)
+                                                    {
+                                                        <MudSelectItem T="AccessRole" Value="role">@Display.RequiredRole(role)</MudSelectItem>
+                                                    }
+                                                </MudSelect>
+                                                @if (current != def.Default(channel))
+                                                {
+                                                    <span class="perm-note">@L["Default: {0}", Display.RequiredRole(def.Default(channel))]</span>
+                                                }
+                                            }
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        }
+                        @if (visible.Count == 0)
+                        {
+                            <tr><td colspan="5" class="perm-note">@L["No function matches."]</td></tr>
+                        }
+                        @if (!_onlyChanged && string.IsNullOrWhiteSpace(_search))
+                        {
+                            <tr class="perm-area"><td colspan="5">@L["Always fixed"]</td></tr>
+                            <tr>
+                                <td class="perm-cap">
+                                    <b>@L["Credentials, API tokens, settings and permissions"]</b>
+                                    <span>@L["Also notifications, plugins, the package library, agent setup and data export"]</span>
+                                </td>
+                                <td><span class="perm-note">@L["fixed"]</span></td>
+                                <td><span class="perm-pill perm-r3"><MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /> @Display.RequiredRole(AccessRole.Admin)</span></td>
+                                <td><span class="perm-pill perm-r3"><MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /> @Display.RequiredRole(AccessRole.Admin)</span></td>
+                                <td><span class="perm-pill perm-r0"><MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /> –</span><span class="perm-note">@L["Never for AI assistants."]</span></td>
+                            </tr>
+                            <tr>
+                                <td class="perm-cap">
+                                    <b>@L["Plugin actions"]</b>
+                                    <span>@L["Each plugin sets the minimum role of its actions and pages itself."]</span>
+                                </td>
+                                <td colspan="4"><span class="perm-note">@L["set by the plugin"]</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </MudPaper>
+
+        <MudPaper Outlined="true" Class="perm-preview pa-4" aria-label="@L["Preview"]">
+            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>@L["What may …"]</b></MudText>
+            <MudStack Spacing="2">
+                <MudSelect T="AccessRole" @bind-Value="_previewRole" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" aria-label="@L["Role"]">
+                    <MudSelectItem T="AccessRole" Value="AccessRole.Viewer">@L["a viewer"]</MudSelectItem>
+                    <MudSelectItem T="AccessRole" Value="AccessRole.Operator">@L["an operator"]</MudSelectItem>
+                    <MudSelectItem T="AccessRole" Value="AccessRole.Admin">@L["an administrator"]</MudSelectItem>
+                </MudSelect>
+                <MudSelect T="PermissionChannel" @bind-Value="_previewChannel" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" aria-label="@L["Channel"]">
+                    <MudSelectItem T="PermissionChannel" Value="PermissionChannel.Ui">@L["do in the web interface"]</MudSelectItem>
+                    <MudSelectItem T="PermissionChannel" Value="PermissionChannel.Api">@L["do through the API"]</MudSelectItem>
+                    <MudSelectItem T="PermissionChannel" Value="PermissionChannel.Mcp">@L["do through MCP"]</MudSelectItem>
+                </MudSelect>
+            </MudStack>
+            @{ var draft = DraftMatrix(); }
+            <ul class="perm-list" data-testid="perm-preview">
+                @foreach (var def in Permissions.All)
+                {
+                    var now = draft.Allows(def.Key, _previewChannel, _previewRole);
+                    var before = _saved.Allows(def.Key, _previewChannel, _previewRole);
+                    if (now || before)
+                    {
+                        <li class="@(now && !before ? "perm-add" : !now ? "perm-removed" : null)">@Display.PermissionName(def.Key)</li>
+                    }
+                }
+            </ul>
+            @if (_previewChannel == PermissionChannel.Mcp)
+            {
+                var nowTools = Tools(draft);
+                var beforeTools = Tools(_saved);
+                <MudText Typo="Typo.body2" Class="mt-3 mb-1"><b>@L["MCP tools of such a token"]</b></MudText>
+                <div class="perm-tools-list" data-testid="perm-tools">
+                    @foreach (var tool in beforeTools.Union(nowTools).Order(StringComparer.Ordinal))
+                    {
+                        <span class="@($"perm-tool{(nowTools.Contains(tool) && !beforeTools.Contains(tool) ? " perm-add" : !nowTools.Contains(tool) ? " perm-removed" : "")}")">@tool</span>
+                    }
+                    @if (beforeTools.Count == 0 && nowTools.Count == 0)
+                    {
+                        <span class="perm-note">@L["none"]</span>
+                    }
+                </div>
+                <MudText Typo="Typo.caption" Class="mt-1 d-block">@L["Plus the actions of plugins, which set their own minimum role."]</MudText>
+            }
+            <MudText Typo="Typo.caption" Class="mt-3 d-block">@L["Green = new through your changes, struck through = no longer."]</MudText>
+        </MudPaper>
+    </div>
+
+    @if (Changes() is { Count: > 0 } changes)
+    {
+        <div class="perm-savebar" data-testid="perm-savebar">
+            <b>@(changes.Count == 1 ? L["1 change"] : L["{0} changes", changes.Count])</b>
+            <span class="perm-savelist">@string.Join(" · ", changes.Select(Describe))</span>
+            <MudButton Variant="Variant.Text" OnClick="Discard" Disabled="_saving">@L["Discard"]</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving">@L["Save"]</MudButton>
+        </div>
+    }
+}
+
+@code {
+    private static readonly AccessRole[] Choices = [AccessRole.Viewer, AccessRole.Operator, AccessRole.Admin, AccessRole.None];
+
+    private PermissionMatrix? _saved;
+    private readonly Dictionary<(string Key, PermissionChannel Channel), AccessRole> _draft = [];
+    private string? _search;
+    private bool _onlyChanged;
+    private bool _saving;
+    private AccessRole _previewRole = AccessRole.Viewer;
+    private PermissionChannel _previewChannel = PermissionChannel.Mcp;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _saved = await PermissionService.CurrentAsync();
+        Discard();
+    }
+
+    private void Discard()
+    {
+        _draft.Clear();
+        foreach (var def in Permissions.All)
+            foreach (var channel in Permissions.Channels)
+                _draft[(def.Key, channel)] = _saved!.Required(def.Key, channel);
+    }
+
+    private AccessRole Draft(string key, PermissionChannel channel) => _draft[(key, channel)];
+
+    private void Set(string key, PermissionChannel channel, AccessRole role)
+    {
+        if (!Permissions.Get(key).IsLocked(channel))
+            _draft[(key, channel)] = role;
+    }
+
+    private void SetAll(PermissionDef def, AccessRole? role)
+    {
+        if (role is not { } value)
+            return;
+        foreach (var channel in FreeChannels(def))
+            _draft[(def.Key, channel)] = value;
+    }
+
+    private void ResetRow(PermissionDef def)
+    {
+        foreach (var channel in FreeChannels(def))
+            _draft[(def.Key, channel)] = def.Default(channel);
+    }
+
+    private void AllToDefaults()
+    {
+        foreach (var def in Permissions.All)
+            ResetRow(def);
+    }
+
+    private static IEnumerable<PermissionChannel> FreeChannels(PermissionDef def) => Permissions.Channels.Where(c => !def.IsLocked(c));
+
+    private bool DiffersFromDefault(PermissionDef def) => FreeChannels(def).Any(c => Draft(def.Key, c) != def.Default(c));
+
+    /// <summary>Öffnet die Zeile die Funktion für mehr Rollen oder Wege als die Vorgabe?</summary>
+    private bool Opens(PermissionDef def) => FreeChannels(def).Any(c => Draft(def.Key, c) is var role && role != AccessRole.None
+        && (def.Default(c) == AccessRole.None || role < def.Default(c)));
+
+    private IEnumerable<PermissionDef> Visible()
+    {
+        var search = _search?.Trim();
+        return Permissions.All.Where(def =>
+            (!_onlyChanged || DiffersFromDefault(def))
+            && (string.IsNullOrEmpty(search)
+                || $"{Display.PermissionArea(def.Area)} {Display.PermissionName(def.Key)} {Display.PermissionDescription(def.Key)} {def.Key}".Contains(search, StringComparison.CurrentCultureIgnoreCase)));
+    }
+
+    private PermissionMatrix DraftMatrix() => PermissionMatrix.Defaults.With(_draft.Where(e => !Permissions.Get(e.Key.Key).IsLocked(e.Key.Channel)));
+
+    private List<PermissionChange> Changes() => _saved is null ? [] : DraftMatrix().ChangesFrom(_saved);
+
+    private HashSet<string> Tools(PermissionMatrix matrix) =>
+        [.. Permissions.All.Where(def => matrix.Allows(def.Key, PermissionChannel.Mcp, _previewRole))
+            .SelectMany(def => Inventory.Server.Mcp.McpSetup.ToolsByPermission.GetValueOrDefault(def.Key) ?? [])];
+
+    private string Describe(PermissionChange change) =>
+        $"{Display.PermissionName(change.Key)} ({Display.ChannelShort(change.Channel)}): {Display.RequiredRole(change.From)} → {Display.RequiredRole(change.To)}";
+
+    private async Task SaveAsync()
+    {
+        if (!await Access.DemandAdminAsync())
+            return;
+        _saving = true;
+        try
+        {
+            var changes = await PermissionService.SaveAsync(_draft.Where(e => !Permissions.Get(e.Key.Key).IsLocked(e.Key.Channel)), await Audit.ActorAsync());
+            _saved = await PermissionService.CurrentAsync();
+            Discard();
+            Snackbar.Add(changes.Count == 1
+                ? L["Saved: 1 change. The API and MCP use it right away, open pages of other users after reloading."]
+                : L["Saved: {0} changes. The API and MCP use them right away, open pages of other users after reloading.", changes.Count], Severity.Success);
+        }
+        catch (ArgumentException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

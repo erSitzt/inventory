@@ -46,7 +46,7 @@ public static class ReportEndpoints
             (await reports.ComputersMissingUpdateAsync(key, ct)).Select(c => new { c.Id, c.Name, c.UpdateLastSearchUtc, c.UpdateLastInstallUtc }))
             .WithTags("Reports").WithSummary("Computers missing an update").WithDescription("key as returned by the pending updates overview.");
 
-        var saved = app.MapGroup("/api/reports/saved").WithTags("Reports").AddEndpointFilter(MapErrors).WritesRequire(AccessControl.AdminPolicy);
+        var saved = app.MapGroup("/api/reports/saved").WithTags("Reports").AddEndpointFilter(MapErrors).WritesRequire(Permissions.ReportsEdit);
 
         saved.MapPost("", async (SavedReportRequest request, SavedReportService service, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
@@ -99,7 +99,7 @@ public static class ReportEndpoints
             });
         }
 
-        var licenses = app.MapGroup("/api/licenses").WithTags("Licences").AddEndpointFilter(MapErrors).WritesRequire(AccessControl.AdminPolicy);
+        var licenses = app.MapGroup("/api/licenses").WithTags("Licences").AddEndpointFilter(MapErrors).WritesRequire(Permissions.LicensesEdit);
 
         licenses.MapGet("", async (LicenseService service, CancellationToken ct) => (await service.UsageAsync(ct)).Select(ToDto))
             .WithSummary("Licences with their usage").WithDescription("installed = computers with at least one matching program; missing > 0 means more installations than licences. programs lists the installed program names the pattern matches.");
@@ -125,7 +125,7 @@ public static class ReportEndpoints
             return Results.NoContent();
         }).WithSummary("Delete a licence");
 
-        var audit = app.MapGroup("/api/audit").WithTags("Audit log").RequireOperator();
+        var audit = app.MapGroup("/api/audit").WithTags("Audit log").RequirePermission(Permissions.AuditRead);
 
         audit.MapGet("", async (AuditService service, string? user, string? action, DateTime? from, DateTime? to, string? q, int? take, CancellationToken ct) =>
             (await service.ListAsync(Math.Clamp(take ?? 500, 1, 5000), ct, Filter(user, action, from, to, q)))

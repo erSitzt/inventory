@@ -100,7 +100,7 @@
 
     private async Task SaveAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.ReportsEdit))
             return;
         try
         {

@@ -29,7 +29,7 @@
                         <td style="text-align: right">@cluster.Hosts</td>
                         <td style="text-align: right">@cluster.WindowsVms</td>
                         <td>
-                            <AdminOnly>
+                            <Permitted Key="@Permissions.LicensesEdit">
                                 <ChildContent>
                                     <MudSelect T="string" Value="@SettingValue(cluster)" ValueChanged="@(v => SaveAsync(cluster, v))" Dense="true" Margin="Margin.Dense"
                                                Variant="Variant.Outlined" Disabled="_busy" Style="min-width: 260px">
@@ -39,7 +39,7 @@
                                     </MudSelect>
                                 </ChildContent>
                                 <Otherwise>@Reason(cluster)</Otherwise>
-                            </AdminOnly>
+                            </Permitted>
                         </td>
                         <td>@(cluster.Licensing switch { LicenseVariant.PlanVm => L["per VM"], LicenseVariant.PlanHost => L["by host cores"], _ => L["per host"] })</td>
                     </tr>
@@ -61,7 +61,7 @@
 
     private async Task SaveAsync(LicensingCluster cluster, string value)
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.LicensesEdit))
             return;
         _busy = true;
         try

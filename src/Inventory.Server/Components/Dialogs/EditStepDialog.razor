@@ -460,7 +460,7 @@
 
     private async Task SaveAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
             return;
         var codes = new List<int>();
         _step.CloseProcesses = [.. _closeProcesses.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];

@@ -20,16 +20,16 @@
     <MudTooltip Text="@L["Reset the arrangement (forget moved nodes)"]"><MudIconButton Icon="@Icons.Material.Filled.RestartAlt" aria-label="@L["Reset the arrangement (forget moved nodes)"]" OnClick="@(() => CallAsync("resetLayout"))" /></MudTooltip>
     <MudTooltip Text="@L["Expand all subnets"]"><MudIconButton Icon="@Icons.Material.Filled.UnfoldMore" aria-label="@L["Expand all subnets"]" OnClick="@(() => CallAsync("expandAll"))" /></MudTooltip>
     <MudTooltip Text="@L["Collapse everything"]"><MudIconButton Icon="@Icons.Material.Filled.UnfoldLess" aria-label="@L["Collapse everything"]" OnClick="CollapseAsync" /></MudTooltip>
-    <OperatorOnly>
+    <Permitted Key="@Permissions.NetworkScan">
         <MudTooltip Text="@L["Traceroute from the server into every known subnet: shows which routers connect the networks"]">
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Route" Disabled="_tracing" OnClick="TraceAsync">
                 @(_tracing ? L["Tracing …"] : L["Trace network paths"])
             </MudButton>
         </MudTooltip>
-    </OperatorOnly>
-    <AdminOnly>
+    </Permitted>
+    <Permitted Key="@Permissions.NetworkEdit">
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FilterAlt" OnClick="NetworksAsync">@L["Relevant networks"]</MudButton>
-    </AdminOnly>
+    </Permitted>
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Image" OnClick="@(() => CallAsync("png"))">@L["Save as PNG"]</MudButton>
 </MudStack>
 <MudText Typo="Typo.body2" Class="mb-3">@L["The subnets and the routers that connect them. Click a subnet to show its devices and computers, click its frame to fold it again; drag subnets and routers to arrange them."]</MudText>
@@ -103,7 +103,7 @@ else if (_map is not null)
     /// <summary>Gateways ohne gescanntes Gerät bekommen einen Namen, z. B. „Firewall Hauptsitz“.</summary>
     private async Task RenameAsync(string id)
     {
-        if (_map?.Nodes.FirstOrDefault(n => n.Id == id && n.Type == MapNodeType.Gateway) is not { } node || !await Access.DemandOperatorAsync())
+        if (_map?.Nodes.FirstOrDefault(n => n.Id == id && n.Type == MapNodeType.Gateway) is not { } node || !await Access.DemandAsync(Permissions.DevicesEdit))
             return;
         var parameters = new DialogParameters<NameDialog>
         {
@@ -124,7 +124,7 @@ else if (_map is not null)
 
     private async Task TraceAsync()
     {
-        if (!await Access.DemandOperatorAsync())
+        if (!await Access.DemandAsync(Permissions.NetworkScan))
             return;
         _tracing = true;
         await Audit.LogAsync(L["Network paths traced"]);
@@ -152,7 +152,7 @@ else if (_map is not null)
             return;
         _rendered = true;
         _callbacks = DotNetObjectReference.Create(new MapCallbacks(Navigation, id => InvokeAsync(() => RenameAsync(id))));
-        var operator_ = await Access.IsOperatorAsync();
+        var operator_ = await Access.CanAsync(Permissions.DevicesEdit);
         var labels = new
         {
             computers = L["{0} computers"].Value,

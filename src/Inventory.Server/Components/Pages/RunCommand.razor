@@ -1,5 +1,5 @@
 @page "/run"
-@attribute [Authorize(Policy = AccessControl.AdminPolicy)]
+@attribute [UiPermission(Permissions.RemoteCommand)]
 @implements IDisposable
 @inject ComputerService ComputerService
 @inject CredentialService CredentialService

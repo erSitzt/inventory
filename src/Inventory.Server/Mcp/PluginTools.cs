@@ -1,3 +1,4 @@
+using Inventory.Core;
 using System.ComponentModel;
 using Inventory.Server.Plugins;
 using Inventory.Server.Services;

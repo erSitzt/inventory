@@ -78,6 +78,8 @@ public static class SettingKeys
     public const string AgentPublicDownloadUntilUtc = "Agent.PublicDownloadUntilUtc";
     /// <summary>Gesetzt, sobald die Beispiel-Zeitpläne einmal angelegt wurden; gelöschte Beispiele kommen nicht wieder.</summary>
     public const string ExampleSchedulesCreated = "Examples.SchedulesCreated";
+    /// <summary>Abweichende Mindestrollen je Funktion und Weg (JSON, siehe <see cref="PermissionMatrix"/>); leer = Vorgaben.</summary>
+    public const string Permissions = "Access.Permissions";
     /// <summary>Gesetzt, sobald die Beispiel-Berichte einmal angelegt wurden.</summary>
     public const string ExampleReportsCreated = "Examples.ReportsAdded";
     /// <summary>Name der Organisation im Kopf der PDF-Berichte.</summary>

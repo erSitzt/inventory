@@ -25,15 +25,15 @@
     <MudSpacer />
     @if (Running || Waiting)
     {
-        <OperatorOnly>
+        <Permitted Key="@Permissions.DeployStart">
             <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Stop" Disabled="_cancelling" OnClick="CancelAsync">@(_cancelling ? L["Cancelling …"] : L["Cancel"])</MudButton>
-        </OperatorOnly>
+        </Permitted>
     }
     else if (FailedTargets.Count > 0 && _deployment.PackageId is not null)
     {
-        <OperatorOnly>
+        <Permitted Key="@Permissions.DeployStart">
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Replay" OnClick="RetryAsync">@L["Retry {0} failed", FailedTargets.Count]</MudButton>
-        </OperatorOnly>
+        </Permitted>
     }
 </MudStack>
 
@@ -78,11 +78,11 @@
         {
             <span>&nbsp;@L["{0} computers of the pilot group are not finished yet.", pilot.Pending]</span>
         }
-        <OperatorOnly>
+        <Permitted Key="@Permissions.DeployStart">
             <div class="mt-2">
                 <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="Running" OnClick="ReleaseAsync">@L["Start the remaining computers now"]</MudButton>
             </div>
-        </OperatorOnly>
+        </Permitted>
     </MudAlert>
 }
 
@@ -115,7 +115,7 @@
                     {
                         <MudText Typo="Typo.caption" Color="Color.Error">@target.Error</MudText>
                     }
-                    @if (_operator && target.ComputerId is not null && target.StartedUtc is not null)
+                    @if (_canEvents && target.ComputerId is not null && target.StartedUtc is not null)
                     {
                         <MudSpacer />
                         <MudTooltip Text="@L["Event logs of this computer during the installation"]">
@@ -164,7 +164,7 @@
     }
 </MudExpansionPanels>
 </MudTabPanel>
-@if (_operator)
+@if (_canEvents)
 {
     <MudTabPanel Text="@L["Events"]">
         <DeploymentEvents Deployment="_deployment" State="_events" />
@@ -185,7 +185,7 @@
     private List<DeploymentTarget> FailedTargets =>
         _deployment!.Targets.Where(t => t.Status is TargetStatus.Failed or TargetStatus.Cancelled && t.ComputerId is not null).ToList();
 
-    private bool _operator;
+    private bool _canEvents;
     private readonly DeploymentEventsState _events = new();
 
     /// <summary>Ereignisse eines Zielrechners im Zeitraum seiner Installation, nach dessen Uhr, mit fünf Minuten davor und danach.</summary>
@@ -200,7 +200,7 @@
     protected override async Task OnInitializedAsync()
     {
         DeploymentService.Changed += OnChanged;
-        _operator = await Access.IsOperatorAsync();
+        _canEvents = await Access.CanAsync(Permissions.EventsRead);
     }
 
     protected override async Task OnParametersSetAsync()
@@ -256,7 +256,7 @@
 
     /// <summary>Ein beschränkter Operator steuert nur Deployments, deren Rechner alle in seinem Bereich liegen.</summary>
     private Task<bool> DemandDeploymentAsync(IEnumerable<DeploymentTarget> targets) =>
-        Access.DemandComputersAsync(targets.Where(t => t.ComputerId is not null).Select(t => t.ComputerId!.Value),
+        Access.DemandComputersAsync(Permissions.DeployStart, targets.Where(t => t.ComputerId is not null).Select(t => t.ComputerId!.Value),
             id => _deployment!.Targets.FirstOrDefault(t => t.ComputerId == id)?.ComputerName ?? $"#{id}");
 
     private async Task RetryAsync()
@@ -266,7 +266,7 @@
         try
         {
             var retry = await DeploymentService.StartAsync(_deployment!.PackageId!.Value, FailedTargets.Select(t => t.ComputerId!.Value), new DeploymentOptions(_deployment.ScanAfter, _deployment.RetryOffline, _deployment.RespectMaintenanceWindow,
-                    _deployment.MaxFailures, _deployment.MaxFailurePercent, _deployment.MaxParallel) { RequireApproved = !await Access.IsAdminAsync(), Wake = _deployment.WakeTargets });
+                    _deployment.MaxFailures, _deployment.MaxFailurePercent, _deployment.MaxParallel) { RequireApproved = !await Access.CanAsync(Permissions.PackagesApprove), Wake = _deployment.WakeTargets });
             await Audit.LogAsync(L["Deployment retried"], L["#{0} {1} on {2}", retry.Id, retry.PackageName, string.Join(", ", retry.Targets.Select(t => t.ComputerName))]);
             Navigation.NavigateTo($"deployments/{retry.Id}");
         }

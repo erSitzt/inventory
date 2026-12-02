@@ -71,7 +71,7 @@
 
     private async Task SaveAsync()
     {
-        if (!await Access.DemandAdminAsync())
+        if (!await Access.DemandAsync(Permissions.NetworkEdit))
             return;
         // null = unverändert, "" = allgemeine Communities.
         var communities = _resetCommunities ? "" : string.IsNullOrWhiteSpace(_communities) ? (_hasOwn ? null : "") : _communities;
