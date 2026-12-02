@@ -8,6 +8,7 @@
 @inject Display Display
 @inject BrowserTime BrowserTime
 @inject IStringLocalizer<SharedResource> L
+@inject NavigationManager Navigation
 
 <PageTitle>@L["Audit log"] – Inventory</PageTitle>
 
@@ -115,15 +116,51 @@
         }
     }
 
-    protected override async Task OnInitializedAsync()
+    /// <summary>Die Eingrenzung steht in der Adresse (Zurück, Aktualisieren, Links); Zeitraum als Kalendertage yyyy-MM-dd.</summary>
+    [SupplyParameterFromQuery(Name = "user")] public string? UserQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "action")] public string? ActionQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public string? SearchQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "from")] public string? FromQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? ToQuery { get; set; }
+
+    private const string DayFormat = "yyyy-MM-dd";
+    private QueryState? _url;
+    private QueryState Url => _url ??= new(Navigation);
+    private bool _loadedOnce;
+
+    protected override async Task OnInitializedAsync() => _latest = await AuditService.LatestIdAsync();
+
+    protected override async Task OnParametersSetAsync()
     {
-        _latest = await AuditService.LatestIdAsync();
-        await LoadAsync();
+        var before = (_user, _action, _search, _range?.Start, _range?.End);
+        if (!Url.IsEcho("user", UserQuery))
+            _user = UserQuery;
+        if (!Url.IsEcho("action", ActionQuery))
+            _action = ActionQuery;
+        if (!Url.IsEcho("q", SearchQuery))
+            _search = SearchQuery;
+        if (!Url.IsEcho("from", FromQuery) || !Url.IsEcho("to", ToQuery))
+        {
+            var from = Day(FromQuery);
+            var to = Day(ToQuery);
+            _range = from is null && to is null ? null : new DateRange(from, to);
+        }
+        if (!_loadedOnce || before != (_user, _action, _search, _range?.Start, _range?.End))
+        {
+            _loadedOnce = true;
+            await LoadAsync();
+        }
     }
+
+    private static DateTime? Day(string? value) =>
+        DateTime.TryParseExact(value, DayFormat, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day) ? day : null;
 
     private async Task SetAsync(Action change)
     {
         change();
+        Url.Replace(("user", _user), ("action", _action), ("q", _search),
+            ("from", _range?.Start?.ToString(DayFormat, System.Globalization.CultureInfo.InvariantCulture)),
+            ("to", _range?.End?.ToString(DayFormat, System.Globalization.CultureInfo.InvariantCulture)));
         await LoadAsync();
     }
 

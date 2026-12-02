@@ -1,13 +1,14 @@
 @page "/changes"
 @inject InventoryStore Store
 @inject IStringLocalizer<SharedResource> L
+@inject NavigationManager Navigation
 
 <PageTitle>@L["Changes"] – Inventory</PageTitle>
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
     <MudText Typo="Typo.h5">@L["Changes"]</MudText>
     <MudSpacer />
-    <MudTextField @bind-Value="_search" Placeholder="@L["Computer, program, user …"]" Adornment="Adornment.Start" Immediate="true"
+    <MudTextField T="string" Value="_search" ValueChanged="SearchChanged" Placeholder="@L["Computer, program, user …"]" Adornment="Adornment.Start" Immediate="true"
                   AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 320px" />
 </MudStack>
 
@@ -32,6 +33,24 @@ else
     private string _search = "";
 
     private long _latest;
+
+    /// <summary>Die Suche steht in der Adresse (Zurück, Aktualisieren, Links).</summary>
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+
+    private QueryState? _url;
+    private QueryState Url => _url ??= new(Navigation);
+
+    protected override void OnParametersSet()
+    {
+        if (!Url.IsEcho("q", Q))
+            _search = Q ?? "";
+    }
+
+    private void SearchChanged(string? value)
+    {
+        _search = value ?? "";
+        Url.Replace(("q", _search));
+    }
 
     protected override async Task OnInitializedAsync()
     {

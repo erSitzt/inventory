@@ -96,8 +96,8 @@
     <MudProgressLinear Color="Color.Info" Value="@(100d * _deployment.Targets.Count(t => t.FinishedUtc is not null) / _deployment.Targets.Count)" Class="mb-4" />
 }
 
-<MudTabs Outlined="true" Border="true" TabPanelsClass="pt-4" ApplyEffectsToContainer="true">
-<MudTabPanel Text="@($"{L["Target computers"]} ({_deployment.Targets.Count})")">
+<MudTabs @ref="_tabs" Outlined="true" Border="true" TabPanelsClass="pt-4" ApplyEffectsToContainer="true" ActivePanelIndexChanged="@(i => TabState.Changed(i))">
+<MudTabPanel ID="@("targets")" Text="@($"{L["Target computers"]} ({_deployment.Targets.Count})")">
 <MudExpansionPanels MultiExpansion="true" Outlined="true" Elevation="0">
     @foreach (var target in _deployment.Targets)
     {
@@ -166,7 +166,7 @@
 </MudTabPanel>
 @if (_canEvents)
 {
-    <MudTabPanel Text="@L["Events"]">
+    <MudTabPanel ID="@("events")" Text="@L["Events"]">
         <DeploymentEvents Deployment="_deployment" State="_events" />
     </MudTabPanel>
 }
@@ -174,6 +174,15 @@
 
 @code {
     [Parameter] public int Id { get; set; }
+    /// <summary>Der gezeigte Reiter ("events"); steht in der Adresse, damit Zurück und Aktualisieren ihn behalten.</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+
+    private MudTabs? _tabs;
+    private QueryState? _url;
+    private QueryState Url => _url ??= new(Navigation);
+    private UrlTabs? _tabState;
+    private UrlTabs TabState => _tabState ??= new(Url, "targets");
+    private int? _loadedId;
 
     private Deployment? _deployment;
     private bool _loaded;
@@ -203,8 +212,22 @@
         _canEvents = await Access.CanAsync(Permissions.EventsRead);
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        TabState.Tabs = _tabs;
+        await TabState.ApplyAsync();
+    }
+
     protected override async Task OnParametersSetAsync()
     {
+        // Nur ein anderes Deployment lädt neu; ein anderer Reiter in der Adresse wird nur gewählt.
+        if (_loadedId == Id)
+        {
+            TabState.FromUrl(Tab);
+            return;
+        }
+        _loadedId = Id;
+        TabState.Reset(Tab);
         _deployment = await DeploymentService.GetAsync(Id);
         _loaded = true;
         // Die Live-Ausgabe ändert sich zeilenweise ohne eigenes Ereignis; solange etwas läuft, regelmäßig neu zeichnen.

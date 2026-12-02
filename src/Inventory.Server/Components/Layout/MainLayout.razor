@@ -39,7 +39,7 @@
             <MudMenu Icon="@Icons.Material.Filled.Translate" Color="Color.Inherit" AriaLabel="@L["Language"]" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
                 @foreach (var (code, name) in AvailableLanguages)
                 {
-                    <MudMenuItem Disabled="@(code == System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)" OnClick="@(() => Navigation.NavigateTo($"language/{code}", forceLoad: true))">@name</MudMenuItem>
+                    <MudMenuItem Disabled="@(code == System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)" OnClick="@(() => Navigation.NavigateTo($"language/{code}", forceLoad: true, replace: true))">@name</MudMenuItem>
                 }
             </MudMenu>
         }

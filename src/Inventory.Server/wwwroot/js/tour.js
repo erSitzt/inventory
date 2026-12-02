@@ -19,6 +19,8 @@ window.inventoryTour = (() => {
     }
 
     function key(e) {
+        // Alt+Pfeil (Zurück/Vor im Browser) und andere Tastenkürzel gehören dem Browser.
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
         if (e.key === 'Escape') { e.preventDefault(); close(false); }
         else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); go(1); }
         else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }

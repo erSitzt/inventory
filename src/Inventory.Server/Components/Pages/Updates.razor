@@ -8,13 +8,14 @@
 @inject Auditor Audit
 @inject Access Access
 @inject ISnackbar Snackbar
+@inject NavigationManager Navigation
 
 <PageTitle>@L["Updates"] – Inventory</PageTitle>
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4" Wrap="Wrap.Wrap">
     <MudText Typo="Typo.h5">@L["Updates"]</MudText>
     <MudSpacer />
-    <MudTextField @bind-Value="_search" Placeholder="@L["Search KB number, title or computer"]" Adornment="Adornment.Start" Immediate="true"
+    <MudTextField T="string" Value="_search" ValueChanged="SearchChanged" Placeholder="@L["Search KB number, title or computer"]" Adornment="Adornment.Start" Immediate="true"
                   AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 320px" />
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" Href="api/reports/updates.csv" Target="_blank">@L["Pending updates (CSV)"]</MudButton>
 </MudStack>
@@ -26,8 +27,8 @@
         @L["The numbers reflect each computer's last own update search at the time of its last scan; a scan does not trigger a search."]
     </MudText>
 
-    <MudTabs Outlined="true" Border="true" TabPanelsClass="pt-4" ApplyEffectsToContainer="true">
-        <MudTabPanel Text="@($"{L["By update"]} ({_report.Updates.Count})")">
+    <MudTabs @ref="_tabs" Outlined="true" Border="true" TabPanelsClass="pt-4" ApplyEffectsToContainer="true" ActivePanelIndexChanged="@(i => TabState.Changed(i))">
+        <MudTabPanel ID="@("updates")" Text="@($"{L["By update"]} ({_report.Updates.Count})")">
             <MudGrid>
                 <MudItem xs="12" lg="@(_selected is null ? 12 : 8)">
                     <MudDataGrid T="PendingUpdateSummary" Items="_report.Updates" Dense="true" Hover="true" SortMode="SortMode.Single" RowsPerPage="50"
@@ -74,7 +75,7 @@
                                     <MudText Typo="Typo.body2">@_selected.Title</MudText>
                                     <MudText Typo="Typo.body2">@L["Missing on {0} computers", _computers.Count]</MudText>
                                 </div>
-                                <MudTooltip Text="@L["Close"]"><MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="@L["Close"]" OnClick="@(() => _selected = null)" /></MudTooltip>
+                                <MudTooltip Text="@L["Close"]"><MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="@L["Close"]" OnClick="CloseSelected" /></MudTooltip>
                             </MudStack>
                             @if (_selected.KbIds is not null)
                             {
@@ -93,7 +94,7 @@
                 }
             </MudGrid>
         </MudTabPanel>
-        <MudTabPanel Text="@($"{L["By computer"]} ({_report.Computers.Count})")">
+        <MudTabPanel ID="@("computers")" Text="@($"{L["By computer"]} ({_report.Computers.Count})")">
             <MudDataGrid T="Computer" Items="_report.Computers" Dense="true" Hover="true" SortMode="SortMode.Single" RowsPerPage="50"
                          QuickFilter="@(c => Matches(c.Name))">
                 <Columns>
@@ -126,7 +127,7 @@
         </MudTabPanel>
         @if (_policies is not null)
         {
-            <MudTabPanel Text="@($"{L["Policies"]} ({_policies.Policies.Count})")">
+            <MudTabPanel ID="@("policies")" Text="@($"{L["Policies"]} ({_policies.Policies.Count})")">
                 <MudText Typo="Typo.body2" Class="mb-3">
                     @L["Computers with the same Windows Update policy: the same values from the same GPOs or from Intune."]
                     @if (_policies.ComputersWithConflicts > 0)
@@ -198,8 +199,17 @@
 }
 
 @code {
-    /// <summary>Vorbelegung der Suche, z. B. aus dem Link einer KB-Nummer auf der Rechnerseite.</summary>
+    /// <summary>Die Suche, z. B. aus dem Link einer KB-Nummer auf der Rechnerseite; jede Änderung steht wieder in der Adresse.</summary>
     [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+    /// <summary>Das gewählte Update (sein Schlüssel) und der Reiter, beide in der Adresse für Zurück und Aktualisieren.</summary>
+    [SupplyParameterFromQuery(Name = "kb")] public string? Kb { get; set; }
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+
+    private MudTabs? _tabs;
+    private QueryState? _url;
+    private QueryState Url => _url ??= new(Navigation);
+    private UrlTabs? _tabState;
+    private UrlTabs TabState => _tabState ??= new(Url, "updates");
 
     private PatchCompliance? _report;
     private UpdatePolicyOverview? _policies;
@@ -211,10 +221,40 @@
     {
         _report = await Reports.PatchComplianceAsync();
         _policies = await PolicyOverview.OverviewAsync();
-        _search = Query ?? "";
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        TabState.FromUrl(Tab);
+        var searchFromUrl = !Url.IsEcho("q", Query);
+        if (searchFromUrl)
+            _search = Query ?? "";
+        if (_report is null || Url.IsEcho("kb", Kb))
+            return;
         // Führt die Suche auf genau ein Update, zeigt die Seite gleich dessen Rechner.
-        if (Query is not null && _report.Updates.FirstOrDefault(u => string.Equals(u.Key, Query, StringComparison.OrdinalIgnoreCase)) is { } match)
-            await SelectAsync(match);
+        var key = Kb ?? (searchFromUrl ? Query : null);
+        if (key is not null && _report.Updates.FirstOrDefault(u => string.Equals(u.Key, key, StringComparison.OrdinalIgnoreCase)) is { } match)
+            await LoadSelectedAsync(match);
+        else if (Kb is null && _selected is not null && searchFromUrl)
+            _selected = null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        TabState.Tabs = _tabs;
+        await TabState.ApplyAsync();
+    }
+
+    private void SearchChanged(string? value)
+    {
+        _search = value ?? "";
+        Url.Replace(("q", _search));
+    }
+
+    private void CloseSelected()
+    {
+        _selected = null;
+        Url.Replace(("kb", null));
     }
 
     /// <summary>Legt bei Bedarf das Paket für genau dieses Update an und öffnet den Deploy-Dialog mit den betroffenen Rechnern.</summary>
@@ -259,6 +299,12 @@
         string.IsNullOrWhiteSpace(_search) || values.Any(v => v?.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase) == true);
 
     private async Task SelectAsync(PendingUpdateSummary update)
+    {
+        await LoadSelectedAsync(update);
+        Url.Replace(("kb", update.Key));
+    }
+
+    private async Task LoadSelectedAsync(PendingUpdateSummary update)
     {
         _selected = update;
         _computers = await Reports.ComputersMissingUpdateAsync(update.Key);

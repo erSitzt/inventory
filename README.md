@@ -51,7 +51,10 @@ regular heartbeat (computers with name anomalies are skipped).
 
 Filters combine: pick a collection, any number of conditions (online, updates pending, firewall off, with agent …) that a
 computer must all meet, one or more device types, and add a search term on top. The choice is part of the address
-(`computers?collection=3&filter=online,updates&type=laptop`), so a view can be bookmarked or shared.
+(`computers?collection=3&filter=online,updates&type=laptop&q=pc-01`), so a view can be bookmarked or shared.
+The same holds across the interface: tabs, searches, filters and the selected entry are kept in the address (e.g.
+`computers/12?tab=software&q=office`, `updates?kb=KB5034441`, `audit?user=admin&from=2026-11-01`). Reloading the page
+keeps the view, and *Back* returns to the previous page instead of stepping through every tab or keystroke.
 
 ### Inventory per computer
 

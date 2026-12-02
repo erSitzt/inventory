@@ -8,6 +8,7 @@
 @inject Display Display
 @inject IStringLocalizer<SharedResource> L
 @inject Access Access
+@inject NavigationManager Navigation
 
 <PageTitle>@L["Devices"] – Inventory</PageTitle>
 
@@ -31,11 +32,11 @@
     </MudPaper>
 }
 
-<MudTabs Elevation="0" Outlined="true" Rounded="true" PanelClass="pa-3" @bind-ActivePanelIndex="_tab">
+<MudTabs Elevation="0" Outlined="true" Rounded="true" PanelClass="pa-3" ActivePanelIndex="_tab" ActivePanelIndexChanged="TabChanged">
     <MudTabPanel Text="@L["Devices ({0})", _devices.Count]">
         @if (_devices.Count > 0)
         {
-            <MudChipSet T="DeviceKind?" @bind-SelectedValue="_kind" SelectionMode="SelectionMode.ToggleSelection" Class="mb-2">
+            <MudChipSet T="DeviceKind?" SelectedValue="_kind" SelectedValueChanged="KindChanged" SelectionMode="SelectionMode.ToggleSelection" Class="mb-2">
                 @foreach (var group in _devices.GroupBy(d => d.Kind).OrderByDescending(g => g.Count()))
                 {
                     <MudChip T="DeviceKind?" Value="@group.Key" Icon="@Display.DeviceIcon(group.Key)" Size="Size.Small" Variant="Variant.Outlined">@Display.DeviceKind(group.Key): @group.Count()</MudChip>
@@ -51,7 +52,7 @@
         <MudDataGrid T="NetworkDevice" Items="@Filtered" Dense="true" Hover="true" SortMode="SortMode.Single" QuickFilter="QuickFilter" Filterable="false"
                      MultiSelection="true" @bind-SelectedItems="_selected">
             <ToolBarContent>
-                <MudTextField @bind-Value="_search" Placeholder="@L["Search name, address, model, manufacturer …"]" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                <MudTextField T="string" Value="_search" ValueChanged="SearchChanged" Placeholder="@L["Search name, address, model, manufacturer …"]" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                               Immediate="true" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 420px" />
                 <MudSpacer />
                 <Permitted Key="@Permissions.ComputersEdit">
@@ -179,6 +180,45 @@
     private bool _adopting;
     private string? _search;
     private int _tab;
+    private QueryState? _url;
+    private QueryState Url => _url ??= new(Navigation);
+
+    /// <summary>Reiter ("ranges"), Geräteart und Suche stehen in der Adresse; so bleiben sie bei Zurück und Aktualisieren erhalten.</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+    [SupplyParameterFromQuery(Name = "kind")] public string? Kind { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+
+    /// <summary>Die Geräteart in der Adresse; "uninventoried" steht für den Filter „Nicht inventarisiert“.</summary>
+    private const string Uninventoried = "uninventoried";
+
+    protected override void OnParametersSet()
+    {
+        if (!Url.IsEcho("tab", Tab))
+            _tab = Tab == "ranges" || Tab is null && _ranges.Count == 0 ? 1 : 0;
+        if (!Url.IsEcho("kind", Kind))
+            _kind = Kind == Uninventoried ? (DeviceKind)(-1) : Enum.TryParse<DeviceKind>(Kind, true, out var kind) ? kind : null;
+        if (!Url.IsEcho("q", Q))
+            _search = Q;
+    }
+
+    private void TabChanged(int index)
+    {
+        _tab = index;
+        // Ohne Bereiche zeigt die Seite sonst die Bereiche: dann steht auch die Geräteliste ausdrücklich in der Adresse.
+        Url.Replace(("tab", index == 1 ? "ranges" : _ranges.Count == 0 ? "devices" : null));
+    }
+
+    private void KindChanged(DeviceKind? kind)
+    {
+        _kind = kind;
+        Url.Replace(("kind", kind switch { null => null, (DeviceKind)(-1) => Uninventoried, { } k => k.ToString().ToLowerInvariant() }));
+    }
+
+    private void SearchChanged(string? value)
+    {
+        _search = value;
+        Url.Replace(("q", value));
+    }
 
     private IEnumerable<NetworkDevice> Filtered => _kind switch
     {
@@ -251,7 +291,8 @@
         _devices = await DeviceService.ListAsync();
         _ranges = await DeviceService.ListRangesAsync();
         _customCommunities = await DeviceService.HasDefaultCommunitiesAsync();
-        if (_ranges.Count == 0)
+        // Ohne Bereiche gibt es nichts zu sehen: gleich dorthin, wo man einen anlegt (außer die Adresse sagt etwas anderes).
+        if (_ranges.Count == 0 && Tab is null)
             _tab = 1;
     }
 

@@ -78,6 +78,13 @@ else if (_map is not null)
     [SupplyParameterFromQuery] public string? Focus { get; set; }
     /// <summary>Adresse des fokussierten Geräts, falls es in einem anderen Knoten aufgeht (zusammengefasster Router).</summary>
     [SupplyParameterFromQuery] public string? Ip { get; set; }
+    /// <summary>Gewähltes Subnetz und Suche stehen in der Adresse (Zurück, Aktualisieren, Links).</summary>
+    [SupplyParameterFromQuery(Name = "subnet")] public string? Subnet { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+
+    private QueryState? _url;
+    private QueryState Url => _url ??= new(Navigation);
+    private string? _focused;
 
     private ElementReference _element;
     private Inventory.Core.NetworkMap? _map;
@@ -139,6 +146,28 @@ else if (_map is not null)
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Url.IsEcho("subnet", Subnet) && Subnet != _subnet)
+        {
+            _subnet = Subnet;
+            if (_rendered)
+                await JS.InvokeVoidAsync("inventoryMap.setSubnet", _subnet);
+        }
+        if (!Url.IsEcho("q", Q) && Q != _search)
+        {
+            _search = Q;
+            if (_rendered)
+                await JS.InvokeVoidAsync("inventoryMap.search", _search ?? "");
+        }
+        // Ein neuer Fokus (Link auf ein anderes Gerät, Zurück) bei schon gezeichneter Karte.
+        if (_rendered && !string.IsNullOrEmpty(Focus) && Focus != _focused)
+        {
+            _focused = Focus;
+            await JS.InvokeVoidAsync("inventoryMap.focus", Focus, Ip);
+        }
+    }
+
     private async Task LoadAsync()
     {
         _map = await MapService.BuildAsync(await Access.AllowedComputersForDisplayAsync());
@@ -173,8 +202,16 @@ else if (_map is not null)
             rename = operator_ ? L["Click to rename"].Value : null,
         };
         await JS.InvokeVoidAsync("inventoryMap.render", _element, _map, NodeIcons(), labels, _callbacks, "lib/cytoscape/cytoscape.min.js");
+        // Subnetz und Suche aus der Adresse erst auf die gezeichnete Karte anwenden.
+        if (!string.IsNullOrEmpty(_subnet))
+            await JS.InvokeVoidAsync("inventoryMap.setSubnet", _subnet);
+        if (!string.IsNullOrEmpty(_search))
+            await JS.InvokeVoidAsync("inventoryMap.search", _search);
         if (!string.IsNullOrEmpty(Focus))
+        {
+            _focused = Focus;
             await JS.InvokeVoidAsync("inventoryMap.focus", Focus, Ip);
+        }
     }
 
     /// <summary>Symbole (MudBlazor-Pfade) je Geräteart und Rechnerrolle: als weiße SVG-Daten für die Knoten und roh für die Symbolleiste der Subnetze.</summary>
@@ -205,6 +242,7 @@ else if (_map is not null)
     private async Task SearchAsync(string? text)
     {
         _search = text;
+        Url.Replace(("q", text));
         if (_rendered)
             await JS.InvokeVoidAsync("inventoryMap.search", text ?? "");
     }
@@ -212,6 +250,7 @@ else if (_map is not null)
     private async Task SubnetAsync(string? subnet)
     {
         _subnet = subnet;
+        Url.Replace(("subnet", subnet));
         if (_rendered)
             await JS.InvokeVoidAsync("inventoryMap.setSubnet", subnet);
     }

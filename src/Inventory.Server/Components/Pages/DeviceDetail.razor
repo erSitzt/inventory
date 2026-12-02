@@ -232,7 +232,8 @@
             return;
         await DeviceService.DeleteAsync(_device.Id);
         await Audit.LogAsync(L["Device deleted"], $"{_device.DisplayName} ({_device.IpAddress})");
-        Navigation.NavigateTo("devices");
+        // Die Seite des gelöschten Geräts gibt es nicht mehr: Zurück soll nicht auf sie führen.
+        Navigation.NavigateTo("devices", replace: true);
     }
 
     private static RenderFragment Row(string label, string? value) => @<tr>

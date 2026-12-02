@@ -10,6 +10,7 @@
 @inject ISnackbar Snackbar
 @inject Display Display
 @inject IStringLocalizer<SharedResource> L
+@inject NavigationManager Navigation
 
 <PageTitle>@L["Search log files"] – Inventory</PageTitle>
 
@@ -204,7 +205,48 @@ else if (_results.Count > 0)
         _collections = await Collections.ListAsync();
         _deployments = [.. (await Deployments.ListAsync(50))];
         _computers = [.. (await ComputerService.ListAsync()).Where(c => !c.IsMac)];
+        FromUrl();
     }
+
+    // Die Suche steht nach dem Start in der Adresse: Aktualisieren, Zurück und ein geteilter Link füllen das Formular wieder;
+    // gestartet wird sie nicht von selbst, denn sie läuft auf den Rechnern.
+    [SupplyParameterFromQuery(Name = "source")] public int? SourceQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "mode")] public string? ModeQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "collection")] public int? CollectionQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "deployment")] public int? DeploymentQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "ids")] public string? IdsQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public string? PatternQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "regex")] public bool? RegexQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "hours")] public int? HoursQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "context")] public int? ContextQuery { get; set; }
+
+    private QueryState? _url;
+    private QueryState Url => _url ??= new(Navigation);
+
+    private void FromUrl()
+    {
+        if (SourceQuery is { } source && _sources.Any(s => s.Id == source))
+            _sourceId = source;
+        if (Enum.TryParse<TargetMode>(ModeQuery, true, out var mode) && Enum.IsDefined(mode))
+            _mode = mode;
+        _collectionId = CollectionQuery ?? _collectionId;
+        _deploymentId = DeploymentQuery ?? _deploymentId;
+        if (IdsQuery is not null)
+            _picked = [.. IdsQuery.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => int.TryParse(s, out var id) ? id : 0).Where(id => id > 0)];
+        if (PatternQuery is not null)
+            _pattern = PatternQuery;
+        _regex = RegexQuery ?? _regex;
+        if (HoursQuery is { } hours)
+            _hours = hours > 0 ? hours : null;
+        _context = ContextQuery ?? _context;
+    }
+
+    private void ToUrl() => Url.Replace(
+        ("source", _sourceId), ("mode", _mode.ToString().ToLowerInvariant()),
+        ("collection", _mode == TargetMode.Collection ? _collectionId : null),
+        ("deployment", _mode == TargetMode.Deployment ? _deploymentId : null),
+        ("ids", _mode == TargetMode.Pick && _picked.Count > 0 ? string.Join(",", _picked.Order()) : null),
+        ("q", _pattern), ("regex", _regex), ("hours", _hours ?? 0), ("context", _context));
 
     /// <summary>Die Zeilen eines Rechners; mit gewählter Gruppe nur deren Treffer samt Kontext.</summary>
     private List<LogViewLine> Shown(Result result)
@@ -279,6 +321,7 @@ else if (_results.Count > 0)
         if (!await Access.DemandComputersAsync(Permissions.LogsRead, targets.Select(t => t.Id), id => _computers.FirstOrDefault(c => c.Id == id)?.Name ?? $"#{id}"))
             return;
         var names = await ComputerService.NamesAsync(targets.Select(t => t.Id));
+        ToUrl();
         _running = true;
         _searched = targets.Count;
         _group = null;

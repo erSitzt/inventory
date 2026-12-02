@@ -51,8 +51,10 @@ ausgenommen).
 
 Filter lassen sich kombinieren: eine Sammlung, beliebig viele Bedingungen (online, Updates ausstehend, Firewall aus …),
 die ein Rechner alle erfüllen muss, ein oder mehrere Gerätetypen und dazu ein Suchbegriff. Die Auswahl steht in der
-Adresse (`computers?collection=3&filter=online,updates&type=laptop`); eine Ansicht lässt sich so als Lesezeichen
-speichern oder weitergeben.
+Adresse (`computers?collection=3&filter=online,updates&type=laptop&q=pc-01`); eine Ansicht lässt sich so als Lesezeichen
+speichern oder weitergeben. Das gilt in der ganzen Oberfläche: Reiter, Suche, Filter und der gewählte Eintrag stehen in
+der Adresse (z. B. `computers/12?tab=software&q=office`, `updates?kb=KB5034441`, `audit?user=admin&from=2026-11-01`).
+Aktualisieren behält die Ansicht, und *Zurück* führt zur vorigen Seite statt durch jeden Reiterwechsel oder Buchstaben.
 
 ### Inventar je Rechner
 

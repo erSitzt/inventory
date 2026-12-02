@@ -7,6 +7,7 @@
 @inject IStringLocalizer<SharedResource> L
 @inject Display Display
 @inject Access Access
+@inject NavigationManager Navigation
 
 <PageTitle>@L["Microsoft licensing"] – Inventory</PageTitle>
 
@@ -32,8 +33,8 @@ else
             Display.LocalTime(_overview.CalculatedUtc), _overview.SoftwareAssurance ? L["yes"] : L["no"]]
     </MudText>
 
-    <MudTabs Elevation="0" Outlined="true" PanelClass="pt-3" @bind-ActivePanelIndex="_tab">
-        <MudTabPanel Text="@L["Overview"]">
+    <MudTabs @ref="_tabs" Elevation="0" Outlined="true" PanelClass="pt-3" ActivePanelIndexChanged="@(i => TabState.Changed(i))">
+        <MudTabPanel ID="@("overview")" Text="@L["Overview"]">
             @{ var shown = _overview.Balances.Where(b => b.Need is not null || b.Stock > 0).ToList(); }
             <MudSimpleTable Dense="true" Outlined="true" Elevation="0">
                 <thead>
@@ -94,13 +95,13 @@ else
             }
         </MudTabPanel>
 
-        <MudTabPanel Text="@($"Windows Server ({_overview.WindowsServer.Hosts.Count(h => h.Chosen is not null)})")">
+        <MudTabPanel ID="@("windows-server")" Text="@($"Windows Server ({_overview.WindowsServer.Hosts.Count(h => h.Chosen is not null)})")">
             <LicensingClusters Overview="_overview" Changed="LoadAsync" />
             <LicensingHostGrid Items="_overview.WindowsServer.Hosts" HostTitle="@L["Host"]" VmTitle="@L["Windows Server VMs"]" EmptyLabel="@L["no Windows Server"]"
                                EmptyText="@L["No servers found. Scan the servers with the current runner and set up the vCenter if you use VMware."]" />
         </MudTabPanel>
 
-        <MudTabPanel Text="@($"SQL Server ({_overview.SqlServer.Entries.Count})")">
+        <MudTabPanel ID="@("sql-server")" Text="@($"SQL Server ({_overview.SqlServer.Entries.Count})")">
             <MudText Typo="Typo.body2" Class="mb-2">
                 @L["Physical SQL servers are licensed per core; SQL VMs per VM or by licensing the whole host. Software Assurance for SQL Server: {0}.", _overview.SqlSoftwareAssurance ? L["yes"] : L["no"]]
             </MudText>
@@ -116,11 +117,11 @@ else
             }
         </MudTabPanel>
 
-        <MudTabPanel Text="@L["How it is calculated"]">
+        <MudTabPanel ID="@("calculation")" Text="@L["How it is calculated"]">
             <LicensingExplanation Overview="_overview" />
         </MudTabPanel>
 
-        <MudTabPanel Text="@($"{L["Stock"]} ({_entitlements.Count})")">
+        <MudTabPanel ID="@("stock")" Text="@($"{L["Stock"]} ({_entitlements.Count})")">
             <Permitted Key="@Permissions.LicensesEdit">
                 <MudStack Row="true" Spacing="2" Class="mb-2">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditAsync(null))">@L["Add"]</MudButton>
@@ -157,7 +158,7 @@ else
             </MudDataGrid>
         </MudTabPanel>
 
-        <MudTabPanel Text="@($"{L["Data gaps"]} ({_overview.Gaps.Count})")">
+        <MudTabPanel ID="@("gaps")" Text="@($"{L["Data gaps"]} ({_overview.Gaps.Count})")">
             @if (_overview.Gaps.Count == 0)
             {
                 <MudText Typo="Typo.body2">@L["No gaps: every server and virtual machine could be placed."]</MudText>
@@ -173,7 +174,7 @@ else
         </MudTabPanel>
 
         <Permitted Key="@Permissions.LicensesEdit">
-            <MudTabPanel Text="@L["Prices and rules"]">
+            <MudTabPanel ID="@("prices")" Text="@L["Prices and rules"]">
                 <MudStack Spacing="3" Style="max-width: 640px">
                     <MudText Typo="Typo.body2">@L["Prices per 2-core pack (server licence and CAL: per licence) decide which variant is cheaper. Empty = the list price from the rules files is used as a reference."]</MudText>
                     @foreach (var product in new[] { MicrosoftRules.WindowsServerStandard, MicrosoftRules.WindowsServerDatacenter, MicrosoftRules.WindowsServerPerVm,
@@ -198,7 +199,22 @@ else
     private List<LicenseEntitlement> _entitlements = [];
     private Dictionary<string, decimal?> _prices = [];
     private bool _clusterWide = true;
-    private int _tab;
+    private MudTabs? _tabs;
+    private QueryState? _url;
+    private QueryState Url => _url ??= new(Navigation);
+    private UrlTabs? _tabState;
+    private UrlTabs TabState => _tabState ??= new(Url, "overview");
+
+    /// <summary>Der gezeigte Reiter; steht in der Adresse, damit Zurück und Aktualisieren ihn behalten.</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+
+    protected override void OnParametersSet() => TabState.FromUrl(Tab);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        TabState.Tabs = _tabs;
+        await TabState.ApplyAsync();
+    }
 
     protected override async Task OnInitializedAsync()
     {

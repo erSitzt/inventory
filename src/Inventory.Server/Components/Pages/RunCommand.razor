@@ -171,6 +171,16 @@
         _mayUseCredentials = await Access.MayUseStoredCredentialsAsync();
         if (_mayUseCredentials)
             _credentials = await CredentialService.ListAsync();
+    }
+
+    private string? _appliedIds = "\0";
+
+    /// <summary>Die vorgeschlagenen Rechner aus der Adresse; auch bei Zurück/Vor auf dieselbe Seite mit anderen Rechnern.</summary>
+    protected override void OnParametersSet()
+    {
+        if (Ids == _appliedIds)
+            return;
+        _appliedIds = Ids;
         var ids = (Ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => int.TryParse(s, out var id) ? id : 0).ToHashSet();
         _suggested = [.. _computers.Where(c => ids.Contains(c.Id)).Select(c => c.Id)];
         _selected = [.. _suggested];

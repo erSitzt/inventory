@@ -5,13 +5,14 @@
 @inject Auditor Audit
 @inject IStringLocalizer<SharedResource> L
 @inject Access Access
+@inject NavigationManager Navigation
 
 <PageTitle>@L["Software"] – Inventory</PageTitle>
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4" Wrap="Wrap.Wrap">
     <MudText Typo="Typo.h5">@L["Software"]</MudText>
     <MudSpacer />
-    <MudTextField @bind-Value="_search" Placeholder="@L["Search program or publisher"]" Adornment="Adornment.Start" Immediate="true"
+    <MudTextField T="string" Value="_search" ValueChanged="SearchChanged" Placeholder="@L["Search program or publisher"]" Adornment="Adornment.Start" Immediate="true"
                   AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 320px" />
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" Href="api/reports/software.csv" Target="_blank">@L["All installations (CSV)"]</MudButton>
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" Href="api/reports/computers.csv" Target="_blank">@L["Computers (CSV)"]</MudButton>
@@ -105,7 +106,7 @@
                         <MudText Typo="Typo.h6">@_selected.Name</MudText>
                         <MudText Typo="Typo.body2">@L["Version"] @(_selected.Version ?? L["unknown"]) · @L["{0} computers", _computers.Count]</MudText>
                     </div>
-                    <MudTooltip Text="@L["Close"]"><MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="@L["Close"]" OnClick="@(() => _selected = null)" /></MudTooltip>
+                    <MudTooltip Text="@L["Close"]"><MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="@L["Close"]" OnClick="CloseSelected" /></MudTooltip>
                 </MudStack>
                 <Permitted Key="@Permissions.ComputersMaintain">
                     <MudButton Variant="Variant.Outlined" Size="Size.Small" Class="mt-2" StartIcon="@Icons.Material.Filled.DeleteSweep" Disabled="@(_computers.Count == 0)" OnClick="UninstallAsync">@L["Uninstall …"]</MudButton>
@@ -133,7 +134,40 @@
     private List<SoftwareInstall> _computers = [];
     private string _search = "";
 
+    /// <summary>Suche, gewähltes Programm und dessen Version stehen in der Adresse (Zurück, Aktualisieren, Links aus der Suche).</summary>
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+    [SupplyParameterFromQuery(Name = "program")] public string? Program { get; set; }
+    [SupplyParameterFromQuery(Name = "version")] public string? Version { get; set; }
+
+    private QueryState? _url;
+    private QueryState Url => _url ??= new(Navigation);
+
     protected override async Task OnInitializedAsync() => _groups = await Reports.SoftwareGroupsAsync();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Url.IsEcho("q", Q))
+            _search = Q ?? "";
+        if (Url.IsEcho("program", Program) && Url.IsEcho("version", Version))
+            return;
+        var version = Program is null ? null : _groups.FirstOrDefault(g => g.Name == Program)?.Versions.FirstOrDefault(v => v.Version == Version);
+        if (version is null)
+            _selected = null;
+        else if (version != _selected)
+            await LoadSelectedAsync(version);
+    }
+
+    private void SearchChanged(string? value)
+    {
+        _search = value ?? "";
+        Url.Replace(("q", _search));
+    }
+
+    private void CloseSelected()
+    {
+        _selected = null;
+        Url.Replace(("program", null), ("version", null));
+    }
 
     /// <summary>Legt bei Bedarf das Deinstallations-Paket für genau dieses Programm an und öffnet den Deploy-Dialog mit den betroffenen Rechnern.</summary>
     private async Task UninstallAsync()
@@ -152,6 +186,12 @@
     }
 
     private async Task SelectAsync(SoftwareSummary version)
+    {
+        await LoadSelectedAsync(version);
+        Url.Replace(("program", version.Name), ("version", version.Version));
+    }
+
+    private async Task LoadSelectedAsync(SoftwareSummary version)
     {
         _selected = version;
         _computers = await Reports.ComputersWithSoftwareAsync(version.Name, version.Version);

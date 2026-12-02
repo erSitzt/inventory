@@ -17,6 +17,7 @@
 @inject CustomValueService CustomValues
 @inject Inventory.Server.Plugins.PluginActions PluginActions
 @inject AuthenticationStateProvider Authentication
+@inject NavigationManager Navigation
 
 <PageTitle>@(_computer?.Name ?? L["Computer"]) – Inventory</PageTitle>
 
@@ -115,8 +116,8 @@ else if (_computer.ReverseDnsMismatch)
     <MudAlert Severity="Severity.Info" Class="mb-4">@L["This computer has not been scanned yet."]</MudAlert>
 }
 
-<MudTabs @ref="_tabs" Outlined="true" Border="true" TabPanelsClass="pt-4" ApplyEffectsToContainer="true">
-    <MudTabPanel Text="@L["Overview"]">
+<MudTabs @ref="_tabs" Outlined="true" Border="true" TabPanelsClass="pt-4" ApplyEffectsToContainer="true" ActivePanelIndexChanged="OnTabChanged">
+    <MudTabPanel ID="@("overview")" Text="@L["Overview"]">
         <MudGrid>
             <MudItem xs="12" md="6">
                 <MudSimpleTable Dense="true" Outlined="true" Elevation="0">
@@ -193,7 +194,7 @@ else if (_computer.ReverseDnsMismatch)
         </MudGrid>
     </MudTabPanel>
 
-    <MudTabPanel Text="@L["Hardware"]">
+    <MudTabPanel ID="@("hardware")" Text="@L["Hardware"]">
         @if (_computer.HardwareScanUtc is null)
         {
             <MudText Color="Color.Secondary">@L["Not captured yet. Hardware details are read with the next scan; computers with an agent need the current agent version first."]</MudText>
@@ -320,8 +321,8 @@ else if (_computer.ReverseDnsMismatch)
         }
     </MudTabPanel>
 
-    <MudTabPanel Text="@($"{L["Software"]} ({_computer.Software.Count})")">
-        <MudTextField @bind-Value="_softwareSearch" Placeholder="@L["Search software"]" Adornment="Adornment.Start" Immediate="true" Class="mb-2"
+    <MudTabPanel ID="@("software")" Text="@($"{L["Software"]} ({_computer.Software.Count})")">
+        <MudTextField T="string" Value="_softwareSearch" ValueChanged="SoftwareSearchChanged" Placeholder="@L["Search software"]" Adornment="Adornment.Start" Immediate="true" Class="mb-2"
                       AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 320px" />
         <MudDataGrid T="ComputerSoftware" Items="_computer.Software" Dense="true" Hover="true" SortMode="SortMode.Single" RowsPerPage="50"
                      QuickFilter="@(s => string.IsNullOrWhiteSpace(_softwareSearch) || s.Name.Contains(_softwareSearch, StringComparison.OrdinalIgnoreCase) || (s.Publisher?.Contains(_softwareSearch, StringComparison.OrdinalIgnoreCase) ?? false))">
@@ -365,7 +366,7 @@ else if (_computer.ReverseDnsMismatch)
 
     @if (_computer.IsMac)
     {
-        <MudTabPanel Text="@($"{L["Packages"]} ({_computer.Apps.Count})")">
+        <MudTabPanel ID="@("packages")" Text="@($"{L["Packages"]} ({_computer.Apps.Count})")">
             <MudText Typo="Typo.body2" Class="mb-2">
                 @L["Installer packages (.pkg, without those of Apple) and Homebrew formulae and casks: software that is not an app in the Applications folder, e.g. drivers, VPN and security components or command-line tools. Updates of the same package are shown once."]
             </MudText>
@@ -385,7 +386,7 @@ else if (_computer.ReverseDnsMismatch)
     }
     @if (!_computer.IsMac)
     {
-        <MudTabPanel Text="@($"{L["Apps"]} ({_computer.Apps.Count})")">
+        <MudTabPanel ID="@("apps")" Text="@($"{L["Apps"]} ({_computer.Apps.Count})")">
             <MudText Typo="Typo.body2" Class="mb-2">
                 @L["App packages (MSIX/AppX, also from the Store) registered on the computer, without parts of Windows and runtime libraries. If the list is empty, the computer has no such apps or has not been scanned with a current runner yet."]
             </MudText>
@@ -410,7 +411,7 @@ else if (_computer.ReverseDnsMismatch)
 
     @if (!_computer.IsMac)
     {
-        <MudTabPanel Text="@($"Hotfixes ({_computer.Hotfixes.Count})")">
+        <MudTabPanel ID="@("hotfixes")" Text="@($"Hotfixes ({_computer.Hotfixes.Count})")">
             <MudDataGrid T="ComputerHotfix" Items="_computer.Hotfixes" Dense="true" Hover="true" SortMode="SortMode.Single">
                 <Columns>
                     <PropertyColumn Property="h => h.HotfixId" Title="KB" />
@@ -423,7 +424,7 @@ else if (_computer.ReverseDnsMismatch)
         </MudTabPanel>
     }
 
-    <MudTabPanel Text="@L["Disks"]">
+    <MudTabPanel ID="@("disks")" Text="@L["Disks"]">
         <MudDataGrid T="ComputerDisk" Items="_computer.Disks" Dense="true" Hover="true" SortMode="SortMode.None">
             <Columns>
                 <PropertyColumn Property="d => d.Drive" Title="@L["Drive"]" />
@@ -443,7 +444,7 @@ else if (_computer.ReverseDnsMismatch)
         </MudDataGrid>
     </MudTabPanel>
 
-    <MudTabPanel Text="@L["Network"]">
+    <MudTabPanel ID="@("network")" Text="@L["Network"]">
         <MudDataGrid T="ComputerNetworkAdapter" Items="_computer.NetworkAdapters" Dense="true" Hover="true" SortMode="SortMode.None">
             <Columns>
                 <PropertyColumn Property="n => n.Name" Title="@L["Adapter"]" />
@@ -458,7 +459,7 @@ else if (_computer.ReverseDnsMismatch)
 
     @if (!_computer.IsMac)
     {
-        <MudTabPanel Text="@L["Licensing"]">
+        <MudTabPanel ID="@("licensing")" Text="@L["Licensing"]">
             @if (_computer.LicensingScanUtc is null)
             {
                 <MudText Color="Color.Secondary">@L["Not captured yet. Licensing details are read with the next scan; computers with an agent need the current agent version first."]</MudText>
@@ -557,7 +558,7 @@ else if (_computer.ReverseDnsMismatch)
 
     @if (!_computer.IsMac)
     {
-        <MudTabPanel Text="@($"{L["Services"]} ({_computer.Services.Count})")">
+        <MudTabPanel ID="@("services")" Text="@($"{L["Services"]} ({_computer.Services.Count})")">
             <MudDataGrid T="ComputerWindowsService" Items="_computer.Services" Dense="true" Hover="true" SortMode="SortMode.Single" RowsPerPage="50">
                 <Columns>
                     <PropertyColumn Property="s => s.Name" Title="@L["Name"]" />
@@ -572,7 +573,7 @@ else if (_computer.ReverseDnsMismatch)
             </MudDataGrid>
         </MudTabPanel>
 
-        <MudTabPanel Text="@($"{L["Windows features"]} ({_computer.OptionalFeatures.Count})")">
+        <MudTabPanel ID="@("features")" Text="@($"{L["Windows features"]} ({_computer.OptionalFeatures.Count})")">
             <MudText Typo="Typo.body2" Class="mb-2">
                 @L["Optional Windows features that are turned on, named as DISM lists them. A \"Windows feature\" step in a package turns them on or off."]
             </MudText>
@@ -589,7 +590,7 @@ else if (_computer.ReverseDnsMismatch)
 
         @if (_computer.WslInstalled == true || _computer.WslDistros.Count > 0)
         {
-            <MudTabPanel Text="@($"WSL ({_computer.WslDistros.Count})")">
+            <MudTabPanel ID="@("wsl")" Text="@($"WSL ({_computer.WslDistros.Count})")">
                 <MudText Typo="Typo.body2" Class="mb-2">
                     @(_computer.WslVersion is { } wslVersion ? L["Windows Subsystem for Linux {0}.", wslVersion] : L["Windows Subsystem for Linux, the version built into Windows."])
                     @L["Each user has their own distributions. They can only be read while the user is logged on; those of other users come from an earlier scan. Last used is the last change of the distribution's virtual disk (WSL 2 only)."]
@@ -621,7 +622,7 @@ else if (_computer.ReverseDnsMismatch)
         }
     }
 
-    <MudTabPanel Text="@L["Security"]">
+    <MudTabPanel ID="@("security")" Text="@L["Security"]">
         @if (_computer.IsMac)
         {
             if (_computer.MacFirewall is null && _computer.MacFirewallStealth is null && _computer.MacGatekeeper is null && _computer.MacSip is null
@@ -802,7 +803,7 @@ else if (_computer.ReverseDnsMismatch)
         }
     </MudTabPanel>
 
-    <MudTabPanel Text="@($"{L["Users"]} ({_computer.LocalUsers.Count})")">
+    <MudTabPanel ID="@("users")" Text="@($"{L["Users"]} ({_computer.LocalUsers.Count})")">
         <MudGrid>
             <MudItem xs="12" md="6">
                 <MudText Typo="Typo.subtitle1" Class="mb-2">@L["Local administrators"]</MudText>
@@ -832,7 +833,7 @@ else if (_computer.ReverseDnsMismatch)
         </MudGrid>
     </MudTabPanel>
 
-    <MudTabPanel Text="@($"{L["Profiles"]} ({_computer.UserProfiles.Count})")">
+    <MudTabPanel ID="@("profiles")" Text="@($"{L["Profiles"]} ({_computer.UserProfiles.Count})")">
         <MudText Typo="Typo.body2" Class="mb-2">
             @L["Primary user: {0}.", _computer.PrimaryUser ?? "–"]
             @L["That is who had an interactive session (console or Remote Desktop) on the most days during scans of the last {0} days. Accounts stored as credentials never count; services and scheduled tasks do not either.", InventoryStore.PrimaryUserDays]
@@ -851,7 +852,7 @@ else if (_computer.ReverseDnsMismatch)
 
     @if (CustomValues.Fields.Count > 0)
     {
-        <MudTabPanel Text="@L["Custom data"]">
+        <MudTabPanel ID="@("custom")" Text="@L["Custom data"]">
             @foreach (var group in CustomValues.Fields.GroupBy(f => f.Source))
             {
                 <MudText Typo="Typo.subtitle1" Class="mt-2">@group.Key</MudText>
@@ -879,7 +880,7 @@ else if (_computer.ReverseDnsMismatch)
     }
     @foreach (var tab in _pluginTabs)
     {
-        <MudTabPanel Text="@tab.Title">
+        <MudTabPanel ID="@($"plugin-{tab.Component.Name.ToLowerInvariant()}")" Text="@tab.Title">
             <PluginContent Component="tab.Component" Parameters="@(new Dictionary<string, object> { ["ComputerId"] = Id })" />
         </MudTabPanel>
     }
@@ -896,7 +897,7 @@ else if (_computer.ReverseDnsMismatch)
             <ComputerLogs @key="_computer.Id" ComputerId="_computer.Id" ComputerName="@_computer.Name" State="_logs" />
         </MudTabPanel>
     }
-    <MudTabPanel Text="@($"{L["History"]} ({_changes.Count})")">
+    <MudTabPanel ID="@("history")" Text="@($"{L["History"]} ({_changes.Count})")">
         @if (_changes.Count == 0)
         {
             <MudText Color="Color.Secondary">@L["No changes yet. The first scan is the baseline; from the second on, what changed is recorded."]</MudText>
@@ -923,8 +924,10 @@ else if (_computer.ReverseDnsMismatch)
 
     [Parameter] public int Id { get; set; }
 
-    /// <summary>Reiter beim Öffnen, z. B. "events" aus dem Link eines Deployments.</summary>
+    /// <summary>Der gezeigte Reiter, z. B. "events" aus dem Link eines Deployments; ein Wechsel schreibt ihn zurück.</summary>
     [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+    /// <summary>Suche im Reiter Software.</summary>
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
     /// <summary>Zeitraum für den Reiter Ereignisse (UTC, ISO 8601); gesetzt, fragt er gleich ab.</summary>
     [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
     [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
@@ -936,7 +939,12 @@ else if (_computer.ReverseDnsMismatch)
     private ComputerLogsState _logs = new();
     /// <summary>Rechner und Zeitraum, für die <see cref="_events"/> gilt.</summary>
     private string? _eventsFor;
-    private bool _tabActivated;
+    private QueryState? _query;
+    private QueryState Query => _query ??= new(Navigation);
+    private UrlTabs? _tabState;
+    private UrlTabs TabState => _tabState ??= new(Query, "overview");
+    /// <summary>Der Rechner, den die Seite zuletzt geladen hat; nur ein anderer lädt neu, nicht ein anderer Reiter oder Suchtext.</summary>
+    private int? _loadedId;
 
     private DateTime? EventsFrom => ParseUtc(From);
     private DateTime? EventsTo => ParseUtc(To);
@@ -948,11 +956,23 @@ else if (_computer.ReverseDnsMismatch)
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         // Den Reiter erst wählen, wenn er gerendert ist; die Seite lädt den Rechner nach dem ersten Rendern.
-        if (!_tabActivated && _tabs is not null && _computer is not null && !_computer.IsMac && (Tab == "events" && _canEvents || Tab == "logs" && _canLogs))
-        {
-            _tabActivated = true;
-            await _tabs.ActivatePanelAsync(Tab);
-        }
+        if (_computer is null)
+            return;
+        TabState.Tabs = _tabs;
+        await TabState.ApplyAsync();
+    }
+
+    /// <summary>Reiter in die Adresse; der Zeitraum gehört zu den Ereignissen und fällt beim Verlassen weg, sonst holt F5 sie zurück.</summary>
+    private void OnTabChanged(int index)
+    {
+        var id = _tabs?.Panels.ElementAtOrDefault(index)?.ID as string;
+        TabState.Changed(index, id == "events" ? [] : [("from", null), ("to", null)]);
+    }
+
+    private void SoftwareSearchChanged(string? value)
+    {
+        _softwareSearch = value ?? "";
+        Query.Replace(("q", _softwareSearch));
     }
 
     private async Task EditAsync()
@@ -1032,16 +1052,32 @@ else if (_computer.ReverseDnsMismatch)
     protected override async Task OnParametersSetAsync()
     {
         // Ein anderer Rechner oder Zeitraum auf derselben Seite (Link von Rechner zu Rechner, von einem anderen Deployment):
-        // die Ereignisse fangen leer an, und der verlangte Reiter wird wieder gewählt.
+        // die Ereignisse fangen leer an, und der verlangte Reiter wird wieder gewählt. Ein anderer Reiter oder Suchtext in der
+        // Adresse (eigener Wechsel, Zurück/Vor) lädt nichts neu.
         var eventsFor = $"{Id}|{From}|{To}";
-        if (_eventsFor != eventsFor)
+        if (_loadedId != Id)
         {
-            if (_eventsFor?.Split('|')[0] != Id.ToString())
-                _logs = new();
+            _logs = new();
             _events = new();
             _eventsFor = eventsFor;
-            _tabActivated = false;
+            TabState.Reset(Tab);
+            _softwareSearch = Q ?? "";
         }
+        else
+        {
+            if (From is not null && _eventsFor != eventsFor)
+            {
+                _events = new();
+                _eventsFor = eventsFor;
+                TabState.Reset(Tab);
+            }
+            else
+                TabState.FromUrl(Tab);
+            if (!Query.IsEcho("q", Q))
+                _softwareSearch = Q ?? "";
+            return;
+        }
+        _loadedId = Id;
         await LoadCustomAsync();
         _computer = await ComputerService.GetDetailAsync(Id);
         _changes = await Store.ChangesAsync(Id);

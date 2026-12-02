@@ -6,6 +6,7 @@
 @inject ISnackbar Snackbar
 @inject Display Display
 @inject IStringLocalizer<SharedResource> L
+@inject NavigationManager Navigation
 
 @* Mindestrolle je Funktion und Weg (Entwurf A + B): Matrix mit „Alle Wege“, Vorschau rechts, Speicherleiste. *@
 
@@ -21,7 +22,7 @@
     <div class="perm-grid">
         <MudPaper Outlined="true" Class="perm-main">
             <div class="perm-tools">
-                <MudTextField T="string" @bind-Value="_search" Immediate="true" DebounceInterval="150" Placeholder="@L["Search functions, e.g. event, package, IP"]"
+                <MudTextField T="string" Value="_search" ValueChanged="SearchChanged" Immediate="true" DebounceInterval="150" Placeholder="@L["Search functions, e.g. event, package, IP"]"
                               Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
                               Class="perm-search" aria-label="@L["Search functions"]" />
                 <MudSwitch T="bool" @bind-Value="_onlyChanged" Color="Color.Primary" Label="@L["Only changed"]" />
@@ -207,10 +208,28 @@
     private AccessRole _previewRole = AccessRole.Viewer;
     private PermissionChannel _previewChannel = PermissionChannel.Mcp;
 
+    /// <summary>Die Suche steht in der Adresse (Zurück, Aktualisieren, Links).</summary>
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+
+    private QueryState? _url;
+    private QueryState Url => _url ??= new(Navigation);
+
     protected override async Task OnInitializedAsync()
     {
         _saved = await PermissionService.CurrentAsync();
         Discard();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!Url.IsEcho("q", Q))
+            _search = Q;
+    }
+
+    private void SearchChanged(string? value)
+    {
+        _search = value;
+        Url.Replace(("q", value));
     }
 
     private void Discard()

@@ -51,7 +51,7 @@
             <MudSelectItem T="ChassisKind" Value="@kind">@L[Chassis.Label(kind)] (@_computers.Count(c => RoleOf(c) == kind))</MudSelectItem>
         }
     </MudSelect>
-    <MudTextField @bind-Value="_search" Placeholder="@L["Search"]" Adornment="Adornment.Start" Immediate="true"
+    <MudTextField T="string" Value="_search" ValueChanged="SearchChanged" Placeholder="@L["Search"]" Adornment="Adornment.Start" Immediate="true"
                   AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 240px" />
     @if (CustomValues.Fields.Count > 0)
     {
@@ -308,6 +308,13 @@
     [SupplyParameterFromQuery(Name = "filter")] public string? Filter { get; set; }
     /// <summary>Geräteklassen (server, desktop, laptop …), durch Komma getrennt; eine davon genügt.</summary>
     [SupplyParameterFromQuery(Name = "type")] public string? Type { get; set; }
+    /// <summary>Die Suche; steht wie die Filter in der Adresse.</summary>
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+
+    private QueryState? _url;
+    private QueryState Url => _url ??= new(Navigation);
+    /// <summary>Sammlung, Filter und Typ der zuletzt geladenen Ansicht; nur ihre Änderung lädt neu, nicht die Suche.</summary>
+    private string? _loadedView;
 
     private HashSet<string> _filters = [];
     private HashSet<ChassisKind> _types = [];
@@ -319,17 +326,21 @@
     private void SetFilters(IEnumerable<string> filters) => Navigate(_activeCollection?.Id, filters, _types);
     private void SetTypes(IEnumerable<ChassisKind> types) => Navigate(_activeCollection?.Id, _filters, types);
 
-    /// <summary>Sammlung, Filter und Geräteklassen stehen in der Adresse: die Ansicht lässt sich verlinken und überlebt ein Neuladen.</summary>
+    /// <summary>
+    /// Sammlung, Filter und Geräteklassen stehen in der Adresse: die Ansicht lässt sich verlinken und überlebt ein Neuladen.
+    /// Ein Wechsel ersetzt den Verlaufseintrag, damit Zurück zur vorigen Seite führt statt durch jeden Filter.
+    /// </summary>
     private void Navigate(int? collection, IEnumerable<string> filters, IEnumerable<ChassisKind> types)
     {
         var keys = BuiltInViews.Select(v => v.Key).Where(filters.Contains).ToList();
         var kinds = types.Order().Select(k => k.ToString().ToLowerInvariant()).ToList();
-        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
-        {
-            ["collection"] = collection,
-            ["filter"] = keys.Count > 0 ? string.Join(",", keys) : null,
-            ["type"] = kinds.Count > 0 ? string.Join(",", kinds) : null,
-        }));
+        Url.Replace(("collection", collection), ("filter", keys.Count > 0 ? string.Join(",", keys) : null), ("type", kinds.Count > 0 ? string.Join(",", kinds) : null));
+    }
+
+    private void SearchChanged(string? value)
+    {
+        _search = value ?? "";
+        Url.Replace(("q", _search));
     }
 
     private static readonly (string Key, string Label)[] BuiltInViews =
@@ -378,7 +389,16 @@
     protected override async Task OnInitializedAsync() =>
         _pluginActions = (await PluginActions.AvailableAsync((await Authentication.GetAuthenticationStateAsync()).User)).Count > 0;
 
-    protected override Task OnParametersSetAsync() => ReloadAsync();
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Url.IsEcho("q", Q))
+            _search = Q ?? "";
+        var view = $"{CollectionId}|{Filter}|{Type}";
+        if (view == _loadedView)
+            return;
+        _loadedView = view;
+        await ReloadAsync();
+    }
 
     private async Task ReloadAsync()
     {

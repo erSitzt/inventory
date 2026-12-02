@@ -6,6 +6,7 @@
 @inject ISnackbar Snackbar
 @inject Display Display
 @inject IStringLocalizer<SharedResource> L
+@inject NavigationManager Navigation
 
 <PageTitle>@L["Package library"] – Inventory</PageTitle>
 
@@ -185,11 +186,32 @@
     private bool _busy;
     private string? _busyText;
 
-    protected override Task OnInitializedAsync() => ReloadAsync(force: false);
+    /// <summary>Die Suche steht in der Adresse (Zurück, Aktualisieren, Links).</summary>
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+
+    private QueryState? _url;
+    private QueryState Url => _url ??= new(Navigation);
+    private bool _loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _search = Q ?? "";
+        await ReloadAsync(force: false);
+        _loaded = true;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_loaded || Url.IsEcho("q", Q) || (Q ?? "") == _search)
+            return;
+        _search = Q ?? "";
+        await FindAsync();
+    }
 
     private async Task SearchAsync(string? text)
     {
         _search = text ?? "";
+        Url.Replace(("q", _search));
         await FindAsync();
     }
 
