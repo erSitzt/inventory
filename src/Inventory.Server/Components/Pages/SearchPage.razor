@@ -3,6 +3,7 @@
 @inject NavigationManager Navigation
 @inject IStringLocalizer<SharedResource> L
 @inject Display Display
+@implements IDisposable
 
 <PageTitle>@L["Search"] – Inventory</PageTitle>
 
@@ -94,6 +95,7 @@ else
     private SearchKind? _kind;
     private List<SearchGroup>? _groups;
     private (string Q, bool All)? _loaded;
+    private CancellationTokenSource? _pending;
     private QueryState? _url;
     private QueryState Url => _url ??= new(Navigation);
 
@@ -111,11 +113,31 @@ else
             return;
         if (_loaded?.Q != query)
             _groups = null;
-        _loaded = (query, all);
+        var request = (query, all);
+        _loaded = request;
+        // Eine noch laufende Suche zum vorigen Text ist überholt: abbrechen, und ihr Ergebnis nie anzeigen.
+        _pending?.Cancel();
+        _pending?.Dispose();
+        _pending = null;
         if (query.Length < SearchService.MinLength)
             return;
-        var user = AuthenticationState is null ? new System.Security.Claims.ClaimsPrincipal() : (await AuthenticationState).User;
-        _groups = await GlobalSearch.SearchAsync(user, PermissionChannel.Ui, _text, perKind: _kind is null ? PerGroup : MaxPerKind);
+        var pending = _pending = new CancellationTokenSource();
+        try
+        {
+            var user = AuthenticationState is null ? new System.Security.Claims.ClaimsPrincipal() : (await AuthenticationState).User;
+            var groups = await GlobalSearch.SearchAsync(user, PermissionChannel.Ui, query, perKind: all ? MaxPerKind : PerGroup, ct: pending.Token);
+            if (!pending.IsCancellationRequested && _loaded == request)
+                _groups = groups;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        _pending?.Cancel();
+        _pending?.Dispose();
     }
 
     private void TextChanged(string? value) => Url.Replace(("q", string.IsNullOrWhiteSpace(value) ? null : value));
