@@ -77,7 +77,7 @@
                     </CellTemplate>
                 </TemplateColumn>
                 <TemplateColumn Sortable="true" Title="@L["Name"]" SortBy="d => d.DisplayName">
-                    <CellTemplate><MudLink Href="@($"devices/{context.Item.Id}")">@context.Item.DisplayName</MudLink></CellTemplate>
+                    <CellTemplate><MudLink Href="@($"devices/{context.Item.Id}")">@context.Item.DisplayName</MudLink><CopyButton Text="@context.Item.DisplayName" Label="@L["Name"]" Hover="true" /></CellTemplate>
                 </TemplateColumn>
                 <TemplateColumn Sortable="true" Title="@L["IP address"]" SortBy="d => IpRanges.SortKey(d.IpAddress)">
                     <CellTemplate>@context.Item.IpAddress<CopyButton Text="@context.Item.IpAddress" Label="@L["IP address"]" Hover="true" /></CellTemplate>

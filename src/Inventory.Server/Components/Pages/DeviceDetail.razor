@@ -24,6 +24,7 @@
     <MudTooltip Text="@L["Back to the list"]"><MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Href="devices" aria-label="@L["Back to the list"]" /></MudTooltip>
     <MudIcon Icon="@Display.DeviceIcon(_device.Kind)" />
     <MudText Typo="Typo.h5">@_device.DisplayName</MudText>
+    <CopyButton Text="@_device.DisplayName" Label="@L["Name"]" Class="ml-n2" />
     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@Display.DeviceKind(_device.Kind)</MudChip>
     <MudSpacer />
     @foreach (var (url, label) in WebLinks())
