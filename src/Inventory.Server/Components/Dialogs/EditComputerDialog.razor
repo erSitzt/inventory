@@ -133,7 +133,7 @@
 
     private async Task SaveAsync()
     {
-        if (!await Access.DemandAsync(Permissions.ComputersEdit))
+        if (!await Access.DemandComputersAsync(Permissions.ComputersEdit, [Computer.Id], _ => Computer.Name))
             return;
         try
         {

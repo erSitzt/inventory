@@ -85,6 +85,8 @@ public static class LogEndpoints
 
         sources.MapPost("test", async (LogTestRequest request, LogFileService files, ComputerService computers, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
+            if (await ComputerScope.ForbiddenAsync(http, [request.ComputerId]) is { } forbidden)
+                return forbidden;
             var computer = await computers.GetAsync(request.ComputerId, ct) ?? throw new KeyNotFoundException($"Computer {request.ComputerId} not found.");
             if (request.Paths.FirstOrDefault(p => !LogSourceService.IsValidPattern(p)) is { } invalid)
                 throw new ArgumentException($"\"{invalid}\" is not a valid path.");

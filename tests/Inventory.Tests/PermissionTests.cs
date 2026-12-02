@@ -3,7 +3,9 @@ using Inventory.Core;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
 using Inventory.Server.Services;
+using Inventory.Data;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
 
 namespace Inventory.Tests;
 
@@ -154,6 +156,44 @@ public sealed class PermissionTests : IDisposable
         Assert.True((await service.CurrentAsync()).IsDefault);
         time.Advance(PermissionService.MaxAge);
         Assert.False((await service.CurrentAsync()).IsDefault);
+    }
+
+    /// <summary>Hält den ersten Datenbankzugriff an, bis der Test ihn freigibt.</summary>
+    private sealed class GatedDb(TestDb inner) : IDbContextFactory<InventoryDbContext>
+    {
+        private int _armed = 1;
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public InventoryDbContext CreateDbContext() => inner.CreateDbContext();
+
+        public async Task<InventoryDbContext> CreateDbContextAsync(CancellationToken ct = default)
+        {
+            if (Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                Entered.SetResult();
+                await Release.Task;
+            }
+            return inner.CreateDbContext();
+        }
+    }
+
+    [Fact]
+    public async Task Reloading_and_saving_do_not_overlap()
+    {
+        var gated = new GatedDb(_db);
+        var service = new PermissionService(new SettingsService(gated), _audit, TimeProvider.System);
+        var load = service.CurrentAsync().AsTask();
+        await gated.Entered.Task;
+
+        // Liefe das Speichern jetzt durch, könnte das angehaltene Nachladen danach den alten Stand in den Zwischenspeicher schreiben.
+        var save = service.SaveAsync([Set(Permissions.EventsRead, PermissionChannel.Mcp, AccessRole.Viewer)], Admin);
+        await Task.Delay(200);
+        Assert.False(save.IsCompleted);
+
+        gated.Release.SetResult();
+        await Task.WhenAll(load, save);
+        Assert.True((await service.CurrentAsync()).Allows(Permissions.EventsRead, PermissionChannel.Mcp, AccessRole.Viewer));
     }
 
     private sealed class ManualTime : TimeProvider

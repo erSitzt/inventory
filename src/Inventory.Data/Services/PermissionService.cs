@@ -19,9 +19,21 @@ public sealed class PermissionService(SettingsService settings, AuditService aud
     {
         if (_current is { } current && time.GetUtcNow() - current.Loaded < MaxAge)
             return current.Matrix;
-        var matrix = PermissionMatrix.Parse(await settings.GetAsync(SettingKeys.Permissions, ct));
-        _current = (matrix, time.GetUtcNow());
-        return matrix;
+        // Nachladen unter derselben Sperre wie das Speichern: sonst könnte ein Lesevorgang, der vor dem Speichern begonnen
+        // hat, danach den alten Stand in den Zwischenspeicher schreiben.
+        await _save.WaitAsync(ct);
+        try
+        {
+            if (_current is { } loaded && time.GetUtcNow() - loaded.Loaded < MaxAge)
+                return loaded.Matrix;
+            var matrix = PermissionMatrix.Parse(await settings.GetAsync(SettingKeys.Permissions, ct));
+            _current = (matrix, time.GetUtcNow());
+            return matrix;
+        }
+        finally
+        {
+            _save.Release();
+        }
     }
 
     /// <summary>Übernimmt die Mindestrollen und protokolliert jede Änderung; liefert die Änderungen (leer = nichts geändert).</summary>

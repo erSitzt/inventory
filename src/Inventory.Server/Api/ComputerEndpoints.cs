@@ -146,6 +146,8 @@ public static class ComputerEndpoints
 
         group.MapPatch("{id:int}", async (int id, AssetRequest request, ComputerService computers, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
+            if (await Inventory.Server.Services.ComputerScope.ForbiddenAsync(http, [id]) is { } forbidden)
+                return forbidden;
             if (await computers.GetAsync(id, ct) is not { } computer)
                 return Results.NotFound();
             bool Cleared(string field) => request.Clear?.Contains(field, StringComparer.OrdinalIgnoreCase) == true;
@@ -189,8 +191,8 @@ public static class ComputerEndpoints
             }
         }).RequirePermission(Permissions.ComputersEdit).WithSummary("Import asset data").WithDescription("Body: CSV text (semicolon, comma or tab; first row = column names as in the computer CSV export or in English: Name, Owner, Location, Cost center, Inventory number, Purchase date, Warranty until, Tags, Notes, Description). An empty cell leaves the value unchanged, \"-\" clears it.").Accepts<string>("text/csv").Produces<AssetImportResult>().Produces(400);
 
-        group.MapDelete("{id:int}", async (int id, ComputerService computers, CancellationToken ct) =>
-            await computers.DeleteAsync([id], ct) > 0 ? Results.NoContent() : Results.NotFound())
+        group.MapDelete("{id:int}", async (int id, ComputerService computers, HttpContext http, CancellationToken ct) =>
+            await Inventory.Server.Services.ComputerScope.ForbiddenAsync(http, [id]) ?? (await computers.DeleteAsync([id], ct) > 0 ? Results.NoContent() : Results.NotFound()))
             .RequirePermission(Permissions.ComputersEdit).WithSummary("Delete computer").WithDescription("Deletes the computer including its inventory data and history.").Produces(204).Produces(404);
 
         group.MapPost("probe", async (int[]? ids, ComputerService computers, Inventory.Server.Services.ComputerScope scope, HttpContext http, CancellationToken ct) =>

@@ -364,6 +364,8 @@ public static class ManagementEndpoints
 
         collections.MapPost("{id:int}/members", async (int id, int[] computerIds, CollectionService service, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
+            if (await Inventory.Server.Services.ComputerScope.ForbiddenAsync(http, computerIds) is { } forbidden)
+                return forbidden;
             var added = await service.AddMembersAsync(id, computerIds, ct);
             await audit.LogAsync(http.Actor(), "Collection members added via API", $"Collection {id}: {added} computers", ct);
             return Results.Ok(new ResultDto($"{added} added"));
@@ -371,6 +373,8 @@ public static class ManagementEndpoints
 
         collections.MapDelete("{id:int}/members", async (int id, [Microsoft.AspNetCore.Mvc.FromBody] int[] computerIds, CollectionService service, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
+            if (await Inventory.Server.Services.ComputerScope.ForbiddenAsync(http, computerIds) is { } forbidden)
+                return forbidden;
             var removed = await service.RemoveMembersAsync(id, computerIds, ct);
             await audit.LogAsync(http.Actor(), "Collection members removed via API", $"Collection {id}: {removed} computers", ct);
             return Results.Ok(new ResultDto($"{removed} removed"));

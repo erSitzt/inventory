@@ -957,7 +957,7 @@ else if (_computer.ReverseDnsMismatch)
 
     private async Task EditAsync()
     {
-        if (!await Access.DemandAsync(Permissions.ComputersEdit))
+        if (!await Access.DemandComputersAsync(Permissions.ComputersEdit, [Id], _ => _computer?.Name ?? $"#{Id}"))
             return;
         var parameters = new DialogParameters<EditComputerDialog> { { d => d.Computer, _computer! }, { d => d.Credentials, await CredentialService.ListAsync() } };
         var dialog = await Dialogs.ShowAsync<EditComputerDialog>(_computer!.Name, parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
@@ -1104,7 +1104,7 @@ else if (_computer.ReverseDnsMismatch)
 
     private async Task RenameAsync()
     {
-        if (!await Access.DemandAsync(Permissions.ComputersEdit))
+        if (!await Access.DemandComputersAsync(Permissions.ComputersEdit, [Id], _ => _computer?.Name ?? $"#{Id}"))
             return;
         try
         {
