@@ -232,7 +232,11 @@
         // Das gewählte Update aus der Adresse; führt die Suche auf genau ein Update, zeigt die Seite gleich dessen Rechner.
         var key = Kb ?? Query;
         if (key is not null && _report.Updates.FirstOrDefault(u => string.Equals(u.Key, key, StringComparison.OrdinalIgnoreCase)) is { } match)
-            await LoadSelectedAsync(match);
+        {
+            // Dasselbe Update (nur Reiter oder Suche anders): die Rechnerliste steht schon.
+            if (match.Key != _selected?.Key)
+                await LoadSelectedAsync(match);
+        }
         else
         {
             // Unbekannt (z. B. inzwischen installiert) oder keins verlangt: keine veraltete Auswahl stehen lassen.
