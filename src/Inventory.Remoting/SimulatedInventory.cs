@@ -258,6 +258,8 @@ internal static class SimulatedInventory
         data.Services.Add(new ServiceItem { Name = "WinDefend", DisplayName = "Microsoft Defender Antivirus Service", State = "Running", StartMode = "Auto", Account = "LocalSystem" });
         if (host.Contains("WEB", StringComparison.OrdinalIgnoreCase))
             data.Services.Add(new ServiceItem { Name = "W3SVC", DisplayName = "World Wide Web Publishing Service", State = "Running", StartMode = "Auto", Account = "LocalSystem" });
+        if (host.Contains("NPS", StringComparison.OrdinalIgnoreCase))
+            data.Services.Add(new ServiceItem { Name = "IAS", DisplayName = "Network Policy Server", State = "Running", StartMode = "Auto", Account = "NT AUTHORITY\\NetworkService" });
         if (host.StartsWith("SRV-SQL", StringComparison.OrdinalIgnoreCase))
             data.Services.Add(new ServiceItem { Name = "MSSQLSERVER", DisplayName = "SQL Server (MSSQLSERVER)", State = "Running", StartMode = "Auto", Account = "NT Service\\MSSQLSERVER" });
         var pending = random.Next(4) == 0

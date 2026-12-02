@@ -408,7 +408,7 @@ Third-party software often logs to its own files. *Log sources* say which: a nam
 in any part, `{User}` for every user profile and `{IisLogDirs}` for the log folders of the IIS sites, and for which
 computers they apply (all, with a software, with a service, a collection or certain computers). Standard sources come
 with Inventory and apply by themselves as soon as the scan finds the matching service: IIS (also moved log folders from
-`applicationHost.config`), SQL Server, DHCP server, Intune Management Extension, ConfigMgr client, Microsoft Defender and
+`applicationHost.config`), SQL Server, DHCP server, NPS (accounting log files, rejected requests as errors), Intune Management Extension, ConfigMgr client, Microsoft Defender and
 the Inventory agent, plus the Windows Installer, servicing (CBS, DISM) and SetupAPI logs on every computer. Administrators
 add their own under *Log sources*, test them on a computer, and switch standard ones off.
 

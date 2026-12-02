@@ -52,6 +52,25 @@ public sealed class LogSourceTests
         Assert.Contains(LogQueries.IisToken, reset.Paths);
     }
 
+    [Theory]
+    [InlineData("<Event><Packet-Type data_type=\"0\">3</Packet-Type><Reason-Code data_type=\"0\">16</Reason-Code></Event>", true)]
+    [InlineData("<Event><Packet-Type data_type=\"0\">2</Packet-Type></Event>", false)]
+    [InlineData("10.0.0.5,CORP\\anna,12/02/2026,10:01:02,IAS,NPS01,4,10.0.0.1,4136,3,4142,16", true)]
+    [InlineData("10.0.0.5,CORP\\anna,12/02/2026,10:01:02,IAS,NPS01,4,10.0.0.1,4136,2,4142,0", false)]
+    [InlineData("10.0.0.5,CORP\\anna,12/02/2026,10:01:02,IAS,NPS01,4136,3", true)]
+    public async Task Rejected_nps_requests_count_as_error_lines(string line, bool error)
+    {
+        var (db, _, sources) = await SetupAsync();
+        using var _db = db;
+        var nps = (await sources.ListAsync()).Single(s => s.BuiltInKey == "nps");
+        Assert.Equal(error, LogReader.Pattern(nps.ErrorPattern!, isRegex: true).IsMatch(line));
+        Assert.Equal(["%SystemRoot%\\System32\\LogFiles\\IN*.log"], nps.Paths);
+
+        // Zurücksetzen bringt auch die eigene Fehlererkennung zurück.
+        await sources.SaveAsync(nps.Id, new LogSourceInput(nps.Name, nps.Description, nps.Paths, nps.Rules, nps.MatchAll, "x", null, 5, true), "admin");
+        Assert.Equal(nps.ErrorPattern, (await sources.ResetAsync(nps.Id, "admin")).ErrorPattern);
+    }
+
     [Fact]
     public async Task A_standard_source_gets_a_suffix_when_its_name_is_taken()
     {
@@ -70,8 +89,9 @@ public sealed class LogSourceTests
     {
         var (db, computers, sources) = await SetupAsync();
         using var _db = db;
-        var pcs = await computers.ImportAsync("WEB-01 PC-01");
+        var pcs = await computers.ImportAsync("WEB-01 PC-01 NPS-01");
         await AddServiceAsync(db, pcs[0].Id, "W3SVC");
+        await AddServiceAsync(db, pcs[2].Id, "IAS");
         await AddServiceAsync(db, pcs[0].Id, "MSSQL$SQLEXPRESS");
         var vendor = await sources.SaveAsync(null, new LogSourceInput("Vendor App", null, [@"%ProgramData%\Vendor\Logs\*.log"],
             [new CollectionRule { Field = RuleField.Service, Operator = RuleOperator.Equals, Value = "VendorSvc" }], true, null, null, 5, true), "admin");
@@ -83,9 +103,12 @@ public sealed class LogSourceTests
         Assert.Contains("sql-server", web);
         Assert.Contains("msi", web);
         Assert.DoesNotContain("iis", client);
+        Assert.DoesNotContain("nps", client);
+        Assert.DoesNotContain("nps", web);
+        Assert.Contains("nps", (await sources.ForComputerAsync(pcs[2].Id)).Select(s => s.BuiltInKey));
         Assert.DoesNotContain("Vendor App", client);
         Assert.Contains("msi", client);
-        Assert.Equal([pcs[0].Id, pcs[1].Id], (await sources.ComputersAsync((await sources.ListAsync()).Single(s => s.BuiltInKey == "msi"))).Order());
+        Assert.Equal([pcs[0].Id, pcs[1].Id, pcs[2].Id], (await sources.ComputersAsync((await sources.ListAsync()).Single(s => s.BuiltInKey == "msi"))).Order());
         Assert.Empty(await sources.ComputersAsync(vendor));
 
         // Ein Mac hat keine Protokollquellen, auch keine für "alle".
