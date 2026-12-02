@@ -222,7 +222,7 @@
 
     protected override void OnParametersSet()
     {
-        if (!Url.IsEcho("q", Q))
+        if (!Url.IsEcho())
             _search = Q;
     }
 

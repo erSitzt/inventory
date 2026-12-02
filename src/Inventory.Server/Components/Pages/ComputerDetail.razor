@@ -116,7 +116,7 @@ else if (_computer.ReverseDnsMismatch)
     <MudAlert Severity="Severity.Info" Class="mb-4">@L["This computer has not been scanned yet."]</MudAlert>
 }
 
-<MudTabs @ref="_tabs" Outlined="true" Border="true" TabPanelsClass="pt-4" ApplyEffectsToContainer="true" ActivePanelIndexChanged="OnTabChanged">
+<MudTabs @ref="_tabs" Outlined="true" Border="true" TabPanelsClass="pt-4" ApplyEffectsToContainer="true" ActivePanelIndexChanged="@(i => TabState.Changed(i))">
     <MudTabPanel ID="@("overview")" Text="@L["Overview"]">
         <MudGrid>
             <MudItem xs="12" md="6">
@@ -963,11 +963,6 @@ else if (_computer.ReverseDnsMismatch)
     }
 
     /// <summary>Reiter in die Adresse; der Zeitraum gehört zu den Ereignissen und fällt beim Verlassen weg, sonst holt F5 sie zurück.</summary>
-    private void OnTabChanged(int index)
-    {
-        var id = _tabs?.Panels.ElementAtOrDefault(index)?.ID as string;
-        TabState.Changed(index, id == "events" ? [] : [("from", null), ("to", null)]);
-    }
 
     private void SoftwareSearchChanged(string? value)
     {
@@ -1051,9 +1046,9 @@ else if (_computer.ReverseDnsMismatch)
 
     protected override async Task OnParametersSetAsync()
     {
-        // Ein anderer Rechner oder Zeitraum auf derselben Seite (Link von Rechner zu Rechner, von einem anderen Deployment):
-        // die Ereignisse fangen leer an, und der verlangte Reiter wird wieder gewählt. Ein anderer Reiter oder Suchtext in der
-        // Adresse (eigener Wechsel, Zurück/Vor) lädt nichts neu.
+        // Ein anderer Rechner auf derselben Seite (Link von Rechner zu Rechner): alles neu, und der verlangte Reiter wird gewählt.
+        // Ein anderer Zeitraum (Link aus einem anderen Deployment, Zurück/Vor) leert nur die Ereignisse. Reiter und Suchtext in
+        // der Adresse laden nichts neu; from/to bleiben beim Reiterwechsel stehen, damit Aktualisieren den Zeitraum behält.
         var eventsFor = $"{Id}|{From}|{To}";
         if (_loadedId != Id)
         {
@@ -1065,15 +1060,13 @@ else if (_computer.ReverseDnsMismatch)
         }
         else
         {
-            if (From is not null && _eventsFor != eventsFor)
+            if (_eventsFor != eventsFor)
             {
                 _events = new();
                 _eventsFor = eventsFor;
-                TabState.Reset(Tab);
             }
-            else
-                TabState.FromUrl(Tab);
-            if (!Query.IsEcho("q", Q))
+            TabState.FromUrl(Tab);
+            if (!Query.IsEcho())
                 _softwareSearch = Q ?? "";
             return;
         }

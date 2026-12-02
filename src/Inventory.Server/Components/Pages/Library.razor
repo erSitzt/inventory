@@ -202,7 +202,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!_loaded || Url.IsEcho("q", Q) || (Q ?? "") == _search)
+        if (!_loaded || Url.IsEcho() || (Q ?? "") == _search)
             return;
         _search = Q ?? "";
         await FindAsync();

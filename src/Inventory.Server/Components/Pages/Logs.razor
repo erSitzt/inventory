@@ -186,10 +186,13 @@ else if (_results.Count > 0)
     private int? _collectionId;
     private int? _deploymentId;
     private HashSet<int> _picked = [];
-    private string? _pattern = "ERROR|FATAL";
+    private const string DefaultPattern = "ERROR|FATAL";
+    private const int DefaultHours = 24;
+    private const int DefaultContext = 2;
+    private string? _pattern = DefaultPattern;
     private bool _regex = true;
-    private int? _hours = 24;
-    private int _context = 2;
+    private int? _hours = DefaultHours;
+    private int _context = DefaultContext;
     private bool _running;
     private int _searched;
     private int _skipped;
@@ -201,11 +204,25 @@ else if (_results.Count > 0)
     protected override async Task OnInitializedAsync()
     {
         _sources = [.. (await Sources.ListAsync()).Where(s => s.Enabled).OrderBy(s => Display.LogSourceName(s))];
-        _sourceId = _sources.FirstOrDefault(s => s.BuiltInKey is null)?.Id ?? _sources.FirstOrDefault()?.Id;
         _collections = await Collections.ListAsync();
         _deployments = [.. (await Deployments.ListAsync(50))];
         _computers = [.. (await ComputerService.ListAsync()).Where(c => !c.IsMac)];
+    }
+
+    /// <summary>
+    /// Eine fremde Adresse (Link, Zurück/Vor, Aktualisieren) füllt das Formular; fehlende Werte setzen den Standard.
+    /// Die Treffer einer anderen Suche passen dann nicht mehr und verschwinden; gestartet wird nichts.
+    /// </summary>
+    protected override void OnParametersSet()
+    {
+        if (Url.IsEcho())
+            return;
         FromUrl();
+        _results = [];
+        _groups = [];
+        _group = null;
+        _searched = 0;
+        _skipped = 0;
     }
 
     // Die Suche steht nach dem Start in der Adresse: Aktualisieren, Zurück und ein geteilter Link füllen das Formular wieder;
@@ -225,21 +242,18 @@ else if (_results.Count > 0)
 
     private void FromUrl()
     {
-        if (SourceQuery is { } source && _sources.Any(s => s.Id == source))
-            _sourceId = source;
-        if (Enum.TryParse<TargetMode>(ModeQuery, true, out var mode) && Enum.IsDefined(mode))
-            _mode = mode;
-        _collectionId = CollectionQuery ?? _collectionId;
-        _deploymentId = DeploymentQuery ?? _deploymentId;
-        if (IdsQuery is not null)
-            _picked = [.. IdsQuery.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => int.TryParse(s, out var id) ? id : 0).Where(id => id > 0)];
-        if (PatternQuery is not null)
-            _pattern = PatternQuery;
-        _regex = RegexQuery ?? _regex;
-        if (HoursQuery is { } hours)
-            _hours = hours > 0 ? hours : null;
-        _context = ContextQuery ?? _context;
+        _sourceId = SourceQuery is { } source && _sources.Any(s => s.Id == source) ? source : DefaultSource();
+        _mode = Enum.TryParse<TargetMode>(ModeQuery, true, out var mode) && Enum.IsDefined(mode) ? mode : TargetMode.Collection;
+        _collectionId = CollectionQuery;
+        _deploymentId = DeploymentQuery;
+        _picked = [.. (IdsQuery ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => int.TryParse(s, out var id) ? id : 0).Where(id => id > 0)];
+        _pattern = PatternQuery ?? DefaultPattern;
+        _regex = RegexQuery ?? true;
+        _hours = HoursQuery is { } hours ? (hours > 0 ? hours : null) : DefaultHours;
+        _context = ContextQuery is { } context and >= 0 ? context : DefaultContext;
     }
+
+    private int? DefaultSource() => _sources.FirstOrDefault(s => s.BuiltInKey is null)?.Id ?? _sources.FirstOrDefault()?.Id;
 
     private void ToUrl() => Url.Replace(
         ("source", _sourceId), ("mode", _mode.ToString().ToLowerInvariant()),

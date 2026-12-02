@@ -193,12 +193,12 @@
 
     protected override void OnParametersSet()
     {
-        if (!Url.IsEcho("tab", Tab))
-            _tab = Tab == "ranges" || Tab is null && _ranges.Count == 0 ? 1 : 0;
-        if (!Url.IsEcho("kind", Kind))
-            _kind = Kind == Uninventoried ? (DeviceKind)(-1) : Enum.TryParse<DeviceKind>(Kind, true, out var kind) ? kind : null;
-        if (!Url.IsEcho("q", Q))
-            _search = Q;
+        if (Url.IsEcho())
+            return;
+        _tab = Tab == "ranges" || Tab is null && _ranges.Count == 0 ? 1 : 0;
+        // Nur bekannte Arten; eine unbekannte (auch eine Zahl) filtert nicht, statt alles auszublenden.
+        _kind = Kind == Uninventoried ? (DeviceKind)(-1) : Enum.TryParse<DeviceKind>(Kind, true, out var kind) && Enum.IsDefined(kind) ? kind : null;
+        _search = Q;
     }
 
     private void TabChanged(int index)

@@ -183,10 +183,11 @@ else if (_view is { } view)
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!Url.IsEcho("status", Status))
+        if (!Url.IsEcho())
+        {
             _status = Enum.TryParse<IpAddressStatus>(Status, true, out var status) && Enum.IsDefined(status) ? status : null;
-        if (!Url.IsEcho("q", Q))
             _search = Q;
+        }
         if (_view is not null && _view.Subnet.Id != Id)
             await LoadAsync();
     }

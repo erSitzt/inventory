@@ -148,13 +148,15 @@ else if (_map is not null)
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!Url.IsEcho("subnet", Subnet) && Subnet != _subnet)
+        if (Url.IsEcho())
+            return;
+        if (Subnet != _subnet)
         {
             _subnet = Subnet;
             if (_rendered)
                 await JS.InvokeVoidAsync("inventoryMap.setSubnet", _subnet);
         }
-        if (!Url.IsEcho("q", Q) && Q != _search)
+        if (Q != _search)
         {
             _search = Q;
             if (_rendered)

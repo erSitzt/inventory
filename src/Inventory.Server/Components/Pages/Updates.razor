@@ -226,17 +226,19 @@
     protected override async Task OnParametersSetAsync()
     {
         TabState.FromUrl(Tab);
-        var searchFromUrl = !Url.IsEcho("q", Query);
-        if (searchFromUrl)
-            _search = Query ?? "";
-        if (_report is null || Url.IsEcho("kb", Kb))
+        if (_report is null || Url.IsEcho())
             return;
-        // Führt die Suche auf genau ein Update, zeigt die Seite gleich dessen Rechner.
-        var key = Kb ?? (searchFromUrl ? Query : null);
+        _search = Query ?? "";
+        // Das gewählte Update aus der Adresse; führt die Suche auf genau ein Update, zeigt die Seite gleich dessen Rechner.
+        var key = Kb ?? Query;
         if (key is not null && _report.Updates.FirstOrDefault(u => string.Equals(u.Key, key, StringComparison.OrdinalIgnoreCase)) is { } match)
             await LoadSelectedAsync(match);
-        else if (Kb is null && _selected is not null && searchFromUrl)
+        else
+        {
+            // Unbekannt (z. B. inzwischen installiert) oder keins verlangt: keine veraltete Auswahl stehen lassen.
             _selected = null;
+            _computers = [];
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

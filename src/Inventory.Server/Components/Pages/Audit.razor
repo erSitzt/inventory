@@ -133,14 +133,11 @@
     protected override async Task OnParametersSetAsync()
     {
         var before = (_user, _action, _search, _range?.Start, _range?.End);
-        if (!Url.IsEcho("user", UserQuery))
-            _user = UserQuery;
-        if (!Url.IsEcho("action", ActionQuery))
-            _action = ActionQuery;
-        if (!Url.IsEcho("q", SearchQuery))
-            _search = SearchQuery;
-        if (!Url.IsEcho("from", FromQuery) || !Url.IsEcho("to", ToQuery))
+        if (!Url.IsEcho())
         {
+            _user = UserQuery;
+            _action = ActionQuery;
+            _search = SearchQuery;
             var from = Day(FromQuery);
             var to = Day(ToQuery);
             _range = from is null && to is null ? null : new DateRange(from, to);

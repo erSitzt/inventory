@@ -391,7 +391,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!Url.IsEcho("q", Q))
+        if (!Url.IsEcho())
             _search = Q ?? "";
         var view = $"{CollectionId}|{Filter}|{Type}";
         if (view == _loadedView)

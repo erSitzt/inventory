@@ -146,10 +146,10 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!Url.IsEcho("q", Q))
-            _search = Q ?? "";
-        if (Url.IsEcho("program", Program) && Url.IsEcho("version", Version))
+        // Nur eine fremde Adresse (Link, Zurück/Vor, Aktualisieren) setzt Suche und Auswahl.
+        if (Url.IsEcho())
             return;
+        _search = Q ?? "";
         var version = Program is null ? null : _groups.FirstOrDefault(g => g.Name == Program)?.Versions.FirstOrDefault(v => v.Version == Version);
         if (version is null)
             _selected = null;
