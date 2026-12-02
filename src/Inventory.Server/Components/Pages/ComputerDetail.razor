@@ -880,7 +880,8 @@ else if (_computer.ReverseDnsMismatch)
     }
     @foreach (var tab in _pluginTabs)
     {
-        <MudTabPanel ID="@($"plugin-{tab.Component.Name.ToLowerInvariant()}")" Text="@tab.Title">
+        @* Voller Typname: zwei Plugins dürfen gleichnamige Komponenten haben. *@
+        <MudTabPanel ID="@($"plugin-{(tab.Component.FullName ?? tab.Component.Name).ToLowerInvariant()}")" Text="@tab.Title">
             <PluginContent Component="tab.Component" Parameters="@(new Dictionary<string, object> { ["ComputerId"] = Id })" />
         </MudTabPanel>
     }

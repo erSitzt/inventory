@@ -248,7 +248,9 @@ else if (_map is not null)
     private async Task SearchAsync(string? text)
     {
         _search = text;
-        Url.Replace(("q", text));
+        // Die Suche zeichnet neu und zoomt auf die Treffer: ein Fokus aus der Adresse gilt dann nicht mehr.
+        _focused = null;
+        Url.Replace(("q", text), ("focus", null), ("ip", null));
         if (_rendered)
             await JS.InvokeVoidAsync("inventoryMap.search", text ?? "");
     }
@@ -256,7 +258,8 @@ else if (_map is not null)
     private async Task SubnetAsync(string? subnet)
     {
         _subnet = subnet;
-        Url.Replace(("subnet", subnet));
+        _focused = null;
+        Url.Replace(("subnet", subnet), ("focus", null), ("ip", null));
         if (_rendered)
             await JS.InvokeVoidAsync("inventoryMap.setSubnet", subnet);
     }
