@@ -9,6 +9,7 @@
 @inject Access Access
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
+@inject CustomValueService CustomValues
 
 <PageTitle>@L["Updates"] – Inventory</PageTitle>
 
@@ -96,7 +97,7 @@
         </MudTabPanel>
         <MudTabPanel ID="@("computers")" Text="@($"{L["By computer"]} ({_report.Computers.Count})")">
             <MudDataGrid T="Computer" Items="_report.Computers" Dense="true" Hover="true" SortMode="SortMode.Single" RowsPerPage="50"
-                         QuickFilter="@(c => ComputerSearch.Matches(c, Terms))">
+                         QuickFilter="@(c => ComputerSearch.Matches(c, Terms, _custom.GetValueOrDefault(c.Id)))">
                 <Columns>
                     <TemplateColumn Sortable="true" Title="@L["Computer"]" SortBy="c => c.Name">
                         <CellTemplate><ComputerLink Id="context.Item.Id" Name="@context.Item.Name" Info="ComputerInfo.From(context.Item)" /></CellTemplate>
@@ -216,11 +217,15 @@
     private PendingUpdateSummary? _selected;
     private List<Computer> _computers = [];
     private string _search = "";
+    /// <summary>Werte der Plugin-Felder je Rechner, damit die Suche nach Rechnern sie wie die Rechnerliste findet.</summary>
+    private Dictionary<int, Dictionary<string, string>> _custom = [];
 
     protected override async Task OnInitializedAsync()
     {
         _report = await Reports.PatchComplianceAsync();
         _policies = await PolicyOverview.OverviewAsync();
+        if (CustomValues.Fields.Count > 0)
+            _custom = await CustomValues.AllAsync();
     }
 
     protected override async Task OnParametersSetAsync()
