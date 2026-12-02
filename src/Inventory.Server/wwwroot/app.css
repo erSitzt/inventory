@@ -580,10 +580,11 @@ a:hover > .kpi {
 .copy-button { display: inline-flex; vertical-align: middle; }
 .copy-button .mud-icon-button, .computer-info .mud-icon-button { padding: 2px; }
 .copy-button .mud-icon-button .mud-icon-root, .computer-info .mud-icon-button .mud-icon-root { font-size: 1rem; }
-.copy-on-hover { visibility: hidden; }
+/* Unsichtbar über opacity statt visibility: so bleibt er per Tab erreichbar und erscheint mit dem Fokus. */
+.copy-on-hover { opacity: 0; transition: opacity 0.1s; }
 tr:hover .copy-on-hover, .mud-list-item:hover .copy-on-hover, .mud-expand-panel-header:hover .copy-on-hover,
-.copy-host:hover .copy-on-hover, .copy-on-hover:focus-within { visibility: visible; }
-@media (hover: none) { .copy-on-hover { visibility: visible; } }
+.copy-host:hover .copy-on-hover, .copy-on-hover:focus-within { opacity: 1; }
+@media (hover: none) { .copy-on-hover { opacity: 1; } }
 
 /* Rechnername mit Kopieren und ⓘ für die Infokarte. */
 .computer-link { display: inline-flex; align-items: center; gap: 1px; max-width: 100%; vertical-align: middle; }
