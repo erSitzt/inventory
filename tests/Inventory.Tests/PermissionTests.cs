@@ -209,11 +209,33 @@ public sealed class PermissionTests : IDisposable
         Assert.False(await AllowsAsync(false, anonymous, PermissionChannel.Mcp, Permissions.RemoteCommand));
     }
 
+    private static ClaimsPrincipal Scoped(AccessRole role) => new(new ClaimsIdentity(
+        [new Claim(AccessControl.RoleClaim, role.ToString()), new Claim(AccessControl.ScopedClaim, "1"), new Claim(AccessControl.ScopeClaim, "Site B")], "test"));
+
+    [Fact]
+    public async Task Editing_computers_and_collections_is_never_for_users_with_an_operator_area()
+    {
+        await _service.SaveAsync([
+            Set(Permissions.ComputersEdit, PermissionChannel.Ui, AccessRole.Viewer), Set(Permissions.ComputersEdit, PermissionChannel.Api, AccessRole.Viewer),
+            Set(Permissions.CollectionsEdit, PermissionChannel.Ui, AccessRole.Operator),
+            Set(Permissions.ComputersMaintain, PermissionChannel.Ui, AccessRole.Operator),
+        ], Admin);
+
+        // Sonst ließe sich ein Rechner im Bereich auf einen anderen umlenken oder der Bereich selbst erweitern.
+        Assert.False(await AllowsAsync(true, Scoped(AccessRole.Operator), PermissionChannel.Ui, Permissions.ComputersEdit));
+        Assert.False(await AllowsAsync(true, Scoped(AccessRole.Operator), PermissionChannel.Api, Permissions.ComputersEdit));
+        Assert.False(await AllowsAsync(true, Scoped(AccessRole.Operator), PermissionChannel.Ui, Permissions.CollectionsEdit));
+        // Ohne Bereich gilt die eingestellte Rolle.
+        Assert.True(await AllowsAsync(true, User(AccessRole.Viewer), PermissionChannel.Ui, Permissions.ComputersEdit));
+        Assert.True(await AllowsAsync(true, User(AccessRole.Operator), PermissionChannel.Ui, Permissions.CollectionsEdit));
+        // Andere Funktionen bleiben erlaubt; welche Rechner, entscheidet dort der Bereich.
+        Assert.True(await AllowsAsync(true, Scoped(AccessRole.Operator), PermissionChannel.Ui, Permissions.ComputersMaintain));
+        Assert.True(await AllowsAsync(true, Scoped(AccessRole.Operator), PermissionChannel.Ui, Permissions.ComputersScan));
+    }
+
     [Fact]
     public void Operator_areas_also_restrict_viewers()
     {
-        static ClaimsPrincipal Scoped(AccessRole role) => new(new ClaimsIdentity(
-            [new Claim(AccessControl.RoleClaim, role.ToString()), new Claim(AccessControl.ScopedClaim, "1"), new Claim(AccessControl.ScopeClaim, "Site B")], "test"));
         // Sonst wäre ein Betrachter, dem man das Scannen erlaubt, unbeschränkt, ein Operator aber nicht.
         Assert.Equal(["Site B"], AccessControl.ScopeOf(Scoped(AccessRole.Viewer)));
         Assert.Equal(["Site B"], AccessControl.ScopeOf(Scoped(AccessRole.Operator)));

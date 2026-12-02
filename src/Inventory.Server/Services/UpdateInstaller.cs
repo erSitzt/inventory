@@ -8,13 +8,13 @@ namespace Inventory.Server.Services;
 
 /// <summary>
 /// „Updates installieren“ für bestimmte Rechner: legt bei Bedarf das passende Windows-Update-Paket an und öffnet den
-/// Bereitstellungsdialog mit diesen Rechnern. Nur für Administratoren, weil dabei ein Paket entstehen kann.
+/// Bereitstellungsdialog mit diesen Rechnern. Braucht „Rechner warten“ (Standard: Administratoren), weil dabei ein Paket entstehen kann.
 /// </summary>
 public sealed class UpdateInstaller(PackageService packages, IDialogService dialogs, ISnackbar snackbar, Auditor audit, Access access, IStringLocalizer<SharedResource> L)
 {
     public async Task OpenAsync(IReadOnlyCollection<int> computerIds, bool securityOnly, bool restart = true)
     {
-        if (computerIds.Count == 0 || !await access.DemandAsync(Permissions.ComputersMaintain))
+        if (computerIds.Count == 0 || !await access.DemandComputersAsync(Permissions.ComputersMaintain, computerIds))
             return;
         try
         {

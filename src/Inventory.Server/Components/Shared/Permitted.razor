@@ -16,8 +16,8 @@ else if (_allowed is false)
     [Parameter] public string? Key { get; set; }
     /// <summary>Oder: mindestens eine dieser Funktionen (z. B. für ein Menü mit mehreren Einträgen).</summary>
     [Parameter] public IReadOnlyCollection<string>? Any { get; set; }
-    /// <summary>Zusätzlich erlaubt mit dieser festen Richtlinie (z. B. für Plugin-Aktionen, deren Mindestrolle das Plugin festlegt).</summary>
-    [Parameter] public string? OrPolicy { get; set; }
+    /// <summary>Zusätzlich sichtbar, wenn das hier true ist (z. B. weil es Plugin-Aktionen gibt, deren Mindestrolle das Plugin festlegt).</summary>
+    [Parameter] public bool Or { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     /// <summary>Ersatzinhalt für alle ohne diese Berechtigung.</summary>
     [Parameter] public RenderFragment? Otherwise { get; set; }
@@ -27,9 +27,9 @@ else if (_allowed is false)
     protected override async Task OnParametersSetAsync()
     {
         var user = AuthenticationState is null ? new System.Security.Claims.ClaimsPrincipal() : (await AuthenticationState).User;
-        var policies = (Any ?? []).Append(Key).OfType<string>().Select(PermissionPolicies.Ui).Append(OrPolicy).OfType<string>();
-        var allowed = false;
-        foreach (var policy in policies)
+        var policies = (Any ?? []).Append(Key).OfType<string>().Select(PermissionPolicies.Ui);
+        var allowed = Or;
+        foreach (var policy in allowed ? [] : policies)
         {
             if ((await Authorization.AuthorizeAsync(user, policy)).Succeeded)
             {

@@ -16,6 +16,8 @@
 @inject Display Display
 @inject Access Access
 @inject UpdateInstaller Updates
+@inject Inventory.Server.Plugins.PluginActions PluginActions
+@inject AuthenticationStateProvider Authentication
 
 <PageTitle>@L["Computers"] – Inventory</PageTitle>
 
@@ -73,7 +75,7 @@
             @(_selected.Count > 0 ? L["Scan ({0})", _selected.Count] : L["Scan all"])
         </MudButton>
     </Permitted>
-    <Permitted Any="@ActionPermissions" OrPolicy="@AccessControl.OperatorPolicy">
+    <Permitted Any="@ActionPermissions" Or="@_pluginActions">
         <MudMenu Label="@L["Actions"]" Variant="Variant.Outlined" EndIcon="@Icons.Material.Filled.KeyboardArrowDown" Disabled="_busy">
             <Permitted Key="@Permissions.ComputersScan">
                 <MenuAction Icon="@Icons.Material.Filled.NetworkCheck" OnClick="ProbeAsync">
@@ -121,9 +123,8 @@
                 <MudDivider />
                 <MenuAction Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" Disabled="@(_selected.Count == 0)" OnClick="DeleteAsync">@L["Delete"]</MenuAction>
             </Permitted>
-            <OperatorOnly>
-                <PluginActionItems Divider="true" Disabled="@(_selected.Count == 0)" Targets="@(() => _selected.Select(c => c.Id).ToList())" />
-            </OperatorOnly>
+            @* Die Einträge prüfen die Mindestrolle, die jedes Plugin für seine Aktionen festlegt. *@
+            <PluginActionItems Divider="true" Disabled="@(_selected.Count == 0)" Targets="@(() => _selected.Select(c => c.Id).ToList())" />
         </MudMenu>
     </Permitted>
 </MudStack>
@@ -374,6 +375,9 @@
     private bool _busy;
     private string? _progressText;
 
+    protected override async Task OnInitializedAsync() =>
+        _pluginActions = (await PluginActions.AvailableAsync((await Authentication.GetAuthenticationStateAsync()).User)).Count > 0;
+
     protected override Task OnParametersSetAsync() => ReloadAsync();
 
     private async Task ReloadAsync()
@@ -425,6 +429,9 @@
     /// <summary>Die Auswahl, sonst alle gerade angezeigten Rechner.</summary>
     private string NameOf(int id) => _computers.FirstOrDefault(c => c.Id == id)?.Name ?? $"#{id}";
 
+    /// <summary>Gibt es Plugin-Aktionen, die diese Anmeldung ausführen darf? Dann erscheint das Menü auch ohne eigene Funktion.</summary>
+    private bool _pluginActions;
+
     /// <summary>Das Aktionsmenü erscheint, sobald einer seiner Einträge erlaubt ist.</summary>
     private static readonly string[] ActionPermissions =
         [Permissions.ComputersScan, Permissions.DeployStart, Permissions.RemoteCommand, Permissions.ComputersMaintain, Permissions.CollectionsEdit, Permissions.ComputersEdit];
@@ -464,6 +471,12 @@
             try
             {
                 var ids = added.Select(c => c.Id).ToHashSet();
+                if (!await Access.CanAsync(Permissions.ComputersScan))
+                {
+                    Snackbar.Add(L["{0} computers added.", added.Count], Severity.Success);
+                    await ReloadAsync();
+                    return;
+                }
                 await ComputerService.ProbeAsync(ids);
                 var all = await ComputerService.ListAsync();
                 var fresh = all.Where(c => ids.Contains(c.Id)).ToList();
@@ -615,7 +628,7 @@
 
     private async Task InstallAgentAsync()
     {
-        if (!await Access.DemandAsync(Permissions.ComputersMaintain))
+        if (!await Access.DemandComputersAsync(Permissions.ComputersMaintain, _selected.Select(c => c.Id), NameOf))
             return;
         BuiltJob job;
         try
@@ -660,7 +673,7 @@
     /// <summary>Trägt für die gewählten Rechner dieselben Zugangsdaten ein, oder setzt sie auf den Standard zurück.</summary>
     private async Task SetCredentialsAsync()
     {
-        if (!await Access.DemandAsync(Permissions.ComputersMaintain))
+        if (!await Access.DemandComputersAsync(Permissions.ComputersMaintain, _selected.Select(c => c.Id), NameOf))
             return;
         var targets = _selected.ToList();
         var credentials = await CredentialService.ListAsync();
@@ -703,7 +716,7 @@
     /// <summary>Entfernt die Agenten der gewählten Rechner (Windows und Mac); Rechner ohne Agent bleiben unberührt.</summary>
     private async Task RemoveAgentsAsync()
     {
-        if (!await Access.DemandAsync(Permissions.ComputersMaintain))
+        if (!await Access.DemandComputersAsync(Permissions.ComputersMaintain, _selected.Select(c => c.Id), NameOf))
             return;
         var targets = _selected.Where(c => c.AgentKeyHash is not null).ToList();
         if (targets.Count == 0)
@@ -753,7 +766,7 @@
     /// </summary>
     private async Task InstallFrameworkAsync()
     {
-        if (!await Access.DemandAsync(Permissions.ComputersMaintain))
+        if (!await Access.DemandComputersAsync(Permissions.ComputersMaintain, _selected.Select(c => c.Id), NameOf))
             return;
         var targets = WindowsTargets();
         if (targets.Count == 0)
@@ -794,7 +807,7 @@
     /// <summary>Richtet auf den gewählten (Admin-)PCs den Starter ein, der Fernzugriffe direkt aus der Oberfläche öffnet.</summary>
     private async Task InstallLauncherAsync()
     {
-        if (!await Access.DemandAsync(Permissions.ComputersMaintain))
+        if (!await Access.DemandComputersAsync(Permissions.ComputersMaintain, _selected.Select(c => c.Id), NameOf))
             return;
         BuiltJob job;
         try

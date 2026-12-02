@@ -227,7 +227,7 @@
             var (package, created) = await PackageService.EnsureUpdatePackageAsync(_selected!.KbIds!, approvedBy: await Audit.UserNameAsync());
             if (created)
                 await Audit.LogAsync(L["Package created"], package.Name);
-            var parameters = new DialogParameters<DeployDialog> { { d => d.PackageId, package.Id }, { d => d.ComputerIds, _computers.Select(c => c.Id).ToList() } };
+            var parameters = new DialogParameters<DeployDialog> { { d => d.PackageId, package.Id }, { d => d.ComputerIds, await InAreaAsync(_computers.Select(c => c.Id)) } };
             await Dialogs.ShowAsync<DeployDialog>(L["Deploy \"{0}\"", package.Name], parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
         }
         catch (InvalidOperationException ex)
@@ -235,6 +235,10 @@
             Snackbar.Add(ex.Message, Severity.Error);
         }
     }
+
+    /// <summary>Mit Operator-Bereich nur die Rechner darin; der Rest des Bereichs gilt im Deploy-Dialog ohnehin nicht.</summary>
+    private async Task<List<int>> InAreaAsync(IEnumerable<int> ids) =>
+        await Access.AllowedComputersAsync() is { } allowed ? [.. ids.Where(allowed.Contains)] : [.. ids];
 
     /// <summary>Die GPOs, sonst woher die Werte kommen.</summary>
     private string PolicyTitle(UpdatePolicyGroup policy) =>

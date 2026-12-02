@@ -17,9 +17,9 @@
                 @foreach (var log in KnownLogs)
                 {
                     var selected = State.Logs.Contains(log);
-                    var locked = log == EventQueries.SecurityLog && !_admin;
+                    var locked = log == EventQueries.SecurityLog && !_mayReadSecurity;
                     <MudChip T="string" Size="Size.Small" Variant="@(selected ? Variant.Filled : Variant.Outlined)" Color="@(selected ? Color.Primary : Color.Default)"
-                             Disabled="locked" OnClick="@(() => ToggleLog(log))">@LogName(log)@(locked ? $" ({L["administrators only"]})" : "")</MudChip>
+                             Disabled="locked" OnClick="@(() => ToggleLog(log))">@LogName(log)@(locked ? $" ({L["not for your role"]})" : "")</MudChip>
                 }
             </MudStack>
         </MudItem>
@@ -127,11 +127,11 @@ else
 
     private static readonly string[] KnownLogs = ["System", "Application", "Setup", EventQueries.SecurityLog];
 
-    private bool _admin;
+    private bool _mayReadSecurity;
 
     protected override async Task OnInitializedAsync()
     {
-        _admin = await Access.CanAsync(Permissions.EventsSecurity);
+        _mayReadSecurity = await Access.CanAsync(Permissions.EventsSecurity);
         if (!State.Initialized && (FromUtc is not null || ToUtc is not null))
         {
             State.Initialized = true;

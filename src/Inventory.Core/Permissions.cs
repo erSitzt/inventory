@@ -115,6 +115,13 @@ public static class Permissions
     public static PermissionDef Get(string key) => Find(key) ?? throw new ArgumentException($"Unknown permission '{key}'.", nameof(key));
 
     public static IEnumerable<PermissionChannel> Channels => [PermissionChannel.Ui, PermissionChannel.Api, PermissionChannel.Mcp];
+
+    /// <summary>
+    /// Nie für Benutzer mit Operator-Bereich, gleich welche Rolle eingestellt ist: Sammlungen legen den Bereich fest, und
+    /// wer Name oder Verbindungsadresse eines Rechners ändert, könnte einen Rechner im Bereich auf einen beliebigen anderen
+    /// umlenken. Für Administratoren (nie beschränkt) und unbeschränkte Benutzer gilt die eingestellte Rolle.
+    /// </summary>
+    public static readonly IReadOnlySet<string> NotWithOperatorArea = new HashSet<string>(StringComparer.Ordinal) { ComputersEdit, CollectionsEdit };
 }
 
 /// <summary>

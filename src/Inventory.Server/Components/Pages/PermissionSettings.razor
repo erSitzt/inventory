@@ -284,7 +284,9 @@
         _saving = true;
         try
         {
-            var changes = await PermissionService.SaveAsync(_draft.Where(e => !Permissions.Get(e.Key.Key).IsLocked(e.Key.Channel)), await Audit.ActorAsync());
+            // Nur was hier geändert wurde: sonst setzte das Speichern die Änderungen eines anderen Administrators zurück, die nach dem Laden dieser Seite gespeichert wurden.
+            var changed = _draft.Where(e => !Permissions.Get(e.Key.Key).IsLocked(e.Key.Channel) && e.Value != _saved!.Required(e.Key.Key, e.Key.Channel)).ToList();
+            var changes = await PermissionService.SaveAsync(changed, await Audit.ActorAsync());
             _saved = await PermissionService.CurrentAsync();
             Discard();
             Snackbar.Add(changes.Count == 1

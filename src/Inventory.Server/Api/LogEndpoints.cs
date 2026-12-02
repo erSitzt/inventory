@@ -114,7 +114,7 @@ public static class LogEndpoints
             return Results.Ok(ToListDto(computer.Name, outcome, Group(applicable, outcome)));
         }).RequirePermission(Permissions.LogsRead).WithSummary("List log files")
             .WithDescription("Lists the files of all enabled log sources that apply to the computer, newest first, with error and warning lines in the end of the newest. "
-                + "path (administrators only): list the files of a free path or pattern instead. Logged.")
+                + "path (needs the function Read free paths, by default administrators): list the files of a free path or pattern instead. Logged.")
             .Produces<LogListDto>().Produces(403).Produces(404);
 
         computersGroup.MapPost("{id:int}/logs/read", async (int id, LogReadRequest request, LogFileService files, LogSourceService sources, ComputerService computers,
@@ -148,7 +148,7 @@ public static class LogEndpoints
                 outcome.Data?.Truncated ?? false, outcome.Data?.Warnings ?? []));
         }).RequirePermission(Permissions.LogsRead).WithSummary("Read a log file")
             .WithDescription("Reads the end (Tail), the start (Head) or all (up to the source's size limit) of a file of a log source; the file must match one of the source's paths. "
-                + "path (administrators only): any file. Logged.")
+                + "path (needs the function Read free paths, by default administrators): any file. Logged.")
             .Produces<LogReadDto>().Produces(400).Produces(403).Produces(404);
 
         app.MapPost("/api/logs/search", async (LogSearchRequest request, LogFileService files, LogSourceService sources, ComputerService computers, CollectionService collections,

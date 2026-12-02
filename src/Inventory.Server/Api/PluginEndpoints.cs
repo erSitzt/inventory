@@ -45,7 +45,7 @@ public static class PluginEndpoints
             {
                 return Results.BadRequest(ex.Message);
             }
-        }).RequireAuthorization(AccessControl.OperatorPolicy).WithSummary("Run a plugin action").WithDescription("Runs the action for the given computers and waits for its result. The action's own minimum role and the operator's area apply; the call is logged.");
+        }).RequireAuthorization(AccessControl.ViewerPolicy).WithSummary("Run a plugin action").WithDescription("Runs the action for the given computers and waits for its result. The action's own minimum role and the operator's area apply; the call is logged.");
 
         return app;
     }

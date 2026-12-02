@@ -7,6 +7,7 @@
 @inject RemoteJobService Jobs
 @inject Auditor Audit
 @inject Display Display
+@inject Access Access
 @inject IStringLocalizer<SharedResource> L
 
 <PageTitle>@L["Remote command"] – Inventory</PageTitle>
@@ -179,6 +180,9 @@
 
     private async Task RunAsync()
     {
+        var targets = _targets;
+        if (!await Access.DemandComputersAsync(Permissions.RemoteCommand, targets.Select(c => c.Id), id => targets.First(c => c.Id == id).Name))
+            return;
         _runs = _targets.OrderBy(c => c.Name).Select(c => new TargetRun(c)).ToList();
         var action = _credentials.FirstOrDefault(c => c.Id == _credentialId) is { } credential
             ? L["Remote command ({0}, {1}, credentials {2})", _type, Display.RunAs(_runAs), credential.Name]

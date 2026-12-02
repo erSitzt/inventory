@@ -115,7 +115,7 @@ public sealed class PermissionApiTests(McpTests.App app) : IClassFixture<McpTest
         }
     }
 
-    /// <summary>Endpunkte unter /api, die bewusst eine feste Rolle behalten, weil ein Plugin die Mindestrolle seiner Aktion selbst festlegt.</summary>
+    /// <summary>Endpunkte unter /api mit dem Grundzugang, weil ein Plugin die Mindestrolle seiner Aktion selbst festlegt (geprüft beim Ausführen).</summary>
     private static readonly string[] PluginDefined = ["/api/plugins/actions/{id}"];
 
     /// <summary>Die API-Beschreibung: keine Daten, darum mit dem Grundzugang (Rückfallregel) bzw. die Skripte der Doku-Seite ohne Anmeldung.</summary>
@@ -144,7 +144,7 @@ public sealed class PermissionApiTests(McpTests.App app) : IClassFixture<McpTest
                 || Documentation(route) && policies.Count == 0
                 || permissions == 1
                 || permissions == 0 && (policies.Contains(AccessControl.AdminPolicy) || inHandler)
-                || PluginDefined.Contains(route) && policies.Contains(AccessControl.OperatorPolicy);
+                || PluginDefined.Contains(route) && policies.SequenceEqual([AccessControl.ViewerPolicy]);
             if (!ok || policies.Any(p => p!.StartsWith("perm:ui:", StringComparison.Ordinal) || p.StartsWith("perm:mcp:", StringComparison.Ordinal)))
                 problems.Add($"{methods} {route}: {string.Join(", ", policies)}{(anonymous ? " (anonymous)" : "")}");
         }

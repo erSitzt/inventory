@@ -69,13 +69,16 @@ public sealed class PermissionPolicyProvider(IOptions<AuthorizationOptions> opti
 
 /// <summary>
 /// Erlaubt, wenn der Weg nicht abgeschaltet ist und die Rolle mindestens die eingestellte ist. Ohne Anmeldung (weder
-/// Windows noch OIDC) darf jeder alles wie bisher, ein abgeschalteter Weg bleibt aber auch dann zu.
+/// Windows noch OIDC) darf jeder alles wie bisher, ein abgeschalteter Weg bleibt aber auch dann zu. Funktionen aus
+/// <see cref="Permissions.NotWithOperatorArea"/> bekommt ein Benutzer mit Operator-Bereich nie.
 /// </summary>
 public sealed class PermissionHandler(PermissionService permissions, bool authenticationEnabled) : AuthorizationHandler<PermissionRequirement>
 {
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, PermissionRequirement requirement)
     {
         var role = authenticationEnabled ? AccessControl.RoleOf(context.User) : AccessRole.Admin;
+        if (Permissions.NotWithOperatorArea.Contains(requirement.Key) && AccessControl.ScopeOf(context.User) is not null)
+            return;
         if ((await permissions.CurrentAsync()).Allows(requirement.Key, requirement.Channel, role))
             context.Succeed(requirement);
     }

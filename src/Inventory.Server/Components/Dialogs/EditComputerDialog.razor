@@ -30,12 +30,14 @@
                     <MudSelectItem T="TransportKind?" Value="@(TransportKind.Agent)">@Display.Transport(TransportKind.Agent)</MudSelectItem>
                 }
             </MudSelect>
-            <MudSelect T="int?" @bind-Value="_credentialId" Label="@L["Credentials"]" Variant="Variant.Outlined" Clearable="true" Placeholder="@L["Default"]">
-                @foreach (var credential in Credentials)
-                {
-                    <MudSelectItem T="int?" Value="@credential.Id">@credential.Name (@credential.Username)</MudSelectItem>
-                }
-            </MudSelect>
+            <Permitted Key="@Permissions.ComputersMaintain">
+                <MudSelect T="int?" @bind-Value="_credentialId" Label="@L["Credentials"]" Variant="Variant.Outlined" Clearable="true" Placeholder="@L["Default"]">
+                    @foreach (var credential in Credentials)
+                    {
+                        <MudSelectItem T="int?" Value="@credential.Id">@credential.Name (@credential.Username)</MudSelectItem>
+                    }
+                </MudSelect>
+            </Permitted>
             <MudTextField @bind-Value="_connectAddress" Label="@L["Connection address"]" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="@Computer.Name"
                           HelperText="@L["IP address or DNS name the server uses instead of the name, e.g. when the domain's DNS does not know the computer. Empty = by name."]" />
             <MudTextField @bind-Value="_wakeMac" Label="@L["MAC address for Wake-on-LAN"]" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="00:1A:2B:3C:4D:5E"
@@ -48,11 +50,13 @@
             {
                 <MudAlert Severity="Severity.Info" Dense="true">
                     @L["Agent {0}, last contact {1}", Computer.AgentVersion, Display.LocalTime(Computer.AgentLastSeenUtc)]
-                    <MudStack Row="true" Class="mt-2" Spacing="2">
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="_removing" OnClick="RemoveAgentAsync">@(_removing ? L["Removing agent …"] : L["Remove agent"])</MudButton>
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="_removing" OnClick="ForgetAgentAsync">@L["Forget agent"]</MudButton>
-                    </MudStack>
-                    <MudText Typo="Typo.caption" Class="mt-1">@L["\"Remove agent\" uninstalls the agent on the computer, then the server forgets it. \"Forget agent\" only removes the agent's key on the server and resets the transport – if the agent is still installed, it enrolls again with the enrollment secret."]</MudText>
+                    <Permitted Key="@Permissions.ComputersMaintain">
+                        <MudStack Row="true" Class="mt-2" Spacing="2">
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="_removing" OnClick="RemoveAgentAsync">@(_removing ? L["Removing agent …"] : L["Remove agent"])</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="_removing" OnClick="ForgetAgentAsync">@L["Forget agent"]</MudButton>
+                        </MudStack>
+                        <MudText Typo="Typo.caption" Class="mt-1">@L["\"Remove agent\" uninstalls the agent on the computer, then the server forgets it. \"Forget agent\" only removes the agent's key on the server and resets the transport – if the agent is still installed, it enrolls again with the enrollment secret."]</MudText>
+                    </Permitted>
                 </MudAlert>
             }
         </MudStack>
@@ -92,7 +96,7 @@
 
     private async Task RemoveAgentAsync()
     {
-        if (!await Access.DemandAsync(Permissions.ComputersMaintain))
+        if (!await Access.DemandComputersAsync(Permissions.ComputersMaintain, [Computer.Id], _ => Computer.Name))
             return;
         if (await Dialogs.ShowMessageBoxAsync(L["Remove agent"], L["Uninstall the agent on {0}? Afterwards the computer is reached agentless again (a Mac not at all until the agent is installed again).", Computer.Name],
                 yesText: L["Remove"], cancelText: L["Cancel"]) != true)
@@ -120,7 +124,7 @@
 
     private async Task ForgetAgentAsync()
     {
-        if (!await Access.DemandAsync(Permissions.ComputersMaintain))
+        if (!await Access.DemandComputersAsync(Permissions.ComputersMaintain, [Computer.Id], _ => Computer.Name))
             return;
         await Agents.ForgetAsync(Computer.Id);
         await Audit.LogAsync(L["Agent forgotten"], Computer.Name);
@@ -143,7 +147,9 @@
             _error = ex.Message;
             return;
         }
-        await ComputerService.UpdateAsync(Computer.Id, _description, _transport, _credentialId);
+        // Zugangsdaten zuweisen gehört zu „Rechner warten“; wer nur bearbeiten darf, lässt sie unverändert.
+        var credentialId = await Access.CanAsync(Permissions.ComputersMaintain) ? _credentialId : Computer.CredentialId;
+        await ComputerService.UpdateAsync(Computer.Id, _description, _transport, credentialId);
         await ComputerService.UpdateAssetAsync(Computer.Id, new AssetData(_owner, _location, _costCenter, _inventoryNumber,
             _purchaseDate is { } purchase ? DateOnly.FromDateTime(purchase) : null, _warrantyUntil is { } warranty ? DateOnly.FromDateTime(warranty) : null, _tags, _notes));
         await Audit.LogAsync(L["Computer changed"], Computer.Name);

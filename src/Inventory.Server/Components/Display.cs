@@ -594,7 +594,7 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
     {
         Permissions.InventoryRead => T("Computers, software, hardware, updates, devices, IP addresses, packages, deployments and reports"),
         Permissions.ComputersScan => T("Starts inventory scans and reachability checks, sends Wake-on-LAN"),
-        Permissions.ComputersEdit => T("Also asset data and its import, and adding scanned devices as computers"),
+        Permissions.ComputersEdit => T("Also asset data and its import, and adding scanned devices as computers. Never with an operator area, because a changed name or address could point to any computer."),
         Permissions.ComputersMaintain => T("Install or remove the agent, install updates and .NET Framework, uninstall software, assign credentials"),
         Permissions.ReportsEdit => T("Create, change and delete saved reports"),
         Permissions.RemoteAccess => T("RDP file, remote assistance and the other remote access links"),
@@ -607,7 +607,7 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         Permissions.DeployStart => T("Also cancel, retry and release after the pilot group"),
         Permissions.PackagesEdit => T("Via MCP only own packages, which need an approval in the web interface"),
         Permissions.PackagesApprove => T("Also deployment requests of AI assistants, and deploying unapproved packages for a test"),
-        Permissions.CollectionsEdit => T("Also adding computers to static collections"),
+        Permissions.CollectionsEdit => T("Also adding computers to static collections. Never with an operator area, because collections define it."),
         Permissions.IpReserve => T("Also release reservations"),
         Permissions.NetworkScan => T("IP and device scans, network paths for the network map"),
         Permissions.DevicesEdit => T("Name and notes of network devices, names of gateways on the network map"),

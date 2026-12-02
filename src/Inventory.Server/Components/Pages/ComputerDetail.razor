@@ -912,7 +912,7 @@ else if (_computer.ReverseDnsMismatch)
     /// <summary>Legt bei Bedarf das Deinstallations-Paket für dieses Programm an und öffnet den Deploy-Dialog für diesen Rechner.</summary>
     private async Task UninstallAsync(ComputerSoftware software)
     {
-        if (!await Access.DemandAsync(Permissions.ComputersMaintain))
+        if (!await Access.DemandComputersAsync(Permissions.ComputersMaintain, [Id], _ => _computer?.Name ?? $"#{Id}"))
             return;
         var (package, created) = await PackageService.EnsureUninstallPackageAsync(software.Name, software.Name, null, approvedBy: await Audit.UserNameAsync());
         if (created)

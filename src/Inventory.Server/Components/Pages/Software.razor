@@ -143,7 +143,11 @@
         var (package, created) = await PackageService.EnsureUninstallPackageAsync(_selected!.Name, _selected.Name, null, approvedBy: await Audit.UserNameAsync());
         if (created)
             await Audit.LogAsync(L["Package created"], package.Name);
-        var parameters = new DialogParameters<DeployDialog> { { d => d.PackageId, package.Id }, { d => d.ComputerIds, _computers.Select(c => c.Computer.Id).ToList() } };
+        // Mit Operator-Bereich nur die Rechner darin.
+        var ids = _computers.Select(c => c.Computer.Id).ToList();
+        if (await Access.AllowedComputersAsync() is { } allowed)
+            ids = [.. ids.Where(allowed.Contains)];
+        var parameters = new DialogParameters<DeployDialog> { { d => d.PackageId, package.Id }, { d => d.ComputerIds, ids } };
         await Dialogs.ShowAsync<DeployDialog>(L["Deploy \"{0}\"", package.Name], parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
     }
 

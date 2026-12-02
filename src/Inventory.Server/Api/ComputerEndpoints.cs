@@ -193,8 +193,13 @@ public static class ComputerEndpoints
             await computers.DeleteAsync([id], ct) > 0 ? Results.NoContent() : Results.NotFound())
             .RequirePermission(Permissions.ComputersEdit).WithSummary("Delete computer").WithDescription("Deletes the computer including its inventory data and history.").Produces(204).Produces(404);
 
-        group.MapPost("probe", async (int[]? ids, ComputerService computers, CancellationToken ct) =>
-            new ProbeResponse(await computers.ProbeAsync(ids is { Length: > 0 } ? ids : null, ct)))
+        group.MapPost("probe", async (int[]? ids, ComputerService computers, Inventory.Server.Services.ComputerScope scope, HttpContext http, CancellationToken ct) =>
+        {
+            // Ohne Angabe alle Rechner, mit Operator-Bereich nur die darin; eine Angabe muss ganz im Bereich liegen.
+            if (ids is not { Length: > 0 })
+                return Results.Ok(new ProbeResponse(await computers.ProbeAsync(await scope.AllowedAsync(http.User, ct), ct)));
+            return await Inventory.Server.Services.ComputerScope.ForbiddenAsync(http, ids) ?? Results.Ok(new ProbeResponse(await computers.ProbeAsync(ids, ct)));
+        })
             .RequirePermission(Permissions.ComputersScan).WithSummary("Check reachability").WithDescription("Body: JSON array of computer IDs; empty or null = all computers. Returns the number of reachable computers.");
 
         group.MapPost("{id:int}/wake", async (int id, WakeService wake, AuditService audit, HttpContext http, CancellationToken ct) =>
@@ -250,6 +255,8 @@ public static class ComputerEndpoints
         group.MapPost("{id:int}/run", async (int id, RunRequest request, RemoteJobService jobs, CredentialService credentials, AuditService audit, HttpContext http,
             IStringLocalizer<SharedResource> L, CancellationToken ct) =>
         {
+            if (await Inventory.Server.Services.ComputerScope.ForbiddenAsync(http, [id]) is { } forbidden)
+                return forbidden;
             if (request.Type is not (StepType.Command or StepType.PowerShell))
                 return Results.Problem(L["Only Command and PowerShell can be run directly."], statusCode: StatusCodes.Status400BadRequest);
             var credential = request.CredentialId is { } credentialId ? (await credentials.ListAsync(ct)).FirstOrDefault(c => c.Id == credentialId) : null;
@@ -277,12 +284,12 @@ public static class ComputerEndpoints
             if (events.Validate(query) is { } invalid)
                 return Results.Problem(invalid, statusCode: StatusCodes.Status400BadRequest);
             if (EventLogService.ReadsSecurityLog(query) && !await http.AllowsAsync(Permissions.EventsSecurity))
-                return Results.Problem(L["Only administrators may read the Security log."], statusCode: StatusCodes.Status403Forbidden);
+                return Results.Problem(L["Your role may not read the Security log (by default only administrators)."], statusCode: StatusCodes.Status403Forbidden);
             await audit.LogAsync(http.Actor(), L["Event logs queried via API"], $"{computer.Name}: {EventLogService.Describe(query)}", ct);
             return Results.Ok(ToDto(computer.Name, await events.QueryAsync(id, query, ct)));
         }).RequirePermission(Permissions.EventsRead).WithSummary("Query event logs")
             .WithDescription("Reads the event logs on the computer now and waits for the result (seconds; the runner reads them there, nothing is stored). "
-                + "Logs: names or channels, default System and Application; the Security log only for administrators. Levels: Critical, Error, Warning, Information, Verbose; "
+                + "Logs: names or channels, default System and Application; the Security log needs the function Read the Security log (by default administrators). Levels: Critical, Error, Warning, Information, Verbose; "
                 + "default Critical, Error and Warning. Period: From and To, or the last Hours (default 24). Sources: exact provider names, e.g. MsiInstaller. "
                 + "Text: must occur in the message or source. Max: newest first, default 200, at most 2000. Success = false with Error when the computer could not be reached. Logged.")
             .Produces<EventLogDto>().Produces(400).Produces(403).Produces(404);

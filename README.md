@@ -1169,7 +1169,9 @@ their members may act on. Such users still *see* everything, but whatever they m
 deploying, cancelling, retrying, remote access, and what *Permissions* grants them beyond that – only works on computers
 that are currently members of those collections – dynamic collections count
 as they are at that moment. Several matching entries add up; a user without a matching entry is not limited, and
-administrators never are. A collection name that does not exist grants nothing. The areas are read at sign-in, so a
+administrators never are. Editing computers and editing collections are never available with an operator area, whatever
+*Permissions* says: collections define the area, and a changed name or connection address could point an entry in the
+area to any other computer. A collection name that does not exist grants nothing. The areas are read at sign-in, so a
 change applies with the next sign-in. API tokens are not limited (only administrators create them). Remote access is
 started from the operator's own PC with their own Windows rights; the area only decides what Inventory offers.
 

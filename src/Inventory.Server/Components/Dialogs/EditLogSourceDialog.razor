@@ -180,7 +180,7 @@
 
     private async Task TestAsync()
     {
-        if (_testComputer is not { } computer || !await Access.DemandAsync(Permissions.LogSources))
+        if (_testComputer is not { } computer || !await Access.DemandComputersAsync(Permissions.LogSources, [computer]))
             return;
         if (Paths.FirstOrDefault(p => !LogSourceService.IsValidPattern(p)) is { } invalid)
         {

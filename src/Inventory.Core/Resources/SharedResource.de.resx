@@ -746,11 +746,11 @@
   <data name="already running" xml:space="preserve">
     <value>läuft bereits</value>
   </data>
-  <data name="Also adding computers to static collections" xml:space="preserve">
-    <value>Auch Rechner zu statischen Sammlungen hinzufügen</value>
+  <data name="Also adding computers to static collections. Never with an operator area, because collections define it." xml:space="preserve">
+    <value>Auch Rechner zu statischen Sammlungen hinzufügen. Nie mit Operator-Bereich, weil Sammlungen ihn festlegen.</value>
   </data>
-  <data name="Also asset data and its import, and adding scanned devices as computers" xml:space="preserve">
-    <value>Auch Asset-Daten und deren Import sowie gescannte Geräte als Rechner übernehmen</value>
+  <data name="Also asset data and its import, and adding scanned devices as computers. Never with an operator area, because a changed name or address could point to any computer." xml:space="preserve">
+    <value>Auch Asset-Daten und deren Import sowie gescannte Geräte als Rechner übernehmen. Nie mit Operator-Bereich, weil ein geänderter Name oder eine geänderte Adresse auf einen beliebigen Rechner zeigen könnte.</value>
   </data>
   <data name="Also cancel, retry and release after the pilot group" xml:space="preserve">
     <value>Auch abbrechen, wiederholen und nach der Pilotgruppe freigeben</value>
@@ -4804,6 +4804,9 @@
   </data>
   <data name="Not enough free addresses in this subnet." xml:space="preserve">
     <value>Nicht genug freie Adressen in diesem Subnetz.</value>
+  </data>
+  <data name="not for your role" xml:space="preserve">
+    <value>nicht für deine Rolle</value>
   </data>
   <data name="Not found" xml:space="preserve">
     <value>Nicht gefunden</value>
@@ -9151,6 +9154,9 @@
   </data>
   <data name="Your role does not allow this page." xml:space="preserve">
     <value>Deine Rolle erlaubt diese Seite nicht.</value>
+  </data>
+  <data name="Your role may not read the Security log (by default only administrators)." xml:space="preserve">
+    <value>Deine Rolle darf das Sicherheitsprotokoll nicht lesen (Standard: nur Administratoren).</value>
   </data>
   <data name="{0:N0} more" xml:space="preserve">
     <value>{0:N0} mehr</value>

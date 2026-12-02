@@ -1220,7 +1220,9 @@ Standort B“): `Inventory:OperatorScopes` nennt Gruppen (Windows-Gruppen bzw. b
 die Sammlungen, auf denen deren Mitglieder handeln dürfen. Solche Benutzer *sehen* weiterhin alles, aber was sie auf
 Rechnern tun dürfen – Scannen, Wecken, Bereitstellen, Abbrechen, Wiederholen, Fernzugriff und was *Berechtigungen* ihnen
 darüber hinaus erlaubt – geht nur auf Rechnern, die gerade Mitglied dieser Sammlungen sind – dynamische Sammlungen zählen so, wie sie in dem Moment sind. Mehrere passende Einträge addieren sich; ein Benutzer
-ohne passenden Eintrag ist nicht beschränkt, Administratoren sind es nie. Ein Sammlungsname, den es nicht gibt, gibt
+ohne passenden Eintrag ist nicht beschränkt, Administratoren sind es nie. Rechner bearbeiten und Sammlungen bearbeiten gibt
+es mit Operator-Bereich nie, gleich was unter *Berechtigungen* steht: Sammlungen legen den Bereich fest, und ein geänderter
+Name oder eine geänderte Verbindungsadresse könnte einen Rechner im Bereich auf einen beliebigen anderen umlenken. Ein Sammlungsname, den es nicht gibt, gibt
 nichts frei. Die Bereiche werden bei der Anmeldung gelesen, eine Änderung gilt also ab der nächsten Anmeldung.
 API-Tokens sind nicht beschränkt (nur Administratoren legen sie an). Fernzugriff startet vom PC des Operators mit dessen
 eigenen Windows-Rechten; der Bereich bestimmt nur, was Inventory anbietet.
