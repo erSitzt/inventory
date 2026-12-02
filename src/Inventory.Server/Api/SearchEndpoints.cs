@@ -16,12 +16,12 @@ public static class SearchEndpoints
                     kinds = [];
                     foreach (var name in types.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                     {
-                        if (!Enum.TryParse<SearchKind>(name, ignoreCase: true, out var kind) || !Enum.IsDefined(kind))
+                        if (!SearchService.TryParseKind(name, out var kind))
                             return Results.Problem($"Unknown type '{name}'. Known: {string.Join(", ", Enum.GetNames<SearchKind>().Select(JsonName))}.", statusCode: 400);
                         kinds.Add(kind);
                     }
                 }
-                var groups = await search.SearchAsync(http.User, PermissionChannel.Api, q, kinds, Math.Clamp(limit ?? 20, 1, 200), ct);
+                var groups = await search.SearchAsync(http.User, PermissionChannel.Api, q, kinds, Math.Clamp(limit ?? 20, 1, 200), ct: ct);
                 return Results.Ok(groups.Select(g => new SearchGroupDto(JsonName(g.Kind.ToString()), g.Total,
                     [.. g.Hits.Select(h => new SearchHitDto(h.Id, h.Title, h.Subtitle, h.Href, h.Match, h.Utc))])));
             })

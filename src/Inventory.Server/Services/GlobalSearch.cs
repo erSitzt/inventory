@@ -27,10 +27,11 @@ public sealed class GlobalSearch(SearchService search, IAuthorizationService aut
     }
 
     /// <param name="kinds">Nur diese Arten (soweit erlaubt); null = alle erlaubten.</param>
+    /// <param name="maxAge">Siehe <see cref="SearchService.SearchAsync"/>: für die Suche beim Tippen.</param>
     public async Task<List<SearchGroup>> SearchAsync(ClaimsPrincipal user, PermissionChannel channel, string? query, IReadOnlyCollection<SearchKind>? kinds = null,
-        int perKind = 5, CancellationToken ct = default)
+        int perKind = 5, TimeSpan? maxAge = null, CancellationToken ct = default)
     {
         var allowed = await KindsAsync(user, channel);
-        return await search.SearchAsync(query, kinds is null ? allowed : [.. allowed.Where(kinds.Contains)], perKind, ct);
+        return await search.SearchAsync(query, kinds is null ? allowed : [.. allowed.Where(kinds.Contains)], perKind, maxAge, ct);
     }
 }

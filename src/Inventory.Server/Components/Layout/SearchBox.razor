@@ -20,7 +20,10 @@
         @if (_open)
         {
             var index = 0;
-            <MudPaper Elevation="8" Class="search-dropdown" id="global-search-results" role="listbox" aria-label="@L["Search everything"]">
+            @* Während die Treffer zum geänderten Text laden, bleiben die alten gedimmt stehen (kein Flackern), sind aber
+               nicht mehr wählbar: Enter führt dann zur Ergebnisseite des neuen Texts. *@
+            <MudPaper Elevation="8" Class="@($"search-dropdown{(_stale ? " search-dropdown-stale" : "")}")" id="global-search-results" role="listbox"
+                      aria-label="@L["Search everything"]" aria-busy="@(_stale ? "true" : "false")">
                 @if (_groups.Count == 0)
                 {
                     <div class="search-empty">@L["No results."]</div>
@@ -49,7 +52,7 @@
                 @{ var all = index; }
                 <a id="@ItemId(all)" href="@AllHref" role="option" aria-selected="@(all == _active ? "true" : "false")"
                    class="@($"search-item search-all{(all == _active ? " search-item-active" : "")}")" @onmousedown:preventDefault="true">
-                    @L["All results for \"{0}\"", _searched]
+                    @L["All results for \"{0}\"", _text.Trim()]
                 </a>
             </MudPaper>
         }
@@ -67,6 +70,8 @@
     private List<SearchGroup> _groups = [];
     private bool _open;
     private bool _focused;
+    /// <summary>Der Text hat sich geändert, die Treffer gehören noch zum vorigen.</summary>
+    private bool _stale;
     /// <summary>Der mit den Pfeiltasten gewählte Eintrag; der letzte ist „Alle Ergebnisse“, -1 = keiner.</summary>
     private int _active = -1;
     private CancellationTokenSource? _pending;
@@ -82,6 +87,9 @@
     private async Task InputAsync(ChangeEventArgs e)
     {
         _text = e.Value?.ToString() ?? "";
+        _stale = _text.Trim() != _searched;
+        if (_stale)
+            _active = -1;
         _pending?.Cancel();
         _pending?.Dispose();
         _pending = null;
@@ -89,6 +97,8 @@
         {
             Close();
             _groups = [];
+            _searched = "";
+            _stale = false;
             return;
         }
         var pending = _pending = new CancellationTokenSource();
@@ -98,11 +108,13 @@
             await Task.Delay(250, pending.Token);
             var user = AuthenticationState is null ? new System.Security.Claims.ClaimsPrincipal() : (await AuthenticationState).User;
             var query = _text;
-            var groups = await Search.SearchAsync(user, PermissionChannel.Ui, query, perKind: PerKind, ct: pending.Token);
+            // Beim Tippen darf der Bestand der vorigen Suche wiederverwendet werden, sonst läse jeder Buchstabe alle Tabellen.
+            var groups = await Search.SearchAsync(user, PermissionChannel.Ui, query, perKind: PerKind, maxAge: TimeSpan.FromSeconds(20), ct: pending.Token);
             if (pending.IsCancellationRequested)
                 return;
             _groups = groups;
             _searched = query.Trim();
+            _stale = false;
             _active = -1;
             _open = _focused;
         }
@@ -115,15 +127,15 @@
     {
         switch (e.Key)
         {
-            case "ArrowDown" when _groups.Count > 0 || _searched.Length > 0:
+            case "ArrowDown" when !_stale && _searched.Length > 0:
                 _open = true;
                 _active = (_active + 1) % ItemCount;
                 break;
-            case "ArrowUp" when _open:
+            case "ArrowUp" when _open && !_stale:
                 _active = _active <= 0 ? ItemCount - 1 : _active - 1;
                 break;
             case "Enter":
-                if (_open && _active >= 0 && _active < ItemCount - 1)
+                if (_open && !_stale && _active >= 0 && _active < ItemCount - 1)
                     Navigation.NavigateTo(_groups.SelectMany(g => g.Hits).ElementAt(_active).Href);
                 else if (_text.Trim().Length >= SearchService.MinLength)
                     Navigation.NavigateTo(AllHref);
@@ -161,6 +173,7 @@
         _pending?.Cancel();
         _text = "";
         _searched = "";
+        _stale = false;
         _groups = [];
         Close();
         try

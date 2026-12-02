@@ -49,88 +49,140 @@ public sealed class SearchService(IDbContextFactory<InventoryDbContext> dbFactor
 
     private readonly IStringLocalizer<SharedResource> L = localizer ?? PassthroughLocalizer.Instance;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    // Ein Verweis statt eines Tupels: das Ersetzen ist so auch bei gleichzeitigen Suchen atomar.
+    // Verweise statt Tupel: das Ersetzen ist so auch bei gleichzeitigen Suchen atomar.
     private Cached<List<SoftwareGroup>>? _software;
     private Cached<List<UpdateEntry>>? _updates;
+    private Cached<Corpus>? _corpus;
 
-    private sealed record Cached<T>(DateTimeOffset Until, T Value);
+    private sealed record Cached<T>(DateTimeOffset At, T Value);
 
     private sealed record UpdateEntry(string Key, string Title, string? KbIds, int Computers);
 
+    private sealed record ComputerEntry(Computer Computer, List<string>? Addresses, Dictionary<string, string>? Custom);
+
+    /// <summary>
+    /// Ein durchsuchbarer Eintrag außer Rechnern. Kurzinfo und Grund entstehen erst beim Suchen, in der Sprache des
+    /// Suchenden: der Bestand wird zwischengespeichert und von Benutzern mit verschiedenen Sprachen geteilt.
+    /// </summary>
+    /// <param name="Values">Durchsuchte Werte; ohne Etikett zeigen Titel oder Kurzinfo sie schon.</param>
+    /// <param name="Extra">Prüft einen Begriff, der auf keinen Wert passt, auf andere Weise (IP im Subnetz) und nennt dann den Grund.</param>
+    private sealed record Entry(int? Id, string Title, Func<string?> Subtitle, string Href, IReadOnlyList<(string? Label, string? Value)> Values,
+        DateTime? Utc = null, Func<string, string?>? Extra = null);
+
+    /// <summary>Alles Durchsuchbare der gewünschten Arten, roh aus der Datenbank.</summary>
+    private sealed class Corpus
+    {
+        public List<ComputerEntry> Computers { get; init; } = [];
+        public Dictionary<SearchKind, List<Entry>> Entries { get; } = [];
+    }
+
     /// <param name="kinds">Nur diese Arten; null = alle.</param>
     /// <param name="perKind">Höchstens so viele Treffer je Art; die Gesamtzahl steht in <see cref="SearchGroup.Total"/>.</param>
+    /// <param name="maxAge">
+    /// Darf der Bestand einer früheren Suche wiederverwendet werden, wenn er höchstens so alt ist? Für die Suche beim
+    /// Tippen, die sonst bei jedem Buchstaben alle Tabellen läse. Null = frisch aus der Datenbank.
+    /// </param>
     /// <returns>Nur Arten mit Treffern, in der Reihenfolge von <see cref="SearchKind"/>.</returns>
-    public async Task<List<SearchGroup>> SearchAsync(string? query, IReadOnlyCollection<SearchKind>? kinds = null, int perKind = 5, CancellationToken ct = default)
+    public async Task<List<SearchGroup>> SearchAsync(string? query, IReadOnlyCollection<SearchKind>? kinds = null, int perKind = 5, TimeSpan? maxAge = null,
+        CancellationToken ct = default)
     {
         query = query?.Trim() ?? "";
         if (query.Length < MinLength || SearchTerms.Parse(query) is not { } terms)
             return [];
-        bool Wanted(SearchKind kind) => kinds is null || kinds.Contains(kind);
+        var corpus = await CorpusAsync(kinds, maxAge, ct);
         var groups = new List<SearchGroup>();
-        void Add(SearchKind kind, IEnumerable<SearchHit> hits)
+        foreach (var kind in Enum.GetValues<SearchKind>())
         {
+            if (kinds is not null && !kinds.Contains(kind))
+                continue;
+            var hits = kind == SearchKind.Computer ? Computers(corpus.Computers, terms)
+                : corpus.Entries.TryGetValue(kind, out var entries) ? Matching(kind, entries, terms) : [];
             // Stabil sortiert: bei gleichem Rang bleibt die Reihenfolge der Quelle (alphabetisch, Bereitstellungen neueste zuerst).
             var all = hits.OrderBy(h => Rank(h.Title, query, terms)).ToList();
             if (all.Count > 0)
                 groups.Add(new SearchGroup(kind, all.Count, all.Take(Math.Max(perKind, 1)).ToList()));
         }
-
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        if (Wanted(SearchKind.Computer))
-            Add(SearchKind.Computer, await ComputersAsync(db, terms, ct));
-        if (Wanted(SearchKind.Device))
-            Add(SearchKind.Device, await DevicesAsync(db, terms, ct));
-        if (Wanted(SearchKind.Subnet))
-            Add(SearchKind.Subnet, await SubnetsAsync(db, terms, ct));
-        if (Wanted(SearchKind.Software))
-            Add(SearchKind.Software, (await SoftwareAsync(ct))
-                .Where(g => Find(terms, [(null, g.Name), (null, g.Publisher), .. g.Versions.Select(v => ("Version", v.Version))], out _))
-                .Select(g => new SearchHit(SearchKind.Software, null, g.Name, Join(g.Publisher, L["{0} computers", g.Computers]),
-                    $"software?q={Uri.EscapeDataString(g.Name)}")));
-        if (Wanted(SearchKind.Update))
-            Add(SearchKind.Update, (await UpdatesAsync(db, ct))
-                .Where(u => Find(terms, [(null, u.Title), (null, u.KbIds)], out _))
-                .Select(u => new SearchHit(SearchKind.Update, null, u.Title, Join(u.KbIds, L["{0} computers", u.Computers]), $"updates?kb={Uri.EscapeDataString(u.Key)}")));
-        if (Wanted(SearchKind.Package))
-            Add(SearchKind.Package, Matching(await db.Packages.AsNoTracking().OrderBy(p => p.Name).ToListAsync(ct), terms,
-                p => [(null, p.Name), (null, p.Version), ("Description", p.Description)],
-                (p, match) => new SearchHit(SearchKind.Package, p.Id, p.Name, p.Version, $"packages/{p.Id}", match)));
-        if (Wanted(SearchKind.Deployment))
-        {
-            var deployments = await db.Deployments.AsNoTracking().OrderByDescending(d => d.CreatedUtc)
-                .Select(d => new { d.Id, d.PackageName, d.PackageVersion, d.CreatedUtc, d.StopReason }).ToListAsync(ct);
-            Add(SearchKind.Deployment, Matching(deployments, terms,
-                d => [(null, d.PackageName), (null, d.PackageVersion), (null, $"#{d.Id}"), ("Reason", d.StopReason)],
-                (d, match) => new SearchHit(SearchKind.Deployment, d.Id, Join(d.PackageName, d.PackageVersion, " ")!, $"#{d.Id}", $"deployments/{d.Id}", match, d.CreatedUtc)));
-        }
-        if (Wanted(SearchKind.Collection))
-            Add(SearchKind.Collection, Matching(await db.Collections.AsNoTracking().OrderBy(c => c.Name).Select(c => new { c.Id, c.Name, c.Description, c.IsDynamic }).ToListAsync(ct), terms,
-                c => [(null, c.Name), ("Description", c.Description)],
-                (c, match) => new SearchHit(SearchKind.Collection, c.Id, c.Name, c.IsDynamic ? L["Dynamic collection"] : L["Static collection"], $"computers?collection={c.Id}", match)));
-        if (Wanted(SearchKind.Report))
-            Add(SearchKind.Report, Matching(await db.Reports.AsNoTracking().OrderBy(r => r.Name).Select(r => new { r.Id, r.Name, r.Description }).ToListAsync(ct), terms,
-                r => [(null, r.Name), (null, r.Description)],
-                (r, match) => new SearchHit(SearchKind.Report, r.Id, r.Name, r.Description, $"reports/{r.Id}", match)));
-        if (Wanted(SearchKind.Schedule))
-            Add(SearchKind.Schedule, Matching(await db.Schedules.AsNoTracking().OrderBy(s => s.Name).Select(s => new { s.Id, s.Name, s.Enabled }).ToListAsync(ct), terms,
-                s => [(null, s.Name)],
-                (s, match) => new SearchHit(SearchKind.Schedule, s.Id, s.Name, s.Enabled ? null : L["disabled"], "schedules", match)));
-        if (Wanted(SearchKind.Licence))
-            Add(SearchKind.Licence, Matching(await db.SoftwareLicenses.AsNoTracking().OrderBy(l => l.Name).Select(l => new { l.Id, l.Name, l.Pattern, l.Notes }).ToListAsync(ct), terms,
-                l => [(null, l.Name), ("Software", l.Pattern), ("Notes", l.Notes)],
-                (l, match) => new SearchHit(SearchKind.Licence, l.Id, l.Name, null, "licenses", match)));
-        if (Wanted(SearchKind.VirtualHost))
-            Add(SearchKind.VirtualHost, Matching(await db.HypervisorHosts.AsNoTracking().OrderBy(h => h.Name).Select(h => new { h.Id, h.Name, h.Cluster, h.Model }).ToListAsync(ct), terms,
-                h => [(null, h.Name), (null, h.Cluster), ("Model", h.Model)],
-                (h, match) => new SearchHit(SearchKind.VirtualHost, h.Id, h.Name, h.Cluster, "virtualization", match)));
-        if (Wanted(SearchKind.LogSource))
-            Add(SearchKind.LogSource, Matching(await db.LogSources.AsNoTracking().OrderBy(s => s.Name).ToListAsync(ct), terms,
-                s => [(null, s.Name), (null, s.Description), .. s.Paths.Select(p => ("Paths", p))],
-                (s, match) => new SearchHit(SearchKind.LogSource, s.Id, s.Name, s.Description, "log-sources", match)));
         return groups;
     }
 
-    private async Task<IEnumerable<SearchHit>> ComputersAsync(InventoryDbContext db, SearchTerms terms, CancellationToken ct)
+    /// <summary>Gültige Art aus ihrem Namen ("subnet", "virtualHost"); Zahlen gelten nicht.</summary>
+    public static bool TryParseKind(string? name, out SearchKind kind)
+    {
+        foreach (var value in Enum.GetValues<SearchKind>())
+            if (string.Equals(value.ToString(), name?.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                kind = value;
+                return true;
+            }
+        kind = default;
+        return false;
+    }
+
+    private async Task<Corpus> CorpusAsync(IReadOnlyCollection<SearchKind>? kinds, TimeSpan? maxAge, CancellationToken ct)
+    {
+        var now = _clock.GetUtcNow();
+        if (maxAge is { } age && _corpus is { } cached && now - cached.At <= age)
+            return cached.Value;
+        // Für die Wiederverwendung alle Arten laden: der nächste Suchende darf vielleicht mehr sehen.
+        var corpus = await LoadAsync(maxAge is null ? kinds : null, ct);
+        if (maxAge is not null)
+            _corpus = new(now, corpus);
+        return corpus;
+    }
+
+    private async Task<Corpus> LoadAsync(IReadOnlyCollection<SearchKind>? kinds, CancellationToken ct)
+    {
+        bool Wanted(SearchKind kind) => kinds is null || kinds.Contains(kind);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var corpus = new Corpus { Computers = Wanted(SearchKind.Computer) ? await ComputersAsync(db, ct) : [] };
+        void Add(SearchKind kind, IEnumerable<Entry> entries) => corpus.Entries[kind] = [.. entries];
+
+        if (Wanted(SearchKind.Device))
+            Add(SearchKind.Device, (await db.NetworkDevices.AsNoTracking().ToListAsync(ct)).OrderBy(d => d.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .Select(d => new Entry(d.Id, d.DisplayName, () => Join(d.IpAddress, Join(d.Manufacturer, d.Model, " ")), $"devices/{d.Id}",
+                    [(null, d.DisplayName), (null, d.IpAddress), (null, d.Manufacturer), (null, d.Model), ("MAC address", d.MacAddress),
+                        ("Discovered name", d.DiscoveredName), ("Reverse DNS", d.ReverseName), ("Name", d.WindowsName), ("Serial number", d.SerialNumber),
+                        ("Location", d.SysLocation), ("Contact", d.SysContact), ("Firmware", d.Firmware),
+                        .. Addresses(d.InterfaceAddresses).Select(a => ("IP address", a))])));
+        if (Wanted(SearchKind.Subnet))
+            Add(SearchKind.Subnet, await SubnetsAsync(db, ct));
+        if (Wanted(SearchKind.Software))
+            Add(SearchKind.Software, (await SoftwareAsync(ct)).Select(g => new Entry(null, g.Name, () => Join(g.Publisher, L["{0} computers", g.Computers]),
+                $"software?q={Uri.EscapeDataString(g.Name)}", [(null, g.Name), (null, g.Publisher), .. g.Versions.Select(v => ("Version", v.Version))])));
+        if (Wanted(SearchKind.Update))
+            Add(SearchKind.Update, (await UpdatesAsync(db, ct)).Select(u => new Entry(null, u.Title, () => Join(u.KbIds, L["{0} computers", u.Computers]),
+                $"updates?kb={Uri.EscapeDataString(u.Key)}", [(null, u.Title), (null, u.KbIds)])));
+        if (Wanted(SearchKind.Package))
+            Add(SearchKind.Package, (await db.Packages.AsNoTracking().OrderBy(p => p.Name).Select(p => new { p.Id, p.Name, p.Version, p.Description }).ToListAsync(ct))
+                .Select(p => new Entry(p.Id, p.Name, () => p.Version, $"packages/{p.Id}", [(null, p.Name), (null, p.Version), ("Description", p.Description)])));
+        if (Wanted(SearchKind.Deployment))
+            Add(SearchKind.Deployment, (await db.Deployments.AsNoTracking().OrderByDescending(d => d.CreatedUtc)
+                    .Select(d => new { d.Id, d.PackageName, d.PackageVersion, d.CreatedUtc, d.StopReason }).ToListAsync(ct))
+                .Select(d => new Entry(d.Id, Join(d.PackageName, d.PackageVersion, " ")!, () => $"#{d.Id}", $"deployments/{d.Id}",
+                    [(null, d.PackageName), (null, d.PackageVersion), (null, $"#{d.Id}"), ("Reason", d.StopReason)], d.CreatedUtc)));
+        if (Wanted(SearchKind.Collection))
+            Add(SearchKind.Collection, (await db.Collections.AsNoTracking().OrderBy(c => c.Name).Select(c => new { c.Id, c.Name, c.Description, c.IsDynamic }).ToListAsync(ct))
+                .Select(c => new Entry(c.Id, c.Name, () => c.IsDynamic ? L["Dynamic collection"] : L["Static collection"], $"computers?collection={c.Id}",
+                    [(null, c.Name), ("Description", c.Description)])));
+        if (Wanted(SearchKind.Report))
+            Add(SearchKind.Report, (await db.Reports.AsNoTracking().OrderBy(r => r.Name).Select(r => new { r.Id, r.Name, r.Description }).ToListAsync(ct))
+                .Select(r => new Entry(r.Id, r.Name, () => r.Description, $"reports/{r.Id}", [(null, r.Name), (null, r.Description)])));
+        if (Wanted(SearchKind.Schedule))
+            Add(SearchKind.Schedule, (await db.Schedules.AsNoTracking().OrderBy(s => s.Name).Select(s => new { s.Id, s.Name, s.Enabled }).ToListAsync(ct))
+                .Select(s => new Entry(s.Id, s.Name, () => s.Enabled ? null : L["disabled"], "schedules", [(null, s.Name)])));
+        if (Wanted(SearchKind.Licence))
+            Add(SearchKind.Licence, (await db.SoftwareLicenses.AsNoTracking().OrderBy(l => l.Name).Select(l => new { l.Id, l.Name, l.Pattern, l.Notes }).ToListAsync(ct))
+                .Select(l => new Entry(l.Id, l.Name, () => null, "licenses", [(null, l.Name), ("Software", l.Pattern), ("Notes", l.Notes)])));
+        if (Wanted(SearchKind.VirtualHost))
+            Add(SearchKind.VirtualHost, (await db.HypervisorHosts.AsNoTracking().OrderBy(h => h.Name).Select(h => new { h.Id, h.Name, h.Cluster, h.Model }).ToListAsync(ct))
+                .Select(h => new Entry(h.Id, h.Name, () => h.Cluster, "virtualization", [(null, h.Name), (null, h.Cluster), ("Model", h.Model)])));
+        if (Wanted(SearchKind.LogSource))
+            Add(SearchKind.LogSource, (await db.LogSources.AsNoTracking().OrderBy(s => s.Name).ToListAsync(ct))
+                .Select(s => new Entry(s.Id, s.Name, () => s.Description, "log-sources", [(null, s.Name), (null, s.Description), .. s.Paths.Select(p => ("Paths", p))])));
+        return corpus;
+    }
+
+    private async Task<List<ComputerEntry>> ComputersAsync(InventoryDbContext db, CancellationToken ct)
     {
         var computers = await db.Computers.AsNoTracking().OrderBy(c => c.Name).ToListAsync(ct);
         // Die Adressen aller Netzwerkkarten, damit auch die zweite IP eines Servers ihn findet.
@@ -138,80 +190,70 @@ public sealed class SearchService(IDbContextFactory<InventoryDbContext> dbFactor
             .GroupBy(a => a.ComputerId)
             .ToDictionary(g => g.Key, g => g.SelectMany(a => a.IpAddresses!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Distinct().ToList());
         var custom = customValues.Fields.Count > 0 ? await customValues.AllAsync(ct) : [];
-        var hits = new List<SearchHit>();
-        foreach (var computer in computers)
+        return [.. computers.Select(c => new ComputerEntry(c, adapters.GetValueOrDefault(c.Id), custom.GetValueOrDefault(c.Id)))];
+    }
+
+    private IEnumerable<SearchHit> Computers(List<ComputerEntry> computers, SearchTerms terms)
+    {
+        foreach (var (computer, addresses, custom) in computers)
         {
-            if (!ComputerSearch.Matches(computer, terms, custom.GetValueOrDefault(computer.Id), out var hit, adapters.GetValueOrDefault(computer.Id)))
+            if (!ComputerSearch.Matches(computer, terms, custom, out var hit, addresses))
                 continue;
             var info = ComputerInfo.From(computer);
             string?[] shown = [info.IpAddress, info.LoggedOnUser ?? info.PrimaryUser, info.DirectoryOu];
             string? match = null;
             if (hit is not null && !shown.Contains(hit.Value, StringComparer.OrdinalIgnoreCase))
                 match = $"{(hit.Custom ? customValues.Fields.FirstOrDefault(f => f.Key == hit.Label)?.Title ?? hit.Label : L[hit.Label].Value)}: {hit.Value}";
-            hits.Add(new SearchHit(SearchKind.Computer, computer.Id, computer.Name, Join(shown), $"computers/{computer.Id}", match));
+            yield return new SearchHit(SearchKind.Computer, computer.Id, computer.Name, Join(shown), $"computers/{computer.Id}", match);
         }
-        return hits;
-    }
-
-    private async Task<IEnumerable<SearchHit>> DevicesAsync(InventoryDbContext db, SearchTerms terms, CancellationToken ct)
-    {
-        var devices = await db.NetworkDevices.AsNoTracking().ToListAsync(ct);
-        return Matching(devices.OrderBy(d => d.DisplayName, StringComparer.OrdinalIgnoreCase), terms,
-            d => [(null, d.DisplayName), (null, d.IpAddress), (null, d.Manufacturer), (null, d.Model), ("MAC address", d.MacAddress), ("Discovered name", d.DiscoveredName),
-                ("Reverse DNS", d.ReverseName), ("Name", d.WindowsName), ("Serial number", d.SerialNumber), ("Location", d.SysLocation), ("Contact", d.SysContact),
-                ("Firmware", d.Firmware), .. Addresses(d.InterfaceAddresses).Select(a => ("IP address", a))],
-            (d, match) => new SearchHit(SearchKind.Device, d.Id, d.DisplayName, Join(d.IpAddress, Join(d.Manufacturer, d.Model, " ")), $"devices/{d.Id}", match));
     }
 
     /// <summary>Subnetze nach Name, Netz, VLAN und Notiz, nach reservierten Adressen und nach einer IP, die im Netz liegt.</summary>
-    private async Task<IEnumerable<SearchHit>> SubnetsAsync(InventoryDbContext db, SearchTerms terms, CancellationToken ct)
+    private async Task<IEnumerable<Entry>> SubnetsAsync(InventoryDbContext db, CancellationToken ct)
     {
         var subnets = await db.IpSubnets.AsNoTracking().OrderBy(s => s.Name).ToListAsync(ct);
         var reservations = (await db.IpReservations.AsNoTracking().Select(r => new { r.SubnetId, r.Address, r.Note, r.ReservedBy }).ToListAsync(ct))
             .ToLookup(r => r.SubnetId);
-        var hits = new List<SearchHit>();
-        foreach (var subnet in subnets)
+        return subnets.Select(subnet =>
         {
-            List<(string?, string?)> values = [(null, subnet.Name), (null, subnet.Cidr), (null, subnet.Vlan is { } vlan ? $"VLAN {vlan}" : null),
-                ("Gateway", subnet.Gateway), ("Notes", subnet.Notes)];
+            var vlan = subnet.Vlan is { } number ? $"VLAN {number}" : null;
+            List<(string?, string?)> values = [(null, subnet.Name), (null, subnet.Cidr), (null, vlan), ("Gateway", subnet.Gateway), ("Notes", subnet.Notes)];
             foreach (var r in reservations[subnet.Id])
                 values.AddRange([("Reserved", r.Address), ("Reserved", r.Note), ("Reserved", r.ReservedBy)]);
-            string? Inside(string term) => IpRanges.IsUsable(term) && IpRanges.Contains(subnet.Cidr, term) ? L["Contains {0}", term] : null;
-            if (Find(terms, values, out var match, Inside))
-                hits.Add(new SearchHit(SearchKind.Subnet, subnet.Id, subnet.Name, Join(subnet.Cidr, subnet.Vlan is { } v ? $"VLAN {v}" : null), $"ip-addresses/{subnet.Id}", match));
-        }
-        return hits;
+            return new Entry(subnet.Id, subnet.Name, () => Join(subnet.Cidr, vlan), $"ip-addresses/{subnet.Id}", values,
+                Extra: term => IpRanges.IsUsable(term) && IpRanges.Contains(subnet.Cidr, term) ? L["Contains {0}", term] : null);
+        });
     }
 
     private async Task<List<SoftwareGroup>> SoftwareAsync(CancellationToken ct)
     {
         var now = _clock.GetUtcNow();
-        if (_software is { } cached && cached.Until > now)
+        if (_software is { } cached && now - cached.At < CacheTime)
             return cached.Value;
         var groups = await reports.SoftwareGroupsAsync(ct);
-        _software = new(now + CacheTime, groups);
+        _software = new(now, groups);
         return groups;
     }
 
     private async Task<List<UpdateEntry>> UpdatesAsync(InventoryDbContext db, CancellationToken ct)
     {
         var now = _clock.GetUtcNow();
-        if (_updates is { } cached && cached.Until > now)
+        if (_updates is { } cached && now - cached.At < CacheTime)
             return cached.Value;
         var rows = await db.PendingUpdates.AsNoTracking().Select(u => new { u.Key, u.Title, u.KbIds, u.ComputerId }).ToListAsync(ct);
         var updates = rows.GroupBy(u => u.Key, StringComparer.OrdinalIgnoreCase)
             .Select(g => new UpdateEntry(g.Key, g.First().Title, g.Select(u => u.KbIds).FirstOrDefault(k => k is not null), g.Select(u => u.ComputerId).Distinct().Count()))
             .OrderBy(u => u.Title, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        _updates = new(now + CacheTime, updates);
+        _updates = new(now, updates);
         return updates;
     }
 
-    private IEnumerable<SearchHit> Matching<T>(IEnumerable<T> items, SearchTerms terms, Func<T, IReadOnlyList<(string? Label, string? Value)>> values, Func<T, string?, SearchHit> hit)
+    private IEnumerable<SearchHit> Matching(SearchKind kind, List<Entry> entries, SearchTerms terms)
     {
-        foreach (var item in items)
-            if (Find(terms, values(item), out var match))
-                yield return hit(item, match);
+        foreach (var entry in entries)
+            if (Find(terms, entry.Values, out var match, entry.Extra))
+                yield return new SearchHit(kind, entry.Id, entry.Title, entry.Subtitle(), entry.Href, match, entry.Utc);
     }
 
     /// <summary>

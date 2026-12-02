@@ -61,42 +61,42 @@ public static class ComputerSearch
             return true;
         for (var i = 0; i < terms.Count; i++)
         {
-            var found = false;
-            foreach (var field in Fields)
-            {
-                var value = field.Value(computer);
-                if (!terms.Matches(i, value))
-                    continue;
-                found = true;
-                if (hit is null && field.Label != "Name")
-                    hit = new Hit(field.Label, value!);
-                break;
-            }
-            if (!found && addresses is not null)
-                foreach (var address in addresses)
-                {
-                    if (!terms.Matches(i, address))
-                        continue;
-                    found = true;
-                    hit ??= new Hit("IP address", address);
-                    break;
-                }
-            if (!found && custom is not null)
-                foreach (var (key, value) in custom)
-                {
-                    if (!terms.Matches(i, value))
-                        continue;
-                    found = true;
-                    hit ??= new Hit(key, value, Custom: true);
-                    break;
-                }
-            if (!found)
+            var inName = terms.Matches(i, computer.Name);
+            // Passt der Begriff schon im Namen und ist der Grund bekannt, muss nichts weiter geprüft werden.
+            if (inName && hit is not null)
+                continue;
+            var reason = Reason(computer, terms, i, custom, addresses, afterName: inName);
+            if (!inName && reason is null)
             {
                 hit = null;
                 return false;
             }
+            hit ??= reason;
         }
         return true;
+    }
+
+    /// <summary>Felder, die meist nur den Namen wiederholen: als Grund nichtssagend, wenn der Begriff schon im Namen traf.</summary>
+    private static readonly HashSet<string> NameLike = ["Reported name", "DNS name", "Connection address", "Reverse DNS"];
+
+    /// <summary>Das erste Feld außer dem Namen, auf das der Begriff passt.</summary>
+    private static Hit? Reason(Computer computer, SearchTerms terms, int index, IReadOnlyDictionary<string, string>? custom, IEnumerable<string>? addresses, bool afterName)
+    {
+        foreach (var field in Fields)
+        {
+            if (field.Label == "Name" || afterName && NameLike.Contains(field.Label))
+                continue;
+            var value = field.Value(computer);
+            if (terms.Matches(index, value))
+                return new Hit(field.Label, value!);
+        }
+        foreach (var address in addresses ?? [])
+            if (terms.Matches(index, address))
+                return new Hit("IP address", address);
+        foreach (var (key, value) in custom ?? new Dictionary<string, string>())
+            if (terms.Matches(index, value))
+                return new Hit(key, value, Custom: true);
+        return null;
     }
 
     public static bool Matches(Computer computer, SearchTerms? terms, IReadOnlyDictionary<string, string>? custom = null) =>

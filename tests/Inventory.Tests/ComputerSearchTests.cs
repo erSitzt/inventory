@@ -38,6 +38,20 @@ public class ComputerSearchTests
     }
 
     [Fact]
+    public void A_match_in_the_name_still_reports_another_field_but_not_one_repeating_the_name()
+    {
+        var pc = Pc("PC-4711", serial: "SN-4711");
+        pc.DnsName = "pc-4711.corp.example";
+
+        Assert.Equal(new ComputerSearch.Hit("Serial number", "SN-4711"), HitOf(pc, "4711"));
+        // Der DNS-Name wiederholt nur den Namen; ohne Treffer im Namen ist er aber ein Grund.
+        Assert.Null(HitOf(pc, "pc-47"));
+        pc.SerialNumber = null;
+        Assert.Null(HitOf(pc, "4711"));
+        Assert.Equal(new ComputerSearch.Hit("DNS name", "pc-4711.corp.example"), HitOf(pc, "corp.example"));
+    }
+
+    [Fact]
     public void Several_words_must_all_match_in_any_field()
     {
         var pc = Pc("PC-0815", "10.0.1.21", @"CORP\m.mueller");

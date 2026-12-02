@@ -102,7 +102,7 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _text = Q ?? "";
-        _kind = Enum.TryParse<SearchKind>(Type, ignoreCase: true, out var kind) && Enum.IsDefined(kind) ? kind : null;
+        _kind = SearchService.TryParseKind(Type, out var kind) ? kind : null;
         // Immer alle Arten laden, damit die Zahlen an den Chips stimmen; mit gewählter Art bis zu 200 Treffer je Art.
         // Zurück zu „Alle“ braucht dann keine neue Suche.
         var query = Q?.Trim() ?? "";

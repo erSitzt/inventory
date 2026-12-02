@@ -41,6 +41,9 @@ public sealed class SearchApiTests(McpTests.App app) : IClassFixture<McpTests.Ap
         Assert.Equal((pc.Id, "SEARCH-API-01", $"computers/{pc.Id}"), (hit.GetProperty("id").GetInt32(), hit.GetProperty("title").GetString(), hit.GetProperty("href").GetString()));
 
         Assert.Equal(HttpStatusCode.BadRequest, (await viewer.GetAsync("/api/search?q=search.api&types=computer,nonsense")).StatusCode);
+        // Nur Namen, keine Zahlen der Aufzählung.
+        Assert.Equal(HttpStatusCode.BadRequest, (await viewer.GetAsync("/api/search?q=search.api&types=0")).StatusCode);
+        Assert.Single((await viewer.GetFromJsonAsync<JsonElement>("/api/search?q=search.api&types=Computer")).EnumerateArray());
         Assert.Empty((await viewer.GetFromJsonAsync<JsonElement>("/api/search?q=search.api&types=device")).EnumerateArray());
         Assert.Empty((await viewer.GetFromJsonAsync<JsonElement>("/api/search?q=s")).EnumerateArray());
     }

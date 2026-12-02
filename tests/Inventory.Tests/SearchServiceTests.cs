@@ -7,6 +7,13 @@ namespace Inventory.Tests;
 
 public class SearchServiceTests
 {
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
     private static SearchService Service(TestDb db) => new(db, new ReportService(db), new CustomValueService(db));
 
     private static async Task<List<Computer>> SeedAsync(TestDb db)
@@ -73,6 +80,27 @@ public class SearchServiceTests
         Assert.Equal(2, computers.Total);
         // Alphabetisch stünde old-pc-1 vorn, der genaue Name gewinnt.
         Assert.Equal("pc-1", computers.Hits.Single().Title);
+    }
+
+    [Fact]
+    public async Task Typing_may_reuse_the_data_of_the_previous_search_for_a_short_time()
+    {
+        using var db = new TestDb();
+        await SeedAsync(db);
+        var clock = new Clock { Now = new DateTimeOffset(2026, 12, 2, 8, 0, 0, TimeSpan.Zero) };
+        var service = new SearchService(db, new ReportService(db), new CustomValueService(db), clock: clock);
+        var maxAge = TimeSpan.FromSeconds(20);
+
+        Assert.Single(await service.SearchAsync("pc-1", [SearchKind.Computer], maxAge: maxAge));
+        await new ComputerService(db, new SimulatedHostProbe()).ImportAsync("pc-1-new");
+
+        // Beim Tippen: der Bestand von eben, ohne neue Abfrage.
+        Assert.Equal(2, (await service.SearchAsync("pc-1", [SearchKind.Computer], maxAge: maxAge)).Single().Total);
+        // Ergebnisseite und API suchen frisch.
+        Assert.Equal(3, (await service.SearchAsync("pc-1", [SearchKind.Computer])).Single().Total);
+        // Nach Ablauf auch beim Tippen.
+        clock.Now += TimeSpan.FromSeconds(21);
+        Assert.Equal(3, (await service.SearchAsync("pc-1", [SearchKind.Computer], maxAge: maxAge)).Single().Total);
     }
 
     [Fact]
