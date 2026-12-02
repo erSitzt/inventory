@@ -19,9 +19,13 @@ public sealed class LogFileTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Schreibt die Datei und gibt ihren vollen Pfad zurück, wie der Runner ihn meldet: unter Windows ließe Path.Combine die "/"
+    /// aus <paramref name="relative"/> stehen, der Runner normalisiert sie zu "\".
+    /// </summary>
     private string Write(string relative, string text, Encoding encoding)
     {
-        var path = Path.Combine(_root, relative);
+        var path = Path.GetFullPath(Path.Combine(_root, relative));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, text, encoding);
         return path;
