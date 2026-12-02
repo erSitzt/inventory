@@ -368,6 +368,9 @@
   <data name="account-for-agentless-access" xml:space="preserve">
     <value>konto-für-den-agentenlosen-zugriff</value>
   </data>
+  <data name="Accounting and authentication logs of the Network Policy Server (IAS or DTS format), when logging to text files is switched on; rejected requests count as errors." xml:space="preserve">
+    <value>Accounting- und Authentifizierungsprotokolle des Netzwerkrichtlinienservers (IAS- oder DTS-Format), wenn das Protokollieren in Textdateien eingeschaltet ist; abgelehnte Anfragen zählen als Fehler.</value>
+  </data>
   <data name="Accounts for agentless access to the computers, stored encrypted." xml:space="preserve">
     <value>Konten für den agentenlosen Zugriff auf die Rechner, verschlüsselt gespeichert.</value>
   </data>
@@ -4714,6 +4717,9 @@
   </data>
   <data name="notify without dimming the desktop" xml:space="preserve">
     <value>benachrichtigen, ohne den Desktop abzublenden</value>
+  </data>
+  <data name="NPS" xml:space="preserve">
+    <value>NPS</value>
   </data>
   <data name="Number" xml:space="preserve">
     <value>Nummer</value>

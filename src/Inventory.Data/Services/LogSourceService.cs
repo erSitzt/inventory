@@ -8,7 +8,9 @@ using Microsoft.Extensions.Localization;
 namespace Inventory.Data.Services;
 
 /// <summary>Eine Standardquelle, wie Inventory sie mitbringt.</summary>
-public sealed record LogSourceDefault(string Key, string Name, string Description, IReadOnlyList<string> Paths, IReadOnlyList<CollectionRule> Rules, bool MatchAll = true);
+/// <param name="ErrorPattern">Eigene Erkennung von Fehlerzeilen, wenn die Vorgabe (ERROR, FATAL …) für dieses Format nicht passt.</param>
+public sealed record LogSourceDefault(string Key, string Name, string Description, IReadOnlyList<string> Paths, IReadOnlyList<CollectionRule> Rules, bool MatchAll = true,
+    string? ErrorPattern = null);
 
 /// <summary>Was ein Administrator an einer Quelle einstellt.</summary>
 public sealed record LogSourceInput(string Name, string? Description, IReadOnlyList<string> Paths, IReadOnlyList<CollectionRule> Rules, bool MatchAll,
@@ -38,6 +40,11 @@ public sealed class LogSourceService(IDbContextFactory<InventoryDbContext> dbFac
         new("sql-server", "SQL Server", "Error logs of the instances and of SQL Server Agent (default folder).",
             [@"%ProgramFiles%\Microsoft SQL Server\MSSQL*.*\MSSQL\Log\ERRORLOG*", @"%ProgramFiles%\Microsoft SQL Server\MSSQL*.*\MSSQL\Log\SQLAGENT.OUT"], [ServiceRule("MSSQL*")]),
         new("dhcp-server", "DHCP Server", "Daily logs of the DHCP server.", [@"%SystemRoot%\System32\dhcp\DhcpSrvLog-*.log"], [ServiceRule("DHCPServer")]),
+        // NPS schreibt Accounting und Authentifizierung nur in Textdateien, wenn das unter "Accounting" eingeschaltet ist. Eine
+        // Ablehnung (Access-Reject, Packet-Type 3) gilt als Fehlerzeile: im DTS-Format als XML-Element, im IAS-Format als
+        // Attribut 4136 mit dem Wert 3.
+        new("nps", "NPS", "Accounting and authentication logs of the Network Policy Server (IAS or DTS format), when logging to text files is switched on; rejected requests count as errors.",
+            [@"%SystemRoot%\System32\LogFiles\IN*.log"], [ServiceRule("IAS")], ErrorPattern: @"<Packet-Type[^>]*>3</Packet-Type>|,4136,3(,|$)"),
         new("intune-ime", "Intune Management Extension", "Win32 apps, scripts and policies from Intune.",
             [@"%ProgramData%\Microsoft\IntuneManagementExtension\Logs\*.log"], [ServiceRule("IntuneManagementExtension")]),
         new("configmgr", "ConfigMgr client", "Logs of the Configuration Manager client.", [@"%SystemRoot%\CCM\Logs\*.log"], [ServiceRule("CcmExec")]),
@@ -156,7 +163,7 @@ public sealed class LogSourceService(IDbContextFactory<InventoryDbContext> dbFac
         source.Paths = fresh.Paths;
         source.Rules = fresh.Rules;
         source.MatchAll = fresh.MatchAll;
-        source.ErrorPattern = null;
+        source.ErrorPattern = fresh.ErrorPattern;
         source.WarningPattern = null;
         source.MaxReadMb = fresh.MaxReadMb;
         source.Enabled = true;
@@ -220,6 +227,7 @@ public sealed class LogSourceService(IDbContextFactory<InventoryDbContext> dbFac
         Paths = [.. source.Paths],
         Rules = [.. source.Rules.Select(r => new CollectionRule { Field = r.Field, Operator = r.Operator, Value = r.Value, Value2 = r.Value2 })],
         MatchAll = source.MatchAll,
+        ErrorPattern = source.ErrorPattern,
         BuiltInKey = source.Key,
         Enabled = true,
         ModifiedUtc = _time.GetUtcNow().UtcDateTime,

@@ -422,7 +422,7 @@ Software von Drittanbietern schreibt oft eigene Logdateien. *Protokollquellen* s
 Umgebungsvariablen, `*` in jedem Teil, `{User}` für jedes Benutzerprofil und `{IisLogDirs}` für die Logordner der
 IIS-Sites, und für welche Rechner sie gelten (alle, mit einer Software, mit einem Dienst, eine Sammlung oder bestimmte
 Rechner). Standardquellen bringt Inventory mit; sie gelten von selbst, sobald der Scan den passenden Dienst findet: IIS
-(auch umgestellte Logordner aus `applicationHost.config`), SQL Server, DHCP-Server, Intune Management Extension,
+(auch umgestellte Logordner aus `applicationHost.config`), SQL Server, DHCP-Server, NPS (Accounting-Protokolldateien, Ablehnungen als Fehler), Intune Management Extension,
 ConfigMgr-Client, Microsoft Defender und der Inventory-Agent, dazu auf jedem Rechner die Protokolle von Windows Installer,
 Windows-Wartung (CBS, DISM) und SetupAPI. Administratoren legen unter *Protokollquellen* eigene an, testen sie auf einem
 Rechner und schalten Standardquellen ab.
