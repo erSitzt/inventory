@@ -89,6 +89,8 @@ public sealed class DeploymentRequestService(IDbContextFactory<InventoryDbContex
                 throw new ArgumentException(L["A {0} step needs a script.", step.Type]);
             if (step.Type == StepType.Install && string.IsNullOrWhiteSpace(step.File))
                 throw new ArgumentException(L["An Install step needs a file of the package."]);
+            if (step.RunAs == StepRunAs.CredentialsUser)
+                throw new ArgumentException(L["Steps of AI assistants run as System or as the logged-on user, never as stored credentials."]);
         }
     }
 

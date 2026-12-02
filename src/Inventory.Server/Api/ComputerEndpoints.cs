@@ -261,6 +261,8 @@ public static class ComputerEndpoints
                 return forbidden;
             if (request.Type is not (StepType.Command or StepType.PowerShell))
                 return Results.Problem(L["Only Command and PowerShell can be run directly."], statusCode: StatusCodes.Status400BadRequest);
+            if ((request.CredentialId is not null || request.RunAs == StepRunAs.CredentialsUser) && !await http.MayUseAsync())
+                return Results.Problem(StoredCredentials.Refused, statusCode: StatusCodes.Status403Forbidden);
             var credential = request.CredentialId is { } credentialId ? (await credentials.ListAsync(ct)).FirstOrDefault(c => c.Id == credentialId) : null;
             if (request.CredentialId is not null && credential is null)
                 return Results.Problem(L["The chosen credentials no longer exist."], statusCode: StatusCodes.Status400BadRequest);

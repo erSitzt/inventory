@@ -80,6 +80,8 @@ public static class ManagementEndpoints
                 throw new ArgumentException("name is required");
             if ((request.Steps ?? []).Any(step => step.Definition is null || string.IsNullOrWhiteSpace(step.Definition.Name)))
                 throw new ArgumentException("every step needs a definition with a name");
+            if ((request.Steps ?? []).Any(step => StoredCredentials.Uses(step.Definition)) && !await http.MayUseAsync())
+                return Results.Problem(StoredCredentials.Refused, statusCode: StatusCodes.Status403Forbidden);
             var package = await service.SaveAsync(null, request.Name, request.Version, request.Description, ct);
             try
             {
@@ -131,6 +133,8 @@ public static class ManagementEndpoints
 
         packages.MapPost("{id:int}/steps", async (int id, StepRequest request, PackageService service, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
+            if (StoredCredentials.Uses(request.Definition) && !await http.MayUseAsync())
+                return Results.Problem(StoredCredentials.Refused, statusCode: StatusCodes.Status403Forbidden);
             await service.SaveStepAsync(id, null, request.Definition, request.NestedPackageId, ct);
             await audit.LogAsync(http.Actor(), "Package step created via API", $"Package {id}: {request.Definition.Name}", ct);
             return Results.Ok(ToDetail((await service.GetAsync(id, ct))!, service));
@@ -138,6 +142,10 @@ public static class ManagementEndpoints
 
         packages.MapPut("{id:int}/steps/{stepId:int}", async (int id, int stepId, StepRequest request, PackageService service, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
+            // Auch das Ändern eines Schritts, der schon als Zugangsdaten-Benutzer läuft: sonst ließe sich dessen Skript austauschen.
+            var existing = (await service.GetAsync(id, ct))?.Steps.FirstOrDefault(s => s.Id == stepId)?.Definition;
+            if ((StoredCredentials.Uses(request.Definition) || StoredCredentials.Uses(existing)) && !await http.MayUseAsync())
+                return Results.Problem(StoredCredentials.Refused, statusCode: StatusCodes.Status403Forbidden);
             await service.SaveStepAsync(id, stepId, request.Definition, request.NestedPackageId, ct);
             await audit.LogAsync(http.Actor(), "Package step changed via API", $"Package {id}: {request.Definition.Name}", ct);
             return Results.Ok(ToDetail((await service.GetAsync(id, ct))!, service));

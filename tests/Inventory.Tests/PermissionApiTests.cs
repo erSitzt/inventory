@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
+using Inventory.Contracts;
 using Inventory.Core;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
@@ -67,6 +68,42 @@ public sealed class PermissionApiTests(McpTests.App app) : IClassFixture<McpTest
             Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync($"/api/computers/{pc.Id}/events", new { hours = 6 })).StatusCode);
             var security = await viewer.CallToolAsync("query_event_log", new Dictionary<string, object?> { ["computers"] = new[] { "PERM-EV-01" }, ["logs"] = new[] { "Security" } });
             Assert.True(security.IsError);
+        }
+        finally
+        {
+            await Permissions.ResetAsync(Admin);
+        }
+    }
+
+    [Fact]
+    public async Task Stored_credentials_stay_with_administrators_when_remote_commands_and_packages_are_lowered()
+    {
+        await SetAsync(Inventory.Core.Permissions.RemoteCommand, PermissionChannel.Api, AccessRole.Operator);
+        await SetAsync(Inventory.Core.Permissions.PackagesEdit, PermissionChannel.Api, AccessRole.Operator);
+        var computers = app.Services.GetRequiredService<ComputerService>();
+        await computers.ImportAsync("PERM-CRED-01");
+        var pc = (await computers.ListAsync()).Single(c => c.Name == "PERM-CRED-01");
+        using var http = await HttpAsync(AccessRole.Operator);
+        try
+        {
+            var asCredentials = await http.PostAsJsonAsync($"/api/computers/{pc.Id}/run", new { type = "PowerShell", script = "whoami", runAs = "CredentialsUser" });
+            Assert.Equal(HttpStatusCode.Forbidden, asCredentials.StatusCode);
+            var withCredentials = await http.PostAsJsonAsync($"/api/computers/{pc.Id}/run", new { type = "PowerShell", script = "whoami", credentialId = 1 });
+            Assert.Equal(HttpStatusCode.Forbidden, withCredentials.StatusCode);
+
+            object Step(string runAs) => new { definition = new { name = "Step", type = "PowerShell", script = "whoami", runAs } };
+            Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync("/api/packages", new { name = "PERM-CRED pkg 1", steps = new[] { Step("CredentialsUser") } })).StatusCode);
+            var created = await http.PostAsJsonAsync("/api/packages", new { name = "PERM-CRED pkg 2", steps = new[] { Step("System") } });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var package = (await app.Services.GetRequiredService<PackageService>().ListAsync()).Single(p => p.Name == "PERM-CRED pkg 2");
+            Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync($"/api/packages/{package.Id}/steps", Step("CredentialsUser"))).StatusCode);
+
+            // Einen Schritt, den ein Administrator als Zugangsdaten-Benutzer angelegt hat, darf ein Operator nicht umschreiben.
+            using var admin = await HttpAsync(AccessRole.Admin);
+            Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/api/packages/{package.Id}/steps", Step("CredentialsUser"))).StatusCode);
+            var step = (await app.Services.GetRequiredService<PackageService>().GetAsync(package.Id))!.Steps.Single(s => s.Definition.RunAs == StepRunAs.CredentialsUser);
+            Assert.Equal(HttpStatusCode.Forbidden, (await http.PutAsJsonAsync($"/api/packages/{package.Id}/steps/{step.Id}", Step("System"))).StatusCode);
+            await app.Services.GetRequiredService<PackageService>().DeleteAsync(package.Id);
         }
         finally
         {

@@ -1210,7 +1210,10 @@ geöffnete Seiten anderer Benutzer nach dem Neuladen. Einige Felder bleiben fest
 KI-Assistenten bekommen nie Remote-Befehle, freie Protokollpfade oder das Freigeben von Paketen; Felder ohne
 MCP-Werkzeug oder API-Aufruf sind aus; Inventar lesen in der Weboberfläche ist die Grundlage jeder Rolle. Zugangsdaten,
 API-Tokens, Einstellungen, Benachrichtigungen, Plugins, Paketbibliothek, Agent-Setup, Datenexport und die Berechtigungen
-selbst bleiben immer bei den Administratoren; Plugin-Aktionen behalten die Rolle, die ihr Plugin festlegt. Die
+selbst bleiben immer bei den Administratoren, ebenso gespeicherte Zugangsdaten für einen Rechner, einen Remote-Befehl
+oder einen Paketschritt auswählen oder einen Schritt als sie ausführen: Wer unterhalb von Admin Remote-Befehle ausführen
+oder Pakete bearbeiten darf, nutzt die am Rechner eingestellten Zugangsdaten und kann Schritte, die als gespeicherte
+Zugangsdaten laufen, nicht ändern. Plugin-Aktionen behalten die Rolle, die ihr Plugin festlegt. Die
 Standardwerte entsprechen dem Verhalten früherer Versionen; *Alle auf Standard* stellt sie wieder her.
 
 ![Berechtigungen](docs/screenshots/de/permissions.png)

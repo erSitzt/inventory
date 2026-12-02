@@ -755,14 +755,14 @@
   <data name="Also cancel, retry and release after the pilot group" xml:space="preserve">
     <value>Auch abbrechen, wiederholen und nach der Pilotgruppe freigeben</value>
   </data>
+  <data name="Also choosing stored credentials for computers, remote commands and package steps, notifications, plugins, the package library, agent setup and data export" xml:space="preserve">
+    <value>Außerdem gespeicherte Zugangsdaten für Rechner, Remote-Befehle und Paketschritte auswählen, Benachrichtigungen, Plugins, Paketbibliothek, Agent-Setup und Datenexport</value>
+  </data>
   <data name="Also deployment requests of AI assistants, and deploying unapproved packages for a test" xml:space="preserve">
     <value>Auch Verteilungsanfragen von KI-Assistenten, und nicht freigegebene Pakete zum Test verteilen</value>
   </data>
   <data name="Also drivers offered by Windows Update" xml:space="preserve">
     <value>Auch Treiber, die Windows Update anbietet</value>
-  </data>
-  <data name="Also notifications, plugins, the package library, agent setup and data export" xml:space="preserve">
-    <value>Auch Benachrichtigungen, Plugins, Paketbibliothek, Agent-Setup und Datenexport</value>
   </data>
   <data name="Also offer stale addresses (only old DNS entries or not seen for 30 days)" xml:space="preserve">
     <value>Auch veraltete Adressen anbieten (nur alte DNS-Einträge oder seit 30 Tagen nicht gesehen)</value>
@@ -3377,8 +3377,8 @@
   <data name="Install minor updates right away" xml:space="preserve">
     <value>Kleinere Updates sofort installieren</value>
   </data>
-  <data name="Install or remove the agent, install updates and .NET Framework, uninstall software, assign credentials" xml:space="preserve">
-    <value>Agent installieren oder entfernen, Updates und .NET Framework installieren, Software deinstallieren, Zugangsdaten zuweisen</value>
+  <data name="Install or remove the agent, install updates and .NET Framework, uninstall software" xml:space="preserve">
+    <value>Agent installieren oder entfernen, Updates und .NET Framework installieren, Software deinstallieren</value>
   </data>
   <data name="Install pending security updates" xml:space="preserve">
     <value>Ausstehende Sicherheitsupdates installieren</value>
@@ -7244,6 +7244,9 @@
   <data name="Steps after the restart continue automatically once the computer is reachable again (within the wait time from the settings); the final inventory scan runs then as well. On computers with the agent, the agent continues by itself, also without a connection to the server." xml:space="preserve">
     <value>Schritte nach dem Neustart laufen automatisch weiter, sobald der Rechner wieder erreichbar ist (innerhalb der Wartezeit aus den Einstellungen); auch der abschließende Inventar-Scan läuft dann. Auf Rechnern mit Agent setzt der Agent selbst fort, auch ohne Verbindung zum Server.</value>
   </data>
+  <data name="Steps of AI assistants run as System or as the logged-on user, never as stored credentials." xml:space="preserve">
+    <value>Schritte von KI-Assistenten laufen als System oder als angemeldeter Benutzer, nie als gespeicherte Zugangsdaten.</value>
+  </data>
   <data name="Still open" xml:space="preserve">
     <value>Noch offen</value>
   </data>
@@ -8140,6 +8143,9 @@
   </data>
   <data name="This short tour shows where things are. Arrow keys move on and back, Esc ends it; the question mark at the top right starts it again." xml:space="preserve">
     <value>Diese kurze Tour zeigt, wo was ist. Pfeiltasten gehen vor und zurück, Esc beendet sie; das Fragezeichen oben rechts startet sie erneut.</value>
+  </data>
+  <data name="This step runs as stored credentials; only administrators can change it." xml:space="preserve">
+    <value>Dieser Schritt läuft als gespeicherte Zugangsdaten; nur Administratoren können ihn ändern.</value>
   </data>
   <data name="This update has no KB number and cannot be installed on its own." xml:space="preserve">
     <value>Dieses Update hat keine KB-Nummer und lässt sich nicht einzeln installieren.</value>

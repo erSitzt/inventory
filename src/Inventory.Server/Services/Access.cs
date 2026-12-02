@@ -18,6 +18,9 @@ public sealed class Access(AuthenticationStateProvider authentication, IAuthoriz
     /// Administratoren bleibt (Zugangsdaten, Einstellungen, Plugins …); alles Einstellbare über <see cref="DemandAsync(string)"/>.</summary>
     public Task<bool> DemandAdminAsync() => DemandPolicyAsync(AccessControl.AdminPolicy);
 
+    /// <summary>Gespeicherte Zugangsdaten auswählen oder als ihr Benutzer ausführen: fest bei den Administratoren (<see cref="StoredCredentials"/>).</summary>
+    public Task<bool> MayUseStoredCredentialsAsync() => HasAsync(AccessControl.AdminPolicy);
+
     /// <summary>Darf die Anmeldung diese Funktion in der Oberfläche nutzen (Seite „Berechtigungen“)?</summary>
     public Task<bool> CanAsync(string permission) => HasAsync(PermissionPolicies.Ui(permission));
 

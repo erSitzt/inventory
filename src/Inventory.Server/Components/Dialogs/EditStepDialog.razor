@@ -188,13 +188,17 @@
                                    ? L["Runs as the account of the credentials, with its profile and its own network access (shares), also when nobody is logged on. Via WinRM only as the account that connects to the computer."]
                                    : L["Full rights on the computer, but no access to a user's profile and settings."])">
                         <MudSelectItem T="StepRunAs" Value="StepRunAs.System">@Display.RunAs(StepRunAs.System)</MudSelectItem>
-                        @if (PackageService.SupportsCredentialsUser(Type))
+                        @if (PackageService.SupportsCredentialsUser(Type) && (_mayUseCredentials || _step.RunAs == StepRunAs.CredentialsUser))
                         {
                             <MudSelectItem T="StepRunAs" Value="StepRunAs.CredentialsUser">@Display.RunAs(StepRunAs.CredentialsUser)</MudSelectItem>
                         }
                         <MudSelectItem T="StepRunAs" Value="StepRunAs.LoggedOnUser">@Display.RunAs(StepRunAs.LoggedOnUser)</MudSelectItem>
                     </MudSelect>
-                    @if (_step.RunAs == StepRunAs.CredentialsUser)
+                    @if (_step.RunAs == StepRunAs.CredentialsUser && !_mayUseCredentials)
+                    {
+                        <MudAlert Severity="Severity.Info" Dense="true">@L["This step runs as stored credentials; only administrators can change it."]</MudAlert>
+                    }
+                    else if (_step.RunAs == StepRunAs.CredentialsUser)
                     {
                         <MudStack Row="true" AlignItems="AlignItems.Start" Spacing="1">
                             <MudSelect T="int?" @bind-Value="_step.CredentialId" Label="@L["Credentials"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="flex-grow-1"
@@ -364,6 +368,9 @@
     private int? _nestedPackageId;
     private List<Package> _packages = [];
     private List<Credential> _credentials = [];
+    /// <summary>Gespeicherte Zugangsdaten auswählen: nur Administratoren. Ein Schritt, der schon so läuft, bleibt dann unveränderbar.</summary>
+    private bool _mayUseCredentials;
+    private bool _usedCredentials;
     private string? _error;
 
     private bool CanSave => !string.IsNullOrWhiteSpace(_step.Name) && (Nested
@@ -407,8 +414,9 @@
         _externalSource = !string.IsNullOrWhiteSpace(_step.SourcePath);
         if (Nested)
             _packages = (await PackageService.ListAsync()).Where(p => p.Id != PackageId).ToList();
-        else if (PackageService.SupportsCredentialsUser(Type))
+        else if (PackageService.SupportsCredentialsUser(Type) && (_mayUseCredentials = await Access.MayUseStoredCredentialsAsync()))
             _credentials = await CredentialService.ListAsync();
+        _usedCredentials = StoredCredentials.Uses(Step?.Definition);
         await DetectAsync();
     }
 
@@ -461,6 +469,8 @@
     private async Task SaveAsync()
     {
         if (!await Access.DemandAsync(Permissions.PackagesEdit))
+            return;
+        if ((_usedCredentials || StoredCredentials.Uses(_step)) && !await Access.DemandAdminAsync())
             return;
         var codes = new List<int>();
         _step.CloseProcesses = [.. _closeProcesses.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Inventory.Contracts;
 using Inventory.Core;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
@@ -96,6 +97,22 @@ public sealed class McpPermissionAttribute(string key) : AuthorizeAttribute(Perm
 public sealed class UiPermissionAttribute(string key) : AuthorizeAttribute(PermissionPolicies.Ui(key))
 {
     public string Key { get; } = key;
+}
+
+/// <summary>
+/// Gespeicherte Zugangsdaten auswählen oder etwas als deren Benutzer ausführen bleibt fest bei den Administratoren, auch
+/// wenn Remote-Befehle, Pakete bearbeiten oder Rechner warten heruntergestuft sind: sonst könnte eine niedrigere Rolle
+/// unter dem Konto eines Administrators handeln.
+/// </summary>
+public static class StoredCredentials
+{
+    public const string Refused = "Only administrators choose stored credentials or run steps and commands as them.";
+
+    /// <summary>Läuft der Schritt als Benutzer gespeicherter Zugangsdaten (auch „wie am Rechner eingestellt“)?</summary>
+    public static bool Uses(JobStep? step) => step is not null && (step.RunAs == StepRunAs.CredentialsUser || step.CredentialId is not null);
+
+    public static async Task<bool> MayUseAsync(this HttpContext http) =>
+        (await http.RequestServices.GetRequiredService<IAuthorizationService>().AuthorizeAsync(http.User, AccessControl.AdminPolicy)).Succeeded;
 }
 
 /// <summary>Markiert einen API-Endpunkt mit seiner Funktion; die Gruppenregel lässt solche Endpunkte unverändert.</summary>

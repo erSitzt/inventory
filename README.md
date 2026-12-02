@@ -1158,8 +1158,10 @@ the audit log as `Permissions changed`. The API and MCP use a change right away,
 reloading. Some fields stay fixed and show a lock with the reason: AI assistants never get remote commands, free log
 paths or approving packages; fields without an MCP tool or API call are off; reading the inventory in the web interface
 is the basis of every role. Credentials, API tokens, settings, notifications, plugins, the package library, agent setup,
-data export and the permissions themselves always stay with administrators; plugin actions keep the role their plugin
-sets. The defaults are the behaviour of earlier versions; *All to defaults* returns to them.
+data export and the permissions themselves always stay with administrators, and so does choosing stored credentials
+for a computer, a remote command or a package step, or running a step as them: whoever may run remote commands or edit
+packages below Admin uses the credentials set on the computer and cannot change steps that run as stored credentials.
+Plugin actions keep the role their plugin sets. The defaults are the behaviour of earlier versions; *All to defaults* returns to them.
 
 ![Permissions](docs/screenshots/en/permissions.png)
 

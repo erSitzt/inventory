@@ -101,7 +101,7 @@
                     <MenuAction Icon="@Icons.Material.Filled.Extension" Disabled="@(_selected.Count == 0)" OnClick="InstallFrameworkAsync">@L["Install .NET Framework 4.8"]</MenuAction>
                 }
                 <MenuAction Icon="@Icons.Material.Filled.ConnectedTv" Disabled="@(_selected.Count == 0)" OnClick="InstallLauncherAsync">@L["Install remote access launcher"]</MenuAction>
-                <MenuAction Icon="@Icons.Material.Filled.Key" Disabled="@(_selected.Count == 0)" OnClick="SetCredentialsAsync">@L["Set credentials"]</MenuAction>
+                <AdminOnly><MenuAction Icon="@Icons.Material.Filled.Key" Disabled="@(_selected.Count == 0)" OnClick="SetCredentialsAsync">@L["Set credentials"]</MenuAction></AdminOnly>
             </Permitted>
             <Permitted Key="@Permissions.CollectionsEdit">
                 <MudDivider />
@@ -506,7 +506,7 @@
         var parameters = new DialogParameters<EditComputerDialog>
         {
             { d => d.Computer, computer },
-            { d => d.Credentials, await CredentialService.ListAsync() },
+            { d => d.Credentials, await Access.MayUseStoredCredentialsAsync() ? await CredentialService.ListAsync() : [] },
         };
         var dialog = await Dialogs.ShowAsync<EditComputerDialog>(computer.Name, parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
         if (await dialog.Result is { Canceled: false })
@@ -673,7 +673,7 @@
     /// <summary>Trägt für die gewählten Rechner dieselben Zugangsdaten ein, oder setzt sie auf den Standard zurück.</summary>
     private async Task SetCredentialsAsync()
     {
-        if (!await Access.DemandComputersAsync(Permissions.ComputersMaintain, _selected.Select(c => c.Id), NameOf))
+        if (!await Access.DemandAdminAsync())
             return;
         var targets = _selected.ToList();
         var credentials = await CredentialService.ListAsync();

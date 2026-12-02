@@ -959,7 +959,7 @@ else if (_computer.ReverseDnsMismatch)
     {
         if (!await Access.DemandComputersAsync(Permissions.ComputersEdit, [Id], _ => _computer?.Name ?? $"#{Id}"))
             return;
-        var parameters = new DialogParameters<EditComputerDialog> { { d => d.Computer, _computer! }, { d => d.Credentials, await CredentialService.ListAsync() } };
+        var parameters = new DialogParameters<EditComputerDialog> { { d => d.Computer, _computer! }, { d => d.Credentials, await Access.MayUseStoredCredentialsAsync() ? await CredentialService.ListAsync() : [] } };
         var dialog = await Dialogs.ShowAsync<EditComputerDialog>(_computer!.Name, parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
         if (await dialog.Result is { Canceled: false })
             _computer = await ComputerService.GetDetailAsync(Id);

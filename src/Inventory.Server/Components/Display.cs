@@ -595,7 +595,7 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         Permissions.InventoryRead => T("Computers, software, hardware, updates, devices, IP addresses, packages, deployments and reports"),
         Permissions.ComputersScan => T("Starts inventory scans and reachability checks, sends Wake-on-LAN"),
         Permissions.ComputersEdit => T("Also asset data and its import, and adding scanned devices as computers. Never with an operator area, because a changed name or address could point to any computer."),
-        Permissions.ComputersMaintain => T("Install or remove the agent, install updates and .NET Framework, uninstall software, assign credentials"),
+        Permissions.ComputersMaintain => T("Install or remove the agent, install updates and .NET Framework, uninstall software"),
         Permissions.ReportsEdit => T("Create, change and delete saved reports"),
         Permissions.RemoteAccess => T("RDP file, remote assistance and the other remote access links"),
         Permissions.RemoteCommand => T("Any command or PowerShell script as Local System"),

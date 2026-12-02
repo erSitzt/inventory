@@ -55,6 +55,8 @@ public sealed class DeploymentRequestTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => _requests.CreatePackageAsync("Empty script", null, null, [new AiStep(StepType.PowerShell)], "x"));
         await Assert.ThrowsAsync<ArgumentException>(() => _requests.CreatePackageAsync("Install", null, null, [new AiStep(StepType.Install)], "x"));
         await Assert.ThrowsAsync<ArgumentException>(() => _requests.CreatePackageAsync("None", null, null, [], "x"));
+        // Gespeicherte Zugangsdaten bleiben bei den Administratoren, auch die des Rechners.
+        await Assert.ThrowsAsync<ArgumentException>(() => _requests.CreatePackageAsync("As credentials", null, null, [Script with { RunAs = StepRunAs.CredentialsUser }], "x"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => _requests.CreatePackageAsync("Spooler fix", null, null, [Script], "x"));
 
         // Pakete von Menschen bleiben für Assistenten unantastbar.

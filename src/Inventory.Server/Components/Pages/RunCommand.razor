@@ -32,24 +32,31 @@
                 </MudRadioGroup>
                 <MudSelect T="StepRunAs" @bind-Value="_runAs" Label="@L["Run as"]" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_running">
                     <MudSelectItem T="StepRunAs" Value="StepRunAs.System">@Display.RunAs(StepRunAs.System)</MudSelectItem>
-                    <MudSelectItem T="StepRunAs" Value="StepRunAs.CredentialsUser">@Display.RunAs(StepRunAs.CredentialsUser)</MudSelectItem>
+                    @if (_mayUseCredentials)
+                    {
+                        <MudSelectItem T="StepRunAs" Value="StepRunAs.CredentialsUser">@Display.RunAs(StepRunAs.CredentialsUser)</MudSelectItem>
+                    }
                     <MudSelectItem T="StepRunAs" Value="StepRunAs.LoggedOnUser">@Display.RunAs(StepRunAs.LoggedOnUser)</MudSelectItem>
                 </MudSelect>
-                <MudStack Row="true" AlignItems="AlignItems.Start" Spacing="1">
-                    <MudSelect T="int?" @bind-Value="_credentialId" Label="@L["Credentials"]" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_running" Class="flex-grow-1"
-                               HelperText="@(_runAs == StepRunAs.CredentialsUser
-                                   ? L["Reaches the computers with this account, and the command runs as it."]
-                                   : L["Reaches the computers with this account."])">
-                        <MudSelectItem T="int?" Value="null">@L["(as set on each computer)"]</MudSelectItem>
-                        @foreach (var credential in _credentials)
-                        {
-                            <MudSelectItem T="int?" Value="credential.Id">@Display.CredentialName(credential)</MudSelectItem>
-                        }
-                    </MudSelect>
-                    <MudTooltip Text="@L["Edit credentials"]">
-                        <MudIconButton Icon="@Icons.Material.Filled.Key" Href="/credentials" Target="_blank" Class="mt-1" aria-label="@L["Edit credentials"]" />
-                    </MudTooltip>
-                </MudStack>
+                @* Gespeicherte Zugangsdaten auswählen bleibt bei den Administratoren, auch wenn Remote-Befehle heruntergestuft sind. *@
+                @if (_mayUseCredentials)
+                {
+                    <MudStack Row="true" AlignItems="AlignItems.Start" Spacing="1">
+                        <MudSelect T="int?" @bind-Value="_credentialId" Label="@L["Credentials"]" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_running" Class="flex-grow-1"
+                                   HelperText="@(_runAs == StepRunAs.CredentialsUser
+                                       ? L["Reaches the computers with this account, and the command runs as it."]
+                                       : L["Reaches the computers with this account."])">
+                            <MudSelectItem T="int?" Value="null">@L["(as set on each computer)"]</MudSelectItem>
+                            @foreach (var credential in _credentials)
+                            {
+                                <MudSelectItem T="int?" Value="credential.Id">@Display.CredentialName(credential)</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudTooltip Text="@L["Edit credentials"]">
+                            <MudIconButton Icon="@Icons.Material.Filled.Key" Href="/credentials" Target="_blank" Class="mt-1" aria-label="@L["Edit credentials"]" />
+                        </MudTooltip>
+                    </MudStack>
+                }
                 <MudTextField @bind-Value="_script" Label="@(_type == StepType.Command ? L["Command"] : L["Script"])" Variant="Variant.Outlined" Immediate="true"
                               Lines="@(_type == StepType.Command ? 2 : 8)" Sizing="InputSizing.Auto" MaxLines="25" Disabled="_running" Style="font-family: monospace"
                               HelperText="@(_runAs switch
@@ -149,6 +156,7 @@
     private StepRunAs _runAs = StepRunAs.System;
     private List<Credential> _credentials = [];
     private int? _credentialId;
+    private bool _mayUseCredentials;
     private string _script = "";
     private int _timeoutSeconds = 600;
     private bool _running;
@@ -160,7 +168,9 @@
     {
         _computers = await ComputerService.ListAsync();
         _collections = await CollectionService.ListAsync();
-        _credentials = await CredentialService.ListAsync();
+        _mayUseCredentials = await Access.MayUseStoredCredentialsAsync();
+        if (_mayUseCredentials)
+            _credentials = await CredentialService.ListAsync();
         var ids = (Ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => int.TryParse(s, out var id) ? id : 0).ToHashSet();
         _suggested = [.. _computers.Where(c => ids.Contains(c.Id)).Select(c => c.Id)];
         _selected = [.. _suggested];
@@ -181,6 +191,8 @@
     private async Task RunAsync()
     {
         var targets = _targets;
+        if ((_credentialId is not null || _runAs == StepRunAs.CredentialsUser) && !await Access.DemandAdminAsync())
+            return;
         if (!await Access.DemandComputersAsync(Permissions.RemoteCommand, targets.Select(c => c.Id), id => targets.First(c => c.Id == id).Name))
             return;
         _runs = _targets.OrderBy(c => c.Name).Select(c => new TargetRun(c)).ToList();

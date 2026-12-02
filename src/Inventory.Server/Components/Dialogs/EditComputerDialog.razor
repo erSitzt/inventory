@@ -30,14 +30,14 @@
                     <MudSelectItem T="TransportKind?" Value="@(TransportKind.Agent)">@Display.Transport(TransportKind.Agent)</MudSelectItem>
                 }
             </MudSelect>
-            <Permitted Key="@Permissions.ComputersMaintain">
+            <AdminOnly>
                 <MudSelect T="int?" @bind-Value="_credentialId" Label="@L["Credentials"]" Variant="Variant.Outlined" Clearable="true" Placeholder="@L["Default"]">
                     @foreach (var credential in Credentials)
                     {
                         <MudSelectItem T="int?" Value="@credential.Id">@credential.Name (@credential.Username)</MudSelectItem>
                     }
                 </MudSelect>
-            </Permitted>
+            </AdminOnly>
             <MudTextField @bind-Value="_connectAddress" Label="@L["Connection address"]" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="@Computer.Name"
                           HelperText="@L["IP address or DNS name the server uses instead of the name, e.g. when the domain's DNS does not know the computer. Empty = by name."]" />
             <MudTextField @bind-Value="_wakeMac" Label="@L["MAC address for Wake-on-LAN"]" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="00:1A:2B:3C:4D:5E"
@@ -147,8 +147,8 @@
             _error = ex.Message;
             return;
         }
-        // Zugangsdaten zuweisen gehört zu „Rechner warten“; wer nur bearbeiten darf, lässt sie unverändert.
-        var credentialId = await Access.CanAsync(Permissions.ComputersMaintain) ? _credentialId : Computer.CredentialId;
+        // Zugangsdaten zuweisen bleibt bei den Administratoren; alle anderen lassen sie unverändert.
+        var credentialId = await Access.MayUseStoredCredentialsAsync() ? _credentialId : Computer.CredentialId;
         await ComputerService.UpdateAsync(Computer.Id, _description, _transport, credentialId);
         await ComputerService.UpdateAssetAsync(Computer.Id, new AssetData(_owner, _location, _costCenter, _inventoryNumber,
             _purchaseDate is { } purchase ? DateOnly.FromDateTime(purchase) : null, _warrantyUntil is { } warranty ? DateOnly.FromDateTime(warranty) : null, _tags, _notes));
