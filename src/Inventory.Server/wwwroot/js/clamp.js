@@ -42,6 +42,12 @@
                 show(el);
         }, 300);
     });
+    // Verlässt der Zeiger das Element, ohne ein anderes zu betreten (etwa aus dem Fenster hinaus), kommt kein mouseover.
+    document.addEventListener('mouseout', e => {
+        if (current && e.target instanceof Node && current.contains(e.target)
+            && !(e.relatedTarget instanceof Node && current.contains(e.relatedTarget)))
+            hide();
+    });
     // Beim Scrollen stimmt die Position nicht mehr, ein Klick oder Esc heißt „weiter“.
     document.addEventListener('scroll', hide, true);
     document.addEventListener('mousedown', hide, true);
