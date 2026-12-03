@@ -124,4 +124,22 @@ public sealed class ApiErrorTests : IClassFixture<ApiErrorTests.App>
         Assert.False(ApiErrors.IsDatabaseBusy(new SqliteException("constraint failed", 19)));
         Assert.False(ApiErrors.IsDatabaseBusy(null));
     }
+
+    [Theory]
+    [InlineData("/manifest.webmanifest", true)]
+    [InlineData("/sw.js", true)]
+    [InlineData("/img/icon-192.png", true)]
+    [InlineData("/img/icon-512.png", true)]
+    [InlineData("/app.css", false)]
+    public async Task Only_the_files_for_installing_the_app_are_served_without_sign_in(string path, bool anonymous)
+    {
+        // Der Browser holt Manifest, Service Worker und Icons ohne Anmeldedaten.
+        using var http = _app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var response = await http.GetAsync(path);
+
+        if (anonymous)
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        else
+            Assert.Contains("/login", response.Headers.Location?.ToString());
+    }
 }

@@ -307,7 +307,13 @@ app.UseWhen(context => !ApiErrors.IsMachineRequest(context),
 
 app.UseAntiforgery();
 
-app.MapStaticAssets();
+// Manifest, Service Worker und App-Icons holt der Browser ohne Anmeldedaten; sie enthalten nichts Schützenswertes.
+string[] publicAssets = ["manifest.webmanifest", "sw.js", "img/icon-192.png", "img/icon-512.png"];
+app.MapStaticAssets().Add(endpoint =>
+{
+    if (endpoint is RouteEndpointBuilder { RoutePattern.RawText: { } route } && publicAssets.Contains(route.TrimStart('/')))
+        endpoint.Metadata.Add(new Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute());
+});
 // Jeder API-Endpunkt nennt seine Funktion (Seite „Berechtigungen“); lesende ohne eigene Angabe verlangen „Inventar lesen“.
 var endpoints = app.MapGroup("").ReadsRequireInventory();
 endpoints.MapComputerEndpoints();

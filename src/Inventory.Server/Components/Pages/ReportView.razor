@@ -3,6 +3,7 @@
 @inject Display Display
 @inject BrowserTime BrowserTime
 @inject IStringLocalizer<SharedResource> L
+@inject ViewSettings ViewSettings
 
 <PageTitle>@(_report?.Name ?? L["Report"]) – Inventory</PageTitle>
 
@@ -28,7 +29,7 @@ else
     </MudText>
     @if (_table is not null)
     {
-        <MudTable T="string?[]" Items="_table.Rows" Dense="true" Hover="true" Striped="true" RowsPerPage="100" FixedHeader="true" HorizontalScrollbar="true">
+        <MudTable T="string?[]" Items="_table.Rows" Dense="true" Hover="true" Striped="true" RowsPerPage="_rowsPerPage" RowsPerPageChanged="RowsPerPageChangedAsync" FixedHeader="true" HorizontalScrollbar="true">
             <HeaderContent>
                 @foreach (var column in _table.Columns)
                 {
@@ -59,6 +60,22 @@ else
     private ReportTable? _table;
     private DateTime _asOfUtc;
     private bool _loaded;
+    private int _rowsPerPage = 100;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && await ViewSettings.GetAsync<int?>("reports:rowsPerPage") is (50 or 100 or 500) and int saved && saved != _rowsPerPage)
+        {
+            _rowsPerPage = saved;
+            StateHasChanged();
+        }
+    }
+
+    private async Task RowsPerPageChangedAsync(int size)
+    {
+        _rowsPerPage = size;
+        await ViewSettings.SetAsync("reports:rowsPerPage", size);
+    }
 
     protected override async Task OnParametersSetAsync()
     {

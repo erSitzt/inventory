@@ -56,7 +56,7 @@ speichern oder weitergeben. Das gilt in der ganzen Oberfläche: Reiter, Suche, F
 der Adresse (z. B. `computers/12?tab=software&q=office`, `updates?kb=KB5034441`, `audit?user=admin&from=2026-11-01`).
 Aktualisieren behält die Ansicht, und *Zurück* führt zur vorigen Seite statt durch jeden Reiterwechsel oder Buchstaben.
 Tabellen merken sich die gewählten Zeilen pro Seite im Browser. Chrome und Edge können die Oberfläche als App in einem
-eigenen Fenster installieren (*Installieren* in der Adressleiste); sie braucht weiterhin den Server, offline geht nichts.
+eigenen Fenster installieren (über HTTPS) (*Installieren* in der Adressleiste); sie braucht weiterhin den Server, offline geht nichts.
 
 ![Infokarte eines Rechners](docs/screenshots/de/computer-card.png)
 

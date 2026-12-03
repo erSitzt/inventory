@@ -9,7 +9,7 @@ namespace Inventory.Server.Services;
 /// </summary>
 public sealed class ViewSettings(IJSRuntime js)
 {
-    private const string Prefix = "view:";
+    private const string Prefix = "inventory.view.";
 
     public async Task<T?> GetAsync<T>(string key)
     {
