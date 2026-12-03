@@ -27,7 +27,7 @@
                 <MudLink Href="@($"reports/{context.Item.Id}")">@context.Item.Name</MudLink>
                 @if (context.Item.Description is not null)
                 {
-                    <MudText Typo="Typo.caption" Class="d-block">@context.Item.Description</MudText>
+                    <MudText Typo="Typo.caption" Class="d-block"><ClampedText Text="@context.Item.Description" /></MudText>
                 }
             </CellTemplate>
         </TemplateColumn>

@@ -271,7 +271,9 @@
                 <CopyButton Text="@context.Item.DnsName" Label="@L["DNS name"]" Hover="true" />
             </CellTemplate>
         </TemplateColumn>
-        <PropertyColumn Property="c => c.Description" Title="@L["Description"]" Hidden="@(!Shown("description"))" />
+        <TemplateColumn Sortable="true" Title="@L["Description"]" SortBy="c => c.Description" Hidden="@(!Shown("description"))">
+            <CellTemplate><ClampedText Text="@context.Item.Description" /></CellTemplate>
+        </TemplateColumn>
         <PropertyColumn Property="c => c.Location" Title="@L["Location"]" Hidden="@(!Shown("location"))" />
         <PropertyColumn Property="c => c.Owner" Title="@L["Owner"]" Hidden="@(!Shown("owner"))" />
         @foreach (var field in CustomValues.Fields)

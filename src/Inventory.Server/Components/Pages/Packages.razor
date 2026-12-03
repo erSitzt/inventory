@@ -38,7 +38,9 @@
                 }
             </CellTemplate>
         </TemplateColumn>
-        <PropertyColumn Property="p => p.Description" Title="@L["Description"]" />
+        <TemplateColumn Sortable="true" Title="@L["Description"]" SortBy="p => p.Description">
+            <CellTemplate><ClampedText Text="@context.Item.Description" /></CellTemplate>
+        </TemplateColumn>
         <TemplateColumn Sortable="true" Title="@L["Modified"]" SortBy="p => p.ModifiedUtc">
             <CellTemplate>@Display.LocalTime(context.Item.ModifiedUtc)</CellTemplate>
         </TemplateColumn>

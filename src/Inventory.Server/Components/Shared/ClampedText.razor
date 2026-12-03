@@ -1,0 +1,38 @@
+@* Langer Text in Tabellen (Beschreibungen): höchstens Lines Zeilen, damit die Zeilen niedrig bleiben; der volle Text
+   steht im Tooltip. Im DOM bleibt der ganze Text, Screenreader lesen ihn also vollständig. *@
+@if (!string.IsNullOrWhiteSpace(Text))
+{
+    if (MayBeClipped)
+    {
+        <MudTooltip Placement="Placement.Bottom" Delay="300" RootClass="clamped-text-root">
+            <ChildContent>
+                <span class="@CssClass" style="@Style">@Text</span>
+            </ChildContent>
+            <TooltipContent>
+                <div class="clamped-text-tooltip">@Text</div>
+            </TooltipContent>
+        </MudTooltip>
+    }
+    else
+    {
+        <span class="@CssClass" style="@Style">@Text</span>
+    }
+}
+
+@code {
+    /// <summary>Kürzere Texte passen bei der Mindestbreite (14rem) immer in zwei Zeilen; sie brauchen keinen Tooltip.</summary>
+    private const int ShortLength = 50;
+
+    [Parameter] public string? Text { get; set; }
+
+    /// <summary>Höchstzahl der sichtbaren Zeilen.</summary>
+    [Parameter] public int Lines { get; set; } = 2;
+
+    [Parameter] public string? Class { get; set; }
+
+    private bool MayBeClipped => Text!.Length > ShortLength * Lines / 2 || Text.Contains('\n');
+
+    private string CssClass => string.IsNullOrEmpty(Class) ? "clamped-text" : $"clamped-text {Class}";
+
+    private string Style => $"-webkit-line-clamp: {Lines}; line-clamp: {Lines}";
+}

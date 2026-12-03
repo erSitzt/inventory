@@ -42,11 +42,11 @@
             <CellTemplate>
                 @if (context.Item.Collection.IsDynamic)
                 {
-                    <span>@Describe(context.Item.Collection)</span>
+                    <ClampedText Text="@Describe(context.Item.Collection)" />
                 }
                 else
                 {
-                    <span>@context.Item.Collection.Description</span>
+                    <ClampedText Text="@context.Item.Collection.Description" />
                 }
             </CellTemplate>
         </TemplateColumn>

@@ -48,7 +48,7 @@
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Warning">@L["from winget search"]</MudChip>
                     }
                 </MudText>
-                <MudText Typo="Typo.caption" Style="color: var(--mud-palette-text-secondary)">@context.Item.Entry.Description</MudText>
+                <MudText Typo="Typo.caption" Class="d-block" Style="color: var(--mud-palette-text-secondary)"><ClampedText Text="@context.Item.Entry.Description" /></MudText>
             </CellTemplate>
         </TemplateColumn>
         <TemplateColumn Sortable="true" Title="@L["Publisher"]" SortBy="i => i.Entry.Publisher">
@@ -136,7 +136,7 @@
             <TemplateColumn Title="@L["Program"]" CellStyle="min-width: 300px">
                 <CellTemplate>
                     <MudText Typo="Typo.body2"><b>@context.Item.Entry.Name</b></MudText>
-                    <MudText Typo="Typo.caption" Style="color: var(--mud-palette-text-secondary)">@context.Item.Entry.Description</MudText>
+                    <MudText Typo="Typo.caption" Class="d-block" Style="color: var(--mud-palette-text-secondary)"><ClampedText Text="@context.Item.Entry.Description" /></MudText>
                 </CellTemplate>
             </TemplateColumn>
             <TemplateColumn Title="@L["Publisher"]">
