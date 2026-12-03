@@ -580,11 +580,10 @@ a:hover > .kpi {
 .copy-button { display: inline-flex; vertical-align: middle; }
 .copy-button .mud-icon-button, .computer-info .mud-icon-button { padding: 2px; }
 .copy-button .mud-icon-button .mud-icon-root, .computer-info .mud-icon-button .mud-icon-root { font-size: 1rem; }
-/* Lange Beschreibungen in Tabellen: auf wenige Zeilen gekürzt (Zeilenzahl setzt ClampedText), voller Text im Tooltip.
-   Die Breiten halten die Spalte lesbar, ohne die Nachbarspalten zu verdrängen. */
+/* Lange Beschreibungen in Tabellen: auf wenige Zeilen gekürzt (Zeilenzahl setzt ClampedText), voller Text im Tooltip
+   aus js/clamp.js. Die Breiten halten die Spalte lesbar, ohne die Nachbarspalten zu verdrängen. */
 .clamped-text { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; min-width: 14rem; max-width: 32rem; }
-.clamped-text-root { display: block; }
-.clamped-text-tooltip { max-width: 32rem; white-space: pre-line; text-align: left; overflow-wrap: anywhere; }
+.clamped-text-tip { position: fixed; max-width: min(32rem, calc(100vw - 16px)); white-space: pre-line; text-align: left; overflow-wrap: anywhere; pointer-events: none; }
 
 /* Unsichtbar über opacity statt visibility: so bleibt er per Tab erreichbar und erscheint mit dem Fokus. */
 .copy-on-hover { opacity: 0; transition: opacity 0.1s; }
