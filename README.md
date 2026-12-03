@@ -54,7 +54,9 @@ computer must all meet, one or more device types, and add a search term on top. 
 (`computers?collection=3&filter=online,updates&type=laptop&q=pc-01`), so a view can be bookmarked or shared.
 The same holds across the interface: tabs, searches, filters and the selected entry are kept in the address (e.g.
 `computers/12?tab=software&q=office`, `updates?kb=KB5034441`, `audit?user=admin&from=2026-11-01`). Reloading the page
-keeps the view, and *Back* returns to the previous page instead of stepping through every tab or keystroke.
+keeps the view, and *Back* returns to the previous page instead of stepping through every tab or keystroke. Tables
+remember the chosen rows per page in the browser. Chrome and Edge can install the interface as an app in its own window
+(*Install* in the address bar); it still needs the server, there is no offline mode.
 
 ![Info card of a computer](docs/screenshots/en/computer-card.png)
 

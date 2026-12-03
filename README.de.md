@@ -55,6 +55,8 @@ Adresse (`computers?collection=3&filter=online,updates&type=laptop&q=pc-01`); ei
 speichern oder weitergeben. Das gilt in der ganzen Oberfläche: Reiter, Suche, Filter und der gewählte Eintrag stehen in
 der Adresse (z. B. `computers/12?tab=software&q=office`, `updates?kb=KB5034441`, `audit?user=admin&from=2026-11-01`).
 Aktualisieren behält die Ansicht, und *Zurück* führt zur vorigen Seite statt durch jeden Reiterwechsel oder Buchstaben.
+Tabellen merken sich die gewählten Zeilen pro Seite im Browser. Chrome und Edge können die Oberfläche als App in einem
+eigenen Fenster installieren (*Installieren* in der Adressleiste); sie braucht weiterhin den Server, offline geht nichts.
 
 ![Infokarte eines Rechners](docs/screenshots/de/computer-card.png)
 
