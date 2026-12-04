@@ -9767,4 +9767,22 @@
   <data name="… {0} lines" xml:space="preserve">
     <value>… {0} Zeilen</value>
   </data>
+  <data name="Tree view" xml:space="preserve">
+    <value>Baumansicht</value>
+  </data>
+  <data name="List view" xml:space="preserve">
+    <value>Listenansicht</value>
+  </data>
+  <data name="Parent collection" xml:space="preserve">
+    <value>Übergeordnete Sammlung</value>
+  </data>
+  <data name="Only for the tree view; does not change the members." xml:space="preserve">
+    <value>Nur für die Baumansicht; ändert die Mitglieder nicht.</value>
+  </data>
+  <data name="The parent collection does not exist (anymore)." xml:space="preserve">
+    <value>Die übergeordnete Sammlung existiert nicht (mehr).</value>
+  </data>
+  <data name="A collection cannot be placed below itself." xml:space="preserve">
+    <value>Eine Sammlung kann nicht unter sich selbst eingeordnet werden.</value>
+  </data>
 </root>

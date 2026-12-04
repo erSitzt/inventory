@@ -129,6 +129,26 @@ public class CollectionRuleTests
     }
 
     [Fact]
+    public async Task Tree_parents_refuse_circles_and_children_move_up_on_delete()
+    {
+        using var db = new TestDb();
+        var collections = new CollectionService(db);
+        var server = await collections.SaveAsync(null, "Server", null, false, true, []);
+        var w2012 = await collections.SaveAsync(null, "Windows Server 2012", null, false, true, []);
+        var r2 = await collections.SaveAsync(null, "Windows Server 2012 R2", null, false, true, []);
+        await collections.SetParentAsync(w2012.Id, server.Id);
+        await collections.SetParentAsync(r2.Id, w2012.Id);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => collections.SetParentAsync(server.Id, r2.Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => collections.SetParentAsync(server.Id, server.Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => collections.SetParentAsync(server.Id, 9999));
+
+        await collections.DeleteAsync(w2012.Id);
+        Assert.Equal(server.Id, (await collections.GetAsync(r2.Id))!.ParentId);
+        Assert.Null((await collections.GetAsync(server.Id))!.ParentId);
+    }
+
+    [Fact]
     public void A_rule_on_a_missing_collection_matches_nobody_even_when_negated()
     {
         var context = new RuleContext([]);

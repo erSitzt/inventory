@@ -239,6 +239,8 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
             e.Property(c => c.Name).UseCollation("NOCASE").HasMaxLength(200);
             e.HasIndex(c => c.Name).IsUnique();
             e.HasMany(c => c.Members).WithMany(c => c.Collections).UsingEntity("CollectionMembers");
+            // Restrict: DeleteAsync hängt die Kinder vorher eine Ebene höher.
+            e.HasOne<Collection>().WithMany().HasForeignKey(c => c.ParentId).OnDelete(DeleteBehavior.Restrict);
             e.Property(c => c.MaintenanceWindow).HasConversion(
                 window => window == null ? null : JsonSerializer.Serialize(window, JsonSerializerOptions.Default),
                 json => json == null ? null : JsonSerializer.Deserialize<MaintenanceWindow>(json, JsonSerializerOptions.Default));

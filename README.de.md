@@ -311,6 +311,11 @@ Regeln gibt es für Software, Apps, Hardware, Sicherheitszustand, Updates, Activ
 Netzwerk und Scan-Alter; `*` dient bei „ist gleich“ als Platzhalter, und „Mitglied der Sammlung“ kombiniert Sammlungen
 (bis zu drei Ebenen tief).
 
+Zur Ordnung lässt sich eine Sammlung unter eine **übergeordnete Sammlung** hängen (z. B. nach Standort oder Abteilung,
+oder veraltete unter einem Knoten); der Knopf neben dem Titel wechselt zwischen Liste und Baum, der Browser merkt sich die
+Wahl. Die übergeordnete Sammlung ordnet nur den Baum: Sie enthält nicht die Rechner ihrer Kinder, und Regeln werden nicht
+vererbt. Wird eine Sammlung gelöscht, rücken ihre Kinder eine Ebene nach oben.
+
 ![Sammlung bearbeiten](docs/screenshots/de/collection-edit.png)
 
 Eine Sammlung kann ein **Wartungsfenster** tragen (Wochentage und Uhrzeit); dazu gibt es ein Standardfenster.
@@ -1410,7 +1415,7 @@ auch für `/mcp`. Ein vorübergehender Fehler (der Server startet neu, die Daten
 | Pakete | auflisten, anlegen, ändern, löschen; Schritte hinzufügen, ändern, verschieben und löschen; Dateien hochladen und löschen (`curl -T setup.msi …/api/packages/<id>/files/setup.msi`); Erkennung festlegen (`detection`, `verifyAfterInstall`) und Name, Version und Produktcode einer hochgeladenen MSI lesen (`…/api/packages/<id>/msi/setup.msi`) |
 | Deployments | starten (auch mit Pilotgruppe), auflisten, Fortschritt je Rechner abfragen, abbrechen, die auf die Pilotgruppe wartenden Rechner freigeben |
 | Protokolldateien | Protokollquellen: auflisten (alle), anlegen, ändern, zurücksetzen, löschen, auf einem Rechner testen (Administratoren); Dateien aus Quellen auflisten, lesen und durchsuchen (alle Rollen), freie Pfade nur für Administratoren |
-| Sammlungen | auflisten, anlegen, ändern, löschen; Mitglieder statischer Sammlungen hinzufügen und entfernen; Wartungsfenster je Sammlung (`maintenanceWindow`) und das Standardfenster (`/api/settings/maintenance-window`) |
+| Sammlungen | auflisten, anlegen, ändern, löschen; Mitglieder statischer Sammlungen hinzufügen und entfernen; übergeordnete Sammlung für die Baumansicht (`parentId`; verschieben mit `PUT /api/collections/<id>/parent`, `null` = oberste Ebene); Wartungsfenster je Sammlung (`maintenanceWindow`) und das Standardfenster (`/api/settings/maintenance-window`) |
 | Zeitpläne | auflisten, anlegen, ändern, löschen, sofort ausführen |
 | API-Tokens | auflisten, mit einer Rolle anlegen (das Geheimnis wird einmal gezeigt), löschen – nur Administratoren |
 | Zugangsdaten | auflisten (nie mit Passwort), anlegen, ändern (z. B. das Passwort wechseln), als Standard setzen, löschen – nur Administratoren |

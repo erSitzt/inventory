@@ -6,12 +6,16 @@
 @inject Display Display
 @inject Access Access
 @inject Auditor Audit
+@inject ViewSettings Settings
 
 <PageTitle>@L["Collections"] – Inventory</PageTitle>
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
     <MudText Typo="Typo.h5">@L["Collections"]</MudText>
     <MudSpacer />
+    <MudTooltip Text="@(_tree ? L["List view"] : L["Tree view"])">
+        <MudIconButton Icon="@(_tree ? Icons.Material.Filled.ViewList : Icons.Material.Filled.AccountTree)" aria-label="@(_tree ? L["List view"] : L["Tree view"])" OnClick="ToggleViewAsync" />
+    </MudTooltip>
     <Permitted Key="@Permissions.CollectionsEdit">
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Folder" OnClick="@(() => EditAsync(null, false))">@L["Static collection"]</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.FilterAlt" OnClick="@(() => EditAsync(null, true))">@L["Dynamic collection"]</MudButton>
@@ -22,6 +26,18 @@
     @L["Static collections contain explicitly assigned computers (assigned from the computer list). Dynamic collections fill themselves through rules on the inventory data and are up to date after every scan."]
 </MudText>
 
+@if (_tree)
+{
+    @if (_collections.Count == 0)
+    {
+        <MudText Class="pa-4">@L["No collections yet."]</MudText>
+    }
+    <MudTreeView T="int" Dense="true" Hover="true" ReadOnly="true">
+        @TreeLevel(null)
+    </MudTreeView>
+}
+else
+{
 <MudDataGrid T="CollectionSummary" Items="_collections" Dense="true" Hover="true" SortMode="SortMode.None">
     <Columns>
         <TemplateColumn Title="@L["Name"]">
@@ -53,8 +69,8 @@
         <TemplateColumn CellStyle="width: 1%; white-space: nowrap">
             <CellTemplate>
                 <Permitted Key="@Permissions.CollectionsEdit">
-                    <MudTooltip Text="@L["Edit"]"><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" aria-label="@L["Edit"]" OnClick="@(() => EditAsync(context.Item.Collection, context.Item.Collection.IsDynamic))" /></MudTooltip>
-                    <MudTooltip Text="@L["Delete"]"><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="@L["Delete"]" OnClick="@(() => DeleteAsync(context.Item.Collection))" /></MudTooltip>
+                    <MudTooltip Text="@L["Edit"]"><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" aria-label="@($"{L["Edit"]} {context.Item.Collection.Name}")" OnClick="@(() => EditAsync(context.Item.Collection, context.Item.Collection.IsDynamic))" /></MudTooltip>
+                    <MudTooltip Text="@L["Delete"]"><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="@($"{L["Delete"]} {context.Item.Collection.Name}")" OnClick="@(() => DeleteAsync(context.Item.Collection))" /></MudTooltip>
                 </Permitted>
             </CellTemplate>
         </TemplateColumn>
@@ -63,9 +79,67 @@
         <MudText Class="pa-4">@L["No collections yet."]</MudText>
     </NoRecordsContent>
 </MudDataGrid>
+}
 
 @code {
     private List<CollectionSummary> _collections = [];
+    private bool _tree;
+
+    private const string ViewKey = "collections:tree";
+    private const string CollapsedKey = "collections:collapsed";
+    // Gemerkt werden die zugeklappten, damit neue Sammlungen aufgeklappt erscheinen.
+    private HashSet<int> _collapsed = [];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        _collapsed = await Settings.GetAsync<HashSet<int>>(CollapsedKey) ?? [];
+        if (await Settings.GetAsync<bool>(ViewKey))
+        {
+            _tree = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SetExpandedAsync(int id, bool expanded)
+    {
+        if (expanded ? _collapsed.Remove(id) : _collapsed.Add(id))
+            await Settings.SetAsync(CollapsedKey, _collapsed);
+    }
+
+    private async Task ToggleViewAsync()
+    {
+        _tree = !_tree;
+        await Settings.SetAsync(ViewKey, _tree);
+    }
+
+    // Eine Sammlung, deren übergeordnete nicht (mehr) in der Liste ist, steht oben.
+    private bool IsChildOf(CollectionSummary s, int? parentId) =>
+        parentId is null ? s.Collection.ParentId is not { } p || _collections.All(c => c.Collection.Id != p) : s.Collection.ParentId == parentId;
+
+    private RenderFragment TreeLevel(int? parentId) => __builder =>
+    {
+        foreach (var item in _collections.Where(s => IsChildOf(s, parentId)))
+        {
+            var collection = item.Collection;
+            var hasChildren = _collections.Any(s => s.Collection.ParentId == collection.Id);
+            <MudTreeViewItem T="int" Value="collection.Id" Expanded="@(!_collapsed.Contains(collection.Id))" ExpandedChanged="@(e => SetExpandedAsync(collection.Id, e))" Icon="@(collection.IsDynamic ? Icons.Material.Filled.FilterAlt : Icons.Material.Filled.Folder)"
+                             IconColor="@(collection.IsDynamic ? Color.Info : Color.Default)" ChildContent="@(hasChildren ? TreeLevel(collection.Id) : null)">
+                <BodyContent>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Style="width: 100%">
+                        <MudLink Href="@($"computers?collection={collection.Id}")">@collection.Name</MudLink>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">(@item.Count)</MudText>
+                        <MudSpacer />
+                        <Permitted Key="@Permissions.CollectionsEdit">
+                            <MudTooltip Text="@L["Edit"]"><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Class="tree-action" aria-label="@($"{L["Edit"]} {collection.Name}")" OnClick="@(() => EditAsync(collection, collection.IsDynamic))" /></MudTooltip>
+                            <MudTooltip Text="@L["Delete"]"><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Class="tree-action" aria-label="@($"{L["Delete"]} {collection.Name}")" OnClick="@(() => DeleteAsync(collection))" /></MudTooltip>
+                        </Permitted>
+                    </MudStack>
+                </BodyContent>
+            </MudTreeViewItem>
+        }
+    };
 
     protected override async Task OnInitializedAsync() => _collections = await CollectionService.ListAsync();
 

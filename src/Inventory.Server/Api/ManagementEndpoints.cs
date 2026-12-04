@@ -29,11 +29,13 @@ public static class ManagementEndpoints
         List<StepDto> Steps, List<FileDto> Files, StepConditions? Detection, bool VerifyAfterInstall, string? ApprovedBy = null, DateTime? ApprovedUtc = null,
         List<int>? RequiredPackageIds = null, bool AskUser = false, int MaxDeferrals = 0, int DeferMinutes = 0);
 
-    public sealed record CollectionRequest(string Name, string? Description, bool IsDynamic, bool MatchAll = true, List<CollectionRule>? Rules = null, MaintenanceWindow? MaintenanceWindow = null);
+    public sealed record CollectionRequest(string Name, string? Description, bool IsDynamic, bool MatchAll = true, List<CollectionRule>? Rules = null, MaintenanceWindow? MaintenanceWindow = null, int? ParentId = null);
 
-    public sealed record CollectionDto(int Id, string Name, string? Description, bool IsDynamic, bool MatchAll, List<CollectionRule> Rules, int Computers, MaintenanceWindow? MaintenanceWindow = null);
+    public sealed record ParentRequest(int? ParentId);
 
-    public sealed record CollectionDetailDto(int Id, string Name, string? Description, bool IsDynamic, bool MatchAll, List<CollectionRule> Rules, List<int> ComputerIds, MaintenanceWindow? MaintenanceWindow = null);
+    public sealed record CollectionDto(int Id, string Name, string? Description, bool IsDynamic, bool MatchAll, List<CollectionRule> Rules, int Computers, MaintenanceWindow? MaintenanceWindow = null, int? ParentId = null);
+
+    public sealed record CollectionDetailDto(int Id, string Name, string? Description, bool IsDynamic, bool MatchAll, List<CollectionRule> Rules, List<int> ComputerIds, MaintenanceWindow? MaintenanceWindow = null, int? ParentId = null);
 
     public sealed record ScheduleRequest(string Name, ScheduleAction Action, ScheduleTrigger Trigger, bool Enabled = true, int? PackageId = null, int? CollectionId = null,
         bool ScanAfter = true, bool RetryOffline = true, DateTime? StartLocal = null, int IntervalMinutes = 60, TimeSpan? TimeOfDay = null, int DaysOfWeek = 0,
@@ -332,12 +334,12 @@ public static class ManagementEndpoints
         var collections = app.MapGroup("/api/collections").WithTags("Collections").AddEndpointFilter(MapErrors).WritesRequire(Permissions.CollectionsEdit);
 
         collections.MapGet("", async (CollectionService service, CancellationToken ct) =>
-            (await service.ListAsync(ct)).Select(s => new CollectionDto(s.Collection.Id, s.Collection.Name, s.Collection.Description, s.Collection.IsDynamic, s.Collection.MatchAll, s.Collection.Rules, s.Count, s.Collection.MaintenanceWindow)))
+            (await service.ListAsync(ct)).Select(s => new CollectionDto(s.Collection.Id, s.Collection.Name, s.Collection.Description, s.Collection.IsDynamic, s.Collection.MatchAll, s.Collection.Rules, s.Count, s.Collection.MaintenanceWindow, s.Collection.ParentId)))
             .WithSummary("All collections");
 
         collections.MapGet("{id:int}", async (int id, CollectionService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } c
-                ? Results.Ok(new CollectionDetailDto(c.Id, c.Name, c.Description, c.IsDynamic, c.MatchAll, c.Rules, [.. (await service.GetMemberIdsAsync(id, ct)).Order()], c.MaintenanceWindow))
+                ? Results.Ok(new CollectionDetailDto(c.Id, c.Name, c.Description, c.IsDynamic, c.MatchAll, c.Rules, [.. (await service.GetMemberIdsAsync(id, ct)).Order()], c.MaintenanceWindow, c.ParentId))
                 : Results.NotFound())
             .WithSummary("One collection").WithDescription("Includes the IDs of the computers that currently belong to it (rules evaluated now for dynamic collections).").Produces<CollectionDetailDto>().Produces(404);
 
@@ -345,21 +347,36 @@ public static class ManagementEndpoints
         {
             if (string.IsNullOrWhiteSpace(request.Name))
                 throw new ArgumentException("name is required");
+            await service.CheckParentAsync(null, request.ParentId, ct);
             var c = await service.SaveAsync(null, request.Name, request.Description, request.IsDynamic, request.MatchAll, request.Rules ?? [], ct);
             await maintenance.SetAsync(c.Id, request.MaintenanceWindow, ct);
+            await service.SetParentAsync(c.Id, request.ParentId, ct);
             await audit.LogAsync(http.Actor(), "Collection created via API", c.Name, ct);
-            return Results.Created($"/api/collections/{c.Id}", new CollectionDto(c.Id, c.Name, c.Description, c.IsDynamic, c.MatchAll, c.Rules, 0, MaintenanceService.Normalize(request.MaintenanceWindow)));
-        }).WithSummary("Create collection").WithDescription("Static (members assigned explicitly) or dynamic (rules). matchAll: true = all rules must apply, false = at least one. maintenanceWindow (optional): daysOfWeek as bit mask (bit 0 = Sunday … bit 6 = Saturday), from and to as local server time (\"19:00:00\"); to before from = past midnight.").Produces<CollectionDto>(201).Produces(400);
+            return Results.Created($"/api/collections/{c.Id}", new CollectionDto(c.Id, c.Name, c.Description, c.IsDynamic, c.MatchAll, c.Rules, 0, MaintenanceService.Normalize(request.MaintenanceWindow), request.ParentId));
+        }).WithSummary("Create collection").WithDescription("Static (members assigned explicitly) or dynamic (rules). matchAll: true = all rules must apply, false = at least one. maintenanceWindow (optional): daysOfWeek as bit mask (bit 0 = Sunday … bit 6 = Saturday), from and to as local server time (\"19:00:00\"); to before from = past midnight. parentId (optional): parent in the tree view, membership is not affected.").Produces<CollectionDto>(201).Produces(400);
 
         collections.MapPut("{id:int}", async (int id, CollectionRequest request, CollectionService service, MaintenanceService maintenance, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Name))
                 throw new ArgumentException("name is required");
+            // Vor dem Speichern prüfen, damit ein ungültiger Parent nicht die übrigen Änderungen halb gespeichert zurücklässt.
+            await service.CheckParentAsync(id, request.ParentId, ct);
             var c = await service.SaveAsync(id, request.Name, request.Description, request.IsDynamic, request.MatchAll, request.Rules ?? [], ct);
             await maintenance.SetAsync(id, request.MaintenanceWindow, ct);
+            // Ohne parentId bleibt die Sammlung, wo sie ist; Verschieben auf die oberste Ebene geht über PUT …/parent.
+            if (request.ParentId is not null)
+                await service.SetParentAsync(id, request.ParentId, ct);
             await audit.LogAsync(http.Actor(), "Collection changed via API", c.Name, ct);
-            return Results.Ok(new CollectionDto(c.Id, c.Name, c.Description, c.IsDynamic, c.MatchAll, c.Rules, (await service.GetMemberIdsAsync(id, ct)).Count, MaintenanceService.Normalize(request.MaintenanceWindow)));
-        }).WithSummary("Change collection").WithDescription("Name, description, matchAll, rules and maintenanceWindow (omitting it removes the window); whether a collection is dynamic cannot be changed afterwards.").Produces<CollectionDto>().Produces(404);
+            return Results.Ok(new CollectionDto(c.Id, c.Name, c.Description, c.IsDynamic, c.MatchAll, c.Rules, (await service.GetMemberIdsAsync(id, ct)).Count, MaintenanceService.Normalize(request.MaintenanceWindow), request.ParentId ?? c.ParentId));
+        }).WithSummary("Change collection").WithDescription("Name, description, matchAll, rules, maintenanceWindow (omitting it removes the window) and parentId (omitting it keeps the current parent; to move to the top level use PUT /api/collections/{id}/parent); whether a collection is dynamic cannot be changed afterwards.").Produces<CollectionDto>().Produces(400).Produces(404);
+
+        collections.MapPut("{id:int}/parent", async (int id, ParentRequest request, CollectionService service, AuditService audit, HttpContext http, CancellationToken ct) =>
+        {
+            var c = await service.GetAsync(id, ct) ?? throw new KeyNotFoundException($"Collection {id} not found");
+            await service.SetParentAsync(id, request.ParentId, ct);
+            await audit.LogAsync(http.Actor(), "Collection moved via API", c.Name, ct);
+            return Results.NoContent();
+        }).WithSummary("Move collection in the tree").WithDescription("parentId: the new parent, null = top level. Only for the tree view; membership is not affected.").Produces(204).Produces(400).Produces(404);
 
         collections.MapDelete("{id:int}", async (int id, CollectionService service, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
@@ -368,7 +385,7 @@ public static class ManagementEndpoints
             await service.DeleteAsync(id, ct);
             await audit.LogAsync(http.Actor(), "Collection deleted via API", c.Name, ct);
             return Results.NoContent();
-        }).WithSummary("Delete collection").WithDescription("The computers themselves are kept.").Produces(204).Produces(404);
+        }).WithSummary("Delete collection").WithDescription("The computers themselves are kept; child collections move up one level.").Produces(204).Produces(404);
 
         collections.MapPost("{id:int}/members", async (int id, int[] computerIds, CollectionService service, AuditService audit, HttpContext http, CancellationToken ct) =>
         {

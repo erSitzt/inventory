@@ -305,6 +305,11 @@ Collections are static (picked by hand) or dynamic via rules such as "Chrome ins
 exist for software, apps, hardware, security state, updates, Active Directory, asset data, services, network and scan
 age; `*` works as a wildcard with "equals", and "member of collection" combines collections (up to three levels deep).
 
+For order, a collection can sit below a **parent collection** (e.g. by site or department, or outdated ones under one
+node); the button next to the title switches between list and tree view, and the browser remembers the choice. The parent
+only arranges the tree: it does not contain the computers of its children, and rules are not inherited. Deleting a
+collection moves its children up one level.
+
 ![Edit collection](docs/screenshots/en/collection-edit.png)
 
 A collection can carry a **maintenance window** (weekdays and time of day); there is also a default window. Deployments
@@ -1354,7 +1359,7 @@ an unexpected one is a 500 with a `requestId` that finds the matching entry in t
 | Packages | list, create, change, delete; add, change, move and delete steps; upload and delete files (`curl -T setup.msi …/api/packages/<id>/files/setup.msi`); set the detection (`detection`, `verifyAfterInstall`) and read name, version and product code of an uploaded MSI (`…/api/packages/<id>/msi/setup.msi`) |
 | Deployments | start (also with a pilot group), list, query progress per computer, cancel, release the computers waiting for the pilot group |
 | Log files | log sources: list (all), create, change, reset, delete, test on a computer (administrators); list, read and search the files of sources (all roles), a free path only for administrators |
-| Collections | list, create, change, delete; add and remove members of static collections; maintenance window per collection (`maintenanceWindow`) and the default window (`/api/settings/maintenance-window`) |
+| Collections | list, create, change, delete; add and remove members of static collections; parent in the tree view (`parentId`; moving with `PUT /api/collections/<id>/parent`, `null` = top level); maintenance window per collection (`maintenanceWindow`) and the default window (`/api/settings/maintenance-window`) |
 | Schedules | list, create, change, delete, run now |
 | API tokens | list, create with a role (the secret is shown once), delete – administrators only |
 | Credentials | list (never with the password), create, change (e.g. rotate the password), make default, delete – administrators only |
