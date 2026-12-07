@@ -132,8 +132,9 @@
     private bool _systemDark;
     private string _preference = "system";
 
-    // Im Dezember Lichterkette und Schnee (js/christmas.js). Wer sie ausblendet, bleibt dabei, gemerkt im Browser.
+    // Im Dezember Lichterkette und Schnee (js/christmas.js). Ausblenden gilt für diesen Dezember, gemerkt im Browser.
     private const string ChristmasKey = "inventory.christmas";
+    private DateTime _browserToday;
     private bool _christmas;
     private bool _christmasOff;
 
@@ -150,17 +151,18 @@
             return;
         _systemDark = await _themeProvider.GetSystemDarkModeAsync();
         await _themeProvider.WatchSystemDarkModeAsync(OnSystemDarkModeChanged);
+        _browserToday = BrowserTime.ToLocal(DateTime.UtcNow);
+        _christmas = Seasons.IsChristmas(_browserToday);
         try
         {
             _preference = await Js.InvokeAsync<string?>("localStorage.getItem", "inventory.theme") ?? "system";
-            _christmasOff = await Js.InvokeAsync<string?>("localStorage.getItem", ChristmasKey) == "off";
+            _christmasOff = Seasons.IsHidden(await Js.InvokeAsync<string?>("localStorage.getItem", ChristmasKey), _browserToday);
         }
         catch (JSException)
         {
             // Ohne localStorage (privates Fenster, gesperrte Website-Daten) gilt die Systemeinstellung.
         }
         ApplyTheme();
-        _christmas = Seasons.IsChristmas(BrowserTime.ToLocal(DateTime.UtcNow));
         if (_christmas && !_christmasOff)
         {
             try
@@ -223,7 +225,7 @@
         {
             await Js.InvokeVoidAsync(_christmasOff ? "inventoryChristmas.stop" : "inventoryChristmas.start");
             if (_christmasOff)
-                await Js.InvokeVoidAsync("localStorage.setItem", ChristmasKey, "off");
+                await Js.InvokeVoidAsync("localStorage.setItem", ChristmasKey, Seasons.HiddenValue(_browserToday));
             else
                 await Js.InvokeVoidAsync("localStorage.removeItem", ChristmasKey);
         }

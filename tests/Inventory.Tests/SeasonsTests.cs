@@ -22,4 +22,16 @@ public class SeasonsTests
         Assert.True(Seasons.IsChristmas(time.ToLocal(new DateTime(2026, 11, 30, 23, 30, 0, DateTimeKind.Utc))));
         Assert.False(Seasons.IsChristmas(time.ToLocal(new DateTime(2026, 11, 30, 22, 30, 0, DateTimeKind.Utc))));
     }
+
+    [Fact]
+    public void Hiding_lasts_for_this_December_only()
+    {
+        var hiddenOn = new DateTime(2026, 12, 7);
+        var stored = Seasons.HiddenValue(hiddenOn);
+        Assert.Equal("off-2026", stored);
+        Assert.True(Seasons.IsHidden(stored, new DateTime(2026, 12, 31, 23, 59, 0)));
+        Assert.False(Seasons.IsHidden(stored, new DateTime(2027, 12, 1)));
+        Assert.False(Seasons.IsHidden(null, hiddenOn));
+        Assert.False(Seasons.IsHidden("something else", hiddenOn));
+    }
 }

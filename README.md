@@ -57,8 +57,8 @@ The same holds across the interface: tabs, searches, filters and the selected en
 keeps the view, and *Back* returns to the previous page instead of stepping through every tab or keystroke. Tables
 remember the chosen rows per page in the browser. Chrome and Edge can install the interface as an app in its own window over HTTPS
 (*Install* in the address bar); it still needs the server, there is no offline mode. Every December string lights hang
-below the app bar and swing when the mouse touches them, and it snows; *Appearance* in the app bar switches this off for
-the browser. With reduced motion set in the operating system, only the lights are shown.
+along the bottom edge of the app bar and swing when the mouse touches them, and it snows; *Appearance* in the app bar hides this in the
+browser until next December. With reduced motion set in the operating system, only the lights are shown.
 
 ![Info card of a computer](docs/screenshots/en/computer-card.png)
 
