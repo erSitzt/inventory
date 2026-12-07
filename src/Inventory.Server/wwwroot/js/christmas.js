@@ -32,6 +32,7 @@ window.inventoryChristmas = (function () {
         timer = setInterval(follow, 1000);
         window.addEventListener('resize', onResize);
         document.addEventListener('pointermove', onPointer, { passive: true });
+        reduced.addEventListener('change', restart);
         if (snow)
             frame = requestAnimationFrame(tick);
     }
@@ -44,12 +45,19 @@ window.inventoryChristmas = (function () {
         cancelAnimationFrame(frame);
         window.removeEventListener('resize', onResize);
         document.removeEventListener('pointermove', onPointer);
+        reduced.removeEventListener('change', restart);
         lights.remove();
         if (snow)
             snow.remove();
         lights = snow = bar = null;
         bulbs = [];
         flakes = [];
+    }
+
+    // Ändert jemand die Einstellung für reduzierte Bewegung bei offener Seite, alles nach der neuen Einstellung neu aufbauen.
+    function restart() {
+        stop();
+        start();
     }
 
     // Die Kette hängt an der Unterkante der Kopfleiste; ohne Leiste ist sie ausgeblendet.

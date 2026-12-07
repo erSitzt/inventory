@@ -133,10 +133,12 @@
     private string _preference = "system";
 
     // Im Dezember Lichterkette und Schnee (js/christmas.js). Ausblenden gilt für diesen Dezember, gemerkt im Browser.
+    // Ein Tab kann über den Monatswechsel offen bleiben; stündlich nachsehen genügt.
     private const string ChristmasKey = "inventory.christmas";
     private DateTime _browserToday;
     private bool _christmas;
     private bool _christmasOff;
+    private System.Threading.Timer? _seasonTimer;
 
     private string ThemeIcon => _preference switch
     {
@@ -174,6 +176,7 @@
                 // Deko ist Beiwerk: Fehlt das Skript (alte Fassung im Cache), läuft die Seite ohne.
             }
         }
+        _seasonTimer = new System.Threading.Timer(_ => _ = InvokeAsync(CheckSeasonAsync), null, TimeSpan.FromHours(1), TimeSpan.FromHours(1));
         StateHasChanged();
         // Neue Benutzer bekommen die Tour einmal von selbst; danach startet sie über die Hilfe.
         await Tour.StartOnceAsync();
@@ -181,7 +184,11 @@
 
     protected override void OnInitialized() => Tour.StartRequested += StartTourFromPageAsync;
 
-    public void Dispose() => Tour.StartRequested -= StartTourFromPageAsync;
+    public void Dispose()
+    {
+        Tour.StartRequested -= StartTourFromPageAsync;
+        _seasonTimer?.Dispose();
+    }
 
     private Task StartTourFromPageAsync() => InvokeAsync(StartTourAsync);
 
@@ -218,9 +225,37 @@
         }
     }
 
+    // Beginnt oder endet der Dezember, während der Tab offen ist, kommt die Deko bzw. geht sie samt Menüeintrag.
+    private async Task CheckSeasonAsync()
+    {
+        _browserToday = BrowserTime.ToLocal(DateTime.UtcNow);
+        var christmas = Seasons.IsChristmas(_browserToday);
+        if (christmas == _christmas)
+            return;
+        _christmas = christmas;
+        try
+        {
+            if (christmas)
+            {
+                _christmasOff = Seasons.IsHidden(await Js.InvokeAsync<string?>("localStorage.getItem", ChristmasKey), _browserToday);
+                if (!_christmasOff)
+                    await Js.InvokeVoidAsync("inventoryChristmas.start");
+            }
+            else
+            {
+                await Js.InvokeVoidAsync("inventoryChristmas.stop");
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException)
+        {
+        }
+        StateHasChanged();
+    }
+
     private async Task ToggleChristmasAsync()
     {
         _christmasOff = !_christmasOff;
+        _browserToday = BrowserTime.ToLocal(DateTime.UtcNow);
         try
         {
             await Js.InvokeVoidAsync(_christmasOff ? "inventoryChristmas.stop" : "inventoryChristmas.start");
