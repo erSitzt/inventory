@@ -312,8 +312,7 @@ Netzwerk und Scan-Alter; `*` dient bei „ist gleich“ als Platzhalter, und „
 (bis zu drei Ebenen tief).
 
 Zur Ordnung lässt sich eine Sammlung unter eine **übergeordnete Sammlung** hängen (z. B. nach Standort oder Abteilung,
-oder veraltete unter einem Knoten); der Knopf neben dem Titel wechselt zwischen Liste und Baum, der Browser merkt sich die
-Wahl. Die übergeordnete Sammlung ordnet nur den Baum: Sie enthält nicht die Rechner ihrer Kinder, und Regeln werden nicht
+oder veraltete unter einem Knoten); die Liste zeigt sie als eingerückten, zuklappbaren Baum, der Browser merkt sich, was zugeklappt ist. Die übergeordnete Sammlung ordnet nur den Baum: Sie enthält nicht die Rechner ihrer Kinder, und Regeln werden nicht
 vererbt. Wird eine Sammlung gelöscht, rücken ihre Kinder eine Ebene nach oben.
 
 ![Sammlung bearbeiten](docs/screenshots/de/collection-edit.png)

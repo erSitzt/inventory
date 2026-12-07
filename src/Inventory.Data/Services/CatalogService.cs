@@ -226,7 +226,7 @@ public sealed class CatalogService(IDbContextFactory<InventoryDbContext> dbFacto
                 var collectionName = L["{0} outdated", name].Value;
                 var existing = (await collections.ListAsync(ct)).Any(c => c.Collection.Name.Equals(collectionName, StringComparison.OrdinalIgnoreCase));
                 if (!existing)
-                    collectionId = (await collections.SaveAsync(null, collectionName, L["Computers with {0} older than the library version", entry.Match], true, true, [OutdatedRule(entry)], ct)).Id;
+                    collectionId = (await collections.SaveAsync(null, collectionName, L["Computers with {0} older than the library version", entry.Match], true, true, [OutdatedRule(entry)], ct: ct)).Id;
             }
 
             if (!pinned)
@@ -283,7 +283,7 @@ public sealed class CatalogService(IDbContextFactory<InventoryDbContext> dbFacto
             if (package.Detection is null || IsCatalogDetection(package.Detection, entry))
                 await packages.SaveDetectionAsync(packageId, Detection(entry), package.VerifyAfterInstall, ct);
             if (package.CatalogCollectionId is { } collectionId && await collections.GetAsync(collectionId, ct) is { } collection)
-                await collections.SaveAsync(collectionId, collection.Name, collection.Description, true, collection.MatchAll, [OutdatedRule(entry)], ct);
+                await collections.SaveAsync(collectionId, collection.Name, collection.Description, true, collection.MatchAll, [OutdatedRule(entry)], ct: ct);
 
             // Die Schritte haben sich geändert, die Freigabe ist damit erloschen. Ein Administrator, der selbst aktualisiert,
             // gibt die neue Version damit frei; unbeaufsichtigt entscheidet die Einstellung.

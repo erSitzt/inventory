@@ -306,7 +306,7 @@ exist for software, apps, hardware, security state, updates, Active Directory, a
 age; `*` works as a wildcard with "equals", and "member of collection" combines collections (up to three levels deep).
 
 For order, a collection can sit below a **parent collection** (e.g. by site or department, or outdated ones under one
-node); the button next to the title switches between list and tree view, and the browser remembers the choice. The parent
+node); the list shows them as an indented tree that can be collapsed, and the browser remembers what you collapsed. The parent
 only arranges the tree: it does not contain the computers of its children, and rules are not inherited. Deleting a
 collection moves its children up one level.
 

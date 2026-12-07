@@ -9767,11 +9767,8 @@
   <data name="… {0} lines" xml:space="preserve">
     <value>… {0} Zeilen</value>
   </data>
-  <data name="Tree view" xml:space="preserve">
-    <value>Baumansicht</value>
-  </data>
-  <data name="List view" xml:space="preserve">
-    <value>Listenansicht</value>
+  <data name="Its sub-collections move up one level." xml:space="preserve">
+    <value>Untergeordnete Sammlungen rücken eine Ebene nach oben.</value>
   </data>
   <data name="Parent collection" xml:space="preserve">
     <value>Übergeordnete Sammlung</value>

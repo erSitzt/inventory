@@ -8,6 +8,9 @@ namespace Inventory.Data.Services;
 
 public sealed record CollectionSummary(Collection Collection, int Count);
 
+/// <summary>Wartungsfenster und Platz im Baum, die zusammen mit der Sammlung gespeichert werden; <paramref name="KeepParent"/> lässt den Platz unverändert.</summary>
+public sealed record CollectionPlacement(MaintenanceWindow? Window, int? ParentId, bool KeepParent = false);
+
 public sealed class CollectionService(IDbContextFactory<InventoryDbContext> dbFactory, IStringLocalizer<SharedResource>? localizer = null)
 {    private readonly IStringLocalizer<SharedResource> L = localizer ?? PassthroughLocalizer.Instance;
 
@@ -49,9 +52,11 @@ public sealed class CollectionService(IDbContextFactory<InventoryDbContext> dbFa
         return (await LoadForRulesAsync(db, context.Closure(collection).Where(c => c.IsDynamic), ct)).Where(c => CollectionEvaluator.Matches(collection, c, context)).Select(c => c.Id).ToHashSet();
     }
 
-    public async Task<Collection> SaveAsync(int? id, string name, string? description, bool isDynamic, bool matchAll, List<CollectionRule> rules, CancellationToken ct = default)
+    public async Task<Collection> SaveAsync(int? id, string name, string? description, bool isDynamic, bool matchAll, List<CollectionRule> rules, CollectionPlacement? placement = null, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        // Serializable: zwei gleichzeitige Verschiebungen dürfen sich nicht gegenseitig an der Prüfung vorbei in einen Kreis setzen.
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
         Collection collection;
         if (id is null)
         {
@@ -66,8 +71,18 @@ public sealed class CollectionService(IDbContextFactory<InventoryDbContext> dbFa
         collection.Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
         collection.MatchAll = matchAll;
         collection.Rules = collection.IsDynamic ? rules.Where(r => !string.IsNullOrWhiteSpace(r.Value)).ToList() : [];
+        if (placement is not null)
+        {
+            collection.MaintenanceWindow = MaintenanceService.Normalize(placement.Window);
+            if (!placement.KeepParent)
+            {
+                await CheckParentAsync(db, id, placement.ParentId, ct);
+                collection.ParentId = placement.ParentId;
+            }
+        }
         await CheckReferencesAsync(db, collection, ct);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return collection;
     }
 
@@ -114,18 +129,12 @@ public sealed class CollectionService(IDbContextFactory<InventoryDbContext> dbFa
     public async Task SetParentAsync(int id, int? parentId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
         var collection = await db.Collections.FindAsync([id], ct) ?? throw new KeyNotFoundException(L["Collection {0} not found", id]);
         await CheckParentAsync(db, id, parentId, ct);
         collection.ParentId = parentId;
         await db.SaveChangesAsync(ct);
-    }
-
-    /// <summary>Prüft vor dem Speichern, ob <see cref="SetParentAsync"/> gelingen würde; <paramref name="id"/> null = neue Sammlung.</summary>
-    /// <exception cref="InvalidOperationException">Die übergeordnete Sammlung fehlt oder läge unterhalb dieser.</exception>
-    public async Task CheckParentAsync(int? id, int? parentId, CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        await CheckParentAsync(db, id, parentId, ct);
+        await transaction.CommitAsync(ct);
     }
 
     private async Task CheckParentAsync(InventoryDbContext db, int? id, int? parentId, CancellationToken ct)

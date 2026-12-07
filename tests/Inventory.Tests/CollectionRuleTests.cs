@@ -143,6 +143,13 @@ public class CollectionRuleTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => collections.SetParentAsync(server.Id, server.Id));
         await Assert.ThrowsAsync<InvalidOperationException>(() => collections.SetParentAsync(server.Id, 9999));
 
+        // Ein ungültiger Parent lässt auch die übrigen Änderungen ungespeichert.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => collections.SaveAsync(server.Id, "Umbenannt", null, false, true, [], new CollectionPlacement(null, r2.Id)));
+        Assert.Equal("Server", (await collections.GetAsync(server.Id))!.Name);
+        var neu = await collections.SaveAsync(null, "Neu", null, false, true, [], new CollectionPlacement(null, server.Id));
+        Assert.Equal(server.Id, neu.ParentId);
+        Assert.Equal(server.Id, (await collections.SaveAsync(neu.Id, "Neu", null, false, true, [], new CollectionPlacement(null, null, KeepParent: true))).ParentId);
+
         await collections.DeleteAsync(w2012.Id);
         Assert.Equal(server.Id, (await collections.GetAsync(r2.Id))!.ParentId);
         Assert.Null((await collections.GetAsync(server.Id))!.ParentId);

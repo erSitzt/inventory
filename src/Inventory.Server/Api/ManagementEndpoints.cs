@@ -343,29 +343,21 @@ public static class ManagementEndpoints
                 : Results.NotFound())
             .WithSummary("One collection").WithDescription("Includes the IDs of the computers that currently belong to it (rules evaluated now for dynamic collections).").Produces<CollectionDetailDto>().Produces(404);
 
-        collections.MapPost("", async (CollectionRequest request, CollectionService service, MaintenanceService maintenance, AuditService audit, HttpContext http, CancellationToken ct) =>
+        collections.MapPost("", async (CollectionRequest request, CollectionService service, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Name))
                 throw new ArgumentException("name is required");
-            await service.CheckParentAsync(null, request.ParentId, ct);
-            var c = await service.SaveAsync(null, request.Name, request.Description, request.IsDynamic, request.MatchAll, request.Rules ?? [], ct);
-            await maintenance.SetAsync(c.Id, request.MaintenanceWindow, ct);
-            await service.SetParentAsync(c.Id, request.ParentId, ct);
+            var c = await service.SaveAsync(null, request.Name, request.Description, request.IsDynamic, request.MatchAll, request.Rules ?? [], new CollectionPlacement(request.MaintenanceWindow, request.ParentId), ct);
             await audit.LogAsync(http.Actor(), "Collection created via API", c.Name, ct);
             return Results.Created($"/api/collections/{c.Id}", new CollectionDto(c.Id, c.Name, c.Description, c.IsDynamic, c.MatchAll, c.Rules, 0, MaintenanceService.Normalize(request.MaintenanceWindow), request.ParentId));
         }).WithSummary("Create collection").WithDescription("Static (members assigned explicitly) or dynamic (rules). matchAll: true = all rules must apply, false = at least one. maintenanceWindow (optional): daysOfWeek as bit mask (bit 0 = Sunday … bit 6 = Saturday), from and to as local server time (\"19:00:00\"); to before from = past midnight. parentId (optional): parent in the tree view, membership is not affected.").Produces<CollectionDto>(201).Produces(400);
 
-        collections.MapPut("{id:int}", async (int id, CollectionRequest request, CollectionService service, MaintenanceService maintenance, AuditService audit, HttpContext http, CancellationToken ct) =>
+        collections.MapPut("{id:int}", async (int id, CollectionRequest request, CollectionService service, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Name))
                 throw new ArgumentException("name is required");
-            // Vor dem Speichern prüfen, damit ein ungültiger Parent nicht die übrigen Änderungen halb gespeichert zurücklässt.
-            await service.CheckParentAsync(id, request.ParentId, ct);
-            var c = await service.SaveAsync(id, request.Name, request.Description, request.IsDynamic, request.MatchAll, request.Rules ?? [], ct);
-            await maintenance.SetAsync(id, request.MaintenanceWindow, ct);
             // Ohne parentId bleibt die Sammlung, wo sie ist; Verschieben auf die oberste Ebene geht über PUT …/parent.
-            if (request.ParentId is not null)
-                await service.SetParentAsync(id, request.ParentId, ct);
+            var c = await service.SaveAsync(id, request.Name, request.Description, request.IsDynamic, request.MatchAll, request.Rules ?? [], new CollectionPlacement(request.MaintenanceWindow, request.ParentId, request.ParentId is null), ct);
             await audit.LogAsync(http.Actor(), "Collection changed via API", c.Name, ct);
             return Results.Ok(new CollectionDto(c.Id, c.Name, c.Description, c.IsDynamic, c.MatchAll, c.Rules, (await service.GetMemberIdsAsync(id, ct)).Count, MaintenanceService.Normalize(request.MaintenanceWindow), request.ParentId ?? c.ParentId));
         }).WithSummary("Change collection").WithDescription("Name, description, matchAll, rules, maintenanceWindow (omitting it removes the window) and parentId (omitting it keeps the current parent; to move to the top level use PUT /api/collections/{id}/parent); whether a collection is dynamic cannot be changed afterwards.").Produces<CollectionDto>().Produces(400).Produces(404);

@@ -651,8 +651,9 @@ tr:hover .copy-on-hover, .mud-list-item:hover .copy-on-hover, .mud-expand-panel-
 .search-result + .search-result { border-top: 1px solid var(--mud-palette-lines-default); }
 .search-result-details { color: var(--mud-palette-text-secondary); }
 
-/* Baumansicht der Sammlungen: Icon-Buttons erreichen sonst nur 20 px (WCAG 2.5.8 verlangt 24 px). */
-.tree-action {
+/* Auf-/Zuklappen in der Sammlungsliste: Icon-Buttons erreichen sonst nur 20 px (WCAG 2.5.8 verlangt 24 px). */
+.tree-toggle {
     min-inline-size: 24px;
     min-block-size: 24px;
+    display: inline-block;
 }
