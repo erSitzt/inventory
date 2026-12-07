@@ -7,7 +7,7 @@
 @if (_visible && _steps.Count > 0 && _steps.Any(s => !s.Done))
 {
     <div class="dash-card mb-4">
-        <MudStack Row="true" AlignItems="AlignItems.Center">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
             <div class="title" style="margin-bottom: 0"><MudIcon Icon="@Icons.Material.Filled.Flag" Size="Size.Small" Color="Color.Primary" /> @L["Getting started"]</div>
             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L["{0} of {1} done", _steps.Count(s => s.Done), _steps.Count]</MudChip>
             <MudSpacer />

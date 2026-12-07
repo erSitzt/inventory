@@ -48,7 +48,7 @@
                 @context.Item.User
                 @if (context.Item.Role is { } role)
                 {
-                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block">@Display.Role(role)</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">@Display.Role(role)</MudText>
                 }
             </CellTemplate>
         </TemplateColumn>
@@ -57,7 +57,8 @@
         </TemplateColumn>
         <PropertyColumn Property="e => e.Action" Title="@L["Action"]" />
         <TemplateColumn Title="@L["Details"]" CellStyle="word-break: break-word">
-            <CellTemplate><AuditDetails Text="@context.Item.Details" Action="@context.Item.Action" Map="_links" /></CellTemplate>
+            @* Ein umschließendes Element: In der Kartenansicht wäre sonst jeder Text- und Link-Teil ein eigenes Flex-Element ohne Umbruch. *@
+            <CellTemplate><div style="min-width: 0"><AuditDetails Text="@context.Item.Details" Action="@context.Item.Action" Map="_links" /></div></CellTemplate>
         </TemplateColumn>
     </Columns>
     <NoRecordsContent>

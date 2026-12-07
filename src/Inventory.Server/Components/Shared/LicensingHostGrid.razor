@@ -40,7 +40,7 @@
                 }
                 else
                 {
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">@(context.Item.Variants.Count == 0 && context.Item.WindowsVms == 0 ? EmptyLabel : L["not calculable"])</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@(context.Item.Variants.Count == 0 && context.Item.WindowsVms == 0 ? EmptyLabel : L["not calculable"])</MudText>
                 }
             </CellTemplate>
         </TemplateColumn>

@@ -53,10 +53,10 @@
         </AuthorizeView>
         <AuthorizeView>
             <Authorized>
-                <MudText Typo="Typo.body2">@context.User.Identity?.Name</MudText>
+                <MudText Typo="Typo.body2" Class="app-user">@context.User.Identity?.Name</MudText>
                 @if (AccessControl.RoleOf(context.User) is AccessRole.Viewer or AccessRole.Operator)
                 {
-                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Style="color: inherit; border-color: currentColor">@Display.Role(AccessControl.RoleOf(context.User))</MudChip>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="app-user" Style="color: inherit; border-color: currentColor">@Display.Role(AccessControl.RoleOf(context.User))</MudChip>
                 }
                 @if (context.User.HasClaim(c => c.Type == AccessControl.AccessClaim))
                 {

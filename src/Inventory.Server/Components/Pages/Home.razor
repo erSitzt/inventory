@@ -97,7 +97,7 @@
             <div class="title"><MudIcon Icon="@Icons.Material.Filled.Laptop" Size="Size.Small" Color="Color.Primary" /> @L["Operating systems"]</div>
             @if (_stats.OperatingSystems.Count == 0)
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary">@L["No inventory data yet. A scan can be started under \"Computers\"."]</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["No inventory data yet. A scan can be started under \"Computers\"."]</MudText>
             }
             @foreach (var (os, count) in _stats.OperatingSystems.Take(8))
             {
@@ -109,7 +109,7 @@
             }
             @if (_stats.OperatingSystems.Count > 8)
             {
-                <MudText Typo="Typo.caption" Color="Color.Secondary">@L["… and {0} more", _stats.OperatingSystems.Count - 8]</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["… and {0} more", _stats.OperatingSystems.Count - 8]</MudText>
             }
         </div>
     </MudItem>
@@ -119,7 +119,7 @@
             <div class="title"><MudIcon Icon="@Icons.Material.Filled.RocketLaunch" Size="Size.Small" Color="Color.Info" /> @L["Recent deployments"]</div>
             @if (_stats.RecentDeployments.Count == 0)
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary">@L["No deployments yet."]</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["No deployments yet."]</MudText>
             }
             @foreach (var deployment in _stats.RecentDeployments)
             {
@@ -134,7 +134,7 @@
                         <MudLink Href="@($"deployments/{deployment.Id}")" Style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
                             @deployment.PackageName @deployment.PackageVersion
                         </MudLink>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">@Display.LocalTime(deployment.CreatedUtc)</MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@Display.LocalTime(deployment.CreatedUtc)</MudText>
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(running ? Color.Info : failed > 0 ? Color.Error : waiting > 0 ? Color.Warning : Color.Success)">
                             @(running ? L["running"] : $"{ok + present}/{deployment.Targets.Count}")
                         </MudChip>
@@ -157,7 +157,7 @@
                 <div class="title"><MudIcon Icon="@Icons.Material.Filled.ShowChart" Size="Size.Small" Color="Color.Primary" /> @L["Trend of the last {0} days", TrendService.TrendDays]</div>
                 @if (_trends.Days.Count < 2)
                 {
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">@L["One value per day is recorded. The trend becomes visible from the second day on."]</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["One value per day is recorded. The trend becomes visible from the second day on."]</MudText>
                 }
                 else
                 {
@@ -180,7 +180,7 @@
                 <div class="title"><MudIcon Icon="@Icons.Material.Filled.BarChart" Size="Size.Small" Color="Color.Info" /> @L["Deployments per week"]</div>
                 @if (_trends.Weeks.All(w => w.Succeeded + w.Failed == 0))
                 {
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">@L["No deployments in the last {0} weeks.", TrendService.Weeks]</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["No deployments in the last {0} weeks.", TrendService.Weeks]</MudText>
                 }
                 else
                 {
@@ -228,7 +228,7 @@
             </div>
             @if (_stats.RecentChanges.Count == 0)
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary">@L["No changes recorded yet; the history starts with the second scan of a computer."]</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["No changes recorded yet; the history starts with the second scan of a computer."]</MudText>
             }
             @foreach (var (change, computer) in _stats.RecentChanges)
             {
@@ -250,7 +250,7 @@
                 </div>
                 @if (_stats.RecentAudit.Count == 0)
                 {
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">@L["No entries yet."]</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["No entries yet."]</MudText>
                 }
                 @foreach (var entry in _stats.RecentAudit)
                 {

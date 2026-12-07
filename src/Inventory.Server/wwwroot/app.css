@@ -83,6 +83,15 @@ h1:focus {
     width: auto;
 }
 
+/* Schmale Bildschirme: vom Logo nur das Symbol (die ersten 48 px), engere Knöpfe und kein Benutzername, damit die Leiste
+   auch angemeldet in 360 px passt. */
+@media (max-width: 599.98px) {
+    .app-logo { width: 48px; flex-shrink: 0; overflow: hidden; }
+    .app-logo img { max-width: none; }
+    .mud-appbar .mud-icon-button { padding: 8px; }
+    .app-user { display: none; }
+}
+
 /* Übersichtsseite */
 .dash-hero {
     position: relative;
@@ -580,6 +589,14 @@ a:hover > .kpi {
 .copy-button { display: inline-flex; vertical-align: middle; }
 .copy-button .mud-icon-button, .computer-info .mud-icon-button { padding: 2px; }
 .copy-button .mud-icon-button .mud-icon-root, .computer-info .mud-icon-button .mud-icon-root { font-size: 1rem; }
+/* Kartenansicht der Tabellen auf schmalen Bildschirmen: Breitenangaben der Spalten gelten dort nicht. Aktionsspalten
+   („width: 1%“) würden sonst auf wenige Pixel gequetscht, Mindestbreiten (Spalten, gekürzte Beschreibungen) machten die
+   Karte breiter als den Bildschirm. */
+@media (max-width: 599.98px) {
+    .mud-xs-table .mud-table-cell { width: auto !important; min-width: 0 !important; }
+    .mud-xs-table .clamped-text { min-width: 0; }
+}
+
 /* Lange Beschreibungen in Tabellen: auf wenige Zeilen gekürzt (Zeilenzahl setzt ClampedText), voller Text im Tooltip
    aus js/clamp.js. Die Breiten halten die Spalte lesbar, ohne die Nachbarspalten zu verdrängen. */
 .clamped-text { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; min-width: 14rem; max-width: 32rem; }
@@ -641,7 +658,8 @@ tr:hover .copy-on-hover, .mud-list-item:hover .copy-on-hover, .mud-expand-panel-
 .search-empty { padding: 8px 12px; color: var(--mud-palette-text-secondary); font-size: 0.875rem; }
 .search-slot .search-icon { display: none; }
 @media (max-width: 599.98px) {
-    .search-slot { justify-content: flex-end; margin: 0; }
+    /* Nie schmaler als die Lupe, sonst ragt sie bei voller Leiste nach links über das Logo. */
+    .search-slot { justify-content: flex-end; min-width: auto; margin: 0; }
     .search-box { display: none; }
     .search-slot .search-icon { display: inline-flex; }
 }

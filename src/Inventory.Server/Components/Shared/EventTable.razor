@@ -54,7 +54,7 @@
         <tbody>
             @if (Visible.Count == 0)
             {
-                <tr><td colspan="@ColumnCount"><MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-2">@(Rows.Count == 0 ? L["No events match the query."] : L["No events match the filters and the search."])</MudText></td></tr>
+                <tr><td colspan="@ColumnCount"><MudText Typo="Typo.body2" Class="mud-text-secondary pa-2">@(Rows.Count == 0 ? L["No events match the query."] : L["No events match the filters and the search."])</MudText></td></tr>
             }
             @foreach (var row in Visible.Take(_limit))
             {

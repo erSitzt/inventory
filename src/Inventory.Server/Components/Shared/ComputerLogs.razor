@@ -31,7 +31,7 @@
             }
             else if (State.List is not null && State.Sources.Count == 0)
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-2">@L["No log source applies to this computer."]</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary pa-2">@L["No log source applies to this computer."]</MudText>
             }
             @foreach (var source in State.Sources)
             {
@@ -95,7 +95,7 @@
         <MudPaper Outlined="true" Class="log-viewer">
             @if (State.File is null)
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">@L["Choose a file on the left. It is read on the computer now; nothing is stored."]</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary pa-4">@L["Choose a file on the left. It is read on the computer now; nothing is stored."]</MudText>
             }
             else
             {
@@ -159,7 +159,7 @@
                         }
                         @if (visible.Count == 0)
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-3">@L["No line matches the filter."]</MudText>
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary pa-3">@L["No line matches the filter."]</MudText>
                         }
                     </div>
                     <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="2" Class="log-foot">

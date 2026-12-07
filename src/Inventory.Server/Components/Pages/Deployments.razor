@@ -59,7 +59,7 @@
                 <span>@L["{0} of {1} succeeded", targets.Count(t => t.Status.IsSuccess()), targets.Count]</span>
                 @if (present > 0)
                 {
-                    <MudText Typo="Typo.body2" Color="Color.Secondary" Inline="true"> · @L["{0} already installed", present]</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary" Inline="true"> · @L["{0} already installed", present]</MudText>
                 }
                 @if (failed > 0)
                 {

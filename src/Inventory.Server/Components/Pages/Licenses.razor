@@ -83,13 +83,13 @@
         <div class="pa-3">
             @if (context.Item.Programs.Count == 0)
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary">@L["No installed program matches \"{0}\".", context.Item.License.Pattern]</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["No installed program matches \"{0}\".", context.Item.License.Pattern]</MudText>
             }
             else
             {
-                <MudText Typo="Typo.caption" Color="Color.Secondary">@L["Counted programs"]</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["Counted programs"]</MudText>
                 <div class="mb-2"><ChipList Items="context.Item.Programs" /></div>
-                <MudText Typo="Typo.caption" Color="Color.Secondary">@L["Computers"]</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["Computers"]</MudText>
                 <ComputerChips Items="@Chips(context.Item)" />
             }
         </div>

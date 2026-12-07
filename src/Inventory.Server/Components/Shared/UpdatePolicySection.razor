@@ -14,7 +14,7 @@
     </MudStack>
     @if (Computer.UpdatePolicyScanUtc is null || _summary is null)
     {
-        <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Not captured yet."]</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["Not captured yet."]</MudText>
     }
     else
     {
@@ -37,7 +37,7 @@
         }
         @if (Computer.UpdatePolicySettings.Count == 0)
         {
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">@L["No Windows Update policy: the computer uses the Windows defaults."]</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mt-2">@L["No Windows Update policy: the computer uses the Windows defaults."]</MudText>
         }
         else
         {
@@ -58,7 +58,7 @@
                                 @label
                                 @if (label != setting.Name)
                                 {
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block">@setting.Name</MudText>
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">@setting.Name</MudText>
                                 }
                             </td>
                             <td style="overflow-wrap: anywhere">@UpdatePolicies.Display(setting, L)</td>
@@ -79,8 +79,8 @@
                 </tbody>
             </MudSimpleTable>
         }
-        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-3 d-block">@L["Group Policy last applied: {0}", Display.LocalTime(Computer.GroupPolicyAppliedUtc)]</MudText>
-        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-1">@L["Groups for Group Policy (nested ones included)"]:</MudText>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary mt-3 d-block">@L["Group Policy last applied: {0}", Display.LocalTime(Computer.GroupPolicyAppliedUtc)]</MudText>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">@L["Groups for Group Policy (nested ones included)"]:</MudText>
         <ChipList Items="Computer.PolicyGroupNames" Empty="@(Computer.PolicyGroups is null ? L["unknown"] : "–")" />
     }
 </MudPaper>

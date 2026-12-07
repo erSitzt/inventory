@@ -79,7 +79,7 @@
 
             @if (_package.Steps.Count == 0)
             {
-                <MudText Color="Color.Secondary">@L["No steps yet. Steps run on the target computer one after another as Local System."]</MudText>
+                <MudText Class="mud-text-secondary">@L["No steps yet. Steps run on the target computer one after another as Local System."]</MudText>
             }
             <MudList T="string" Dense="true">
                 @foreach (var (step, index) in _package.Steps.Select((s, i) => (s, i)))
@@ -181,7 +181,7 @@
             </MudText>
             @if (_package.Dependencies.Count == 0)
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">@L["No prerequisites"]</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">@L["No prerequisites"]</MudText>
             }
             @foreach (var dependency in _package.Dependencies)
             {
@@ -273,7 +273,7 @@
             </MudText>
             @if (_files.Count == 0)
             {
-                <MudText Color="Color.Secondary">@L["No files."]</MudText>
+                <MudText Class="mud-text-secondary">@L["No files."]</MudText>
             }
             else
             {

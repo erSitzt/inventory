@@ -49,7 +49,7 @@
                 <TitleContent>
                     <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="3">
                         <MudText Typo="Typo.subtitle1"><b>@(system.Key.ManagerName ?? "Hyper-V")</b></MudText>
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">@(manager is null ? L["Hosts from the inventory scan"] : SourceName(system.Key.Source) + " · " + manager.Url)</MudText>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">@(manager is null ? L["Hosts from the inventory scan"] : SourceName(system.Key.Source) + " · " + manager.Url)</MudText>
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L["Hosts"]: @hosts.Count</MudChip>
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L["Clusters"]: @hosts.Select(h => h.Cluster).Where(c => c is not null).Distinct(StringComparer.OrdinalIgnoreCase).Count()</MudChip>
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L["Virtual machines"]: @hosts.Sum(h => h.VirtualMachines.Count)</MudChip>

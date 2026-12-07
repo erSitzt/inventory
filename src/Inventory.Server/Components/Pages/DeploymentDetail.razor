@@ -135,7 +135,7 @@
                 }
                 else if (target.Steps.Count == 0)
                 {
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">@(target.Status == TargetStatus.Queued ? L["Waiting for a free slot."] : target.Status == TargetStatus.WaitingPilot ? L["Waiting for the pilot group"] : target.Error ?? L["No step was executed."])</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@(target.Status == TargetStatus.Queued ? L["Waiting for a free slot."] : target.Status == TargetStatus.WaitingPilot ? L["Waiting for the pilot group"] : target.Error ?? L["No step was executed."])</MudText>
                 }
                 else
                 {

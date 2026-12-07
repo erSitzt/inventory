@@ -61,7 +61,7 @@
 }
 else if (State.Targets.Count == 0)
 {
-    <MudText Typo="Typo.body2" Color="Color.Secondary">
+    <MudText Typo="Typo.body2" Class="mud-text-secondary">
         @(Startable.Count == 0 ? L["No target computer has started yet."] : L["Nothing has been queried yet. \"Query\" reads the event logs on the target computers now."])
     </MudText>
 }

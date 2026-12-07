@@ -198,7 +198,7 @@ else if (_computer.ReverseDnsMismatch)
     <MudTabPanel ID="@("hardware")" Text="@L["Hardware"]">
         @if (_computer.HardwareScanUtc is null)
         {
-            <MudText Color="Color.Secondary">@L["Not captured yet. Hardware details are read with the next scan; computers with an agent need the current agent version first."]</MudText>
+            <MudText Class="mud-text-secondary">@L["Not captured yet. Hardware details are read with the next scan; computers with an agent need the current agent version first."]</MudText>
         }
         else
         {
@@ -259,7 +259,7 @@ else if (_computer.ReverseDnsMismatch)
                         }
                         @if (_computer.Volumes.Count == 0)
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">@(_computer.IsMac ? L["FileVault: not reported."] : L["BitLocker: no volume reported."])</MudText>
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@(_computer.IsMac ? L["FileVault: not reported."] : L["BitLocker: no volume reported."])</MudText>
                         }
                     </MudPaper>
                 </MudItem>
@@ -473,7 +473,7 @@ else if (_computer.ReverseDnsMismatch)
         <MudTabPanel ID="@("licensing")" Text="@L["Licensing"]">
             @if (_computer.LicensingScanUtc is null)
             {
-                <MudText Color="Color.Secondary">@L["Not captured yet. Licensing details are read with the next scan; computers with an agent need the current agent version first."]</MudText>
+                <MudText Class="mud-text-secondary">@L["Not captured yet. Licensing details are read with the next scan; computers with an agent need the current agent version first."]</MudText>
             }
             else
             {
@@ -499,7 +499,7 @@ else if (_computer.ReverseDnsMismatch)
                         <MudText Typo="Typo.subtitle2" Class="mb-1">@L["SQL Server instances"]</MudText>
                         @if (_computer.SqlInstances.Count == 0)
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">@L["none"]</MudText>
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">@L["none"]</MudText>
                         }
                         else
                         {
@@ -543,7 +543,7 @@ else if (_computer.ReverseDnsMismatch)
                                                 }
                                                 else
                                                 {
-                                                    <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Not inventoried"]</MudText>
+                                                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["Not inventoried"]</MudText>
                                                 }
                                             </td>
                                         </tr>
@@ -639,7 +639,7 @@ else if (_computer.ReverseDnsMismatch)
             if (_computer.MacFirewall is null && _computer.MacFirewallStealth is null && _computer.MacGatekeeper is null && _computer.MacSip is null
                 && _computer.MacAutoUpdateCheck is null && _computer.SystemDriveProtected is null)
             {
-                <MudText Color="Color.Secondary">@L["Not captured yet. FileVault, firewall and Gatekeeper are read with the next scan."]</MudText>
+                <MudText Class="mud-text-secondary">@L["Not captured yet. FileVault, firewall and Gatekeeper are read with the next scan."]</MudText>
             }
             else
             {
@@ -660,7 +660,7 @@ else if (_computer.ReverseDnsMismatch)
         }
         else if (_computer.FirewallDomain is null && _computer.DefenderEnabled is null && _computer.UpdateRebootRequired is null)
         {
-            <MudText Color="Color.Secondary">@L["Not captured yet. Firewall, antivirus and Windows Update are read with the next scan."]</MudText>
+            <MudText Class="mud-text-secondary">@L["Not captured yet. Firewall, antivirus and Windows Update are read with the next scan."]</MudText>
         }
         else
         {
@@ -720,7 +720,7 @@ else if (_computer.ReverseDnsMismatch)
                         <MudText Typo="Typo.h6" Class="mb-2">@L["System configuration"]</MudText>
                         @if (!_computer.PostureKnown)
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Not captured yet."]</MudText>
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["Not captured yet."]</MudText>
                         }
                         else
                         {
@@ -912,7 +912,7 @@ else if (_computer.ReverseDnsMismatch)
     <MudTabPanel ID="@("history")" Text="@($"{L["History"]} ({_changes.Count})")">
         @if (_changes.Count == 0)
         {
-            <MudText Color="Color.Secondary">@L["No changes yet. The first scan is the baseline; from the second on, what changed is recorded."]</MudText>
+            <MudText Class="mud-text-secondary">@L["No changes yet. The first scan is the baseline; from the second on, what changed is recorded."]</MudText>
         }
         else
         {
@@ -1182,12 +1182,12 @@ else if (_computer.ReverseDnsMismatch)
             @if (_hypervisorHost is { } esx)
             {
                 <MudLink Href="virtualization">@esx.Name</MudLink>
-                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="ml-2">@(_computer!.HostSource == HostSources.HypervisorName ? L["{0}, matched by name", ManagerLabel(esx)] : L["{0}, matched by BIOS UUID", ManagerLabel(esx)])</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary ml-2">@(_computer!.HostSource == HostSources.HypervisorName ? L["{0}, matched by name", ManagerLabel(esx)] : L["{0}, matched by BIOS UUID", ManagerLabel(esx)])</MudText>
             }
             else if (_computer!.HostComputerId is { } hostId && _names.TryGetValue(hostId, out var hostName))
             {
                 <ComputerLink Id="hostId" Name="@hostName" />
-                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="ml-2">@(_computer.HostSource == HostSources.BiosUuid ? L["matched by BIOS UUID"] : L["reported by the guest"])</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary ml-2">@(_computer.HostSource == HostSources.BiosUuid ? L["matched by BIOS UUID"] : L["reported by the guest"])</MudText>
             }
             else
             {
