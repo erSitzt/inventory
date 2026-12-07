@@ -7,6 +7,7 @@
 @inject GuidedTour Tour
 @implements IDisposable
 @inject HelpDocs Docs
+@inject BrowserTime BrowserTime
 
 <MudThemeProvider @ref="_themeProvider" Theme="Theme" IsDarkMode="_dark" />
 <MudPopoverProvider />
@@ -33,6 +34,11 @@
             <MudMenuItem Icon="@Icons.Material.Filled.BrightnessAuto" Disabled="@(_preference == "system")" OnClick="@(() => SetThemeAsync("system"))">@L["System setting"]</MudMenuItem>
             <MudMenuItem Icon="@Icons.Material.Filled.LightMode" Disabled="@(_preference == "light")" OnClick="@(() => SetThemeAsync("light"))">@L["Light"]</MudMenuItem>
             <MudMenuItem Icon="@Icons.Material.Filled.DarkMode" Disabled="@(_preference == "dark")" OnClick="@(() => SetThemeAsync("dark"))">@L["Dark"]</MudMenuItem>
+            @if (_christmas)
+            {
+                <MudDivider />
+                <MudMenuItem Icon="@Icons.Material.Filled.AcUnit" OnClick="ToggleChristmasAsync">@(_christmasOff ? L["Show Christmas decoration"] : L["Hide Christmas decoration"])</MudMenuItem>
+            }
         </MudMenu>
         @if (AvailableLanguages.Count > 1)
         {
@@ -126,6 +132,11 @@
     private bool _systemDark;
     private string _preference = "system";
 
+    // Im Dezember Lichterkette und Schnee (js/christmas.js). Wer sie ausblendet, bleibt dabei, gemerkt im Browser.
+    private const string ChristmasKey = "inventory.christmas";
+    private bool _christmas;
+    private bool _christmasOff;
+
     private string ThemeIcon => _preference switch
     {
         "light" => Icons.Material.Filled.LightMode,
@@ -142,12 +153,25 @@
         try
         {
             _preference = await Js.InvokeAsync<string?>("localStorage.getItem", "inventory.theme") ?? "system";
+            _christmasOff = await Js.InvokeAsync<string?>("localStorage.getItem", ChristmasKey) == "off";
         }
         catch (JSException)
         {
             // Ohne localStorage (privates Fenster, gesperrte Website-Daten) gilt die Systemeinstellung.
         }
         ApplyTheme();
+        _christmas = Seasons.IsChristmas(BrowserTime.ToLocal(DateTime.UtcNow));
+        if (_christmas && !_christmasOff)
+        {
+            try
+            {
+                await Js.InvokeVoidAsync("inventoryChristmas.start");
+            }
+            catch (JSException)
+            {
+                // Deko ist Beiwerk: Fehlt das Skript (alte Fassung im Cache), läuft die Seite ohne.
+            }
+        }
         StateHasChanged();
         // Neue Benutzer bekommen die Tour einmal von selbst; danach startet sie über die Hilfe.
         await Tour.StartOnceAsync();
@@ -186,6 +210,22 @@
                 await Js.InvokeVoidAsync("localStorage.removeItem", "inventory.theme");
             else
                 await Js.InvokeVoidAsync("localStorage.setItem", "inventory.theme", preference);
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private async Task ToggleChristmasAsync()
+    {
+        _christmasOff = !_christmasOff;
+        try
+        {
+            await Js.InvokeVoidAsync(_christmasOff ? "inventoryChristmas.stop" : "inventoryChristmas.start");
+            if (_christmasOff)
+                await Js.InvokeVoidAsync("localStorage.setItem", ChristmasKey, "off");
+            else
+                await Js.InvokeVoidAsync("localStorage.removeItem", ChristmasKey);
         }
         catch (JSException)
         {

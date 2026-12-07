@@ -3134,6 +3134,9 @@
   <data name="Hide &quot;Install updates and shut down&quot;" xml:space="preserve">
     <value>„Updates installieren und herunterfahren“ ausblenden</value>
   </data>
+  <data name="Hide Christmas decoration" xml:space="preserve">
+    <value>Weihnachtsdeko ausblenden</value>
+  </data>
   <data name="Highest Windows Server version to cover: {0}; licences of version {0} or later cover it (downgrade rights)." xml:space="preserve">
     <value>Höchste zu deckende Windows-Server-Version: {0}; Lizenzen der Version {0} oder neuer decken sie (Downgrade-Recht).</value>
   </data>
@@ -6973,6 +6976,9 @@
   </data>
   <data name="Show all {0}" xml:space="preserve">
     <value>Alle {0} zeigen</value>
+  </data>
+  <data name="Show Christmas decoration" xml:space="preserve">
+    <value>Weihnachtsdeko einblenden</value>
   </data>
   <data name="Show computers individually" xml:space="preserve">
     <value>Rechner einzeln zeigen</value>

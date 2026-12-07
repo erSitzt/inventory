@@ -57,6 +57,9 @@ der Adresse (z. B. `computers/12?tab=software&q=office`, `updates?kb=KB5034441`,
 Aktualisieren behält die Ansicht, und *Zurück* führt zur vorigen Seite statt durch jeden Reiterwechsel oder Buchstaben.
 Tabellen merken sich die gewählten Zeilen pro Seite im Browser. Chrome und Edge können die Oberfläche als App in einem
 eigenen Fenster installieren (über HTTPS) (*Installieren* in der Adressleiste); sie braucht weiterhin den Server, offline geht nichts.
+Jeden Dezember hängt eine Lichterkette unter der Kopfleiste, die schaukelt, wenn die Maus sie berührt, und es schneit;
+*Darstellung* in der Kopfleiste blendet das für den Browser aus. Ist im Betriebssystem reduzierte Bewegung eingestellt,
+leuchtet nur die Kette.
 
 ![Infokarte eines Rechners](docs/screenshots/de/computer-card.png)
 
