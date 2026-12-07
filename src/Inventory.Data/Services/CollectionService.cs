@@ -113,12 +113,12 @@ public sealed class CollectionService(IDbContextFactory<InventoryDbContext> dbFa
     public async Task DeleteAsync(int id, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
         var referencing = (await db.Collections.AsNoTracking().Where(c => c.Id != id && c.IsDynamic).ToListAsync(ct))
             .Where(c => RuleContext.References(c).Contains(id)).Select(c => c.Name).ToList();
         if (referencing.Count > 0)
             throw new InvalidOperationException(L["This collection is used in the rules of: {0}. Change those rules first.", string.Join(", ", referencing)]);
         var parentId = await db.Collections.Where(c => c.Id == id).Select(c => c.ParentId).FirstOrDefaultAsync(ct);
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Collections.Where(c => c.ParentId == id).ExecuteUpdateAsync(s => s.SetProperty(c => c.ParentId, parentId), ct);
         await db.Collections.Where(c => c.Id == id).ExecuteDeleteAsync(ct);
         await transaction.CommitAsync(ct);
