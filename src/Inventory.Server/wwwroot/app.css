@@ -457,6 +457,41 @@ a:hover > .kpi {
     color: var(--mud-palette-primary-text);
 }
 
+/* Weihnachtsdeko im Dezember (js/christmas.js): Lichterkette an der Unterkante der Kopfleiste und Schnee. Beide fangen keine
+   Klicks ab. Die Kette liegt über der Leiste (1300), aber unter deren aufgeklappten Menüs (1302); der Schnee fällt auch über
+   die Leiste, aber hinter Dialogen (1400). */
+.xmas-lights { position: fixed; left: 0; right: 0; height: 32px; pointer-events: none; z-index: 1301; }
+.xmas-wire { position: absolute; left: 0; top: 0; overflow: visible; }
+.xmas-wire path { fill: none; stroke: #4b7d57; stroke-width: 1.5; }
+.xmas-bulb { position: absolute; width: 8px; height: 14px; transform-origin: 50% 0; }
+/* Fassung */
+.xmas-bulb::before { content: ""; position: absolute; left: 1.5px; top: 0; width: 5px; height: 4px; border-radius: 1px; background: #3b4d40; }
+/* Glas mit Glanzpunkt und Schein; nur der Schein flackert (opacity, das kostet kaum etwas). */
+.xmas-bulb::after {
+    content: ""; position: absolute; left: 0; top: 3px; width: 8px; height: 11px;
+    border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%;
+    background: radial-gradient(circle at 35% 30%, #fff 0 14%, var(--c) 50%);
+    box-shadow: 0 0 7px 1px var(--c);
+    animation: xmas-twinkle 2.8s ease-in-out var(--d) infinite;
+}
+.xmas-bulb.swing { animation: xmas-swing 1.6s ease-in-out; }
+@keyframes xmas-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+/* --s: Richtung und Stärke (±1 für die berührte Birne, ±0.4 für die Nachbarn). Nach rechts geschoben schwingt sie erst nach rechts aus. */
+@keyframes xmas-swing {
+    15% { transform: rotate(calc(var(--s) * -28deg)); }
+    35% { transform: rotate(calc(var(--s) * 20deg)); }
+    55% { transform: rotate(calc(var(--s) * -12deg)); }
+    75% { transform: rotate(calc(var(--s) * 6deg)); }
+    90% { transform: rotate(calc(var(--s) * -2deg)); }
+}
+.xmas-snow { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 1350; }
+@media (prefers-reduced-motion: reduce) {
+    .xmas-bulb::after { animation: none; }
+}
+@media print {
+    .xmas-lights, .xmas-snow { display: none; }
+}
+
 /* Netzwerkkarte */
 .netmap { position: relative; width: 100%; height: calc(100vh - 260px); min-height: 420px; border-radius: 8px;
     border: 1px solid var(--mud-palette-lines-default); background: var(--mud-palette-surface); overflow: hidden; }
@@ -650,38 +685,3 @@ tr:hover .copy-on-hover, .mud-list-item:hover .copy-on-hover, .mud-expand-panel-
 .search-result { padding: 6px 0; }
 .search-result + .search-result { border-top: 1px solid var(--mud-palette-lines-default); }
 .search-result-details { color: var(--mud-palette-text-secondary); }
-
-/* Weihnachtsdeko im Dezember (js/christmas.js): Lichterkette an der Unterkante der Kopfleiste und Schnee. Beide fangen keine
-   Klicks ab. Die Kette liegt über der Leiste (1300), aber unter deren aufgeklappten Menüs (1302); der Schnee fällt auch über
-   die Leiste, aber hinter Dialogen (1400). */
-.xmas-lights { position: fixed; left: 0; right: 0; height: 32px; pointer-events: none; z-index: 1301; }
-.xmas-wire { position: absolute; left: 0; top: 0; overflow: visible; }
-.xmas-wire path { fill: none; stroke: #4b7d57; stroke-width: 1.5; }
-.xmas-bulb { position: absolute; width: 8px; height: 14px; transform-origin: 50% 0; }
-/* Fassung */
-.xmas-bulb::before { content: ""; position: absolute; left: 1.5px; top: 0; width: 5px; height: 4px; border-radius: 1px; background: #3b4d40; }
-/* Glas mit Glanzpunkt und Schein; nur der Schein flackert (opacity, das kostet kaum etwas). */
-.xmas-bulb::after {
-    content: ""; position: absolute; left: 0; top: 3px; width: 8px; height: 11px;
-    border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%;
-    background: radial-gradient(circle at 35% 30%, #fff 0 14%, var(--c) 50%);
-    box-shadow: 0 0 7px 1px var(--c);
-    animation: xmas-twinkle 2.8s ease-in-out var(--d) infinite;
-}
-.xmas-bulb.swing { animation: xmas-swing 1.6s ease-in-out; }
-@keyframes xmas-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
-/* --s: Richtung und Stärke (±1 für die berührte Birne, ±0.4 für die Nachbarn). Nach rechts geschoben schwingt sie erst nach rechts aus. */
-@keyframes xmas-swing {
-    15% { transform: rotate(calc(var(--s) * -28deg)); }
-    35% { transform: rotate(calc(var(--s) * 20deg)); }
-    55% { transform: rotate(calc(var(--s) * -12deg)); }
-    75% { transform: rotate(calc(var(--s) * 6deg)); }
-    90% { transform: rotate(calc(var(--s) * -2deg)); }
-}
-.xmas-snow { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 1350; }
-@media (prefers-reduced-motion: reduce) {
-    .xmas-bulb::after { animation: none; }
-}
-@media print {
-    .xmas-lights, .xmas-snow { display: none; }
-}
