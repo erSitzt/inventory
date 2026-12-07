@@ -31,7 +31,7 @@
                     @if (context.Item.HasChildren)
                     {
                         <MudIconButton Icon="@(_collapsed.Contains(context.Item.Summary.Collection.Id) ? Icons.Material.Filled.ChevronRight : Icons.Material.Filled.ExpandMore)" Size="Size.Small" Class="tree-toggle"
-                                       aria-expanded="@(!_collapsed.Contains(context.Item.Summary.Collection.Id))" aria-label="@context.Item.Summary.Collection.Name" OnClick="@(() => ToggleAsync(context.Item.Summary.Collection.Id))" />
+                                       aria-expanded="@(_collapsed.Contains(context.Item.Summary.Collection.Id) ? "false" : "true")" aria-label="@L["Sub-collections of {0}", context.Item.Summary.Collection.Name]" OnClick="@(() => ToggleAsync(context.Item.Summary.Collection.Id))" />
                     }
                     else
                     {
