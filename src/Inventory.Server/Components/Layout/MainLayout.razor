@@ -23,8 +23,13 @@
         <SearchBox />
         @if (Updates.UpdateAvailable)
         {
-            <MudButton Href="settings#updates" Color="Color.Inherit" Variant="Variant.Outlined" Size="Size.Small" Class="mr-4"
+            @* Auf schmalen Bildschirmen nur als Symbol, sonst schiebt der Text die übrigen Knöpfe über den Rand. *@
+            <MudButton Href="settings#updates" Color="Color.Inherit" Variant="Variant.Outlined" Size="Size.Small" Class="mr-4 app-wide-only"
                        StartIcon="@Icons.Material.Filled.SystemUpdateAlt">@L["Version {0} available", Updates.Latest!.Version]</MudButton>
+            <MudTooltip Text="@L["Version {0} available", Updates.Latest!.Version]">
+                <MudIconButton Icon="@Icons.Material.Filled.SystemUpdateAlt" Color="Color.Inherit" Href="settings#updates" Class="app-narrow-only"
+                               aria-label="@L["Version {0} available", Updates.Latest!.Version]" />
+            </MudTooltip>
         }
         <MudTooltip Text="@L["Help for this page"]">
             <MudIconButton Icon="@Icons.Material.Filled.HelpOutline" Color="Color.Inherit" data-tour="help" aria-label="@L["Help for this page"]" OnClick="@(() => _helpOpen = !_helpOpen)" />
@@ -43,11 +48,12 @@
                 }
             </MudMenu>
         }
-        @* Unabhängig von der Anmeldeart, auch ganz ohne Anmeldung; der Download selbst ist Administratoren vorbehalten. *@
+        @* Unabhängig von der Anmeldeart, auch ganz ohne Anmeldung; der Download selbst ist Administratoren vorbehalten.
+           Auf schmalen Bildschirmen ausgeblendet: Das Setup braucht dort niemand, und die Leiste wäre sonst zu voll. *@
         <AuthorizeView Policy="@AccessControl.AdminPolicy">
             <Authorized>
                 <MudTooltip Text="@L["Download agent setup"]">
-                    <MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Inherit" Href="/download/agent-setup" Target="_blank" aria-label="@L["Download agent setup"]" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Inherit" Href="/download/agent-setup" Target="_blank" Class="app-wide-only" aria-label="@L["Download agent setup"]" />
                 </MudTooltip>
             </Authorized>
         </AuthorizeView>

@@ -83,13 +83,15 @@ h1:focus {
     width: auto;
 }
 
-/* Schmale Bildschirme: vom Logo nur das Symbol (die ersten 48 px), engere Knöpfe und kein Benutzername, damit die Leiste
-   auch angemeldet in 360 px passt. */
+/* Schmale Bildschirme: vom Logo nur das Symbol (die ersten 48 px), engere Knöpfe, kein Benutzername, Update-Hinweis nur
+   als Symbol und kein Agent-Download, damit die Leiste auch angemeldet und mit Update-Hinweis in 360 px passt. */
+.mud-appbar .app-narrow-only { display: none; }
 @media (max-width: 599.98px) {
     .app-logo { width: 48px; flex-shrink: 0; overflow: hidden; }
     .app-logo img { max-width: none; }
     .mud-appbar .mud-icon-button { padding: 8px; }
-    .app-user { display: none; }
+    .app-user, .mud-appbar .app-wide-only { display: none; }
+    .mud-appbar .app-narrow-only { display: inline-flex; }
 }
 
 /* Übersichtsseite */
