@@ -198,6 +198,7 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
         db.Services.AddRange(data.Services.Select(s => new ComputerWindowsService
         {
             ComputerId = computerId, Name = s.Name, DisplayName = s.DisplayName, State = s.State, StartMode = s.StartMode, Account = s.Account,
+            DelayedStart = s.DelayedStart, TriggerStart = s.TriggerStart, ExitCode = s.ExitCode,
         }));
 
         db.LocalUsers.AddRange(data.LocalUsers.Select(u => new ComputerLocalUser

@@ -66,6 +66,13 @@
                         <MudNumericField T="int" Value="_addresses" ValueChanged="@(v => SetAsync(() => _addresses = v))" Label="@L["and fewer than (addresses)"]" Variant="Variant.Outlined" Min="0" />
                     </MudStack>
                 }
+                else if (_kind == AlertKind.ServiceStopped)
+                {
+                    <MudTextField T="string" Value="_services" ValueChanged="@(v => SetAsync(() => _services = v))" Label="@L["Only these services"]" Variant="Variant.Outlined"
+                                  HelperText="@L["Names or display names, separated by commas, * as a wildcard. Empty: all automatic services except those with delayed or trigger start and those that ended without an error."]" />
+                    <MudTextField T="string" Value="_exclude" ValueChanged="@(v => SetAsync(() => _exclude = v))" Label="@L["Except these services"]" Variant="Variant.Outlined"
+                                  HelperText="@L["Never reported. The list starts with services that end on their own or only run when needed."]" />
+                }
                 else if (_kind == AlertKind.DeviceUnreachable)
                 {
                     <MudNumericField T="int" Value="_hours" ValueChanged="@(v => SetAsync(() => _hours = v))" Label="@L["Not seen for more than (hours)"]" Variant="Variant.Outlined" Min="1" Max="720"
@@ -212,6 +219,8 @@
     private int _reminder;
     private int _hours;
     private int _addresses;
+    private string? _services;
+    private string? _exclude;
     private HashSet<DeviceKind> _deviceKinds = [];
     /// <summary>-1 = sofort, sonst Uhrzeit der Sammelmail in Minuten nach Mitternacht.</summary>
     private int _delivery = -1;
@@ -285,7 +294,7 @@
     private void Load(AlertCheckSettings check)
     {
         (_percent, _gigabytes, _days, _systemOnly) = (check.Percent, check.Gigabytes, check.Days, check.SystemDriveOnly);
-        (_hours, _addresses) = (check.Hours, check.Addresses);
+        (_hours, _addresses, _services, _exclude) = (check.Hours, check.Addresses, check.Services, check.Exclude);
         _deviceKinds = Enum.GetValues<DeviceKind>().Where(check.Includes).ToHashSet();
     }
 
@@ -325,7 +334,7 @@
         Check = IsCheck ? new AlertCheckSettings
         {
             Percent = _percent, Gigabytes = _gigabytes, Days = _days, SystemDriveOnly = _systemOnly, InCollection = _scope != 0, Hours = _hours, Addresses = _addresses,
-            DeviceKinds = AlertCheckSettings.Mask(_deviceKinds),
+            DeviceKinds = AlertCheckSettings.Mask(_deviceKinds), Services = _services, Exclude = _exclude,
         } : null,
         SendResolved = _sendResolved, ReminderHours = _reminder, ReportExisting = _reportExisting, DigestMinutes = IsCheck && _delivery >= 0 ? _delivery : null,
     };

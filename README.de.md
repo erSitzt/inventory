@@ -92,8 +92,8 @@ beliebige Zeichen, dann muss der ganze Wert passen (`10.0.1.*`, `*-lt-*`). Eine 
 
 ![Rechner im Detail](docs/screenshots/de/computer-detail.png)
 
-Der Inventar-Scan liest System, Betriebssystem, Prozessor, Software, Hotfixes, Datenträger, Netzwerk, Dienste, lokale
-Benutzer und Administratoren. **Bestandsdaten** – Zuständig, Standort, Kostenstelle, Inventarnummer, Kaufdatum,
+Der Inventar-Scan liest System, Betriebssystem, Prozessor, Software, Hotfixes, Datenträger, Netzwerk, Dienste (mit
+verzögertem und Trigger-Start und dem Exit-Code beendeter), lokale Benutzer und Administratoren. **Bestandsdaten** – Zuständig, Standort, Kostenstelle, Inventarnummer, Kaufdatum,
 Garantieende, Tags und Notizen – werden auf der Seite gepflegt, über die API oder per Import einer CSV-Tabelle (der
 Rechner-Export lässt sich bearbeiten und wieder einlesen). **Hauptbenutzer** ist, wer bei den Scans der letzten 30
 Tage an den meisten Tagen eine interaktive Sitzung hatte (Konsole oder Remotedesktop); als Zugangsdaten hinterlegte
@@ -503,7 +503,7 @@ hinzukommt, eine Lizenz überschritten ist, eine Verteilung auf Freigabe wartet,
 Zeitplan, der Verzeichnisabgleich, die Sicherung, die Server-Aktualisierung oder ein Plugin-Auftrag fehlschlägt – mit
 Pause je Regel und Wahl der Kanäle. **Prüfungen** sehen sich jeden Rechner an – Laufwerk fast voll, Datenträger meldet
 Fehler, Virenschutz oder Firewall aus, Systemlaufwerk unverschlüsselt, Updates oder Neustart seit Tagen ausstehend,
-länger nicht gesehen oder nicht gescannt, Akku verschlissen, Garantie läuft ab – und ins Netzwerk – Gerät nicht mehr
+länger nicht gesehen oder nicht gescannt, Akku verschlissen, Garantie läuft ab, automatischer Dienst läuft nicht – und ins Netzwerk – Gerät nicht mehr
 gefunden, Verbrauchsmaterial eines Druckers knapp, Subnetz fast voll, Host der Virtualisierung nicht verbunden –,
 melden jedes Problem einmal, erinnern auf Wunsch daran und melden, wenn es behoben ist, sofort oder einmal am Tag in
 einer Sammelmail; der Reiter *Offene Probleme* zeigt, was sie gerade finden ([Details](#benachrichtigungen)).
@@ -1375,6 +1375,7 @@ Nachrichten verwenden die HTTPS-Adresse des Servers, ohne HTTPS die Adresse aus 
 | Der letzte Scan ist zu alt | seit den angegebenen Tagen kein Scan, oder nie gescannt. | 7 Tage |
 | Ein Akku ist verschlissen | Akkukapazität unter dem angegebenen Anteil der ursprünglichen. | 60 % |
 | Eine Garantie läuft bald ab | die Garantie endet innerhalb der angegebenen Tage oder ist abgelaufen. | 30 Tage |
+| Ein automatischer Dienst läuft nicht | Dienste auf *Automatisch*, die beendet sind; rot, wenn der Dienst mit einem Fehler endete. Ohne eigene Liste bleiben Dienste mit verzögertem oder Trigger-Start und Dienste, die ohne Fehler beendet wurden, außen vor; Agenten vor dieser Version liefern diese Angaben nicht, für sie gelten nur die Ausnahmen. Namen und Anzeigenamen, `*` als Platzhalter. | alle automatischen Dienste außer gupdate, gupdatem, edgeupdate, edgeupdatem, sppsvc, MapsBroker, RemoteRegistry, tiledatamodelsvc, WbioSrvc |
 | Ein Netzwerkgerät ist nicht erreichbar | Geräte der gewählten Arten, die der letzte Geräte-Scan ihres Bereichs nicht mehr gefunden hat und die seit den angegebenen Stunden nicht gesehen wurden; Bereiche ohne Scan-Zeitplan melden nichts. | 2 Stunden; Switches, Router, Firewalls, Access Points, Speicher, Drucker, Hypervisoren, USV |
 | Verbrauchsmaterial eines Druckers geht zur Neige | Toner, Tinte und anderes Material unter dem angegebenen Prozentsatz; rot, wenn leer. | 10 % |
 | Ein Subnetz ist fast voll | Subnetze unter *IP-Adressen* mit weniger freien Adressen als beide Grenzen; rot, wenn keine mehr frei ist, unter der Hälfte des Prozentsatzes oder unter einem Viertel der Adressen. | 10 % und 10 Adressen |

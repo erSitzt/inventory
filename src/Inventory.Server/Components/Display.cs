@@ -97,10 +97,25 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         Inventory.Core.Model.AlertKind.SupplyLow => T("Printer supplies run low"),
         Inventory.Core.Model.AlertKind.SubnetFull => T("A subnet is almost full"),
         Inventory.Core.Model.AlertKind.HostDisconnected => T("A virtualization host is not connected"),
+        Inventory.Core.Model.AlertKind.ServiceStopped => T("An automatic service is not running"),
         _ => kind.ToString(),
     };
 
     /// <summary>Kurzname des Problems einer Prüfung, wie in den Nachrichten.</summary>
+    /// <summary>Starttyp eines Dienstes wie Windows ihn nennt, ergänzt um verzögerten und Trigger-Start.</summary>
+    public string ServiceStart(Inventory.Core.Model.ComputerWindowsService service) => (service.StartMode, service.DelayedStart == true, service.TriggerStart == true) switch
+    {
+        ("Auto", true, true) => T("Auto (delayed, trigger)"),
+        ("Auto", true, false) => T("Auto (delayed)"),
+        ("Auto", false, true) => T("Auto (trigger)"),
+        ("Manual", _, true) => T("Manual (trigger)"),
+        _ => service.StartMode ?? "",
+    };
+
+    /// <summary>Zustand eines Dienstes, bei einem beendeten mit dem Exit-Code, wenn er nicht 0 ist.</summary>
+    public string ServiceState(Inventory.Core.Model.ComputerWindowsService service) =>
+        service is { State: "Stopped", ExitCode: { } code and not 0 } ? $"{service.State} ({T("exit {0}", code)})" : service.State ?? "";
+
     public string AlertProblem(AlertKind kind) => kind switch
     {
         Inventory.Core.Model.AlertKind.DiskFull => T("Disk almost full"),
@@ -118,6 +133,7 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         Inventory.Core.Model.AlertKind.SupplyLow => T("Supplies low"),
         Inventory.Core.Model.AlertKind.SubnetFull => T("Subnet almost full"),
         Inventory.Core.Model.AlertKind.HostDisconnected => T("Host not connected"),
+        Inventory.Core.Model.AlertKind.ServiceStopped => T("Service not running"),
         _ => AlertKind(kind),
     };
 
@@ -247,6 +263,7 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
                 Inventory.Core.Model.AlertKind.SubnetFull => string.Join(T(" and "), new[] { check.Percent > 0 ? $"< {check.Percent} %" : null,
                     check.Addresses > 0 ? T("< {0} addresses", check.Addresses) : null }.OfType<string>()),
                 Inventory.Core.Model.AlertKind.DeviceUnreachable => T("{0} hours", check.Hours),
+                Inventory.Core.Model.AlertKind.ServiceStopped when !string.IsNullOrEmpty(check.Services) => check.Services.Length > 60 ? check.Services[..57] + "…" : check.Services,
                 _ when AlertRule.UsesDays(rule.Kind) => T("{0} days", check.Days),
                 _ => null,
             };

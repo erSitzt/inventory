@@ -251,7 +251,16 @@ internal static class SimulatedInventory
             Name = "Intel(R) Ethernet Connection I219-LM", MacAddress = $"00:1A:2B:{random.Next(256):X2}:{random.Next(256):X2}:{random.Next(256):X2}",
             IpAddresses = [$"{subnet}.{random.Next(100, 250)}"], SubnetMasks = ["255.255.255.0"], Gateways = [$"{subnet}.1"], DnsServers = ["10.0.1.10", "10.0.1.11"], DhcpEnabled = network != 1,
         });
-        data.Services.Add(new ServiceItem { Name = "Spooler", DisplayName = "Druckwarteschlange", State = "Running", StartMode = "Auto", Account = "LocalSystem" });
+        // Jeder achte Rechner mit abgestürzter Druckwarteschlange; dazu Dienste, die auf "Automatisch" stehen und gewollt ruhen.
+        // Aus dem Namen statt aus dem Zufall, damit die übrigen Zufallswerte gleich bleiben.
+        var spoolerCrashed = host.Sum(c => c) % 8 == 0;
+        data.Services.Add(new ServiceItem
+        {
+            Name = "Spooler", DisplayName = "Druckwarteschlange", State = spoolerCrashed ? "Stopped" : "Running", StartMode = "Auto", Account = "LocalSystem",
+            DelayedStart = false, TriggerStart = false, ExitCode = spoolerCrashed ? 1067 : 0,
+        });
+        data.Services.Add(new ServiceItem { Name = "gupdate", DisplayName = "Google Update Service (gupdate)", State = "Stopped", StartMode = "Auto", Account = "LocalSystem", DelayedStart = true, TriggerStart = true, ExitCode = 0 });
+        data.Services.Add(new ServiceItem { Name = "sppsvc", DisplayName = "Software Protection", State = "Stopped", StartMode = "Auto", Account = "NT AUTHORITY\\NetworkService", DelayedStart = true, TriggerStart = true, ExitCode = 0 });
         data.Services.Add(new ServiceItem { Name = "wuauserv", DisplayName = "Windows Update", State = "Stopped", StartMode = "Manual", Account = "LocalSystem" });
         data.Services.Add(new ServiceItem { Name = "WinRM", DisplayName = "Windows-Remoteverwaltung", State = random.Next(2) == 0 ? "Running" : "Stopped", StartMode = "Manual", Account = "NT AUTHORITY\\NetworkService" });
         // Dienste, an denen Standardquellen der Protokolldateien hängen: Defender überall, IIS auf Webservern, SQL Server auf SQL-Servern.

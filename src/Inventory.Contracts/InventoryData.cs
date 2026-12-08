@@ -199,6 +199,12 @@ namespace Inventory.Contracts
         public string? State { get; set; }
         public string? StartMode { get; set; }
         public string? Account { get; set; }
+        /// <summary>Automatisch, aber verzögert gestartet; null bei älteren Agenten.</summary>
+        public bool? DelayedStart { get; set; }
+        /// <summary>Startet auf ein Ereignis hin (TriggerInfo); läuft daher oft nicht. Null bei älteren Agenten.</summary>
+        public bool? TriggerStart { get; set; }
+        /// <summary>Win32-Exit-Code des letzten Laufs; 0 = sauber beendet. Null bei älteren Agenten.</summary>
+        public int? ExitCode { get; set; }
     }
 
     public sealed class LocalUserItem

@@ -65,6 +65,12 @@ public class ComputerWindowsService
     public string? State { get; set; }
     public string? StartMode { get; set; }
     public string? Account { get; set; }
+    /// <summary>Automatisch, aber verzögert; null, wenn der Agent es nicht liefert.</summary>
+    public bool? DelayedStart { get; set; }
+    /// <summary>Startet auf ein Ereignis hin; null, wenn der Agent es nicht liefert.</summary>
+    public bool? TriggerStart { get; set; }
+    /// <summary>Win32-Exit-Code des letzten Laufs; 0 = sauber beendet.</summary>
+    public int? ExitCode { get; set; }
 }
 
 public class ComputerLocalUser

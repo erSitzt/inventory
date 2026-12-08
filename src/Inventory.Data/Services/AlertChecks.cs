@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Inventory.Core.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
@@ -36,8 +37,20 @@ public static class AlertChecks
         AlertKind.SupplyLow => L["Supplies low"],
         AlertKind.SubnetFull => L["Subnet almost full"],
         AlertKind.HostDisconnected => L["Host not connected"],
+        AlertKind.ServiceStopped => L["Service not running"],
         _ => kind.ToString(),
     };
+
+    /// <summary>ERROR_SERVICE_NEVER_STARTED: seit dem Start nie versucht, kein Absturz.</summary>
+    private const int ServiceNeverStarted = 1077;
+
+    /// <summary>Namensmuster aus einer Liste mit Komma, Semikolon oder Zeilenumbruch; * steht für beliebig viele Zeichen.</summary>
+    internal static List<Regex> Patterns(string? list) => (list ?? "").Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(p => new Regex("^" + Regex.Escape(p).Replace("\\*", ".*") + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)))
+        .ToList();
+
+    private static bool Matches(List<Regex> patterns, string name, string? displayName) =>
+        patterns.Any(p => p.IsMatch(name) || displayName is not null && p.IsMatch(displayName));
 
     /// <summary>Spaltenkopf für das Betroffene.</summary>
     public static string SubjectHeader(AlertKind kind, IStringLocalizer L) => kind switch
@@ -82,6 +95,9 @@ public static class AlertChecks
             AlertKind.SubnetFull when s.Percent > 0 => L["Less than {0} % of the addresses are free in these subnets.", s.Percent],
             AlertKind.SubnetFull => L["Fewer than {0} addresses are free in these subnets.", s.Addresses],
             AlertKind.HostDisconnected => L["The virtualization management reports these hosts as not connected."],
+            AlertKind.ServiceStopped => string.IsNullOrWhiteSpace(s.Services)
+                ? L["These services start automatically but are not running. Services with delayed or trigger start and services that ended without an error are left out."]
+                : L["These services start automatically but are not running."],
             _ => "",
         };
     }
@@ -104,6 +120,7 @@ public static class AlertChecks
         AlertKind.SupplyLow => (L["Supply"], L["Level"]),
         AlertKind.SubnetFull => (L["Network"], L["Free"]),
         AlertKind.HostDisconnected => (L["Cluster"], L["State"]),
+        AlertKind.ServiceStopped => (L["Service"], L["State"]),
         _ => (null, null),
     };
 
@@ -293,6 +310,30 @@ public static class AlertChecks
                     // Der Schlüssel trägt das Datum: Eine verlängerte Garantie ist ein anderes Ende.
                     return new AlertFinding($"c{c.Id}/{until:yyyy-MM-dd}", c.Id, c.Name, null, value, NotificationSeverity.Warning, Path: $"computers/{c.Id}");
                 }));
+                break;
+            }
+            case AlertKind.ServiceStopped:
+            {
+                var only = Patterns(s.Services);
+                var except = Patterns(s.Exclude);
+                var stopped = await (from c in computers
+                                     join v in db.Services on c.Id equals v.ComputerId
+                                     where v.StartMode == "Auto" && v.State == "Stopped"
+                                     select new { c.Id, Computer = c.Name, c.LastScanUtc, Service = v.Name, v.DisplayName, v.DelayedStart, v.TriggerStart, v.ExitCode })
+                    .ToListAsync(ct);
+                foreach (var v in stopped)
+                {
+                    if (Matches(except, v.Service, v.DisplayName))
+                        continue;
+                    // Ohne eigene Liste fehlen, was gewollt ruht: verzögert oder auf Anstoß gestartet, oder ohne Fehler beendet.
+                    if (only.Count > 0 ? !Matches(only, v.Service, v.DisplayName) : v.DelayedStart == true || v.TriggerStart == true || v.ExitCode == 0)
+                        continue;
+                    var crashed = v.ExitCode is > 0 and not ServiceNeverStarted;
+                    findings.Add(new AlertFinding($"c{v.Id}/{v.Service}", v.Id, v.Computer,
+                        string.IsNullOrEmpty(v.DisplayName) || v.DisplayName == v.Service ? v.Service : $"{v.DisplayName} ({v.Service})",
+                        v.ExitCode is { } code and not 0 ? L["stopped, exit {0}", code] : L["stopped"],
+                        crashed ? NotificationSeverity.Error : NotificationSeverity.Warning, DataUtc: v.LastScanUtc, Path: $"computers/{v.Id}?tab=services"));
+                }
                 break;
             }
             case AlertKind.DeviceUnreachable:

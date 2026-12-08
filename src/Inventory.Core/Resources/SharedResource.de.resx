@@ -878,6 +878,9 @@
   <data name="An assistant may never approve its own packages." xml:space="preserve">
     <value>Ein Assistent darf seine eigenen Pakete nie freigeben.</value>
   </data>
+  <data name="An automatic service is not running" xml:space="preserve">
+    <value>Ein automatischer Dienst läuft nicht</value>
+  </data>
   <data name="An estimate from the inventory data according to the rules below, not a binding statement for an audit. Check the result against your contracts and the current Microsoft Product Terms." xml:space="preserve">
     <value>Eine Schätzung aus den Inventardaten nach den unten genannten Regeln, keine verbindliche Aussage für ein Audit. Prüfen Sie das Ergebnis gegen Ihre Verträge und die aktuellen Microsoft Product Terms.</value>
   </data>
@@ -1162,6 +1165,15 @@
   </data>
   <data name="audit-trail" xml:space="preserve">
     <value>nachvollziehbarkeit</value>
+  </data>
+  <data name="Auto (delayed)" xml:space="preserve">
+    <value>Auto (verzögert)</value>
+  </data>
+  <data name="Auto (delayed, trigger)" xml:space="preserve">
+    <value>Auto (verzögert, Trigger)</value>
+  </data>
+  <data name="Auto (trigger)" xml:space="preserve">
+    <value>Auto (Trigger)</value>
   </data>
   <data name="Automate with a schedule" xml:space="preserve">
     <value>Mit einem Zeitplan automatisieren</value>
@@ -2837,6 +2849,9 @@
   <data name="Example: host with {0} processors × {1} cores ({2} cores to license)" xml:space="preserve">
     <value>Beispiel: Host mit {0} Prozessoren × {1} Kernen ({2} zu lizenzierende Kerne)</value>
   </data>
+  <data name="Except these services" xml:space="preserve">
+    <value>Außer diesen Diensten</value>
+  </data>
   <data name="Exclude disabled computer accounts" xml:space="preserve">
     <value>Deaktivierte Computerkonten ausschließen</value>
   </data>
@@ -2863,6 +2878,9 @@
   </data>
   <data name="Exit code {0}" xml:space="preserve">
     <value>Exitcode {0}</value>
+  </data>
+  <data name="exit {0}" xml:space="preserve">
+    <value>Exit {0}</value>
   </data>
   <data name="Expand a computer to see the output of every step." xml:space="preserve">
     <value>Einen Rechner aufklappen, um die Ausgabe jedes Schritts zu sehen.</value>
@@ -4319,6 +4337,9 @@
   <data name="Manage subnets and scan ranges" xml:space="preserve">
     <value>Subnetze und Scanbereiche verwalten</value>
   </data>
+  <data name="Manual (trigger)" xml:space="preserve">
+    <value>Manual (Trigger)</value>
+  </data>
   <data name="Manufacturer" xml:space="preserve">
     <value>Hersteller</value>
   </data>
@@ -4523,6 +4544,9 @@
   <data name="Names as in the Event Viewer, separated by commas" xml:space="preserve">
     <value>Namen wie in der Ereignisanzeige, durch Kommas getrennt</value>
   </data>
+  <data name="Names or display names, separated by commas, * as a wildcard. Empty: all automatic services except those with delayed or trigger start and those that ended without an error." xml:space="preserve">
+    <value>Namen oder Anzeigenamen, durch Komma getrennt, * als Platzhalter. Leer: alle automatischen Dienste außer denen mit verzögertem oder Trigger-Start und denen, die ohne Fehler beendet wurden.</value>
+  </data>
   <data name="Need" xml:space="preserve">
     <value>Bedarf</value>
   </data>
@@ -4582,6 +4606,9 @@
   </data>
   <data name="never" xml:space="preserve">
     <value>nie</value>
+  </data>
+  <data name="Never reported. The list starts with services that end on their own or only run when needed." xml:space="preserve">
+    <value>Werden nie gemeldet. Die Liste beginnt mit Diensten, die von selbst enden oder nur bei Bedarf laufen.</value>
   </data>
   <data name="New since the last summary: {0} · resolved: {1}" xml:space="preserve">
     <value>Neu seit der letzten Sammelmail: {0} · behoben: {1}</value>
@@ -5332,6 +5359,9 @@
   </data>
   <data name="Only these KB numbers" xml:space="preserve">
     <value>Nur diese KB-Nummern</value>
+  </data>
+  <data name="Only these services" xml:space="preserve">
+    <value>Nur diese Dienste</value>
   </data>
   <data name="only to install the agent" xml:space="preserve">
     <value>nur zur Installation des Agenten</value>
@@ -7187,6 +7217,9 @@
   <data name="Service name (* allowed)" xml:space="preserve">
     <value>Dienstname (* erlaubt)</value>
   </data>
+  <data name="Service not running" xml:space="preserve">
+    <value>Dienst läuft nicht</value>
+  </data>
   <data name="Service on {0} could not be created: {1}" xml:space="preserve">
     <value>Dienst auf {0} konnte nicht angelegt werden: {1}</value>
   </data>
@@ -7642,6 +7675,9 @@
   </data>
   <data name="Stopped because" xml:space="preserve">
     <value>Angehalten wegen</value>
+  </data>
+  <data name="stopped, exit {0}" xml:space="preserve">
+    <value>beendet, Exit {0}</value>
   </data>
   <data name="Stopped: {0} of {1} finished computers failed" xml:space="preserve">
     <value>Angehalten: {0} von {1} abgeschlossenen Rechnern fehlgeschlagen</value>
@@ -8186,6 +8222,9 @@
   <data name="The list comes from the scans; computers that were not scanned recently may be out of date." xml:space="preserve">
     <value>Die Liste stammt aus den Scans; Rechner, die länger nicht gescannt wurden, können veraltet sein.</value>
   </data>
+  <data name="The list of services is too long." xml:space="preserve">
+    <value>Die Liste der Dienste ist zu lang.</value>
+  </data>
   <data name="The list of switched-on plugins could not be read, so no plugin was loaded: {0}" xml:space="preserve">
     <value>Die Liste der eingeschalteten Plugins war nicht lesbar, daher wurde kein Plugin geladen: {0}</value>
   </data>
@@ -8548,6 +8587,12 @@
   </data>
   <data name="These rules would make collections refer to each other in a circle." xml:space="preserve">
     <value>Mit diesen Regeln würden Sammlungen im Kreis aufeinander verweisen.</value>
+  </data>
+  <data name="These services start automatically but are not running." xml:space="preserve">
+    <value>Diese Dienste starten automatisch, laufen aber nicht.</value>
+  </data>
+  <data name="These services start automatically but are not running. Services with delayed or trigger start and services that ended without an error are left out." xml:space="preserve">
+    <value>Diese Dienste starten automatisch, laufen aber nicht. Dienste mit verzögertem oder Trigger-Start und Dienste, die ohne Fehler beendet wurden, bleiben außen vor.</value>
   </data>
   <data name="These supplies are below {0} %." xml:space="preserve">
     <value>Dieses Verbrauchsmaterial liegt unter {0} %.</value>

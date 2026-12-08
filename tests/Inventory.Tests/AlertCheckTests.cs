@@ -72,6 +72,7 @@ public partial class AlertTests
             (c.UpdatePendingSecurityCount, c.UpdateLastInstallUtc, c.UpdateRebootRequired, c.LastBootUtc) = (3, now.AddDays(-20), true, now.AddDays(-10));
             (c.BatteryPresent, c.BatteryHealthPercent, c.WarrantyUntil) = (true, 40, today.AddDays(10));
             c.PhysicalDisks.Add(new ComputerPhysicalDisk { Model = "Disk A", SerialNumber = "S1", SizeBytes = 500 * Gb, Health = "Unhealthy" });
+            c.Services.Add(new ComputerWindowsService { Name = "Spooler", State = "Stopped", StartMode = "Auto", ExitCode = 1067 });
         });
         await UpdateAsync(rig, good, c =>
         {

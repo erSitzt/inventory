@@ -326,18 +326,50 @@ namespace Inventory.Runner
 
         private static void ReadServices(InventoryData data)
         {
-            foreach (var o in Query("SELECT Name, DisplayName, State, StartMode, StartName FROM Win32_Service"))
+            // Verzögerter Start und Trigger-Start stehen nur in der Registry (DelayedAutoStart von WMI fehlt auf älteren Systemen);
+            // gelesen, nie geschrieben.
+            using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+            using (var keys = hklm.OpenSubKey(@"SYSTEM\CurrentControlSet\Services"))
             {
-                data.Services.Add(new ServiceItem
+                foreach (var o in Query("SELECT Name, DisplayName, State, StartMode, StartName, ExitCode FROM Win32_Service"))
                 {
-                    Name = Text(o, "Name") ?? "",
-                    DisplayName = Text(o, "DisplayName"),
-                    State = Text(o, "State"),
-                    StartMode = Text(o, "StartMode"),
-                    Account = Text(o, "StartName"),
-                });
+                    var name = Text(o, "Name") ?? "";
+                    var (delayed, trigger) = StartDetails(keys, name);
+                    data.Services.Add(new ServiceItem
+                    {
+                        Name = name,
+                        DisplayName = Text(o, "DisplayName"),
+                        State = Text(o, "State"),
+                        StartMode = Text(o, "StartMode"),
+                        Account = Text(o, "StartName"),
+                        ExitCode = o["ExitCode"] == null ? (int?)null : unchecked((int)Convert.ToUInt32(o["ExitCode"])),
+                        DelayedStart = delayed,
+                        TriggerStart = trigger,
+                    });
+                }
             }
             data.Services = data.Services.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>Verzögerter Start (DelayedAutostart = 1) und Trigger-Start (Unterschlüssel TriggerInfo) eines Dienstes; null, wenn unlesbar.</summary>
+        private static (bool? Delayed, bool? Trigger) StartDetails(RegistryKey? services, string name)
+        {
+            if (services == null || name.Length == 0)
+                return (null, null);
+            try
+            {
+                using (var key = services.OpenSubKey(name))
+                {
+                    if (key == null)
+                        return (null, null);
+                    using (var triggers = key.OpenSubKey("TriggerInfo"))
+                        return (key.GetValue("DelayedAutostart") is int delayed && delayed != 0, triggers != null);
+                }
+            }
+            catch (Exception ex) when (ex is System.Security.SecurityException || ex is UnauthorizedAccessException || ex is System.IO.IOException)
+            {
+                return (null, null);
+            }
         }
 
         /// <summary>Nur die eingeschalteten; die Liste bleibt null, wenn die Abfrage scheitert (sonst sähe es aus, als wären alle aus).</summary>

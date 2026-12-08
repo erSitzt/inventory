@@ -91,8 +91,8 @@ has to match the whole value (`10.0.1.*`, `*-lt-*`). An IP address also finds th
 
 ![Computer details](docs/screenshots/en/computer-detail.png)
 
-The inventory scan reads system, operating system, processor, software, hotfixes, disks, network, services, local
-users and administrators. **Asset data** – owner, location, cost center, inventory number, purchase date, end of
+The inventory scan reads system, operating system, processor, software, hotfixes, disks, network, services (with
+delayed and trigger start and the exit code of stopped ones), local users and administrators. **Asset data** – owner, location, cost center, inventory number, purchase date, end of
 warranty, tags and notes – is edited on the page, through the API or by importing a CSV table (the computer export can
 be edited and read back in). The **primary user** is whoever had an interactive session (console or Remote Desktop) on
 the most days during the scans of the last 30 days; accounts stored as credentials, services and scheduled tasks never
@@ -488,7 +488,7 @@ deployment waits for approval, the HTTPS certificate expires, or a schedule, the
 backup, the server update or a plugin job fails – with a pause per rule and a choice of channels. **Checks** look at
 every computer – a drive almost full, a disk reporting errors, antivirus or firewall off, the system drive not
 encrypted, updates or a restart pending for days, not seen or not scanned for a while, a worn battery, a warranty
-ending – and at the network – a device no longer found, printer supplies running low, a subnet almost full, a
+ending, an automatic service not running – and at the network – a device no longer found, printer supplies running low, a subnet almost full, a
 virtualization host not connected –, report each problem once, remind of it on request and report when it is
 resolved, right away or in one summary a day; the tab *Open problems* shows what they find right now
 ([details](#notifications)).
@@ -1323,6 +1323,7 @@ address from *Settings → Agents* when HTTPS is not set up.
 | The last scan is too old | no scan for the given days, or never scanned. | 7 days |
 | A battery is worn | battery capacity below the given percentage of the original. | 60 % |
 | A warranty ends soon | the warranty ends within the given days or has ended. | 30 days |
+| An automatic service is not running | services set to *Automatic* that are stopped; red when the service ended with an error. Without a list of its own, services with delayed or trigger start and services that ended without an error are left out; agents before this version do not report these details, so for them only the exceptions apply. Names and display names, `*` as a wildcard. | all automatic services except gupdate, gupdatem, edgeupdate, edgeupdatem, sppsvc, MapsBroker, RemoteRegistry, tiledatamodelsvc, WbioSrvc |
 | A network device is unreachable | devices of the chosen kinds that the last device scan of their range no longer found and that have not been seen for the given hours; ranges without a scan schedule report nothing. | 2 hours; switches, routers, firewalls, access points, storage, printers, hypervisors, UPS |
 | Printer supplies run low | toner, ink and other supplies below the given percentage; red when empty. | 10 % |
 | A subnet is almost full | subnets in *IP addresses* with fewer free addresses than both limits; red when none is left, below half the percentage or below a quarter of the addresses. | 10 % and 10 addresses |

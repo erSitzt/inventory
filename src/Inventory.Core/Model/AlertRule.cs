@@ -61,6 +61,8 @@ public enum AlertKind
     SubnetFull = 27,
     /// <summary>Die Verwaltung (vCenter, Hyper-V) meldet einen Host als nicht verbunden.</summary>
     HostDisconnected = 28,
+    /// <summary>Ein automatisch startender Dienst läuft nicht (Prüfung je Rechner, nur angehängt).</summary>
+    ServiceStopped = 29,
 }
 
 /// <summary>Grenzwerte einer Prüfung; welche gelten, hängt von der Art ab (<see cref="AlertRule.UsesPercent"/> usw.).</summary>
@@ -85,6 +87,14 @@ public sealed record AlertCheckSettings
     public bool Includes(DeviceKind kind) => (DeviceKinds & (1 << (int)kind)) != 0;
     public static int Mask(IEnumerable<DeviceKind> kinds) => kinds.Aggregate(0, (mask, kind) => mask | 1 << (int)kind);
 
+    /// <summary>Dienst läuft nicht: nur diese Dienste (Namen oder Anzeigenamen, durch Komma getrennt, * als Platzhalter); leer = alle automatischen.</summary>
+    public string? Services { get; init; }
+    /// <summary>Dienst läuft nicht: diese Dienste nie melden.</summary>
+    public string? Exclude { get; init; }
+
+    /// <summary>Dienste, die von selbst wieder enden oder nur bei Bedarf laufen, obwohl sie auf "Automatisch" stehen.</summary>
+    public const string DefaultServiceExclusions = "gupdate, gupdatem, edgeupdate, edgeupdatem, sppsvc, MapsBroker, RemoteRegistry, tiledatamodelsvc, WbioSrvc";
+
     public static AlertCheckSettings Default(AlertKind kind) => kind switch
     {
         AlertKind.DiskFull => new() { Percent = 10, Gigabytes = 20 },
@@ -101,6 +111,7 @@ public sealed record AlertCheckSettings
         },
         AlertKind.SupplyLow => new() { Percent = 10 },
         AlertKind.SubnetFull => new() { Percent = 10, Addresses = 10 },
+        AlertKind.ServiceStopped => new() { Exclude = DefaultServiceExclusions },
         _ => new(),
     };
 }
@@ -148,9 +159,9 @@ public class AlertRule
     public static bool NeedsCollection(AlertKind kind) => kind is AlertKind.CollectionEntered or AlertKind.CollectionCount;
     public static bool NeedsThreshold(AlertKind kind) => kind is AlertKind.CollectionCount or AlertKind.ScanErrors;
     /// <summary>Liest den Bestand je Rechner ab und führt die Funde als offene Probleme bis sie behoben sind.</summary>
-    public static bool IsCheck(AlertKind kind) => kind is >= AlertKind.DiskFull and <= AlertKind.HostDisconnected;
+    public static bool IsCheck(AlertKind kind) => kind is >= AlertKind.DiskFull and <= AlertKind.ServiceStopped;
     /// <summary>Prüft Rechner und kann deshalb auf eine Sammlung beschränkt werden.</summary>
-    public static bool IsComputerCheck(AlertKind kind) => kind is >= AlertKind.DiskFull and <= AlertKind.WarrantyEnding;
+    public static bool IsComputerCheck(AlertKind kind) => kind is >= AlertKind.DiskFull and <= AlertKind.WarrantyEnding or AlertKind.ServiceStopped;
     public static bool UsesPercent(AlertKind kind) => kind is AlertKind.DiskFull or AlertKind.BatteryWorn or AlertKind.SupplyLow or AlertKind.SubnetFull;
     public static bool UsesDays(AlertKind kind) => kind is AlertKind.SecurityUpdatesPending or AlertKind.RebootPending or AlertKind.NotSeen
         or AlertKind.ScanOutdated or AlertKind.WarrantyEnding;

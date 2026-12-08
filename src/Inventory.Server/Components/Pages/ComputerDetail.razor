@@ -574,8 +574,12 @@ else if (_computer.ReverseDnsMismatch)
                 <Columns>
                     <PropertyColumn Property="s => s.Name" Title="@L["Name"]" />
                     <PropertyColumn Property="s => s.DisplayName" Title="@L["Display name"]" />
-                    <PropertyColumn Property="s => s.State" Title="@L["State"]" />
-                    <PropertyColumn Property="s => s.StartMode" Title="@L["Start type"]" />
+                    <TemplateColumn Title="@L["State"]" Sortable="true" SortBy="s => s.State ?? string.Empty">
+                        <CellTemplate>@Display.ServiceState(context.Item)</CellTemplate>
+                    </TemplateColumn>
+                    <TemplateColumn Title="@L["Start type"]" Sortable="true" SortBy="s => Display.ServiceStart(s)">
+                        <CellTemplate>@Display.ServiceStart(context.Item)</CellTemplate>
+                    </TemplateColumn>
                     <PropertyColumn Property="s => s.Account" Title="@L["Account"]" />
                 </Columns>
                 <PagerContent>

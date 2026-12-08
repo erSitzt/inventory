@@ -344,7 +344,11 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
             Hours = kind == AlertKind.DeviceUnreachable ? Math.Clamp(s.Hours, 1, 24 * 30) : 0,
             Addresses = kind == AlertKind.SubnetFull ? Math.Clamp(s.Addresses, 0, 1_000_000) : 0,
             DeviceKinds = kind == AlertKind.DeviceUnreachable ? s.DeviceKinds : 0,
+            Services = kind == AlertKind.ServiceStopped ? NameList(s.Services) : null,
+            Exclude = kind == AlertKind.ServiceStopped ? NameList(s.Exclude) : null,
         };
+        if (check.Services?.Length > 2000 || check.Exclude?.Length > 2000)
+            throw new ArgumentException(L["The list of services is too long."]);
         if (kind == AlertKind.SubnetFull && check.Percent == 0 && check.Addresses == 0)
             throw new ArgumentException(L["Please enter a limit in percent or in addresses."]);
         if (kind == AlertKind.SupplyLow && check.Percent == 0)
@@ -362,6 +366,13 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
     private async Task<IReadOnlyCollection<int>?> ScopeAsync(AlertRule rule, CancellationToken ct) => rule.Check?.InCollection == true
         ? rule.CollectionId is { } id ? await collections.GetMemberIdsAsync(id, ct) : []
         : null;
+
+    /// <summary>Eine Namensliste einheitlich: getrennt durch ", ", leere Einträge weg; null, wenn nichts bleibt.</summary>
+    private static string? NameList(string? names)
+    {
+        var parts = (names ?? "").Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length == 0 ? null : string.Join(", ", parts.Distinct(StringComparer.OrdinalIgnoreCase));
+    }
 
     /// <summary>Wofür die Prüfung gilt; null bei Prüfungen, die keine Rechner betreffen.</summary>
     private async Task<string?> ScopeNameAsync(InventoryDbContext db, AlertRule rule, CancellationToken ct) => !AlertRule.IsComputerCheck(rule.Kind) ? null

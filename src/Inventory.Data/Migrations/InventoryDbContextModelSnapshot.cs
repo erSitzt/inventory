@@ -1408,8 +1408,14 @@ namespace Inventory.Data.Migrations
                     b.Property<int>("ComputerId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool?>("DelayedStart")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("DisplayName")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("ExitCode")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1420,6 +1426,9 @@ namespace Inventory.Data.Migrations
 
                     b.Property<string>("State")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool?>("TriggerStart")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
