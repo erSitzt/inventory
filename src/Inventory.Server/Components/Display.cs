@@ -114,7 +114,7 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
 
     /// <summary>Zustand eines Dienstes, bei einem beendeten mit dem Exit-Code, wenn er nicht 0 ist.</summary>
     public string ServiceState(Inventory.Core.Model.ComputerWindowsService service) =>
-        service is { State: "Stopped", ExitCode: { } code and not 0 } ? $"{service.State} ({T("exit {0}", code)})" : service.State ?? "";
+        service is { State: "Stopped", ExitCode: { } code and not 0 } ? $"{service.State} ({T("exit {0}", Inventory.Core.Model.ComputerWindowsService.ExitCodeText(code))})" : service.State ?? "";
 
     public string AlertProblem(AlertKind kind) => kind switch
     {

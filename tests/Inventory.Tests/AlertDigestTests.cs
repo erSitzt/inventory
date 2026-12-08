@@ -145,6 +145,8 @@ public partial class AlertTests
             c.Services.Add(Service("TrigSvc", trigger: true, exit: 0));
             c.Services.Add(Service("CleanSvc", exit: 0));
             c.Services.Add(Service("NeverSvc", exit: 1077));
+            // NTSTATUS-artig: höchstes Bit gesetzt, als int negativ.
+            c.Services.Add(Service("NtSvc", exit: unchecked((int)0xC0000005)));
             // Ein älterer Agent liefert keine Startdetails: Dann zählt nur die Ausnahmeliste.
             c.Services.Add(Service("OldAgentSvc", delayed: null, trigger: null, exit: null));
             c.Services.Add(Service("ManualSvc", mode: "Manual"));
@@ -155,13 +157,14 @@ public partial class AlertTests
             (await rig.Alerts.PreviewAsync(new AlertRule { Name = "", Kind = AlertKind.ServiceStopped, Check = check })).Findings
                 .Select(f => $"{f.Detail}|{f.Value}|{f.Level}").Order().ToArray();
 
-        Assert.Equal(["Druckwarteschlange (Spooler)|stopped, exit 1067|Error", "NeverSvc|stopped, exit 1077|Warning", "OldAgentSvc|stopped|Warning"], await FindAsync());
+        Assert.Equal(["Druckwarteschlange (Spooler)|stopped, exit 1067|Error", "NeverSvc|stopped, exit 1077|Warning", "NtSvc|stopped, exit 0xC0000005|Error",
+            "OldAgentSvc|stopped|Warning"], await FindAsync());
         var spooler = (await rig.Alerts.PreviewAsync(new AlertRule { Name = "", Kind = AlertKind.ServiceStopped })).Findings.First(f => f.Key.EndsWith("/Spooler"));
         Assert.Equal($"computers/{pc}?tab=services", spooler.Path);
         // Eigene Liste: Auch verzögerte und sauber beendete Dienste zählen, Platzhalter und Anzeigenamen gehen.
         Assert.Equal(["CleanSvc|stopped|Warning", "MyAgent|stopped, exit 1|Error"], await FindAsync(new AlertCheckSettings { Services = "my*, cleansvc" }));
         Assert.Equal(["Druckwarteschlange (Spooler)|stopped, exit 1067|Error"], await FindAsync(new AlertCheckSettings { Services = "Druck*" }));
-        Assert.Equal(["NeverSvc|stopped, exit 1077|Warning"], await FindAsync(new AlertCheckSettings { Exclude = "Spooler; old*" }));
+        Assert.Equal(["NeverSvc|stopped, exit 1077|Warning"], await FindAsync(new AlertCheckSettings { Exclude = "Spooler; old*; nt*" }));
 
         // Gespeichert wird die Liste einheitlich.
         var rule = await rig.Alerts.SaveAsync(new AlertRule { Name = "Dienste", Kind = AlertKind.ServiceStopped,

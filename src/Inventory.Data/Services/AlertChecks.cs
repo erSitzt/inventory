@@ -328,10 +328,10 @@ public static class AlertChecks
                     // Ohne eigene Liste fehlen, was gewollt ruht: verzögert oder auf Anstoß gestartet, oder ohne Fehler beendet.
                     if (only.Count > 0 ? !Matches(only, v.Service, v.DisplayName) : v.DelayedStart == true || v.TriggerStart == true || v.ExitCode == 0)
                         continue;
-                    var crashed = v.ExitCode is > 0 and not ServiceNeverStarted;
+                    var crashed = v.ExitCode is { } exit and not 0 and not ServiceNeverStarted;
                     findings.Add(new AlertFinding($"c{v.Id}/{v.Service}", v.Id, v.Computer,
                         string.IsNullOrEmpty(v.DisplayName) || v.DisplayName == v.Service ? v.Service : $"{v.DisplayName} ({v.Service})",
-                        v.ExitCode is { } code and not 0 ? L["stopped, exit {0}", code] : L["stopped"],
+                        v.ExitCode is { } code and not 0 ? L["stopped, exit {0}", ComputerWindowsService.ExitCodeText(code)] : L["stopped"],
                         crashed ? NotificationSeverity.Error : NotificationSeverity.Warning, DataUtc: v.LastScanUtc, Path: $"computers/{v.Id}?tab=services"));
                 }
                 break;

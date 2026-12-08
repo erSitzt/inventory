@@ -327,9 +327,8 @@ namespace Inventory.Runner
         private static void ReadServices(InventoryData data)
         {
             // Verzögerter Start und Trigger-Start stehen nur in der Registry (DelayedAutoStart von WMI fehlt auf älteren Systemen);
-            // gelesen, nie geschrieben.
-            using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
-            using (var keys = hklm.OpenSubKey(@"SYSTEM\CurrentControlSet\Services"))
+            // gelesen, nie geschrieben. Ist sie nicht lesbar, bleiben nur diese Angaben offen, die Dienste selbst kommen trotzdem.
+            using (var keys = ServicesKey())
             {
                 foreach (var o in Query("SELECT Name, DisplayName, State, StartMode, StartName, ExitCode FROM Win32_Service"))
                 {
@@ -342,6 +341,7 @@ namespace Inventory.Runner
                         State = Text(o, "State"),
                         StartMode = Text(o, "StartMode"),
                         Account = Text(o, "StartName"),
+                        // UInt32 mit allen 32 Bit als int; Codes ab 0x80000000 (NTSTATUS) werden negativ und als Hex angezeigt.
                         ExitCode = o["ExitCode"] == null ? (int?)null : unchecked((int)Convert.ToUInt32(o["ExitCode"])),
                         DelayedStart = delayed,
                         TriggerStart = trigger,
@@ -349,6 +349,19 @@ namespace Inventory.Runner
                 }
             }
             data.Services = data.Services.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        private static RegistryKey? ServicesKey()
+        {
+            try
+            {
+                using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                    return hklm.OpenSubKey(@"SYSTEM\CurrentControlSet\Services");
+            }
+            catch (Exception ex) when (ex is System.Security.SecurityException || ex is UnauthorizedAccessException || ex is System.IO.IOException)
+            {
+                return null;
+            }
         }
 
         /// <summary>Verzögerter Start (DelayedAutostart = 1) und Trigger-Start (Unterschlüssel TriggerInfo) eines Dienstes; null, wenn unlesbar.</summary>

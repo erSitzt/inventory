@@ -203,7 +203,7 @@ namespace Inventory.Contracts
         public bool? DelayedStart { get; set; }
         /// <summary>Startet auf ein Ereignis hin (TriggerInfo); läuft daher oft nicht. Null bei älteren Agenten.</summary>
         public bool? TriggerStart { get; set; }
-        /// <summary>Win32-Exit-Code des letzten Laufs; 0 = sauber beendet. Null bei älteren Agenten.</summary>
+        /// <summary>Exit-Code des letzten Laufs (UInt32 mit allen Bits, hohe Werte also negativ); 0 = sauber beendet. Null bei älteren Agenten.</summary>
         public int? ExitCode { get; set; }
     }
 
