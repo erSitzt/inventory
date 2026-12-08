@@ -296,6 +296,29 @@ public class AlertTests
     }
 
     [Fact]
+    public async Task Long_lists_stop_after_twenty_rows_and_count_the_rest()
+    {
+        using var rig = new Rig();
+        await rig.ChannelAsync();
+        var added = await rig.Computers.ImportAsync(string.Join(" ", Enumerable.Range(1, 25).Select(i => $"pc-{i:00}")));
+        await rig.Alerts.SaveAsync(new AlertRule { Name = "Scan", Kind = AlertKind.ScanErrors, Threshold = 1 }, []);
+        await rig.Alerts.SaveAsync(new AlertRule { Name = "Verteilung", Kind = AlertKind.DeploymentFailed }, []);
+        await rig.Alerts.EvaluateAsync();
+
+        await using (var db = rig.Db.CreateDbContext())
+        {
+            await db.Computers.ExecuteUpdateAsync(s => s.SetProperty(c => c.LastScanError, "RPC server unavailable"));
+        }
+        rig.Time.Advance(TimeSpan.FromSeconds(10));
+        await AddDeploymentAsync(rig, "Groß", Enumerable.Repeat(TargetStatus.Failed, 23).ToArray());
+        Assert.Equal(2, await rig.NextAsync());
+
+        var counts = rig.Webhook.Sent.Select(s => System.Text.Json.JsonDocument.Parse(s.Json).RootElement)
+            .Select(e => (e.GetProperty("items").GetArrayLength(), e.GetProperty("more").GetInt32())).ToList();
+        Assert.Equal([(20, 5), (20, 3)], counts);
+    }
+
+    [Fact]
     public async Task Services_raise_failures_into_the_queue()
     {
         using var rig = new Rig();

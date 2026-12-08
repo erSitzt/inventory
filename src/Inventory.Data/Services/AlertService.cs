@@ -214,12 +214,12 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
                 if (above && rule.State == bool.FalseString)
                 {
                     var failed = await db.Computers.AsNoTracking().Where(c => c.LastScanError != null).OrderBy(c => c.Name)
-                        .Select(c => new { c.Id, c.Name, c.LastScanError }).ToListAsync(ct);
+                        .Select(c => new { c.Id, c.Name, c.LastScanError }).Take(MaxNames).ToListAsync(ct);
                     messages.Add(new Notification(L["{0} computers with scan errors", count],
                         L["{0} computers failed their last scan (threshold {1}).", count, rule.Threshold!], NotificationSeverity.Warning, Link(baseUrl, "computers"))
                     {
                         Table = Table(L["Computer"], null, L["Error"],
-                            failed.Select(c => new NotificationRow(c.Name, Link(baseUrl, $"computers/{c.Id}"), Value: Shorten(c.LastScanError!), Level: NotificationSeverity.Warning))),
+                            failed.Select(c => new NotificationRow(c.Name, Link(baseUrl, $"computers/{c.Id}"), Value: Shorten(c.LastScanError!), Level: NotificationSeverity.Warning)), count),
                     });
                 }
                 return new Polled(messages, above.ToString());
@@ -234,14 +234,15 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
                 foreach (var deployment in finished.Where(d => d.Failed > 0))
                 {
                     var targets = await db.DeploymentTargets.AsNoTracking().Where(t => t.DeploymentId == deployment.Id && t.Status == TargetStatus.Failed)
-                        .OrderBy(t => t.ComputerName).Select(t => new { t.ComputerId, t.ComputerName, t.Error }).ToListAsync(ct);
+                        .OrderBy(t => t.ComputerName).Select(t => new { t.ComputerId, t.ComputerName, t.Error }).Take(MaxNames).ToListAsync(ct);
                     messages.Add(new Notification(L["Deployment #{0} \"{1}\": {2} of {3} failed", deployment.Id, deployment.PackageName, deployment.Failed, deployment.Total],
                         L["The deployment of \"{0}\" has finished; {1} of {2} computers failed.", deployment.PackageName, deployment.Failed, deployment.Total]
                             + (deployment.StopReason is null ? "" : $" {deployment.StopReason}."),
                         NotificationSeverity.Error, Link(baseUrl, $"deployments/{deployment.Id}"))
                     {
                         Table = Table(L["Computer"], null, L["Error"], targets.Select(t => new NotificationRow(t.ComputerName,
-                            t.ComputerId is { } id ? Link(baseUrl, $"computers/{id}") : null, Value: t.Error is null ? null : Shorten(t.Error), Level: NotificationSeverity.Error))),
+                            t.ComputerId is { } id ? Link(baseUrl, $"computers/{id}") : null, Value: t.Error is null ? null : Shorten(t.Error), Level: NotificationSeverity.Error)),
+                            deployment.Failed),
                     });
                 }
                 return new Polled(messages, Stamp(finished.Count == 0 ? since : finished[^1].FinishedUtc!.Value));
@@ -305,10 +306,12 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
     private static string Stamp(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture);
 
     /// <summary>Die ersten <see cref="MaxNames"/> Zeilen; der Rest wird nur gezählt.</summary>
-    private static NotificationTable Table(string nameHeader, string? detailHeader, string? valueHeader, IEnumerable<NotificationRow> rows)
+    /// <param name="total">Wie viele Zeilen es insgesamt gibt, wenn die Abfrage schon nach <see cref="MaxNames"/> aufgehört hat.</param>
+    private static NotificationTable Table(string nameHeader, string? detailHeader, string? valueHeader, IEnumerable<NotificationRow> rows, int? total = null)
     {
         var all = rows.ToList();
-        return new NotificationTable(nameHeader, detailHeader, valueHeader, all.Take(MaxNames).ToList(), Math.Max(0, all.Count - MaxNames));
+        var shown = all.Take(MaxNames).ToList();
+        return new NotificationTable(nameHeader, detailHeader, valueHeader, shown, Math.Max(0, (total ?? all.Count) - shown.Count));
     }
 
     /// <summary>Fehlertexte in einer Zeile und so kurz, dass die Tabelle lesbar bleibt; der volle Text steht in Inventory.</summary>

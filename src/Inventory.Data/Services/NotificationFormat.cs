@@ -176,14 +176,15 @@ public static class NotificationFormat
         const string head = "text-align:left;font-size:12px;color:" + Muted + ";font-weight:600;border-bottom:1px solid #e5e7eb;padding:6px 8px 6px 0;font-family:" + Font;
         const string cell = "border-bottom:1px solid #f0f1f4;padding:8px 8px 8px 0;vertical-align:middle;font-family:" + Font;
 
-        html.Append("""<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-size:13.5px;line-height:1.4;margin:0 0 6px">""");
-        html.Append($"""<tr><th style="{head}">{E(table.NameHeader)}</th>""");
+        // Anders als die Layout-Tabellen ringsum eine echte Datentabelle: Screenreader ordnen die Zellen den Spaltenköpfen zu.
+        html.Append("""<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-size:13.5px;line-height:1.4;margin:0 0 6px">""");
+        html.Append($"""<tr><th scope="col" style="{head}">{E(table.NameHeader)}</th>""");
         if (hasDetail)
-            html.Append($"""<th style="{head}">{E(table.DetailHeader ?? "")}</th>""");
+            html.Append($"""<th scope="col" style="{head}">{E(table.DetailHeader ?? "")}</th>""");
         if (hasValue)
-            html.Append($"""<th style="{head}">{E(table.ValueHeader ?? "")}</th>""");
+            html.Append($"""<th scope="col" style="{head}">{E(table.ValueHeader ?? "")}</th>""");
         if (hasBar)
-            html.Append($"""<th style="{head}"></th>""");
+            html.Append($"""<th scope="col" style="{head}"></th>""");
         html.Append("</tr>");
         foreach (var row in table.Rows)
         {
