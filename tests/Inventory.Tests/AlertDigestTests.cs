@@ -13,6 +13,7 @@ public partial class AlertTests
     public async Task Network_checks_find_missing_devices_low_supplies_full_subnets_and_disconnected_hosts()
     {
         using var rig = new Rig();
+        await rig.ChannelAsync();
         var now = rig.Time.GetUtcNow().UtcDateTime;
         var addresses = new IpAddressService(rig.Db, new SimulatedAddressProbe(), new SimulatedDnsZoneSource(), new SettingsService(rig.Db),
             new CredentialService(rig.Db, new ReversingProtector()), rig.Time);
@@ -31,7 +32,11 @@ public partial class AlertTests
             var printer = Device("10.9.9.1", "Drucker", DeviceKind.Printer, 0, range);
             printer.Supplies.Add(new DeviceSupply { Description = "Black Toner", Level = 5, Capacity = 100 });
             printer.Supplies.Add(new DeviceSupply { Description = "Cyan Toner", Level = 50, Capacity = 100 });
-            db.NetworkDevices.AddRange(printer,
+            // Früher ein Drucker, jetzt als Switch eingestuft: Sein alter Tonerstand zählt nicht mehr.
+            var former = Device("10.9.9.20", "Ex-Drucker", DeviceKind.Printer, 0, range);
+            former.KindOverride = DeviceKind.Switch;
+            former.Supplies.Add(new DeviceSupply { Description = "Black Toner", Level = 1, Capacity = 100 });
+            db.NetworkDevices.AddRange(printer, former,
                 Device("10.9.9.2", "Switch weg", DeviceKind.Switch, 5, range),
                 Device("10.9.9.3", "Switch da", DeviceKind.Switch, 0.5, range),
                 Device("10.9.9.4", "Kamera weg", DeviceKind.Camera, 5, range),
@@ -40,8 +45,13 @@ public partial class AlertTests
             var manager = new HypervisorManager { Name = "vcenter", Url = "https://vcenter.example.test" };
             db.HypervisorManagers.Add(manager);
             await db.SaveChangesAsync();
+            // Zwei Verwaltungen mit je einem "esx01": gleicher Name, zwei Hosts.
+            var other = new HypervisorManager { Name = "vcenter2", Url = "https://vcenter2.example.test" };
+            db.HypervisorManagers.Add(other);
+            await db.SaveChangesAsync();
             db.HypervisorHosts.AddRange(new HypervisorHost { ManagerId = manager.Id, ExternalId = "host-1", Name = "esx01", Connected = false, SeenUtc = now },
-                new HypervisorHost { ManagerId = manager.Id, ExternalId = "host-2", Name = "esx02", Connected = true, SeenUtc = now });
+                new HypervisorHost { ManagerId = manager.Id, ExternalId = "host-2", Name = "esx02", Connected = true, SeenUtc = now },
+                new HypervisorHost { ManagerId = other.Id, ExternalId = "host-1", Name = "esx01", Connected = false, SeenUtc = now });
             await db.SaveChangesAsync();
         }
 
@@ -51,7 +61,7 @@ public partial class AlertTests
         // Nur die Switch-Art aus der Vorgabe, im gescannten Bereich und lange genug weg.
         Assert.Equal(["Switch weg|10.9.9.2"], await FindAsync(AlertKind.DeviceUnreachable));
         Assert.Equal(["Drucker|Black Toner"], await FindAsync(AlertKind.SupplyLow));
-        Assert.Equal(["esx01|"], await FindAsync(AlertKind.HostDisconnected));
+        Assert.Equal(["esx01|", "esx01|"], await FindAsync(AlertKind.HostDisconnected));
         // Im /29 sind fünf von sechs Adressen belegt, im /24 alles frei.
         Assert.Equal(["Klein|10.9.9.0/29"], await FindAsync(AlertKind.SubnetFull, new AlertCheckSettings { Percent = 50, Addresses = 3 }));
         Assert.Empty(await FindAsync(AlertKind.SubnetFull));
@@ -60,6 +70,63 @@ public partial class AlertTests
         Assert.Equal((null, null), (preview.InScope, preview.NotScanned));
         await Assert.ThrowsAsync<ArgumentException>(() => alerts.SaveAsync(
             new AlertRule { Name = "Geräte", Kind = AlertKind.DeviceUnreachable, Check = new AlertCheckSettings { Hours = 2 } }, []));
+
+        // Der Titel zählt die Hosts, nicht ihre Namen.
+        await alerts.SaveAsync(new AlertRule { Name = "Hosts", Kind = AlertKind.HostDisconnected }, []);
+        Assert.Equal(1, await alerts.EvaluateAsync());
+        Assert.Equal(["Hosts: Host not connected: 2 hosts"], rig.Titles);
+    }
+
+    [Fact]
+    public async Task Summaries_keep_their_hour_through_the_clock_change_and_after_downtime()
+    {
+        using var rig = new Rig();
+        await rig.ChannelAsync();
+        // Mitteleuropäische Zeit, selbst gebaut, damit der Test nicht von den Zeitzonen des Systems abhängt.
+        rig.Time.Zone = TimeZoneInfo.CreateCustomTimeZone("Test/CET", TimeSpan.FromHours(1), "CET", "CET", "CEST",
+        [
+            TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1),
+                TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), 3, 5, DayOfWeek.Sunday),
+                TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 3, 0, 0), 10, 5, DayOfWeek.Sunday)),
+        ]);
+        rig.Time.Set(new DateTimeOffset(2040, 10, 27, 12, 0, 0, TimeSpan.Zero));
+        var (pc, _) = await TwoComputersAsync(rig);
+        await UpdateAsync(rig, pc, c => (c.FirewallPublic, c.SystemDriveProtected) = (false, false));
+        await rig.Alerts.SaveAsync(new AlertRule { Name = "Firewall", Kind = AlertKind.FirewallOff, DigestMinutes = 2 * 60 }, []);
+        await rig.Alerts.EvaluateAsync();
+
+        // 28.10.2040: Um 03:00 Sommerzeit gehen die Uhren auf 02:00 zurück; 02:10 gibt es zweimal, um 00:10 und um 01:10 UTC.
+        rig.Time.Set(new DateTimeOffset(2040, 10, 28, 0, 10, 0, TimeSpan.Zero));
+        Assert.Equal(1, await rig.Alerts.EvaluateAsync());
+        Assert.Equal(0, await rig.NextAsync());
+        rig.Time.Set(new DateTimeOffset(2040, 10, 28, 1, 10, 0, TimeSpan.Zero));
+        Assert.Equal(0, await rig.Alerts.EvaluateAsync());
+        // Am Tag danach um 02:00 Winterzeit, 01:00 UTC.
+        rig.Time.Set(new DateTimeOffset(2040, 10, 29, 0, 50, 0, TimeSpan.Zero));
+        Assert.Equal(0, await rig.Alerts.EvaluateAsync());
+        rig.Time.Set(new DateTimeOffset(2040, 10, 29, 1, 5, 0, TimeSpan.Zero));
+        Assert.Equal(1, await rig.Alerts.EvaluateAsync());
+
+        // Eine zweite Regel um 03:00; der Server ist bis 05:00 aus: Beide Uhrzeiten sind fällig, jede bekommt ihre eigene Sammelmail.
+        await rig.Alerts.SaveAsync(new AlertRule { Name = "BitLocker", Kind = AlertKind.EncryptionOff, DigestMinutes = 3 * 60 }, []);
+        await rig.Alerts.EvaluateAsync();
+        rig.Time.Set(new DateTimeOffset(2040, 10, 30, 4, 0, 0, TimeSpan.Zero));
+        Assert.Equal(2, await rig.Alerts.EvaluateAsync());
+
+        // Die Firewall ist wieder an, aber neun Tage lang nimmt kein Kanal an: Die Entwarnung wartet und kommt mit der nächsten Sammelmail.
+        await UpdateAsync(rig, pc, c => c.FirewallPublic = true);
+        rig.Webhook.Fail = "HTTP 503";
+        for (var day = 0; day < 9; day++)
+        {
+            rig.Time.Advance(TimeSpan.FromDays(1));
+            Assert.Equal(0, await rig.Alerts.EvaluateAsync());
+        }
+        rig.Webhook.Fail = null;
+        rig.Time.Advance(TimeSpan.FromHours(1));
+        Assert.Equal(2, await rig.Alerts.EvaluateAsync());
+        var firewall = rig.Webhook.Sent.Select(s => JsonDocument.Parse(s.Json).RootElement)
+            .Last(m => m.GetProperty("items")[0].GetProperty("name").GetString() == "Firewall").GetProperty("items")[0];
+        Assert.Equal(("Firewall off (1 resolved)", "0 open"), (firewall.GetProperty("detail").GetString(), firewall.GetProperty("value").GetString()));
     }
 
     [Fact]

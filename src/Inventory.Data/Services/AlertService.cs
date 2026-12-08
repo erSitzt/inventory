@@ -426,8 +426,11 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
             }
         }
         await db.SaveChangesAsync(ct);
-        // Behobene bleiben eine Woche sichtbar, dann ist ihre Geschichte erzählt.
-        await db.AlertProblems.Where(p => p.RuleId == rule.Id && p.ResolvedUtc != null && p.ResolvedUtc < now.AddDays(-7)).ExecuteDeleteAsync(ct);
+        // Behobene bleiben eine Woche, dann ist ihre Geschichte erzählt. Eine Entwarnung, die noch niemand angenommen hat, bleibt bis zu
+        // 30 Tage, damit die nächste angenommene Nachricht oder Sammelmail sie noch nennt.
+        await db.AlertProblems.Where(p => p.RuleId == rule.Id && p.ResolvedUtc != null
+                && (p.ResolvedNotifiedUtc != null && p.ResolvedUtc < now.AddDays(-7) || p.ResolvedUtc < now.AddDays(-30)))
+            .ExecuteDeleteAsync(ct);
 
         // Tagesregeln melden nur in der Sammelmail (DigestAsync).
         if (rule.DigestMinutes is not null)
@@ -474,10 +477,16 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
         var slot = local.Date.AddMinutes(minutes);
         if (slot > local)
             slot = slot.AddDays(-1);
-        // Eine Uhrzeit, die es wegen der Zeitumstellung nicht gibt, fällt auf die Stunde danach.
+        slot = DateTime.SpecifyKind(slot, DateTimeKind.Unspecified);
+        // Eine Uhrzeit, die es wegen der Zeitumstellung nicht gibt, fällt auf die Stunde danach; eine, die es zweimal gibt, gilt beim
+        // ersten Mal (ConvertTimeToUtc nähme das zweite, und der Termin läge während der ersten Stunde in der Zukunft).
         if (zone.IsInvalidTime(slot))
             slot = slot.AddHours(1);
-        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(slot, DateTimeKind.Unspecified), zone);
+        var utc = zone.IsAmbiguousTime(slot)
+            ? DateTime.SpecifyKind(slot - zone.GetAmbiguousTimeOffsets(slot).Max(), DateTimeKind.Utc)
+            : TimeZoneInfo.ConvertTimeToUtc(slot, zone);
+        // Ein Termin in der Zukunft hielte die Sammelmail bis dahin fällig, sie ginge bei jedem Durchlauf wieder hinaus.
+        return utc <= nowUtc ? utc : utc.AddDays(-1);
     }
 
     /// <summary>
@@ -493,7 +502,8 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
             return 0;
         var sent = 0;
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        foreach (var group in due.GroupBy(r => string.Join(",", r.Channels.Select(c => c.Id).Order())))
+        // Eine Sammelmail je Uhrzeit und Kanalwahl, auch wenn nach einem Ausfall mehrere Uhrzeiten zugleich fällig sind.
+        foreach (var group in due.GroupBy(r => $"{r.DigestMinutes}|{string.Join(",", r.Channels.Select(c => c.Id).Order())}"))
         {
             var ids = group.Select(r => r.Id).ToList();
             var problems = await db.AlertProblems.Where(p => ids.Contains(p.RuleId) && (p.ResolvedUtc == null || p.ResolvedNotifiedUtc == null && p.NotifiedUtc != null))
@@ -555,7 +565,8 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
     private Notification Message(AlertRule rule, ProblemMessage kind, IReadOnlyList<AlertProblem> problems, string? scopeName, DateTime now, string? baseUrl)
     {
         var name = AlertChecks.Problem(rule.Kind, L);
-        var affected = problems.Select(p => p.ComputerId is { } c ? $"c{c}" : p.DeviceId is { } d ? $"d{d}" : $"s{p.Subject}").Distinct().Count();
+        // Der Schlüssel beginnt mit dem Betroffenen (c12, d5, s3, h7); Namen sind nicht eindeutig, etwa gleichnamige Hosts zweier Verwaltungen.
+        var affected = problems.Select(p => p.Key.Split('/')[0]).Distinct().Count();
         var what = affected == 1 ? $"{name}: {problems[0].Subject}" : AlertChecks.Several(rule.Kind, name, affected, L);
         var (detailHeader, valueHeader) = AlertChecks.Headers(rule.Kind, L);
         var ordered = problems.OrderByDescending(p => p.Level).ThenBy(p => p.Subject, StringComparer.CurrentCultureIgnoreCase)

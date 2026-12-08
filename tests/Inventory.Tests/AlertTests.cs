@@ -351,8 +351,10 @@ public partial class AlertTests
     {
         private DateTimeOffset _now = now;
         public override DateTimeOffset GetUtcNow() => _now;
-        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+        public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Utc;
+        public override TimeZoneInfo LocalTimeZone => Zone;
         public void Advance(TimeSpan by) => _now += by;
+        public void Set(DateTimeOffset at) => _now = at;
     }
 
     private sealed class NoMail : IMailSender
