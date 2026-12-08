@@ -124,14 +124,22 @@ public static class AlertChecks
             }
             case AlertKind.DiskHealth:
             {
+                // Jeder Scan legt die Platten neu an, ihre Id taugt also nicht als Schlüssel. Ohne Seriennummer zählt die Reihenfolge
+                // unter den gleichen Modellen des Rechners, damit zwei baugleiche Platten zwei Probleme bleiben.
+                var all = db.Set<ComputerPhysicalDisk>();
                 var disks = await (from c in computers
-                                   join d in db.Set<ComputerPhysicalDisk>() on c.Id equals d.ComputerId
+                                   join d in all on c.Id equals d.ComputerId
                                    where d.Health == "Warning" || d.Health == "Unhealthy"
-                                   select new { c.Id, c.Name, c.LastScanUtc, d.Model, d.SerialNumber, d.SizeBytes, d.Health }).ToListAsync(ct);
+                                   select new
+                                   {
+                                       c.Id, c.Name, c.LastScanUtc, d.Model, d.SerialNumber, d.SizeBytes, d.Health,
+                                       Before = all.Count(o => o.ComputerId == d.ComputerId && o.Model == d.Model && (o.SerialNumber == null || o.SerialNumber == "") && o.Id < d.Id),
+                                   }).ToListAsync(ct);
                 foreach (var d in disks)
                 {
                     var unhealthy = d.Health == "Unhealthy";
-                    findings.Add(new AlertFinding($"c{d.Id}/{d.SerialNumber ?? d.Model}", d.Id, d.Name, d.SizeBytes > 0 ? $"{d.Model} ({Size(d.SizeBytes)})" : d.Model,
+                    var disk = !string.IsNullOrWhiteSpace(d.SerialNumber) ? d.SerialNumber : d.Before == 0 ? d.Model : $"{d.Model}#{d.Before + 1}";
+                    findings.Add(new AlertFinding($"c{d.Id}/{disk}", d.Id, d.Name, d.SizeBytes > 0 ? $"{d.Model} ({Size(d.SizeBytes)})" : d.Model,
                         unhealthy ? L["Unhealthy"] : L["Warning"], unhealthy ? NotificationSeverity.Error : NotificationSeverity.Warning, DataUtc: d.LastScanUtc,
                         Path: $"computers/{d.Id}?tab=hardware"));
                 }

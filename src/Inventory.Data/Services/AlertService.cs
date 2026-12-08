@@ -363,6 +363,9 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
         var findings = await AlertChecks.FindAsync(db, rule, scope, now, L, ct);
         // Der erste Durchlauf (neue oder geänderte Regel) legt den Ausgangsstand fest.
         var first = rule.LastCheckedUtc is null;
+        // Nach einer Änderung kommen keine Entwarnungen mehr zur alten Einstellung, auch wenn ihr Versand zuvor gescheitert war.
+        if (first)
+            await db.AlertProblems.Where(p => p.RuleId == rule.Id && p.ResolvedUtc != null && p.ResolvedNotifiedUtc == null).ExecuteDeleteAsync(ct);
         var open = (await db.AlertProblems.Where(p => p.RuleId == rule.Id && p.ResolvedUtc == null).ToListAsync(ct))
             .GroupBy(p => p.Key).ToDictionary(g => g.Key, g => g.First());
         foreach (var finding in findings)
