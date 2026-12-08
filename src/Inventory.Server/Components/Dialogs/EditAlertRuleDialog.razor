@@ -30,7 +30,12 @@
                 </MudText>
                 @if (AlertRule.IsComputerCheck(_kind))
                 {
-                    <MudSelect T="int" Value="_scope" ValueChanged="ScopeChangedAsync" Label="@L["Applies to"]" Variant="Variant.Outlined">
+                    <MudSelect T="int" Value="_scope" ValueChanged="ScopeChangedAsync" Label="@L["Applies to"]" Variant="Variant.Outlined" ToStringFunc="ScopeName"
+                               Error="@(_scope < 0)">
+                        @if (_scope < 0)
+                        {
+                            <MudSelectItem T="int" Value="-1" Disabled="true">@L["Deleted collection"]</MudSelectItem>
+                        }
                         <MudSelectItem T="int" Value="0">@L["All computers"]</MudSelectItem>
                         @foreach (var collection in _collections)
                         {
@@ -256,7 +261,8 @@
         {
             var check = Rule.Check ?? AlertCheckSettings.Default(_kind);
             Load(check);
-            _scope = check.InCollection ? Rule.CollectionId ?? 0 : 0;
+            // Ist die Sammlung gelöscht, bleibt das sichtbar: Speichern verlangt eine Wahl, statt still auf alle Rechner zu wechseln.
+            _scope = check.InCollection ? Rule.CollectionId ?? -1 : 0;
             if (Rule.CollectionMissing)
                 _error = L["The collection of this rule was deleted. Choose what it applies to."];
             await RefreshPreviewAsync();
@@ -291,6 +297,13 @@
         (var count, null) => L["The check finds {0} problems.", count],
     };
 
+    private string ScopeName(int scope) => scope switch
+    {
+        0 => L["All computers"],
+        < 0 => L["Deleted collection"],
+        _ => _collections.FirstOrDefault(c => c.Id == scope)?.Name ?? "–",
+    };
+
     private async Task ScopeChangedAsync(int scope)
     {
         _scope = scope;
@@ -306,7 +319,7 @@
     private AlertRule Build() => new()
     {
         Id = Rule?.Id ?? 0, Name = _name, Kind = _kind, Enabled = _enabled, Threshold = _threshold, CooldownMinutes = _cooldown,
-        CollectionId = IsCheck ? (_scope == 0 ? null : _scope) : _collectionId,
+        CollectionId = IsCheck ? (_scope > 0 ? _scope : null) : _collectionId,
         Check = IsCheck ? new AlertCheckSettings
         {
             Percent = _percent, Gigabytes = _gigabytes, Days = _days, SystemDriveOnly = _systemOnly, InCollection = _scope != 0, Hours = _hours, Addresses = _addresses,

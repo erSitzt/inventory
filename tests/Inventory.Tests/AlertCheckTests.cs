@@ -96,6 +96,14 @@ public partial class AlertTests
         Assert.Equal(("pc-02", "Definitions outdated", NotificationSeverity.Warning), (antivirus.Subject, antivirus.Value, antivirus.Level));
         var warranty = (await rig.Alerts.PreviewAsync(new AlertRule { Name = "", Kind = AlertKind.WarrantyEnding })).Findings.Single();
         Assert.StartsWith("ended on", warranty.Value);
+        // Zwei baugleiche Platten ohne Seriennummer bleiben zwei Probleme.
+        await UpdateAsync(rig, good, c =>
+        {
+            c.PhysicalDisks.Add(new ComputerPhysicalDisk { Model = "Disk C", SizeBytes = 500 * Gb, Health = "Warning" });
+            c.PhysicalDisks.Add(new ComputerPhysicalDisk { Model = "Disk C", SerialNumber = "", SizeBytes = 500 * Gb, Health = "Warning" });
+        });
+        var health = (await rig.Alerts.PreviewAsync(new AlertRule { Name = "", Kind = AlertKind.DiskHealth })).Findings;
+        Assert.Equal([$"c{good}/Disk C", $"c{good}/Disk C#2"], health.Where(f => f.Subject == "pc-02").Select(f => f.Key).Order().ToArray());
 
         await using var db = rig.Db.CreateDbContext();
         Assert.Empty(await db.AlertProblems.ToListAsync());
@@ -184,11 +192,21 @@ public partial class AlertTests
         // Zurück: wieder ein neues Problem.
         await rig.Alerts.SaveAsync(new AlertRule { Id = rule.Id, Name = "Platten", Kind = AlertKind.DiskFull }, []);
         Assert.Equal(1, await rig.NextAsync());
+        // Behoben, aber die Entwarnung kommt nicht an; nach einer Änderung kommt sie nicht mehr.
+        await DisksAsync(rig, pc, ("C:", null, 100, 60));
+        rig.Webhook.Fail = "HTTP 503";
+        Assert.Equal(0, await rig.NextAsync());
+        rig.Webhook.Fail = null;
+        await rig.Alerts.SaveAsync(new AlertRule { Id = rule.Id, Name = "Platten", Kind = AlertKind.DiskFull, Check = new AlertCheckSettings { Percent = 9, Gigabytes = 20 } }, []);
+        Assert.Equal(0, await rig.NextAsync());
+        await DisksAsync(rig, pc, ("C:", null, 100, 8));
+        await rig.Alerts.SaveAsync(new AlertRule { Id = rule.Id, Name = "Platten", Kind = AlertKind.DiskFull }, []);
+        Assert.Equal(1, await rig.NextAsync());
         // Eine andere Art übernimmt keine Probleme der alten.
         await rig.Alerts.SaveAsync(new AlertRule { Id = rule.Id, Name = "Platten", Kind = AlertKind.FirewallOff }, []);
         Assert.Empty(await rig.Alerts.ListProblemsAsync());
         Assert.Equal(0, await rig.NextAsync());
-        Assert.Equal(2, rig.Titles.Count);
+        Assert.Equal(3, rig.Titles.Count);
     }
 
     private static JsonElement Last(Rig rig) => JsonDocument.Parse(rig.Webhook.Sent[^1].Json).RootElement;

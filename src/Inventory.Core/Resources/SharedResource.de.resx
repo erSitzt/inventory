@@ -2162,6 +2162,9 @@
   <data name="Delete {0} × {1}?" xml:space="preserve">
     <value>{0} × {1} löschen?</value>
   </data>
+  <data name="Deleted collection" xml:space="preserve">
+    <value>Gelöschte Sammlung</value>
+  </data>
   <data name="Deleted credentials" xml:space="preserve">
     <value>Gelöschte Zugangsdaten</value>
   </data>
