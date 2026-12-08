@@ -170,6 +170,7 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
             e.HasOne(p => p.Rule).WithMany().HasForeignKey(p => p.RuleId).OnDelete(DeleteBehavior.Cascade);
             // Ein gelöschter Rechner hat keine Probleme mehr; sie verschwinden still, ohne Entwarnung.
             e.HasOne(p => p.Computer).WithMany().HasForeignKey(p => p.ComputerId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<NetworkDevice>().WithMany().HasForeignKey(p => p.DeviceId).OnDelete(DeleteBehavior.Cascade);
             e.Property(p => p.Key).HasMaxLength(400);
         });
 

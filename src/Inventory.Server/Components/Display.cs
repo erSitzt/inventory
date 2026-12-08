@@ -93,6 +93,10 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         Inventory.Core.Model.AlertKind.ScanOutdated => T("The last scan is too old"),
         Inventory.Core.Model.AlertKind.BatteryWorn => T("A battery is worn"),
         Inventory.Core.Model.AlertKind.WarrantyEnding => T("A warranty ends soon"),
+        Inventory.Core.Model.AlertKind.DeviceUnreachable => T("A network device is unreachable"),
+        Inventory.Core.Model.AlertKind.SupplyLow => T("Printer supplies run low"),
+        Inventory.Core.Model.AlertKind.SubnetFull => T("A subnet is almost full"),
+        Inventory.Core.Model.AlertKind.HostDisconnected => T("A virtualization host is not connected"),
         _ => kind.ToString(),
     };
 
@@ -110,6 +114,10 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         Inventory.Core.Model.AlertKind.ScanOutdated => T("Scan outdated"),
         Inventory.Core.Model.AlertKind.BatteryWorn => T("Battery worn"),
         Inventory.Core.Model.AlertKind.WarrantyEnding => T("Warranty ending"),
+        Inventory.Core.Model.AlertKind.DeviceUnreachable => T("Device unreachable"),
+        Inventory.Core.Model.AlertKind.SupplyLow => T("Supplies low"),
+        Inventory.Core.Model.AlertKind.SubnetFull => T("Subnet almost full"),
+        Inventory.Core.Model.AlertKind.HostDisconnected => T("Host not connected"),
         _ => AlertKind(kind),
     };
 
@@ -235,13 +243,19 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
             {
                 Inventory.Core.Model.AlertKind.DiskFull => string.Join(T(" and "), new[] { check.Percent > 0 ? $"< {check.Percent} %" : null, check.Gigabytes > 0 ? $"< {check.Gigabytes} GB" : null }
                     .OfType<string>()) + (check.SystemDriveOnly ? $", {T("system drive")}" : ""),
-                Inventory.Core.Model.AlertKind.BatteryWorn => $"< {check.Percent} %",
+                Inventory.Core.Model.AlertKind.BatteryWorn or Inventory.Core.Model.AlertKind.SupplyLow => $"< {check.Percent} %",
+                Inventory.Core.Model.AlertKind.SubnetFull => string.Join(T(" and "), new[] { check.Percent > 0 ? $"< {check.Percent} %" : null,
+                    check.Addresses > 0 ? T("< {0} addresses", check.Addresses) : null }.OfType<string>()),
+                Inventory.Core.Model.AlertKind.DeviceUnreachable => T("{0} hours", check.Hours),
                 _ when AlertRule.UsesDays(rule.Kind) => T("{0} days", check.Days),
                 _ => null,
             };
             if (limits is not null)
                 text += $" ({limits})";
-            text += $" · {(check.InCollection ? rule.Collection?.Name ?? "–" : T("All computers"))}";
+            if (AlertRule.IsComputerCheck(rule.Kind))
+                text += $" · {(check.InCollection ? rule.Collection?.Name ?? "–" : T("All computers"))}";
+            if (rule.DigestMinutes is { } minutes)
+                text += $" · {T("daily at {0}", TimeSpan.FromMinutes(minutes).ToString(@"hh\:mm"))}";
         }
         return text;
     }

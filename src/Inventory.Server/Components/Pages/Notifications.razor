@@ -129,14 +129,14 @@
 </MudSelect>
 <MudDataGrid T="AlertProblem" Items="FilteredProblems" Dense="true" Hover="true" SortMode="SortMode.None" RowsPerPage="50">
     <Columns>
-        <TemplateColumn Title="@L["Computer"]">
+        <TemplateColumn Title="@L["Affects"]">
             <CellTemplate>
                 <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
                     <MudIcon Icon="@(context.Item.Level == NotificationSeverity.Error ? Icons.Material.Filled.Error : Icons.Material.Filled.Warning)" Size="Size.Small"
                              Color="@(context.Item.Level == NotificationSeverity.Error ? Color.Error : Color.Warning)" />
-                    @if (context.Item.ComputerId is { } id)
+                    @if ((context.Item.Path ?? (context.Item.ComputerId is { } id ? $"computers/{id}" : null)) is { } path)
                     {
-                        <MudLink Href="@($"computers/{id}")" Typo="Typo.body2">@context.Item.Subject</MudLink>
+                        <MudLink Href="@path" Typo="Typo.body2">@context.Item.Subject</MudLink>
                     }
                     else
                     {

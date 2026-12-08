@@ -51,6 +51,16 @@ public enum AlertKind
     BatteryWorn = 23,
     /// <summary>Die Garantie läuft bald ab oder ist abgelaufen.</summary>
     WarrantyEnding = 24,
+
+    // Prüfungen über Netzwerkgeräte, Subnetze und Hosts der Virtualisierung
+    /// <summary>Der letzte Scan seines Bereichs hat das Gerät nicht mehr gefunden.</summary>
+    DeviceUnreachable = 25,
+    /// <summary>Toner, Tinte oder anderes Verbrauchsmaterial eines Druckers geht zur Neige.</summary>
+    SupplyLow = 26,
+    /// <summary>In einem Subnetz sind kaum noch Adressen frei.</summary>
+    SubnetFull = 27,
+    /// <summary>Die Verwaltung (vCenter, Hyper-V) meldet einen Host als nicht verbunden.</summary>
+    HostDisconnected = 28,
 }
 
 /// <summary>Grenzwerte einer Prüfung; welche gelten, hängt von der Art ab (<see cref="AlertRule.UsesPercent"/> usw.).</summary>
@@ -65,6 +75,15 @@ public sealed record AlertCheckSettings
     public bool SystemDriveOnly { get; init; }
     /// <summary>Nur die Rechner der Sammlung <see cref="AlertRule.CollectionId"/>; ist die Sammlung gelöscht, ruht die Regel.</summary>
     public bool InCollection { get; init; }
+    /// <summary>Gerät nicht erreichbar: erst nach so vielen Stunden ohne Sichtung.</summary>
+    public int Hours { get; init; }
+    /// <summary>Subnetz: frei weniger als so viele Adressen; 0 = Teil der Bedingung entfällt.</summary>
+    public int Addresses { get; init; }
+    /// <summary>Gerät nicht erreichbar: die Gerätearten als Bitmaske (1 &lt;&lt; DeviceKind); eine Zahl, damit der Vergleich der Einstellungen einfach bleibt.</summary>
+    public int DeviceKinds { get; init; }
+
+    public bool Includes(DeviceKind kind) => (DeviceKinds & (1 << (int)kind)) != 0;
+    public static int Mask(IEnumerable<DeviceKind> kinds) => kinds.Aggregate(0, (mask, kind) => mask | 1 << (int)kind);
 
     public static AlertCheckSettings Default(AlertKind kind) => kind switch
     {
@@ -75,6 +94,13 @@ public sealed record AlertCheckSettings
         AlertKind.ScanOutdated => new() { Days = 7 },
         AlertKind.BatteryWorn => new() { Percent = 60 },
         AlertKind.WarrantyEnding => new() { Days = 30 },
+        AlertKind.DeviceUnreachable => new()
+        {
+            Hours = 2, DeviceKinds = Mask([DeviceKind.Switch, DeviceKind.Router, DeviceKind.Firewall, DeviceKind.AccessPoint, DeviceKind.Storage,
+                DeviceKind.Printer, DeviceKind.Hypervisor, DeviceKind.Ups]),
+        },
+        AlertKind.SupplyLow => new() { Percent = 10 },
+        AlertKind.SubnetFull => new() { Percent = 10, Addresses = 10 },
         _ => new(),
     };
 }
@@ -107,6 +133,10 @@ public class AlertRule
     /// kommt.
     /// </summary>
     public bool ReportExisting { get; set; } = true;
+    /// <summary>Prüfungen: statt sofort einmal täglich zu dieser Uhrzeit (Minuten nach Mitternacht, Serverzeit) als Sammelmail; null = sofort.</summary>
+    public int? DigestMinutes { get; set; }
+    /// <summary>Wann die Regel zuletzt in einer Sammelmail stand.</summary>
+    public DateTime? LastDigestUtc { get; set; }
 
     /// <summary>Was die Regel beim letzten Durchlauf gesehen hat (Mitglieder, Zeitpunkt, über der Schwelle): gemeldet wird nur die Veränderung.</summary>
     public string? State { get; set; }
@@ -118,13 +148,15 @@ public class AlertRule
     public static bool NeedsCollection(AlertKind kind) => kind is AlertKind.CollectionEntered or AlertKind.CollectionCount;
     public static bool NeedsThreshold(AlertKind kind) => kind is AlertKind.CollectionCount or AlertKind.ScanErrors;
     /// <summary>Liest den Bestand je Rechner ab und führt die Funde als offene Probleme bis sie behoben sind.</summary>
-    public static bool IsCheck(AlertKind kind) => kind is >= AlertKind.DiskFull and <= AlertKind.WarrantyEnding;
-    public static bool UsesPercent(AlertKind kind) => kind is AlertKind.DiskFull or AlertKind.BatteryWorn;
+    public static bool IsCheck(AlertKind kind) => kind is >= AlertKind.DiskFull and <= AlertKind.HostDisconnected;
+    /// <summary>Prüft Rechner und kann deshalb auf eine Sammlung beschränkt werden.</summary>
+    public static bool IsComputerCheck(AlertKind kind) => kind is >= AlertKind.DiskFull and <= AlertKind.WarrantyEnding;
+    public static bool UsesPercent(AlertKind kind) => kind is AlertKind.DiskFull or AlertKind.BatteryWorn or AlertKind.SupplyLow or AlertKind.SubnetFull;
     public static bool UsesDays(AlertKind kind) => kind is AlertKind.SecurityUpdatesPending or AlertKind.RebootPending or AlertKind.NotSeen
         or AlertKind.ScanOutdated or AlertKind.WarrantyEnding;
 
     /// <summary>Die Regel braucht eine Sammlung, die es nicht mehr gibt: Sie ruht.</summary>
-    public bool CollectionMissing => (NeedsCollection(Kind) || IsCheck(Kind) && Check?.InCollection == true) && CollectionId is null;
+    public bool CollectionMissing => (NeedsCollection(Kind) || IsComputerCheck(Kind) && Check?.InCollection == true) && CollectionId is null;
     /// <summary>Wird von einem Dienst gemeldet, statt aus dem Datenbestand abgelesen zu werden.</summary>
     public static bool IsEvent(AlertKind kind) => kind is AlertKind.ScheduleFailed or AlertKind.AdSyncFailed or AlertKind.BackupFailed or AlertKind.UpdateFailed
         or AlertKind.PluginFailed or AlertKind.ApprovalRequested or AlertKind.ServerCertificate;

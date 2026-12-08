@@ -13,7 +13,11 @@ public class AlertProblem
     public required string Key { get; set; }
     public int? ComputerId { get; set; }
     public Computer? Computer { get; set; }
-    /// <summary>Name des Rechners beim letzten Fund.</summary>
+    /// <summary>Bei Prüfungen über Netzwerkgeräte das Gerät.</summary>
+    public int? DeviceId { get; set; }
+    /// <summary>Wo Inventory das Betroffene zeigt, relativ zur Adresse des Servers, z. B. "computers/12?tab=disks".</summary>
+    public string? Path { get; set; }
+    /// <summary>Name des Betroffenen (Rechner, Gerät, Subnetz, Host) beim letzten Fund.</summary>
     public required string Subject { get; set; }
     /// <summary>Was genau, z. B. "D: Daten"; in der Sprache des Servers.</summary>
     public string? Detail { get; set; }

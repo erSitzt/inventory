@@ -82,7 +82,7 @@ public partial class AlertTests
             c.PhysicalDisks.Add(new ComputerPhysicalDisk { Model = "Disk B", SerialNumber = "S2", SizeBytes = 500 * Gb, Health = "Healthy" });
         });
 
-        foreach (var kind in Enum.GetValues<AlertKind>().Where(AlertRule.IsCheck).Except([AlertKind.DiskFull]))
+        foreach (var kind in Enum.GetValues<AlertKind>().Where(AlertRule.IsComputerCheck).Except([AlertKind.DiskFull]))
         {
             var preview = await rig.Alerts.PreviewAsync(new AlertRule { Name = "", Kind = kind });
             Assert.True(preview.Findings.Select(f => f.Subject).SequenceEqual(["pc-01"]), $"{kind}: {string.Join(", ", preview.Findings.Select(f => f.Subject))}");

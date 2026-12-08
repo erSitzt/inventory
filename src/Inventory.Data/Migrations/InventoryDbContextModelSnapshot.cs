@@ -62,6 +62,9 @@ namespace Inventory.Data.Migrations
                     b.Property<string>("Detail")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("DeviceId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Key")
                         .IsRequired()
                         .HasMaxLength(400)
@@ -77,6 +80,9 @@ namespace Inventory.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("OpenedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Path")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("RemindedUtc")
@@ -105,6 +111,8 @@ namespace Inventory.Data.Migrations
 
                     b.HasIndex("ComputerId");
 
+                    b.HasIndex("DeviceId");
+
                     b.HasIndex("RuleId", "ResolvedUtc");
 
                     b.ToTable("AlertProblems");
@@ -128,6 +136,9 @@ namespace Inventory.Data.Migrations
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("DigestMinutes")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("Enabled")
                         .HasColumnType("INTEGER");
 
@@ -135,6 +146,9 @@ namespace Inventory.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime?>("LastCheckedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastDigestUtc")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("LastFiredUtc")
@@ -2870,6 +2884,11 @@ namespace Inventory.Data.Migrations
                     b.HasOne("Inventory.Core.Model.Computer", "Computer")
                         .WithMany()
                         .HasForeignKey("ComputerId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Inventory.Core.Model.NetworkDevice", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
                         .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("Inventory.Core.Model.AlertRule", "Rule")

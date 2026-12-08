@@ -10,7 +10,8 @@ namespace Inventory.Data.Services;
 
 /// <summary>Verwaltet die Alarmregeln und wertet sie aus: gemeldet wird nur, was sich seit dem letzten Durchlauf geändert hat.</summary>
 public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory, CollectionService collections, NotificationService notifications,
-    AlertQueue queue, SettingsService settings, TimeProvider time, IStringLocalizer<SharedResource>? localizer = null, LicenseService? licenses = null)
+    AlertQueue queue, SettingsService settings, TimeProvider time, IStringLocalizer<SharedResource>? localizer = null, LicenseService? licenses = null,
+    IpAddressService? addresses = null)
 {
     private readonly IStringLocalizer<SharedResource> L = localizer ?? PassthroughLocalizer.Instance;
 
@@ -61,6 +62,11 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
             rule.LastCheckedUtc = null;
         }
         rule.Check = check;
+        var digest = isCheck && input.DigestMinutes is { } minutes ? Math.Clamp(minutes, 0, 24 * 60 - 1) : (int?)null;
+        // Die erste Sammelmail kommt zur nächsten Uhrzeit, nicht sofort für einen längst vergangenen Termin.
+        if (digest is not null && rule.DigestMinutes is null)
+            rule.LastDigestUtc = time.GetUtcNow().UtcDateTime;
+        rule.DigestMinutes = digest;
         rule.SendResolved = input.SendResolved;
         rule.ReminderHours = Math.Clamp(input.ReminderHours, 0, 30 * 24);
         rule.ReportExisting = input.ReportExisting;
@@ -162,6 +168,8 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
                 await StoreAsync(rule.Id, undelivered.Count > 0 && polled.StateWithout is not null ? polled.StateWithout(undelivered) : state, now, now,
                     messages[Enumerable.Range(0, messages.Count).Last(i => !undelivered.Contains(i))].Title, ct);
         }
+
+        sent += await DigestAsync(rules, now, baseUrl, ct);
 
         // Was niemand annehmen konnte (Mailserver nicht erreichbar), kommt beim nächsten Durchlauf noch einmal.
         foreach (var alert in attempted.Where(a => !accepted.Contains(a) && a.Attempts + 1 < MaxEventAttempts))
@@ -332,8 +340,17 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
             Gigabytes = kind == AlertKind.DiskFull ? Math.Clamp(s.Gigabytes, 0, 100_000) : 0,
             Days = AlertRule.UsesDays(kind) ? Math.Clamp(s.Days, 1, 3650) : 0,
             SystemDriveOnly = kind == AlertKind.DiskFull && s.SystemDriveOnly,
-            InCollection = s.InCollection,
+            InCollection = AlertRule.IsComputerCheck(kind) && s.InCollection,
+            Hours = kind == AlertKind.DeviceUnreachable ? Math.Clamp(s.Hours, 1, 24 * 30) : 0,
+            Addresses = kind == AlertKind.SubnetFull ? Math.Clamp(s.Addresses, 0, 1_000_000) : 0,
+            DeviceKinds = kind == AlertKind.DeviceUnreachable ? s.DeviceKinds : 0,
         };
+        if (kind == AlertKind.SubnetFull && check.Percent == 0 && check.Addresses == 0)
+            throw new ArgumentException(L["Please enter a limit in percent or in addresses."]);
+        if (kind == AlertKind.SupplyLow && check.Percent == 0)
+            throw new ArgumentException(L["Please enter a limit in percent."]);
+        if (kind == AlertKind.DeviceUnreachable && check.DeviceKinds == 0)
+            throw new ArgumentException(L["Please choose at least one kind of device."]);
         if (kind == AlertKind.DiskFull && check.Percent == 0 && check.Gigabytes == 0)
             throw new ArgumentException(L["Please enter a limit in percent or in GB."]);
         if (kind == AlertKind.BatteryWorn && check.Percent == 0)
@@ -346,7 +363,9 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
         ? rule.CollectionId is { } id ? await collections.GetMemberIdsAsync(id, ct) : []
         : null;
 
-    private async Task<string> ScopeNameAsync(InventoryDbContext db, AlertRule rule, CancellationToken ct) => rule.Check?.InCollection == true
+    /// <summary>Wofür die Prüfung gilt; null bei Prüfungen, die keine Rechner betreffen.</summary>
+    private async Task<string?> ScopeNameAsync(InventoryDbContext db, AlertRule rule, CancellationToken ct) => !AlertRule.IsComputerCheck(rule.Kind) ? null
+        : rule.Check?.InCollection == true
         ? await db.Collections.Where(c => c.Id == rule.CollectionId).Select(c => c.Name).FirstOrDefaultAsync(ct) ?? "–"
         : L["All computers"];
 
@@ -360,7 +379,7 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
             return (0, null);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var scope = await ScopeAsync(rule, ct);
-        var findings = await AlertChecks.FindAsync(db, rule, scope, now, L, ct);
+        var findings = await AlertChecks.FindAsync(db, rule, scope, now, L, ct, addresses);
         // Der erste Durchlauf (neue oder geänderte Regel) legt den Ausgangsstand fest.
         var first = rule.LastCheckedUtc is null;
         var open = (await db.AlertProblems.Where(p => p.RuleId == rule.Id && p.ResolvedUtc == null).ToListAsync(ct))
@@ -370,12 +389,13 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
             if (open.Remove(finding.Key, out var problem))
             {
                 (problem.Subject, problem.Detail, problem.Value, problem.Level) = (finding.Subject, finding.Detail, finding.Value, finding.Level);
-                (problem.UsedPercent, problem.DataUtc, problem.LastSeenUtc) = (finding.UsedPercent, finding.DataUtc, now);
+                (problem.UsedPercent, problem.DataUtc, problem.LastSeenUtc, problem.Path) = (finding.UsedPercent, finding.DataUtc, now, finding.Path);
                 continue;
             }
             db.AlertProblems.Add(new AlertProblem
             {
-                RuleId = rule.Id, Key = finding.Key, ComputerId = finding.ComputerId, Subject = finding.Subject, Detail = finding.Detail, Value = finding.Value,
+                RuleId = rule.Id, Key = finding.Key, ComputerId = finding.ComputerId, DeviceId = finding.DeviceId, Path = finding.Path, Subject = finding.Subject,
+                Detail = finding.Detail, Value = finding.Value,
                 Level = finding.Level, UsedPercent = finding.UsedPercent, DataUtc = finding.DataUtc, OpenedUtc = now, LastSeenUtc = now,
                 NotifiedUtc = first && !rule.ReportExisting ? now : null,
             });
@@ -395,6 +415,9 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
         // Behobene bleiben eine Woche sichtbar, dann ist ihre Geschichte erzählt.
         await db.AlertProblems.Where(p => p.RuleId == rule.Id && p.ResolvedUtc != null && p.ResolvedUtc < now.AddDays(-7)).ExecuteDeleteAsync(ct);
 
+        // Tagesregeln melden nur in der Sammelmail (DigestAsync).
+        if (rule.DigestMinutes is not null)
+            return (0, null);
         var problems = await db.AlertProblems.Where(p => p.RuleId == rule.Id && (p.ResolvedUtc == null || p.ResolvedNotifiedUtc == null)).ToListAsync(ct);
         var remindBefore = now.AddHours(-rule.ReminderHours);
         var batches = new List<(ProblemMessage Kind, List<AlertProblem> Problems)>
@@ -429,17 +452,102 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
 
     private enum ProblemMessage { New, Resolved, Reminder }
 
+    /// <summary>Der letzte Termin einer täglichen Uhrzeit (Minuten nach Mitternacht, Serverzeit) bis jetzt, in UTC.</summary>
+    private DateTime LastSlot(DateTime nowUtc, int minutes)
+    {
+        var zone = time.LocalTimeZone;
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc), zone);
+        var slot = local.Date.AddMinutes(minutes);
+        if (slot > local)
+            slot = slot.AddDays(-1);
+        // Eine Uhrzeit, die es wegen der Zeitumstellung nicht gibt, fällt auf die Stunde danach.
+        if (zone.IsInvalidTime(slot))
+            slot = slot.AddHours(1);
+        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(slot, DateTimeKind.Unspecified), zone);
+    }
+
+    /// <summary>
+    /// Sammelmail: Tagesregeln, deren Uhrzeit seit ihrer letzten Sammelmail gekommen ist, gehen je gleicher Kanalwahl in eine
+    /// Nachricht – eine Zeile je Regel mit den offenen Problemen, dazu was seitdem neu und behoben ist. Ohne Annahme durch einen
+    /// Kanal bleibt alles fällig und kommt beim nächsten Durchlauf.
+    /// </summary>
+    private async Task<int> DigestAsync(List<AlertRule> rules, DateTime now, string? baseUrl, CancellationToken ct)
+    {
+        var due = rules.Where(r => AlertRule.IsCheck(r.Kind) && r.DigestMinutes is { } minutes && r.LastCheckedUtc is not null && !r.CollectionMissing
+            && LastSlot(now, minutes) > (r.LastDigestUtc ?? r.CreatedUtc)).ToList();
+        if (due.Count == 0)
+            return 0;
+        var sent = 0;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        foreach (var group in due.GroupBy(r => string.Join(",", r.Channels.Select(c => c.Id).Order())))
+        {
+            var ids = group.Select(r => r.Id).ToList();
+            var problems = await db.AlertProblems.Where(p => ids.Contains(p.RuleId) && (p.ResolvedUtc == null || p.ResolvedNotifiedUtc == null && p.NotifiedUtc != null))
+                .ToListAsync(ct);
+            var rows = new List<(NotificationRow Row, int Open)>();
+            foreach (var rule in group)
+            {
+                var own = problems.Where(p => p.RuleId == rule.Id).ToList();
+                var open = own.Where(p => p.ResolvedUtc == null).ToList();
+                var (added, resolved) = (open.Count(p => p.NotifiedUtc == null), own.Count(p => p.ResolvedUtc != null));
+                if (open.Count == 0 && resolved == 0)
+                    continue;
+                var changes = string.Join(", ", new[] { added > 0 ? L["{0} new", added].Value : null, resolved > 0 ? L["{0} resolved", resolved].Value : null }.OfType<string>());
+                rows.Add((new NotificationRow(rule.Name, Link(baseUrl, $"notifications?tab=problems&rule={rule.Id}"),
+                    string.IsNullOrEmpty(changes) ? AlertChecks.Problem(rule.Kind, L) : $"{AlertChecks.Problem(rule.Kind, L)} ({changes})",
+                    L["{0} open", open.Count], open.Count == 0 ? NotificationSeverity.Resolved : open.Max(p => p.Level)), open.Count));
+            }
+            var delivered = true;
+            string? title = null;
+            if (rows.Count > 0)
+            {
+                var ordered = rows.OrderByDescending(r => r.Row.Level == NotificationSeverity.Resolved ? -1 : (int)r.Row.Level).ThenBy(r => r.Row.Name).ToList();
+                var openLevels = problems.Where(p => p.ResolvedUtc == null).Select(p => p.Level).ToList();
+                var message = new Notification(L["What needs attention today"],
+                    L["Daily summary of the checks that report once a day: {0} open problems.", rows.Sum(r => r.Open)],
+                    openLevels.Count == 0 ? NotificationSeverity.Resolved : openLevels.Max(), Link(baseUrl, "notifications?tab=problems"))
+                {
+                    RuleLink = Link(baseUrl, "notifications?tab=rules"),
+                    Table = Table(L["Check"], L["Problem"], L["Open"], ordered.Select(r => r.Row)),
+                    Note = L["New since the last summary: {0} · resolved: {1}", problems.Count(p => p.ResolvedUtc == null && p.NotifiedUtc == null),
+                        problems.Count(p => p.ResolvedUtc != null)],
+                };
+                var channelIds = group.First().Channels.Count == 0 ? null : group.First().Channels.Select(c => c.Id).ToList();
+                delivered = Delivered(await notifications.SendAsync(message, channelIds, ct));
+                title = message.Title;
+            }
+            if (!delivered)
+                continue;
+            // Was in der Sammelmail stand, gilt als gemeldet: Wechselt die Regel auf "sofort", kommt es nicht noch einmal.
+            foreach (var problem in problems)
+            {
+                if (problem.ResolvedUtc is null)
+                    problem.NotifiedUtc ??= now;
+                else
+                    problem.ResolvedNotifiedUtc = now;
+            }
+            await db.SaveChangesAsync(ct);
+            await db.AlertRules.Where(r => ids.Contains(r.Id)).ExecuteUpdateAsync(s => s.SetProperty(r => r.LastDigestUtc, now), ct);
+            if (title is not null)
+            {
+                await db.AlertRules.Where(r => ids.Contains(r.Id)).ExecuteUpdateAsync(s => s.SetProperty(r => r.LastFiredUtc, now).SetProperty(r => r.LastMessage, title), ct);
+                sent++;
+            }
+        }
+        return sent;
+    }
+
     /// <summary>Eine Nachricht über mehrere Probleme einer Prüfung, mit einer Zeile je Problem.</summary>
-    private Notification Message(AlertRule rule, ProblemMessage kind, IReadOnlyList<AlertProblem> problems, string scopeName, DateTime now, string? baseUrl)
+    private Notification Message(AlertRule rule, ProblemMessage kind, IReadOnlyList<AlertProblem> problems, string? scopeName, DateTime now, string? baseUrl)
     {
         var name = AlertChecks.Problem(rule.Kind, L);
-        var computers = problems.Select(p => p.ComputerId).Distinct().Count();
-        var what = computers == 1 ? $"{name}: {problems[0].Subject}" : L["{0}: {1} computers", name, computers];
+        var affected = problems.Select(p => p.ComputerId is { } c ? $"c{c}" : p.DeviceId is { } d ? $"d{d}" : $"s{p.Subject}").Distinct().Count();
+        var what = affected == 1 ? $"{name}: {problems[0].Subject}" : AlertChecks.Several(rule.Kind, name, affected, L);
         var (detailHeader, valueHeader) = AlertChecks.Headers(rule.Kind, L);
         var ordered = problems.OrderByDescending(p => p.Level).ThenBy(p => p.Subject, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(p => p.Detail, StringComparer.CurrentCultureIgnoreCase).ToList();
         var resolved = kind == ProblemMessage.Resolved;
-        var rows = ordered.Select(p => new NotificationRow(p.Subject, p.ComputerId is { } id ? Link(baseUrl, $"computers/{id}") : null, p.Detail,
+        var rows = ordered.Select(p => new NotificationRow(p.Subject, Link(baseUrl, p.Path ?? (p.ComputerId is { } id ? $"computers/{id}" : null)), p.Detail,
             resolved ? AlertChecks.Age((p.ResolvedUtc ?? now) - p.OpenedUtc, L) : p.Value, resolved ? NotificationSeverity.Resolved : p.Level,
             resolved ? null : p.UsedPercent));
         var dated = problems.Where(p => p.DataUtc is not null).Select(p => now - p.DataUtc!.Value).ToList();
@@ -462,16 +570,16 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
         {
             Rule = rule.Name,
             RuleLink = Link(baseUrl, "notifications?tab=rules"),
-            Facts = [new NotificationFact(L["Applies to"], scopeName)],
-            Table = Table(L["Computer"], detailHeader, resolved ? L["Open for"] : valueHeader, rows),
+            Facts = scopeName is null ? [] : [new NotificationFact(L["Applies to"], scopeName)],
+            Table = Table(AlertChecks.SubjectHeader(rule.Kind, L), detailHeader, resolved ? L["Open for"] : valueHeader, rows),
             Note = note,
         };
     }
 
     /// <summary>Was eine Prüfung jetzt finden würde, ohne etwas zu speichern; für die Vorschau beim Bearbeiten.</summary>
-    /// <param name="InScope">Rechner im Geltungsbereich.</param>
+    /// <param name="InScope">Rechner im Geltungsbereich; null bei Prüfungen, die keine Rechner betreffen.</param>
     /// <param name="NotScanned">Davon ohne Scan in den letzten sieben Tagen: Für sie kennt die Prüfung nur alte Daten.</param>
-    public sealed record CheckPreview(List<AlertFinding> Findings, int InScope, int NotScanned);
+    public sealed record CheckPreview(List<AlertFinding> Findings, int? InScope, int? NotScanned);
 
     public async Task<CheckPreview> PreviewAsync(AlertRule rule, CancellationToken ct = default)
     {
@@ -479,7 +587,9 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
         var draft = Draft(rule);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var scope = await ScopeAsync(draft, ct);
-        var findings = await AlertChecks.FindAsync(db, draft, scope, now, L, ct);
+        var findings = await AlertChecks.FindAsync(db, draft, scope, now, L, ct, addresses);
+        if (!AlertRule.IsComputerCheck(draft.Kind))
+            return new CheckPreview(findings, null, null);
         var computers = db.Computers.AsNoTracking();
         if (scope is not null)
         {
@@ -501,7 +611,8 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var problems = preview.Findings.Select(f => new AlertProblem
         {
-            Key = f.Key, ComputerId = f.ComputerId, Subject = f.Subject, Detail = f.Detail, Value = f.Value, Level = f.Level, UsedPercent = f.UsedPercent,
+            Key = f.Key, ComputerId = f.ComputerId, DeviceId = f.DeviceId, Path = f.Path, Subject = f.Subject, Detail = f.Detail, Value = f.Value, Level = f.Level,
+            UsedPercent = f.UsedPercent,
             DataUtc = f.DataUtc, OpenedUtc = now, LastSeenUtc = now,
         }).ToList();
         var message = Message(draft, ProblemMessage.New, problems, await ScopeNameAsync(db, draft, ct), now, await settings.GetLinkBaseAsync(ct));
