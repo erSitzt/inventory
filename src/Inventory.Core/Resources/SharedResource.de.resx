@@ -191,6 +191,15 @@
   <data name="1 change" xml:space="preserve">
     <value>1 Änderung</value>
   </data>
+  <data name="1 day ago" xml:space="preserve">
+    <value>vor 1 Tag</value>
+  </data>
+  <data name="1 open problem" xml:space="preserve">
+    <value>1 offenes Problem</value>
+  </data>
+  <data name="1 security update" xml:space="preserve">
+    <value>1 Sicherheitsupdate</value>
+  </data>
   <data name="1 to 3 days" xml:space="preserve">
     <value>1 bis 3 Tage</value>
   </data>
@@ -2627,8 +2636,8 @@
   <data name="Ends on (optional)" xml:space="preserve">
     <value>Endet am (optional)</value>
   </data>
-  <data name="ends on {0} (in {1} days)" xml:space="preserve">
-    <value>endet am {0} (in {1} Tagen)</value>
+  <data name="ends on {0}" xml:space="preserve">
+    <value>endet am {0}</value>
   </data>
   <data name="Ends within (days)" xml:space="preserve">
     <value>Endet innerhalb von (Tage)</value>
@@ -7859,6 +7868,9 @@
   <data name="The check finds no problem on the {0} computers it covers." xml:space="preserve">
     <value>Die Prüfung findet auf den {0} Rechnern, für die sie gilt, kein Problem.</value>
   </data>
+  <data name="The check finds one problem among {0} computers." xml:space="preserve">
+    <value>Die Prüfung findet ein Problem unter {0} Rechnern.</value>
+  </data>
   <data name="The check finds {0} problems on {1} of {2} computers." xml:space="preserve">
     <value>Die Prüfung findet {0} Probleme auf {1} von {2} Rechnern.</value>
   </data>
@@ -8527,6 +8539,9 @@
   </data>
   <data name="To set up a new computer, open this page in its browser: it offers the agent setup, already configured for this server, and a one-line command for PowerShell. Nobody has to sign in." xml:space="preserve">
     <value>Um einen neuen Rechner einzurichten, diese Seite in seinem Browser öffnen: sie bietet das Agent-Setup, fertig für diesen Server eingerichtet, und einen einzeiligen Befehl für die PowerShell. Niemand muss sich anmelden.</value>
+  </data>
+  <data name="today" xml:space="preserve">
+    <value>heute</value>
   </data>
   <data name="Token created – copy it now." xml:space="preserve">
     <value>Token angelegt – jetzt kopieren.</value>

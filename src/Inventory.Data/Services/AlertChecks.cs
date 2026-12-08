@@ -192,15 +192,15 @@ public static class AlertChecks
                 var waiting = await computers.Where(c => c.UpdatePendingSecurityCount > 0 && (c.UpdateLastInstallUtc == null || c.UpdateLastInstallUtc < cutoff))
                     .Select(c => new { c.Id, c.Name, c.LastScanUtc, c.UpdatePendingSecurityCount, c.UpdateLastInstallUtc }).ToListAsync(ct);
                 findings.AddRange(waiting.Select(c => new AlertFinding($"c{c.Id}", c.Id, c.Name,
-                    c.UpdateLastInstallUtc is { } installed ? L["{0} days ago", Days(now - installed)] : L["unknown"],
-                    L["{0} security updates", c.UpdatePendingSecurityCount!], NotificationSeverity.Warning, DataUtc: c.LastScanUtc, Path: $"computers/{c.Id}?tab=security")));
+                    c.UpdateLastInstallUtc is { } installed ? Ago(now - installed, L) : L["unknown"],
+                    c.UpdatePendingSecurityCount == 1 ? L["1 security update"] : L["{0} security updates", c.UpdatePendingSecurityCount!], NotificationSeverity.Warning, DataUtc: c.LastScanUtc, Path: $"computers/{c.Id}?tab=security")));
                 break;
             }
             case AlertKind.RebootPending:
             {
                 var pending = await computers.Where(c => c.UpdateRebootRequired == true && c.LastBootUtc != null && c.LastBootUtc < cutoff)
                     .Select(c => new { c.Id, c.Name, c.LastScanUtc, c.LastBootUtc }).ToListAsync(ct);
-                findings.AddRange(pending.Select(c => new AlertFinding($"c{c.Id}", c.Id, c.Name, null, L["{0} days ago", Days(now - c.LastBootUtc!.Value)],
+                findings.AddRange(pending.Select(c => new AlertFinding($"c{c.Id}", c.Id, c.Name, null, Ago(now - c.LastBootUtc!.Value, L),
                     NotificationSeverity.Warning, DataUtc: c.LastScanUtc, Path: $"computers/{c.Id}?tab=security")));
                 break;
             }
@@ -214,7 +214,7 @@ public static class AlertChecks
                     var last = new[] { c.DirectoryLastLogonUtc, c.LastSeenUtc, c.AgentLastSeenUtc }.Max();
                     if ((last ?? c.CreatedUtc) >= cutoff)
                         continue;
-                    findings.Add(new AlertFinding($"c{c.Id}", c.Id, c.Name, null, last is { } seen ? L["{0} days ago", Days(now - seen)] : L["never"],
+                    findings.Add(new AlertFinding($"c{c.Id}", c.Id, c.Name, null, last is { } seen ? Ago(now - seen, L) : L["never"],
                         NotificationSeverity.Warning, Path: $"computers/{c.Id}"));
                 }
                 break;
@@ -224,7 +224,7 @@ public static class AlertChecks
                 var old = await computers.Where(c => c.LastScanUtc < cutoff || c.LastScanUtc == null && c.CreatedUtc < cutoff)
                     .Select(c => new { c.Id, c.Name, c.LastScanUtc, c.LastScanError }).ToListAsync(ct);
                 findings.AddRange(old.Select(c => new AlertFinding($"c{c.Id}", c.Id, c.Name, c.LastScanError is { } error ? Shorten(error) : null,
-                    c.LastScanUtc is { } scanned ? L["{0} days ago", Days(now - scanned)] : L["never"], NotificationSeverity.Warning, Path: $"computers/{c.Id}")));
+                    c.LastScanUtc is { } scanned ? Ago(now - scanned, L) : L["never"], NotificationSeverity.Warning, Path: $"computers/{c.Id}")));
                 break;
             }
             case AlertKind.BatteryWorn:
@@ -248,7 +248,7 @@ public static class AlertChecks
                 {
                     var until = c.WarrantyUntil!.Value;
                     var date = until.ToString("d", CultureInfo.CurrentCulture);
-                    var value = until < today ? L["ended on {0}", date] : L["ends on {0} (in {1} days)", date, until.DayNumber - today.DayNumber];
+                    var value = until < today ? L["ended on {0}", date] : L["ends on {0}", date];
                     // Der Schlüssel trägt das Datum: Eine verlängerte Garantie ist ein anderes Ende.
                     return new AlertFinding($"c{c.Id}/{until:yyyy-MM-dd}", c.Id, c.Name, null, value, NotificationSeverity.Warning, Path: $"computers/{c.Id}");
                 }));
@@ -268,7 +268,13 @@ public static class AlertChecks
         _ => L["{0} days", (int)span.TotalDays],
     };
 
-    private static int Days(TimeSpan span) => Math.Max(0, (int)span.TotalDays);
+    /// <summary>Vor wie vielen Tagen, ganz gezählt.</summary>
+    private static string Ago(TimeSpan span, IStringLocalizer L) => (int)span.TotalDays switch
+    {
+        <= 0 => L["today"],
+        1 => L["1 day ago"],
+        var days => L["{0} days ago", days],
+    };
 
     public static string Size(long bytes) => bytes switch
     {

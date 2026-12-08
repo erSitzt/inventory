@@ -11,9 +11,12 @@
         <MudStack Spacing="3">
             <MudTextField @bind-Value="_name" Label="@L["Name"]" Variant="Variant.Outlined" Required="true" AutoFocus="true" Immediate="true" />
             <MudSelect T="AlertKind" Value="_kind" ValueChanged="KindChangedAsync" Label="@L["Trigger"]" Variant="Variant.Outlined">
-                @foreach (var (group, kinds) in Groups)
+                @foreach (var (index, (group, kinds)) in Groups.Index())
                 {
-                    <MudListSubheader Class="mud-text-secondary pb-0">@group</MudListSubheader>
+                    @* Gruppenkopf als gesperrter Eintrag: MudListSubheader blendet MudSelect bei geschlossener Liste nicht aus. *@
+                    <MudSelectItem T="AlertKind" Value="@((AlertKind)(-1 - index))" Disabled="true">
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@group</MudText>
+                    </MudSelectItem>
                     @foreach (var kind in kinds)
                     {
                         <MudSelectItem T="AlertKind" Value="kind">@Display.AlertKind(kind)</MudSelectItem>
@@ -78,7 +81,8 @@
                         else
                         {
                             <MudText Typo="Typo.body2" Class="mt-1">
-                                @L["The check finds {0} problems on {1} of {2} computers.", preview.Findings.Count, preview.Findings.Select(f => f.ComputerId).Distinct().Count(), preview.InScope]
+                                @(preview.Findings.Count == 1 ? L["The check finds one problem among {0} computers.", preview.InScope]
+                                    : L["The check finds {0} problems on {1} of {2} computers.", preview.Findings.Count, preview.Findings.Select(f => f.ComputerId).Distinct().Count(), preview.InScope])
                             </MudText>
                             <MudSimpleTable Dense="true" Elevation="0" Class="mt-1">
                                 <tbody>

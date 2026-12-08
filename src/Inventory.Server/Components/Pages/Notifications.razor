@@ -93,7 +93,7 @@
                 }
                 else if (_openCounts.TryGetValue(context.Item.Id, out var open) && open > 0)
                 {
-                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" OnClick="@(() => ShowProblemsAsync(context.Item.Id))">@L["{0} open problems", open]</MudChip>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" OnClick="@(() => ShowProblemsAsync(context.Item.Id))">@(open == 1 ? L["1 open problem"] : L["{0} open problems", open])</MudChip>
                 }
                 else if (context.Item.LastFiredUtc is not null)
                 {
@@ -161,7 +161,7 @@
         <MudText Class="pa-4">@(_rules.Any(r => AlertRule.IsCheck(r.Kind)) ? L["No open problems."] : L["No check is set up yet. Add a rule with a check, for example \"A drive is almost full\"."])</MudText>
     </NoRecordsContent>
     <PagerContent>
-        <MudDataGridPager T="AlertProblem" />
+        <PersistentPager Key="alert-problems" T="AlertProblem" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
     </PagerContent>
 </MudDataGrid>
 </MudTabPanel>
