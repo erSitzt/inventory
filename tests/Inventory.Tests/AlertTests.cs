@@ -48,6 +48,7 @@ public class AlertTests
     {
         using var rig = new Rig();
         await rig.ChannelAsync();
+        await new SettingsService(rig.Db).SetAsync(SettingKeys.AgentServerUrl, "https://inventory.example.local:5100/");
         var added = await rig.Computers.ImportAsync("pc-01 pc-02 pc-03");
         var collection = await rig.Collections.SaveAsync(null, "Ohne Virenschutz", null, false, true, []);
         await rig.Collections.AddMembersAsync(collection.Id, [added[0].Id]);
@@ -63,7 +64,11 @@ public class AlertTests
         Assert.Equal(0, await rig.NextAsync());
 
         Assert.Equal(["AV: 2 new in \"Ohne Virenschutz\""], rig.Titles);
-        Assert.Contains("pc-02, pc-03", rig.Webhook.Sent.Single().Json);
+        // Die neuen Mitglieder stehen als Zeilen mit Link auf den Rechner in der Nachricht, die Regel daneben.
+        var sent = System.Text.Json.JsonDocument.Parse(rig.Webhook.Sent.Single().Json).RootElement;
+        Assert.Equal(["pc-02", "pc-03"], sent.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("name").GetString()).ToArray());
+        Assert.EndsWith($"/computers/{added[1].Id}", sent.GetProperty("items")[0].GetProperty("link").GetString());
+        Assert.Equal("AV", sent.GetProperty("rule").GetString());
 
         // Wer die Sammlung verlässt und wiederkommt, wird erneut gemeldet.
         await rig.Collections.RemoveMembersAsync(collection.Id, [added[1].Id]);

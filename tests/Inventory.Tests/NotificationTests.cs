@@ -124,19 +124,111 @@ public class NotificationTests
         Assert.Equal(("Inventory", "Scan <failed>", "warning", "https://inventory.example.local/x", "2026-10-12T08:00:00.0000000Z"),
             (generic.GetProperty("source").GetString(), generic.GetProperty("title").GetString(), generic.GetProperty("severity").GetString(),
                 generic.GetProperty("link").GetString(), generic.GetProperty("timeUtc").GetString()));
+        Assert.Equal((JsonValueKind.Null, 0, 0), (generic.GetProperty("rule").ValueKind, generic.GetProperty("items").GetArrayLength(), generic.GetProperty("more").GetInt32()));
 
         var card = JsonDocument.Parse(NotificationService.Payload(WebhookFormat.Teams, notification, time)).RootElement.GetProperty("attachments")[0];
         Assert.Equal("application/vnd.microsoft.card.adaptive", card.GetProperty("contentType").GetString());
         var content = card.GetProperty("content");
-        Assert.Equal(("AdaptiveCard", "Scan <failed>", "Warning", "5 & more\nsecond line"), (content.GetProperty("type").GetString(),
-            content.GetProperty("body")[0].GetProperty("text").GetString(), content.GetProperty("body")[0].GetProperty("color").GetString(), content.GetProperty("body")[1].GetProperty("text").GetString()));
-        Assert.Equal("https://inventory.example.local/x", content.GetProperty("actions")[0].GetProperty("url").GetString());
+        var head = content.GetProperty("body")[0];
+        Assert.Equal(("AdaptiveCard", "1.4", "Container", "warning"), (content.GetProperty("type").GetString(), content.GetProperty("version").GetString(),
+            head.GetProperty("type").GetString(), head.GetProperty("style").GetString()));
+        Assert.Equal(("⚠️ Scan <failed>", "Warning"), (head.GetProperty("items")[0].GetProperty("text").GetString(), head.GetProperty("items")[1].GetProperty("text").GetString()));
+        Assert.Equal("5 & more\nsecond line", content.GetProperty("body")[1].GetProperty("text").GetString());
+        Assert.Equal(("Open in Inventory", "https://inventory.example.local/x"), (content.GetProperty("actions")[0].GetProperty("title").GetString(), content.GetProperty("actions")[0].GetProperty("url").GetString()));
         Assert.Equal(0, JsonDocument.Parse(NotificationService.Payload(WebhookFormat.Teams, notification with { Link = null }, time)).RootElement
             .GetProperty("attachments")[0].GetProperty("content").GetProperty("actions").GetArrayLength());
 
         var slack = JsonDocument.Parse(NotificationService.Payload(WebhookFormat.Slack, notification, time)).RootElement;
         Assert.Equal("Scan <failed>", slack.GetProperty("text").GetString());
-        Assert.Equal("5 &amp; more\nsecond line\n<https://inventory.example.local/x|Inventory>", slack.GetProperty("blocks")[1].GetProperty("text").GetProperty("text").GetString());
+        var blocks = slack.GetProperty("blocks");
+        Assert.Equal("5 &amp; more\nsecond line", blocks[2].GetProperty("text").GetProperty("text").GetString());
+        Assert.Equal("<https://inventory.example.local/x|Open in Inventory>", blocks[blocks.GetArrayLength() - 1].GetProperty("text").GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public void Cards_list_the_rows_name_the_rule_and_count_what_did_not_fit()
+    {
+        var rows = Enumerable.Range(1, 12).Select(i => new NotificationRow($"pc_{i:00}", $"https://inv.example.local/computers/{i}", "D:", $"{i} GB", NotificationSeverity.Error, 95)).ToList();
+        var notification = new Notification("Disk almost full", "", NotificationSeverity.Error, "https://inv.example.local/computers")
+        {
+            Rule = "Disks", RuleLink = "https://inv.example.local/notifications", Facts = [new NotificationFact("Condition", "below 10 %")],
+            Table = new NotificationTable("Computer", "Drive", "Free", rows, More: 3), Note = "As of the last scan",
+        };
+        var time = new DateTime(2026, 12, 8, 7, 42, 0, DateTimeKind.Utc);
+
+        var content = JsonDocument.Parse(NotificationService.Payload(WebhookFormat.Teams, notification, time)).RootElement.GetProperty("attachments")[0].GetProperty("content");
+        var body = content.GetProperty("body").EnumerateArray().ToList();
+        Assert.Equal(("attention", "Disks · Error"), (body[0].GetProperty("style").GetString(), body[0].GetProperty("items")[1].GetProperty("text").GetString()));
+        Assert.Equal("FactSet", body[1].GetProperty("type").GetString());
+        // Höchstens zehn Zeilen; was nicht passt, wird gezählt (zwei abgeschnittene und drei, die schon nicht in der Nachricht standen).
+        Assert.Equal(NotificationFormat.MaxCardRows, body.Count(b => b.GetProperty("type").GetString() == "ColumnSet"));
+        var first = body[2].GetProperty("columns")[0];
+        Assert.Equal(("pc_01", "https://inv.example.local/computers/1"), (first.GetProperty("items")[0].GetProperty("text").GetString(), first.GetProperty("selectAction").GetProperty("url").GetString()));
+        Assert.Equal("Attention", body[2].GetProperty("columns")[2].GetProperty("items")[0].GetProperty("color").GetString());
+        Assert.Equal(["and 5 more", "As of the last scan"], body.TakeLast(2).Select(b => b.GetProperty("text").GetString()).ToArray());
+        Assert.Equal(["Open in Inventory", "View rule"], content.GetProperty("actions").EnumerateArray().Select(a => a.GetProperty("title").GetString()).ToArray());
+
+        var generic = JsonDocument.Parse(NotificationService.Payload(WebhookFormat.Generic, notification, time)).RootElement;
+        Assert.Equal(("Disks: Disk almost full", "Disks", 12, 3, "error"), (generic.GetProperty("title").GetString(), generic.GetProperty("rule").GetString(),
+            generic.GetProperty("items").GetArrayLength(), generic.GetProperty("more").GetInt32(), generic.GetProperty("items")[0].GetProperty("level").GetString()));
+
+        Assert.Equal("[Inventory] ✖ Disks: Disk almost full", NotificationService.Subject(notification));
+        Assert.Equal("[Inventory] ✔ Disks: Disk almost full", NotificationService.Subject(notification with { Severity = NotificationSeverity.Resolved }));
+        var text = NotificationService.Body(notification);
+        Assert.Contains("Condition: below 10 %\r\n\r\n- pc_01 (D:): 1 GB\r\n", text);
+        Assert.Contains("- pc_12 (D:): 12 GB\r\nand 3 more\r\n\r\nAs of the last scan", text);
+        Assert.EndsWith("https://inv.example.local/computers", text);
+    }
+
+    [Fact]
+    public void Html_mail_escapes_inventory_data_and_shows_severity_and_logo()
+    {
+        var notification = new Notification("Disk <b>full</b>", "Line 1\nLine <2>", NotificationSeverity.Warning, "https://inv.example.local/x")
+        {
+            Rule = "R&D",
+            Table = new NotificationTable("Computer", null, "Free", [new NotificationRow("<script>alert(1)</script>", "javascript:alert(1)", Value: "5 GB", Level: NotificationSeverity.Warning, UsedPercent: 97)]),
+        };
+        var mail = NotificationFormat.MailHtml(notification, "08.12.2026 07:42", null, Inventory.Core.PassthroughLocalizer.Instance);
+        Assert.DoesNotContain("<script>", mail.Html);
+        Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", mail.Html);
+        Assert.DoesNotContain("javascript:", mail.Html);
+        Assert.Contains("Disk &lt;b&gt;full&lt;/b&gt;", mail.Html);
+        Assert.Contains("Line 1<br>Line &lt;2&gt;", mail.Html);
+        Assert.Contains("Rule &quot;R&amp;D&quot; · 08.12.2026 07:42", mail.Html);
+        Assert.Contains(NotificationFormat.Color(NotificationSeverity.Warning), mail.Html);
+        Assert.Contains("href=\"https://inv.example.local/x\"", mail.Html);
+        Assert.Contains($"src=\"cid:{NotificationFormat.LogoContentId}\"", mail.Html);
+        var logo = mail.Images.Single();
+        Assert.Equal((NotificationFormat.LogoContentId, "image/png"), (logo.ContentId, logo.ContentType));
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, logo.Content[..4]);
+
+        // Ein Firmenlogo ersetzt das von Inventory.
+        var branded = NotificationFormat.MailHtml(notification, "", new MailBranding("Firma", [0xFF, 0xD8, 0xFF], "image/jpeg"), Inventory.Core.PassthroughLocalizer.Instance);
+        Assert.Equal("image/jpeg", branded.Images.Single().ContentType);
+        Assert.Contains("alt=\"Firma\"", branded.Html);
+        Assert.Contains("Sent by Inventory for Firma", branded.Html);
+    }
+
+    [Fact]
+    public async Task Mail_channels_send_html_unless_set_to_text_only()
+    {
+        using var rig = new Rig();
+        await rig.MailChannelAsync("A designed");
+        var ticket = await rig.Service.SaveAsync(new NotificationChannel
+        {
+            Name = "B tickets", Kind = NotificationKind.Email, SmtpHost = "mail.example.local", Sender = "inventory@example.local", Recipients = "tickets@example.local", MailFormat = MailFormat.Text,
+        }, null);
+        Assert.Equal(MailFormat.Text, (await rig.Service.ListAsync()).Single(c => c.Id == ticket.Id).MailFormat);
+
+        await rig.Service.SendAsync(new Notification("Title", "Text", NotificationSeverity.Info, "https://inv.example.local/x"));
+
+        var (designed, plain) = (rig.Mail.Sent[0].Message, rig.Mail.Sent[1].Message);
+        Assert.Contains("<h1", designed.HtmlBody);
+        Assert.Single(designed.InlineImages!);
+        Assert.Equal("Text\r\n\r\nhttps://inv.example.local/x", designed.Body);
+        Assert.Null(plain.HtmlBody);
+        Assert.Null(plain.InlineImages);
+        Assert.Equal(designed.Body, plain.Body);
     }
 
     [Fact]
@@ -200,6 +292,15 @@ public class NotificationTests
         await serving;
         Assert.Contains(transcript, l => l.StartsWith("Content-Type: multipart/mixed", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(transcript, l => l.Contains("Bericht 2026-10-12.xlsx"));
+
+        // HTML und Text als Alternativen, das Logo hängt am HTML-Teil.
+        transcript.Clear();
+        serving = ServeAsync(acceptRecipient: true);
+        await sender.SendAsync(server, message with { HtmlBody = "<p><img src=\"cid:logo\"></p>", InlineImages = [new MailInlineImage("logo", "image/png", [0x89, 0x50, 0x4E, 0x47])] });
+        await serving;
+        Assert.Contains(transcript, l => l.StartsWith("Content-Type: multipart/alternative", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(transcript, l => l.StartsWith("Content-Type: multipart/related", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(transcript, l => l.StartsWith("Content-Id: <logo>", StringComparison.OrdinalIgnoreCase));
 
         serving = ServeAsync(acceptRecipient: false);
         var refused = await Assert.ThrowsAsync<RemoteException>(() => sender.SendAsync(server, message));

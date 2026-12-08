@@ -495,10 +495,13 @@ Elf fertige Beispiele (Hardware, Sicherheitsstatus, Patch-Stand, Bestandsliste �
 ![Benachrichtigungen](docs/screenshots/de/notifications.png)
 
 Kanäle für E-Mail (SMTP mit STARTTLS/TLS, auf Wunsch Anmeldung mit gespeicherten Zugangsdaten) und Webhooks (Microsoft
-Teams, Slack oder schlichtes JSON), jeweils mit Testknopf. **Alarmregeln** schicken eine Nachricht, wenn ein Rechner in
-eine Sammlung kommt, eine Sammlung oder die Scan-Fehler eine Anzahl erreichen, eine Verteilung mit Fehlern endet, ein
-Rechner hinzukommt, eine Lizenz überschritten ist oder ein Zeitplan, der Verzeichnisabgleich, die Sicherung oder die
-Server-Aktualisierung fehlschlägt – mit Pause je Regel und Wahl der Kanäle ([Details](#benachrichtigungen)).
+Teams, Slack oder schlichtes JSON), jeweils mit Testknopf. E-Mails kommen gestaltet – Kopfleiste in der Farbe der
+Dringlichkeit, betroffene Rechner als Tabelle mit Links, Knöpfe – oder als reiner Text für Ticketsysteme; Teams bekommt
+eine Karte mit demselben Inhalt. **Alarmregeln** schicken eine Nachricht, wenn ein Rechner in eine Sammlung kommt, eine
+Sammlung oder die Scan-Fehler eine Anzahl erreichen, eine Verteilung mit Fehlern endet, ein Rechner oder Netzwerkgerät
+hinzukommt, eine Lizenz überschritten ist, eine Verteilung auf Freigabe wartet, das HTTPS-Zertifikat abläuft oder ein
+Zeitplan, der Verzeichnisabgleich, die Sicherung, die Server-Aktualisierung oder ein Plugin-Auftrag fehlschlägt – mit
+Pause je Regel und Wahl der Kanäle ([Details](#benachrichtigungen)).
 
 ### Lizenzzählung
 
@@ -1323,8 +1326,8 @@ Unter *Benachrichtigungen* richten Administratoren die Kanäle ein, über die de
 
 | Kanal | Einstellungen |
 |---|---|
-| E-Mail | Mailserver und Port, Verschlüsselung (STARTTLS auf 587, SSL/TLS auf 465 oder keine für ein Relay im eigenen Netz auf 25), auf Wunsch Anmeldung mit gespeicherten Zugangsdaten, Absenderadresse und Empfänger (mehrere, durch Komma oder Zeilenumbruch getrennt). Die Nachrichten sind reiner Text; der Betreff beginnt mit `[Inventory]`. |
-| Webhook | Adresse und Format: *Microsoft Teams* (eine Adaptive Card, für einen per Teams-Workflow angelegten Webhook), *Slack* (Blöcke, auch von kompatiblen Diensten verstanden) oder *Allgemein* – ein JSON-Objekt `{"source":"Inventory","title":…,"text":…,"severity":"info"\|"warning"\|"error","link":…,"timeUtc":…}`. |
+| E-Mail | Mailserver und Port, Verschlüsselung (STARTTLS auf 587, SSL/TLS auf 465 oder keine für ein Relay im eigenen Netz auf 25), auf Wunsch Anmeldung mit gespeicherten Zugangsdaten, Absenderadresse und Empfänger (mehrere, durch Komma oder Zeilenumbruch getrennt). *Aussehen*: *gestaltet* (HTML mit Textteil für Programme ohne HTML: Kopfleiste mit Logo und Dringlichkeit, betroffene Rechner als Tabelle mit Links, Knöpfe zu Inventory und zur Regel) oder *nur Text*. Als Logo dient das Firmenlogo aus *Einstellungen → Berichte*, sonst das von Inventory; es reist in der Nachricht mit, Mailprogramme zeigen es also ohne Nachladen. Der Betreff beginnt mit `[Inventory]` und dem Namen der Alarmregel. |
+| Webhook | Adresse und Format: *Microsoft Teams* (eine Adaptive Card für einen per Teams-Workflow angelegten Webhook: farbiger Kopf, Angaben, eine Zeile je betroffenem Rechner – bis zu zehn, danach die Anzahl – und Knöpfe; ohne Bilder, weil Teams sie aus der Cloud lädt und einen internen Server nicht erreicht), *Slack* (Blöcke, auch von kompatiblen Diensten verstanden) oder *Allgemein* – ein JSON-Objekt `{"source":"Inventory","title":…,"text":…,"severity":"info"\|"warning"\|"error","link":…,"timeUtc":…,"rule":…,"facts":[{"label","value"}],"items":[{"name","link","detail","value","level"}],"more":…,"note":…}`; `title` trägt wie bisher den Regelnamen vorn. |
 
 Eine Webhook-Adresse enthält meist das Geheimnis, das das Schreiben erlaubt; sie wird deshalb wie Passwörter
 verschlüsselt gespeichert und nie wieder angezeigt, und Fehlermeldungen wiederholen sie nicht. *Test senden* schickt
@@ -1339,7 +1342,10 @@ eine Probenachricht über einen Kanal, auch über einen abgeschalteten. Je Kanal
 | Eine Verteilung endet mit Fehlern | jede abgeschlossene Verteilung mit fehlgeschlagenen Rechnern, mit Link dorthin. |
 | Eine Lizenz ist überschritten | eine Lizenz, für die mehr Installationen gefunden als Lizenzen erfasst sind, einmal beim Eintreten. |
 | Ein Rechner kommt hinzu | neue Rechner, gleich auf welchem Weg (von Hand, Import, Verzeichnisabgleich, Agent). |
-| Ein Zeitplan schlägt fehl oder wird verpasst, der Active-Directory-Abgleich, die Datenbanksicherung oder die Server-Aktualisierung schlägt fehl | den Fehler mit seinem Grund. |
+| Ein neues Gerät erscheint im Netz | Adressen, die der Gerätescan zum ersten Mal findet. |
+| Eine Verteilung wartet auf Freigabe | ein KI-Assistent möchte ein noch nicht freigegebenes Paket verteilen. |
+| Das HTTPS-Zertifikat des Servers läuft bald ab oder lässt sich nicht laden | höchstens einmal am Tag, ab 14 Tagen vor Ablauf. |
+| Ein Zeitplan schlägt fehl oder wird verpasst, der Active-Directory-Abgleich, die Datenbanksicherung, die Server-Aktualisierung oder ein Plugin-Auftrag schlägt fehl | den Fehler mit seinem Grund. |
 
 Gemeldet werden nur Veränderungen: was beim Anlegen einer Regel schon zutrifft, ist ihr Ausgangsstand, und frühere
 Verteilungen werden nicht nachgemeldet. Sammlungen und Bestand werden alle fünf Minuten geprüft, Fehler von Diensten
@@ -1347,7 +1353,7 @@ binnen einer Minute gemeldet. *Pause nach einer Nachricht* hält eine Regel eine
 geschieht, wird nicht nachgereicht. Nimmt kein Kanal eine Nachricht an (Mailserver nicht erreichbar), geht nichts
 verloren: die Regel findet die Veränderung bei der nächsten Prüfung wieder, und Fehler von Diensten werden etwa zehn
 Minuten lang erneut versucht. Eine Regel schickt an alle eingeschalteten Kanäle oder an die gewählten. Links in
-Nachrichten verwenden die Adresse aus *Einstellungen → Agenten* (die Adresse, unter der der Server erreichbar ist).
+Nachrichten verwenden die HTTPS-Adresse des Servers, ohne HTTPS die Adresse aus *Einstellungen → Agenten*.
 
 Der Server braucht eine ausgehende Verbindung zum Mailserver bzw. zum Webhook-Dienst. Webhooks nutzen den Proxy aus
 den Systemeinstellungen des Dienstkontos; E-Mail geht direkt.

@@ -2383,6 +2383,9 @@ namespace Inventory.Data.Migrations
                     b.Property<DateTime?>("LastSentUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("MailFormat")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)

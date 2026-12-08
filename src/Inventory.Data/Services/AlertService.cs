@@ -16,7 +16,7 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
 
     /// <summary>Regeln, die den Datenbestand ablesen, laufen in diesem Abstand; gemeldete Ereignisse gehen bei jedem Durchlauf hinaus.</summary>
     public static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(5);
-    /// <summary>So viele Namen stehen höchstens in einer Nachricht.</summary>
+    /// <summary>So viele Zeilen stehen höchstens in einer Nachricht.</summary>
     private const int MaxNames = 20;
 
     public async Task<List<AlertRule>> ListAsync(CancellationToken ct = default)
@@ -95,7 +95,7 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
                 continue;
             var inCooldown = rule.LastFiredUtc is { } fired && now - fired < TimeSpan.FromMinutes(rule.CooldownMinutes);
             var channelIds = rule.Channels.Count == 0 ? null : rule.Channels.Select(c => c.Id).ToList();
-            var prefix = $"{rule.Name}: ";
+            var ruleLink = Link(baseUrl, "notifications");
 
             if (isEvent)
             {
@@ -106,7 +106,7 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
                 foreach (var alert in events.Where(e => e.Kind == rule.Kind))
                 {
                     attempted.Add(alert);
-                    var message = new Notification(prefix + alert.Title, alert.Text, NotificationSeverity.Error, Link(baseUrl, alert.Path));
+                    var message = new Notification(alert.Title, alert.Text, NotificationSeverity.Error, Link(baseUrl, alert.Path)) { Rule = rule.Name, RuleLink = ruleLink };
                     if (!Delivered(await notifications.SendAsync(message, channelIds, ct)))
                         continue;
                     accepted.Add(alert);
@@ -128,7 +128,7 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
             var undelivered = new List<int>();
             for (var i = 0; i < messages.Count; i++)
             {
-                if (!Delivered(await notifications.SendAsync(messages[i] with { Title = prefix + messages[i].Title }, channelIds, ct)))
+                if (!Delivered(await notifications.SendAsync(messages[i] with { Rule = rule.Name, RuleLink = ruleLink }, channelIds, ct)))
                     undelivered.Add(i);
             }
             var delivered = messages.Count - undelivered.Count;
@@ -196,9 +196,13 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
                     var entered = members.Where(id => !known.Contains(id)).ToList();
                     if (entered.Count > 0)
                     {
-                        var names = await db.Computers.Where(c => entered.Contains(c.Id)).OrderBy(c => c.Name).Select(c => c.Name).ToListAsync(ct);
-                        messages.Add(new Notification(L["{0} new in \"{1}\"", names.Count, collection.Name],
-                            L["New members of the collection \"{0}\": {1}", collection.Name, Names(names)], NotificationSeverity.Warning, link));
+                        var computers = await db.Computers.AsNoTracking().Where(c => entered.Contains(c.Id)).OrderBy(c => c.Name)
+                            .Select(c => new { c.Id, c.Name, c.IpAddress }).ToListAsync(ct);
+                        messages.Add(new Notification(L["{0} new in \"{1}\"", computers.Count, collection.Name],
+                            L["These computers are new in the collection \"{0}\".", collection.Name], NotificationSeverity.Warning, link)
+                        {
+                            Table = Table(L["Computer"], L["IP address"], null, computers.Select(c => new NotificationRow(c.Name, Link(baseUrl, $"computers/{c.Id}"), c.IpAddress))),
+                        });
                     }
                 }
                 return new Polled(messages, JsonSerializer.Serialize(members.Order()));
@@ -208,8 +212,16 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
                 var count = await db.Computers.CountAsync(c => c.LastScanError != null, ct);
                 var above = count >= rule.Threshold;
                 if (above && rule.State == bool.FalseString)
+                {
+                    var failed = await db.Computers.AsNoTracking().Where(c => c.LastScanError != null).OrderBy(c => c.Name)
+                        .Select(c => new { c.Id, c.Name, c.LastScanError }).ToListAsync(ct);
                     messages.Add(new Notification(L["{0} computers with scan errors", count],
-                        L["{0} computers failed their last scan (threshold {1}).", count, rule.Threshold!], NotificationSeverity.Warning, Link(baseUrl, "computers")));
+                        L["{0} computers failed their last scan (threshold {1}).", count, rule.Threshold!], NotificationSeverity.Warning, Link(baseUrl, "computers"))
+                    {
+                        Table = Table(L["Computer"], null, L["Error"],
+                            failed.Select(c => new NotificationRow(c.Name, Link(baseUrl, $"computers/{c.Id}"), Value: Shorten(c.LastScanError!), Level: NotificationSeverity.Warning))),
+                    });
+                }
                 return new Polled(messages, above.ToString());
             }
             case AlertKind.DeploymentFailed:
@@ -220,30 +232,43 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
                     .Select(d => new { d.Id, d.PackageName, d.FinishedUtc, d.StopReason, Total = d.Targets.Count, Failed = d.Targets.Count(t => t.Status == TargetStatus.Failed) })
                     .OrderBy(d => d.FinishedUtc).ToListAsync(ct);
                 foreach (var deployment in finished.Where(d => d.Failed > 0))
+                {
+                    var targets = await db.DeploymentTargets.AsNoTracking().Where(t => t.DeploymentId == deployment.Id && t.Status == TargetStatus.Failed)
+                        .OrderBy(t => t.ComputerName).Select(t => new { t.ComputerId, t.ComputerName, t.Error }).ToListAsync(ct);
                     messages.Add(new Notification(L["Deployment #{0} \"{1}\": {2} of {3} failed", deployment.Id, deployment.PackageName, deployment.Failed, deployment.Total],
                         L["The deployment of \"{0}\" has finished; {1} of {2} computers failed.", deployment.PackageName, deployment.Failed, deployment.Total]
                             + (deployment.StopReason is null ? "" : $" {deployment.StopReason}."),
-                        NotificationSeverity.Error, Link(baseUrl, $"deployments/{deployment.Id}")));
+                        NotificationSeverity.Error, Link(baseUrl, $"deployments/{deployment.Id}"))
+                    {
+                        Table = Table(L["Computer"], null, L["Error"], targets.Select(t => new NotificationRow(t.ComputerName,
+                            t.ComputerId is { } id ? Link(baseUrl, $"computers/{id}") : null, Value: t.Error is null ? null : Shorten(t.Error), Level: NotificationSeverity.Error))),
+                    });
+                }
                 return new Polled(messages, Stamp(finished.Count == 0 ? since : finished[^1].FinishedUtc!.Value));
             }
             case AlertKind.NewComputer:
             {
                 var since = Since(rule, now);
-                var created = await db.Computers.AsNoTracking().Where(c => c.CreatedUtc > since).OrderBy(c => c.CreatedUtc).Select(c => new { c.Name, c.CreatedUtc }).ToListAsync(ct);
+                var created = await db.Computers.AsNoTracking().Where(c => c.CreatedUtc > since).OrderBy(c => c.CreatedUtc).Select(c => new { c.Id, c.Name, c.IpAddress, c.CreatedUtc }).ToListAsync(ct);
                 if (created.Count > 0)
-                    messages.Add(new Notification(L["{0} new computers", created.Count], L["New computers: {0}", Names(created.Select(c => c.Name).ToList())],
-                        NotificationSeverity.Info, Link(baseUrl, "computers")));
+                    messages.Add(new Notification(L["{0} new computers", created.Count], L["These computers were added to the inventory."], NotificationSeverity.Info, Link(baseUrl, "computers"))
+                    {
+                        Table = Table(L["Computer"], L["IP address"], null, created.Select(c => new NotificationRow(c.Name, Link(baseUrl, $"computers/{c.Id}"), c.IpAddress))),
+                    });
                 return new Polled(messages, Stamp(created.Count == 0 ? since : created[^1].CreatedUtc));
             }
             case AlertKind.NewDevice:
             {
                 var since = Since(rule, now);
                 var found = await db.NetworkDevices.AsNoTracking().Where(d => d.FirstSeenUtc > since).OrderBy(d => d.FirstSeenUtc)
-                    .Select(d => new { d.IpAddress, d.Name, d.DiscoveredName, d.FirstSeenUtc }).ToListAsync(ct);
+                    .Select(d => new { d.Id, d.IpAddress, d.Name, d.DiscoveredName, d.FirstSeenUtc }).ToListAsync(ct);
                 if (found.Count > 0)
-                    messages.Add(new Notification(L["{0} new devices", found.Count],
-                        L["New devices on the network: {0}", Names(found.Select(d => (d.Name ?? d.DiscoveredName) is { } name ? $"{name} ({d.IpAddress})" : d.IpAddress).ToList())],
-                        NotificationSeverity.Info, Link(baseUrl, "devices")));
+                    messages.Add(new Notification(L["{0} new devices", found.Count], L["The device scan found these addresses for the first time."], NotificationSeverity.Info, Link(baseUrl, "devices"))
+                    {
+                        Table = Table(L["Device"], L["IP address"], null, found.Select(d => (d.Name ?? d.DiscoveredName) is { } name
+                            ? new NotificationRow(name, Link(baseUrl, $"devices/{d.Id}"), d.IpAddress)
+                            : new NotificationRow(d.IpAddress, Link(baseUrl, $"devices/{d.Id}")))),
+                    });
                 return new Polled(messages, Stamp(found.Count == 0 ? since : found[^1].FirstSeenUtc));
             }
             case AlertKind.LicenseExceeded:
@@ -258,7 +283,10 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
                     foreach (var usage in exceeded.Where(u => !known.Contains(u.License.Id)))
                         messages.Add(new Notification(L["Licence \"{0}\" exceeded: {1} installed, {2} owned", usage.License.Name, usage.Installed, usage.License.Owned],
                             L["\"{0}\" is installed on {1} computers, but only {2} licences are recorded.", usage.License.Name, usage.Installed, usage.License.Owned],
-                            NotificationSeverity.Warning, Link(baseUrl, "licenses")));
+                            NotificationSeverity.Warning, Link(baseUrl, "licenses"))
+                        {
+                            Facts = [new NotificationFact(L["Installed"], usage.Installed.ToString(CultureInfo.CurrentCulture)), new NotificationFact(L["Licences owned"], usage.License.Owned.ToString(CultureInfo.CurrentCulture))],
+                        });
                 }
                 var reported = messages.Count == 0 ? [] : exceeded.Where(u => !(JsonSerializer.Deserialize<HashSet<int>>(rule.State!) ?? []).Contains(u.License.Id)).Select(u => u.License.Id).ToList();
                 string State(IReadOnlyCollection<int> undelivered) =>
@@ -276,8 +304,19 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
 
     private static string Stamp(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture);
 
-    private string Names(IReadOnlyList<string> names) =>
-        names.Count <= MaxNames ? string.Join(", ", names) : string.Join(", ", names.Take(MaxNames)) + " " + L["and {0} more", names.Count - MaxNames];
+    /// <summary>Die ersten <see cref="MaxNames"/> Zeilen; der Rest wird nur gezählt.</summary>
+    private static NotificationTable Table(string nameHeader, string? detailHeader, string? valueHeader, IEnumerable<NotificationRow> rows)
+    {
+        var all = rows.ToList();
+        return new NotificationTable(nameHeader, detailHeader, valueHeader, all.Take(MaxNames).ToList(), Math.Max(0, all.Count - MaxNames));
+    }
+
+    /// <summary>Fehlertexte in einer Zeile und so kurz, dass die Tabelle lesbar bleibt; der volle Text steht in Inventory.</summary>
+    private static string Shorten(string text)
+    {
+        var line = NotificationFormat.OneLine(text);
+        return line.Length <= 120 ? line : line[..119] + "…";
+    }
 
     private static string? Link(string? baseUrl, string? path) => string.IsNullOrEmpty(baseUrl) || path is null ? null : $"{baseUrl}/{path}";
 }

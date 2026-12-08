@@ -480,10 +480,13 @@ columns and order; shown in the browser, as CSV, Excel or PDF, or sent by e-mail
 ![Notifications](docs/screenshots/en/notifications.png)
 
 Channels for e-mail (SMTP with STARTTLS/TLS, optional sign-in with stored credentials) and webhooks (Microsoft Teams,
-Slack or plain JSON), each with a test button. **Alert rules** send a message when a computer enters a collection, a
-collection or the scan errors reach a number, a deployment finishes with failures, a computer is added, a licence is
-exceeded, or a schedule, the directory synchronization, the backup or the server update fails – with a pause per rule
-and a choice of channels ([details](#notifications)).
+Slack or plain JSON), each with a test button. E-mails come designed – a header in the colour of the severity, the
+affected computers as a table with links, buttons – or as plain text for ticket systems; Teams gets a card with the
+same content. **Alert rules** send a message when a computer enters a collection, a collection or the scan errors
+reach a number, a deployment finishes with failures, a computer or network device is added, a licence is exceeded, a
+deployment waits for approval, the HTTPS certificate expires, or a schedule, the directory synchronization, the
+backup, the server update or a plugin job fails – with a pause per rule and a choice of channels
+([details](#notifications)).
 
 ### Licence counting
 
@@ -1271,8 +1274,8 @@ Under *Notifications* administrators set up the channels the server sends messag
 
 | Channel | Settings |
 |---|---|
-| E-mail | Mail server and port, encryption (STARTTLS on 587, SSL/TLS on 465, or none for a relay in your own network on 25), optional sign-in with one of the stored credentials, sender address and recipients (several, separated by comma or line break). Messages are plain text; the subject starts with `[Inventory]`. |
-| Webhook | Address and format: *Microsoft Teams* (an adaptive card, for a webhook created with a Teams workflow), *Slack* (blocks, also understood by compatible services) or *Generic* – a JSON object `{"source":"Inventory","title":…,"text":…,"severity":"info"\|"warning"\|"error","link":…,"timeUtc":…}`. |
+| E-mail | Mail server and port, encryption (STARTTLS on 587, SSL/TLS on 465, or none for a relay in your own network on 25), optional sign-in with one of the stored credentials, sender address and recipients (several, separated by comma or line break). *Appearance*: *designed* (HTML with a text part for programs without HTML: a header with the logo and the severity, the affected computers as a table with links, buttons to open Inventory and the rule) or *text only*. The logo is the organization logo from *Settings → Reports* if one is set, otherwise the one of Inventory; it travels inside the message, so mail programs show it without loading anything. The subject starts with `[Inventory]` and the name of the alert rule. |
+| Webhook | Address and format: *Microsoft Teams* (an adaptive card for a webhook created with a Teams workflow: a coloured header, details, one line per affected computer – up to ten, then a count – and buttons; no pictures, as Teams fetches them from the cloud and could not reach an internal server), *Slack* (blocks, also understood by compatible services) or *Generic* – a JSON object `{"source":"Inventory","title":…,"text":…,"severity":"info"\|"warning"\|"error","link":…,"timeUtc":…,"rule":…,"facts":[{"label","value"}],"items":[{"name","link","detail","value","level"}],"more":…,"note":…}`; `title` carries the rule name in front, as before. |
 
 A webhook address usually contains the secret that allows posting, so it is stored encrypted like passwords and never
 shown again; error messages do not repeat it. *Send test* delivers a sample message through one channel, also through
@@ -1287,15 +1290,18 @@ a disabled one. The outcome of the last delivery is shown per channel.
 | A deployment finishes with failures | every finished deployment with failed computers, with a link to it. |
 | A licence is exceeded | a licence for which more installations are found than licences are recorded, once when that happens. |
 | A computer is added | new computers, however they arrive (by hand, import, directory synchronization, agent). |
-| A schedule fails or is missed, the Active Directory synchronization, the database backup or the server update fails | the failure with its reason. |
+| A new device appears on the network | addresses the device scan finds for the first time. |
+| A deployment waits for approval | an AI assistant asks to deploy a package that is not approved yet. |
+| The HTTPS certificate of the server expires soon or cannot be loaded | at most once a day, from 14 days before it expires. |
+| A schedule fails or is missed, the Active Directory synchronization, the database backup, the server update or a plugin job fails | the failure with its reason. |
 
 Only changes are reported: what already applies when a rule is created is its starting point, and earlier deployments
 are not reported afterwards. Collections and the inventory are checked every five minutes, failures of services are
 reported within a minute. *Pause after a message* keeps a rule quiet for a while; what happens during the pause is
 not reported later. If no channel accepts a message (mail server down), nothing is lost:
 the rule finds the change again at the next check, and failures of services are retried for about ten minutes. A rule
-sends to all enabled channels or to the ones chosen. Links in messages use the address
-from *Settings → Agents* (the address under which the server is reached).
+sends to all enabled channels or to the ones chosen. Links in messages use the HTTPS address of the server, or the
+address from *Settings → Agents* when HTTPS is not set up.
 
 The server needs an outbound connection to the mail server or the webhook service. Webhooks use the proxy from the
 system settings of the service account; mail is sent directly.

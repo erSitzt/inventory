@@ -17,6 +17,13 @@ public sealed class MailKitSender : IMailSender
         try
         {
             var builder = new BodyBuilder { TextBody = message.Body };
+            if (message.HtmlBody is not null)
+            {
+                // Text und HTML als Alternativen; Bilder hängen am HTML-Teil und erscheinen nicht als Anhang.
+                builder.HtmlBody = message.HtmlBody;
+                foreach (var image in message.InlineImages ?? [])
+                    builder.LinkedResources.Add(image.ContentId, image.Content, ContentType.Parse(image.ContentType)).ContentId = image.ContentId;
+            }
             if (message.Attachment is { } attachment)
                 builder.Attachments.Add(attachment.FileName, attachment.Content, ContentType.Parse(attachment.ContentType));
             var mail = new MimeMessage { Subject = message.Subject, Body = builder.ToMessageBody() };

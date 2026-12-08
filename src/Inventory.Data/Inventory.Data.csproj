@@ -21,4 +21,9 @@
     <InternalsVisibleTo Include="Inventory.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Das helle Logo der Kopfleiste, eingebettet in jede gestaltete E-Mail. -->
+    <EmbeddedResource Include="..\Inventory.Server\wwwroot\img\logo-dark.png" LogicalName="Inventory.Data.mail-logo.png" Link="Resources\mail-logo.png" />
+  </ItemGroup>
+
 </Project>

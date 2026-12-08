@@ -3,7 +3,7 @@ using Inventory.Data.Services;
 namespace Inventory.Server.Services;
 
 /// <summary>Takt für alles Zeitgesteuerte: fällige Zeitpläne, Nachholen von Offline-Rechnern, Heartbeat, AD-, vCenter- und XCP-ng-Abgleich, IP-Subnetze, Datensicherung.</summary>
-public sealed class SchedulerWorker(ScheduleService schedules, DeploymentService deployments, AdSyncService adSync, HypervisorSyncService hypervisors, IpAddressService ipAddresses, HeartbeatService heartbeat, BackupService backups, InventoryStore inventory, AuditService audit, SettingsService settings, UpdateService updates, CatalogService catalog, TrendService trends, AgentService agents, Inventory.Core.Abstractions.IAlertSink alertSink, ILogger<SchedulerWorker> logger) : BackgroundService
+public sealed class SchedulerWorker(ScheduleService schedules, DeploymentService deployments, AdSyncService adSync, HypervisorSyncService hypervisors, IpAddressService ipAddresses, HeartbeatService heartbeat, BackupService backups, InventoryStore inventory, AuditService audit, SettingsService settings, UpdateService updates, CatalogService catalog, TrendService trends, AgentService agents, Inventory.Core.Abstractions.IAlertSink alertSink, Microsoft.Extensions.Localization.IStringLocalizer<Inventory.Core.SharedResource> L, ILogger<SchedulerWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(5);
@@ -58,7 +58,7 @@ public sealed class SchedulerWorker(ScheduleService schedules, DeploymentService
                     if (DateTime.UtcNow - lastBackupAlert >= TimeSpan.FromHours(1))
                     {
                         lastBackupAlert = DateTime.UtcNow;
-                        alertSink.Raise(new(Inventory.Core.Model.AlertKind.BackupFailed, "Database backup failed", ex.Message, "settings"));
+                        alertSink.Raise(new(Inventory.Core.Model.AlertKind.BackupFailed, L["Database backup failed"], ex.Message, "settings"));
                     }
                 }
                 // Einmal täglich, zusammen mit der Sicherung: Verlauf auf die Aufbewahrungsfrist kürzen.

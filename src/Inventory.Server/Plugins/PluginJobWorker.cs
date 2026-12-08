@@ -9,7 +9,7 @@ namespace Inventory.Server.Plugins;
 /// Führt die regelmäßigen Aufträge der Plugins aus. Jeder Auftrag läuft für sich (nie zweimal gleichzeitig) und mit eigener
 /// Fehlerbehandlung; wann er zuletzt lief, steht in den Einstellungen und überdauert so einen Neustart.
 /// </summary>
-public sealed class PluginJobWorker(PluginInstances instances, PluginCatalog catalog, SettingsService settings, IAlertSink alerts, ILogger<PluginJobWorker> logger)
+public sealed class PluginJobWorker(PluginInstances instances, PluginCatalog catalog, SettingsService settings, IAlertSink alerts, Microsoft.Extensions.Localization.IStringLocalizer<Inventory.Core.SharedResource> L, ILogger<PluginJobWorker> logger)
     : BackgroundService
 {
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(30);
@@ -65,7 +65,7 @@ public sealed class PluginJobWorker(PluginInstances instances, PluginCatalog cat
         {
             logger.LogError(ex, "Plugin job {Plugin}/{Job} failed", owner.DisplayName, job.Name);
             status.LastError = ex.Message;
-            alerts.Raise(new AlertEvent(AlertKind.PluginFailed, $"Plugin job failed: {owner.DisplayName} / {job.Name}", ex.Message, "plugins"));
+            alerts.Raise(new AlertEvent(AlertKind.PluginFailed, L["Plugin job failed: {0} / {1}", owner.DisplayName, job.Name], ex.Message, "plugins"));
         }
         finally
         {

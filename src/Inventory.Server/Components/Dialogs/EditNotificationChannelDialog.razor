@@ -34,6 +34,11 @@
                 <MudTextField @bind-Value="_sender" Label="@L["Sender address"]" Variant="Variant.Outlined" Immediate="true" />
                 <MudTextField @bind-Value="_recipients" Label="@L["Recipients"]" Variant="Variant.Outlined" Lines="2" Sizing="InputSizing.Auto" MaxLines="12" Immediate="true"
                               HelperText="@L["Several addresses separated by comma or line break."]" />
+                <MudSelect T="MailFormat" @bind-Value="_mailFormat" Label="@L["Appearance"]" Variant="Variant.Outlined"
+                           HelperText="@L["Text only suits ticket systems and mail programs that do not show HTML."]">
+                    <MudSelectItem T="MailFormat" Value="MailFormat.Html">@L["Designed (HTML with text part)"]</MudSelectItem>
+                    <MudSelectItem T="MailFormat" Value="MailFormat.Text">@L["Text only"]</MudSelectItem>
+                </MudSelect>
             }
             else
             {
@@ -72,6 +77,7 @@
     private int? _credentialId;
     private string? _sender;
     private string? _recipients;
+    private MailFormat _mailFormat;
     private WebhookFormat _format;
     private string? _url;
     private string? _error;
@@ -84,7 +90,7 @@
             return;
         (_name, _kind, _enabled) = (Channel.Name, Channel.Kind, Channel.Enabled);
         (_host, _port, _security, _credentialId) = (Channel.SmtpHost, Channel.SmtpPort, Channel.SmtpSecurity, Channel.CredentialId);
-        (_sender, _recipients, _format) = (Channel.Sender, Channel.Recipients, Channel.WebhookFormat);
+        (_sender, _recipients, _format, _mailFormat) = (Channel.Sender, Channel.Recipients, Channel.WebhookFormat, Channel.MailFormat);
     }
 
     private void SetSecurity(SmtpSecurity security)
@@ -104,7 +110,7 @@
             var saved = await Notifications.SaveAsync(new NotificationChannel
             {
                 Id = Channel?.Id ?? 0, Name = _name, Kind = _kind, Enabled = _enabled, SmtpHost = _host, SmtpPort = _port, SmtpSecurity = _security,
-                CredentialId = _credentialId, Sender = _sender, Recipients = _recipients, WebhookFormat = _format,
+                CredentialId = _credentialId, Sender = _sender, Recipients = _recipients, WebhookFormat = _format, MailFormat = _mailFormat,
             }, _url);
             await Audit.LogAsync(Channel is null ? L["Notification channel created"] : L["Notification channel changed"],
                 $"{saved.Name} ({Display.Channel(saved)})" + (Channel is not null && !string.IsNullOrWhiteSpace(_url) ? ", " + L["address replaced"] : ""));

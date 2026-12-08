@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Inventory.Core;
 using Inventory.Core.Abstractions;
 using Inventory.Core.Model;
@@ -12,7 +11,7 @@ public sealed record NotificationResult(string Channel, string? Error);
 
 /// <summary>Verwaltet die Benachrichtigungskanäle und verschickt Nachrichten darüber.</summary>
 public sealed class NotificationService(IDbContextFactory<InventoryDbContext> dbFactory, ISecretProtector protector, CredentialService credentials,
-    IMailSender mail, IWebhookSender webhooks, TimeProvider time, IStringLocalizer<SharedResource>? localizer = null)
+    IMailSender mail, IWebhookSender webhooks, TimeProvider time, IStringLocalizer<SharedResource>? localizer = null, SettingsService? settings = null)
 {
     private readonly IStringLocalizer<SharedResource> L = localizer ?? PassthroughLocalizer.Instance;
 
@@ -58,6 +57,7 @@ public sealed class NotificationService(IDbContextFactory<InventoryDbContext> db
             channel.CredentialId = input.CredentialId;
             channel.Sender = input.Sender!.Trim();
             channel.Recipients = string.Join(", ", recipients);
+            channel.MailFormat = input.MailFormat;
         }
         else
         {
@@ -84,7 +84,8 @@ public sealed class NotificationService(IDbContextFactory<InventoryDbContext> db
     /// <summary>Schickt eine Probenachricht an genau diesen Kanal, auch wenn er abgeschaltet ist.</summary>
     public async Task<NotificationResult> TestAsync(int id, CancellationToken ct = default) =>
         (await SendCoreAsync(new Notification(L["Test message from Inventory"],
-            L["If you can read this, the channel works. Inventory uses it to report events you choose."]), [id], includeDisabled: true, ct)).Single();
+            L["If you can read this, the channel works. Inventory uses it to report events you choose."], NotificationSeverity.Info,
+            settings is null ? null : await settings.GetLinkBaseAsync(ct) is { } baseUrl ? $"{baseUrl}/notifications" : null), [id], includeDisabled: true, ct)).Single();
 
     /// <summary>
     /// Verschickt an die genannten Kanäle (null = alle eingeschalteten). Wirft nie wegen eines Zustellfehlers: das Ergebnis
@@ -108,6 +109,7 @@ public sealed class NotificationService(IDbContextFactory<InventoryDbContext> db
 
         var results = new List<NotificationResult>();
         MailAttachment? built = null;
+        MailHtml? html = null;
         foreach (var channel in channels)
         {
             string? error = null;
@@ -116,12 +118,16 @@ public sealed class NotificationService(IDbContextFactory<InventoryDbContext> db
                 if (channel.Kind == NotificationKind.Email)
                 {
                     var login = channel.CredentialId is null ? null : await credentials.GetAsync(channel.CredentialId, ct);
+                    if (channel.MailFormat == MailFormat.Html)
+                        html ??= NotificationFormat.MailHtml(notification, TimeZoneInfo.ConvertTime(time.GetUtcNow(), time.LocalTimeZone).ToString("g"), await BrandingAsync(ct), L);
+                    var useHtml = channel.MailFormat == MailFormat.Html ? html : null;
                     await mail.SendAsync(new MailServer(channel.SmtpHost!, channel.SmtpPort, channel.SmtpSecurity, login),
-                        new MailMessage(channel.Sender!, NotificationChannel.ParseRecipients(channel.Recipients), Subject(notification), Body(notification), attachment is null ? null : built ??= attachment()), ct);
+                        new MailMessage(channel.Sender!, NotificationChannel.ParseRecipients(channel.Recipients), NotificationFormat.Subject(notification), NotificationFormat.MailText(notification, L), attachment is null ? null : built ??= attachment(),
+                            useHtml?.Html, useHtml?.Images), ct);
                 }
                 else
                 {
-                    await webhooks.PostAsync(protector.Unprotect(channel.ProtectedUrl!), Payload(channel.WebhookFormat, notification, time.GetUtcNow().UtcDateTime), ct);
+                    await webhooks.PostAsync(protector.Unprotect(channel.ProtectedUrl!), NotificationFormat.Payload(channel.WebhookFormat, notification, time.GetUtcNow().UtcDateTime, L), ct);
                 }
             }
             catch (RemoteException ex)
@@ -150,74 +156,27 @@ public sealed class NotificationService(IDbContextFactory<InventoryDbContext> db
         return at > 0 && at == value.LastIndexOf('@') && at < value.Length - 1;
     }
 
-    internal static string Subject(Notification notification) => notification.Severity switch
-    {
-        NotificationSeverity.Error => "[Inventory] ✖ ",
-        NotificationSeverity.Warning => "[Inventory] ⚠ ",
-        _ => "[Inventory] ",
-    } + OneLine(notification.Title);
+    internal static string Subject(Notification notification) => NotificationFormat.Subject(notification);
 
-    internal static string Body(Notification notification) =>
-        notification.Text.ReplaceLineEndings("\r\n") + (notification.Link is null ? "" : "\r\n\r\n" + notification.Link);
-
-    /// <summary>Betreffzeilen und Überschriften dürfen keinen Zeilenumbruch tragen (sonst ließen sich Kopfzeilen einschleusen).</summary>
-    private static string OneLine(string text) => string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    internal static string Body(Notification notification) => NotificationFormat.MailText(notification, PassthroughLocalizer.Instance);
 
     /// <summary>Die Nachricht in der Form, die der Dienst hinter dem Webhook erwartet.</summary>
-    internal static string Payload(WebhookFormat format, Notification notification, DateTime timeUtc)
-    {
-        var title = OneLine(notification.Title);
-        object payload = format switch
-        {
-            WebhookFormat.Teams => new
-            {
-                type = "message",
-                attachments = new[]
-                {
-                    new
-                    {
-                        contentType = "application/vnd.microsoft.card.adaptive",
-                        content = new Dictionary<string, object>
-                        {
-                            ["$schema"] = "http://adaptivecards.io/schemas/adaptive-card.json",
-                            ["type"] = "AdaptiveCard",
-                            ["version"] = "1.4",
-                            ["body"] = new object[]
-                            {
-                                new { type = "TextBlock", text = title, weight = "Bolder", size = "Medium", wrap = true, color = notification.Severity switch
-                                {
-                                    NotificationSeverity.Error => "Attention",
-                                    NotificationSeverity.Warning => "Warning",
-                                    _ => "Default",
-                                } },
-                                new { type = "TextBlock", text = notification.Text, wrap = true },
-                            },
-                            ["actions"] = notification.Link is null ? [] : new object[] { new Dictionary<string, object> { ["type"] = "Action.OpenUrl", ["title"] = "Inventory", ["url"] = notification.Link } },
-                        },
-                    },
-                },
-            },
-            WebhookFormat.Slack => new
-            {
-                text = title,
-                blocks = new object[]
-                {
-                    new { type = "header", text = new { type = "plain_text", text = title.Length <= 150 ? title : title[..150] } },
-                    new { type = "section", text = new { type = "mrkdwn", text = SlackEscape(notification.Text) + (notification.Link is null ? "" : $"\n<{notification.Link}|Inventory>") } },
-                },
-            },
-            _ => new
-            {
-                source = "Inventory",
-                title,
-                text = notification.Text,
-                severity = notification.Severity.ToString().ToLowerInvariant(),
-                link = notification.Link,
-                timeUtc = timeUtc.ToString("O"),
-            },
-        };
-        return JsonSerializer.Serialize(payload);
-    }
+    internal static string Payload(WebhookFormat format, Notification notification, DateTime timeUtc) =>
+        NotificationFormat.Payload(format, notification, timeUtc, PassthroughLocalizer.Instance);
 
-    private static string SlackEscape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+    /// <summary>Firmenlogo und -name aus den Einstellungen der Berichte; ein Logo, das weder PNG noch JPEG ist, fällt weg.</summary>
+    private async Task<MailBranding?> BrandingAsync(CancellationToken ct)
+    {
+        if (settings is null)
+            return null;
+        var organization = (await settings.GetReportBrandingAsync(ct)).Organization;
+        var logo = await settings.GetReportLogoAsync(ct);
+        var type = logo switch
+        {
+            [0x89, 0x50, 0x4E, 0x47, ..] => "image/png",
+            [0xFF, 0xD8, ..] => "image/jpeg",
+            _ => null,
+        };
+        return new MailBranding(organization, type is null ? null : logo, type);
+    }
 }

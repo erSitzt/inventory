@@ -1898,6 +1898,9 @@
   <data name="Data imported" xml:space="preserve">
     <value>Daten importiert</value>
   </data>
+  <data name="Database backup failed" xml:space="preserve">
+    <value>Datenbanksicherung fehlgeschlagen</value>
+  </data>
   <data name="Database, keys, package files and daily backups (subfolder backups, 14 copies of database and keys). Package files are not part of the backup – include the folder in the backup of the server if you need them. Configurable via Inventory:DataDirectory." xml:space="preserve">
     <value>Datenbank, Schlüssel, Paketdateien und tägliche Sicherungen (Unterordner backups, 14 Stände von Datenbank und Schlüsseln). Paketdateien sind nicht Teil der Sicherung – wer sie braucht, nimmt den Ordner in die Sicherung des Servers auf. Einstellbar über Inventory:DataDirectory.</value>
   </data>
@@ -2176,6 +2179,9 @@
   </data>
   <data name="Description" xml:space="preserve">
     <value>Beschreibung</value>
+  </data>
+  <data name="Designed (HTML with text part)" xml:space="preserve">
+    <value>Gestaltet (HTML mit Textteil)</value>
   </data>
   <data name="Desktop" xml:space="preserve">
     <value>Desktop</value>
@@ -4406,15 +4412,6 @@
   <data name="New API token" xml:space="preserve">
     <value>Neues API-Token</value>
   </data>
-  <data name="New computers: {0}" xml:space="preserve">
-    <value>Neue Rechner: {0}</value>
-  </data>
-  <data name="New devices on the network: {0}" xml:space="preserve">
-    <value>Neue Geräte im Netz: {0}</value>
-  </data>
-  <data name='New members of the collection "{0}": {1}' xml:space="preserve">
-    <value>Neue Mitglieder der Sammlung „{0}“: {1}</value>
-  </data>
   <data name="New log source" xml:space="preserve">
     <value>Neue Protokollquelle</value>
   </data>
@@ -5147,6 +5144,9 @@
   <data name="open for one week" xml:space="preserve">
     <value>eine Woche offen</value>
   </data>
+  <data name="Open in Inventory" xml:space="preserve">
+    <value>In Inventory öffnen</value>
+  </data>
   <data name="Open in the computer list" xml:space="preserve">
     <value>In der Rechnerliste öffnen</value>
   </data>
@@ -5605,6 +5605,9 @@
   </data>
   <data name="Plugin actions" xml:space="preserve">
     <value>Plugin-Aktionen</value>
+  </data>
+  <data name="Plugin job failed: {0} / {1}" xml:space="preserve">
+    <value>Plugin-Auftrag fehlgeschlagen: {0} / {1}</value>
   </data>
   <data name="Plugin switched off" xml:space="preserve">
     <value>Plugin ausgeschaltet</value>
@@ -6296,6 +6299,9 @@
   <data name="Reset to the standard" xml:space="preserve">
     <value>Auf Standard zurücksetzen</value>
   </data>
+  <data name="Resolved" xml:space="preserve">
+    <value>Behoben</value>
+  </data>
   <data name="Resource group" xml:space="preserve">
     <value>Ressourcengruppe</value>
   </data>
@@ -6406,6 +6412,9 @@
   </data>
   <data name="RPC server unreachable – the target computer's Service Control Manager does not respond (check firewall)" xml:space="preserve">
     <value>RPC-Server nicht erreichbar – der Dienststeuerungs-Manager des Zielrechners antwortet nicht (Firewall prüfen)</value>
+  </data>
+  <data name="Rule &quot;{0}&quot;" xml:space="preserve">
+    <value>Regel „{0}“</value>
   </data>
   <data name="Rule {0} not found" xml:space="preserve">
     <value>Regel {0} nicht gefunden</value>
@@ -6826,6 +6835,12 @@
   </data>
   <data name='Separated by commas, e.g. "Kiosk, Loan device"' xml:space="preserve">
     <value>Durch Komma getrennt, z. B. „Kiosk, Leihgerät“</value>
+  </data>
+  <data name="Sent by Inventory" xml:space="preserve">
+    <value>Gesendet von Inventory</value>
+  </data>
+  <data name="Sent by Inventory for {0}" xml:space="preserve">
+    <value>Gesendet von Inventory für {0}</value>
   </data>
   <data name="Serial number" xml:space="preserve">
     <value>Seriennummer</value>
@@ -7532,6 +7547,12 @@
   <data name="Text in the message" xml:space="preserve">
     <value>Text in der Meldung</value>
   </data>
+  <data name="Text only" xml:space="preserve">
+    <value>Nur Text</value>
+  </data>
+  <data name="Text only suits ticket systems and mail programs that do not show HTML." xml:space="preserve">
+    <value>„Nur Text“ passt für Ticketsysteme und Mailprogramme, die kein HTML anzeigen.</value>
+  </data>
   <data name="Text, or a regular expression with &quot;Regex&quot; (| for &quot;or&quot;)" xml:space="preserve">
     <value>Text, oder ein regulärer Ausdruck mit „Regex“ (| für „oder“)</value>
   </data>
@@ -7708,6 +7729,9 @@
   </data>
   <data name='The deployment of "{0}" has finished; {1} of {2} computers failed.' xml:space="preserve">
     <value>Die Verteilung von „{0}“ ist abgeschlossen; {1} von {2} Rechnern sind fehlgeschlagen.</value>
+  </data>
+  <data name="The device scan found these addresses for the first time." xml:space="preserve">
+    <value>Der Gerätescan hat diese Adressen zum ersten Mal gefunden.</value>
   </data>
   <data name="The device scan traces the path from the server into every subnet; the hops connect routers with each other and show where the server sits." xml:space="preserve">
     <value>Der Gerätescan verfolgt den Weg vom Server in jedes Subnetz; die Hops verbinden Router untereinander und zeigen, wo der Server steht.</value>
@@ -8129,8 +8153,14 @@
   <data name="These are the default credentials. Make other credentials the default first." xml:space="preserve">
     <value>Das sind die Standard-Zugangsdaten. Zuerst andere Zugangsdaten zum Standard machen.</value>
   </data>
+  <data name="These computers are new in the collection &quot;{0}&quot;." xml:space="preserve">
+    <value>Diese Rechner sind neu in der Sammlung „{0}“.</value>
+  </data>
   <data name="These computers are virtual machines, but neither a Hyper-V host nor the vCenter or XCP-ng lists them. The licence calculation cannot place them on a host." xml:space="preserve">
     <value>Diese Rechner sind virtuelle Maschinen, aber weder ein Hyper-V-Host noch das vCenter oder XCP-ng führt sie. Die Lizenzberechnung kann sie keinem Host zuordnen.</value>
+  </data>
+  <data name="These computers were added to the inventory." xml:space="preserve">
+    <value>Diese Rechner sind neu im Inventar.</value>
   </data>
   <data name="These entries are not part of the base selection and come unchanged from the winget manifests. The checksum secures the download, but only a test shows whether the silent parameters are right – try it on a single computer before deploying." xml:space="preserve">
     <value>Diese Einträge gehören nicht zur Grundauswahl und stammen unverändert aus den winget-Manifesten. Die Prüfsumme sichert den Download, aber ob die Silent-Parameter stimmen, zeigt erst ein Test – vor dem Verteilen an einem einzelnen Rechner ausprobieren.</value>
@@ -8650,6 +8680,9 @@
   </data>
   <data name="View everything; scan, deploy existing packages, cancel and retry deployments, remote access." xml:space="preserve">
     <value>Alles ansehen; scannen, vorhandene Pakete verteilen, Deployments abbrechen und wiederholen, Fernzugriff.</value>
+  </data>
+  <data name="View rule" xml:space="preserve">
+    <value>Regel ansehen</value>
   </data>
   <data name="Viewer" xml:space="preserve">
     <value>Betrachter</value>
