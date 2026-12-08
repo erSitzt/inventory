@@ -47,11 +47,77 @@ namespace Inventory.Data.Migrations
                     b.ToTable("CollectionMembers");
                 });
 
+            modelBuilder.Entity("Inventory.Core.Model.AlertProblem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ComputerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("DataUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Detail")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LastSeenUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("NotifiedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("OpenedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("RemindedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ResolvedNotifiedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ResolvedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("RuleId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("UsedPercent")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Value")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComputerId");
+
+                    b.HasIndex("RuleId", "ResolvedUtc");
+
+                    b.ToTable("AlertProblems");
+                });
+
             modelBuilder.Entity("Inventory.Core.Model.AlertRule", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Check")
+                        .HasColumnType("TEXT");
 
                     b.Property<int?>("CollectionId")
                         .HasColumnType("INTEGER");
@@ -82,6 +148,15 @@ namespace Inventory.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT")
                         .UseCollation("NOCASE");
+
+                    b.Property<int>("ReminderHours")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("ReportExisting")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("SendResolved")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("State")
                         .HasColumnType("TEXT");
@@ -2788,6 +2863,24 @@ namespace Inventory.Data.Migrations
                         .HasForeignKey("MembersId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.AlertProblem", b =>
+                {
+                    b.HasOne("Inventory.Core.Model.Computer", "Computer")
+                        .WithMany()
+                        .HasForeignKey("ComputerId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Inventory.Core.Model.AlertRule", "Rule")
+                        .WithMany()
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Computer");
+
+                    b.Navigation("Rule");
                 });
 
             modelBuilder.Entity("Inventory.Core.Model.AlertRule", b =>

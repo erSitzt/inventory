@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Inventory.Tests;
 
-public class AlertTests
+public partial class AlertTests
 {
     private sealed class Rig : IDisposable
     {

@@ -152,6 +152,7 @@ public static class HelpTopics
             [
                 L["Add a channel first and send a test; then add alert rules that use it."],
                 L["Alert rules report changes only – what already applies when a rule is created is the starting point."],
+                L["Checks look at every computer and list what they find under Open problems; each problem is reported once, and again when it is resolved."],
             ], L["alerts-and-notification-channels"]),
             ("tokens", _) => new(L["API tokens"], L["Keys for scripts and other systems that use the REST API."],
             [

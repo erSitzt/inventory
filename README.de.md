@@ -501,7 +501,11 @@ eine Karte mit demselben Inhalt. **Alarmregeln** schicken eine Nachricht, wenn e
 Sammlung oder die Scan-Fehler eine Anzahl erreichen, eine Verteilung mit Fehlern endet, ein Rechner oder Netzwerkgerät
 hinzukommt, eine Lizenz überschritten ist, eine Verteilung auf Freigabe wartet, das HTTPS-Zertifikat abläuft oder ein
 Zeitplan, der Verzeichnisabgleich, die Sicherung, die Server-Aktualisierung oder ein Plugin-Auftrag fehlschlägt – mit
-Pause je Regel und Wahl der Kanäle ([Details](#benachrichtigungen)).
+Pause je Regel und Wahl der Kanäle. **Prüfungen** sehen sich jeden Rechner an – Laufwerk fast voll, Datenträger meldet
+Fehler, Virenschutz oder Firewall aus, Systemlaufwerk unverschlüsselt, Updates oder Neustart seit Tagen ausstehend,
+länger nicht gesehen oder nicht gescannt, Akku verschlissen, Garantie läuft ab –, melden jedes Problem einmal, erinnern
+auf Wunsch daran und melden, wenn es behoben ist; der Reiter *Offene Probleme* zeigt, was sie gerade finden
+([Details](#benachrichtigungen)).
 
 ### Lizenzzählung
 
@@ -1327,7 +1331,7 @@ Unter *Benachrichtigungen* richten Administratoren die Kanäle ein, über die de
 | Kanal | Einstellungen |
 |---|---|
 | E-Mail | Mailserver und Port, Verschlüsselung (STARTTLS auf 587, SSL/TLS auf 465 oder keine für ein Relay im eigenen Netz auf 25), auf Wunsch Anmeldung mit gespeicherten Zugangsdaten, Absenderadresse und Empfänger (mehrere, durch Komma oder Zeilenumbruch getrennt). *Aussehen*: *gestaltet* (HTML mit Textteil für Programme ohne HTML: Kopfleiste mit Logo und Dringlichkeit, betroffene Rechner als Tabelle mit Links, Knöpfe zu Inventory und zur Regel) oder *nur Text*. Als Logo dient das Firmenlogo aus *Einstellungen → Berichte*, sonst das von Inventory; es reist in der Nachricht mit, Mailprogramme zeigen es also ohne Nachladen. Der Betreff beginnt mit `[Inventory]` und dem Namen der Alarmregel. |
-| Webhook | Adresse und Format: *Microsoft Teams* (eine Adaptive Card für einen per Teams-Workflow angelegten Webhook: farbiger Kopf, Angaben, eine Zeile je betroffenem Rechner – bis zu zehn, danach die Anzahl – und Knöpfe; ohne Bilder, weil Teams sie aus der Cloud lädt und einen internen Server nicht erreicht), *Slack* (Blöcke, auch von kompatiblen Diensten verstanden) oder *Allgemein* – ein JSON-Objekt `{"source":"Inventory","title":…,"text":…,"severity":"info"\|"warning"\|"error","link":…,"timeUtc":…,"rule":…,"facts":[{"label","value"}],"items":[{"name","link","detail","value","level"}],"more":…,"note":…}`; `title` trägt wie bisher den Regelnamen vorn. |
+| Webhook | Adresse und Format: *Microsoft Teams* (eine Adaptive Card für einen per Teams-Workflow angelegten Webhook: farbiger Kopf, Angaben, eine Zeile je betroffenem Rechner – bis zu zehn, danach die Anzahl – und Knöpfe; ohne Bilder, weil Teams sie aus der Cloud lädt und einen internen Server nicht erreicht), *Slack* (Blöcke, auch von kompatiblen Diensten verstanden) oder *Allgemein* – ein JSON-Objekt `{"source":"Inventory","title":…,"text":…,"severity":"info"\|"warning"\|"error"\|"resolved","link":…,"timeUtc":…,"rule":…,"facts":[{"label","value"}],"items":[{"name","link","detail","value","level"}],"more":…,"note":…}`; `title` trägt wie bisher den Regelnamen vorn. |
 
 Eine Webhook-Adresse enthält meist das Geheimnis, das das Schreiben erlaubt; sie wird deshalb wie Passwörter
 verschlüsselt gespeichert und nie wieder angezeigt, und Fehlermeldungen wiederholen sie nicht. *Test senden* schickt
@@ -1347,13 +1351,43 @@ eine Probenachricht über einen Kanal, auch über einen abgeschalteten. Je Kanal
 | Das HTTPS-Zertifikat des Servers läuft bald ab oder lässt sich nicht laden | höchstens einmal am Tag, ab 14 Tagen vor Ablauf. |
 | Ein Zeitplan schlägt fehl oder wird verpasst, der Active-Directory-Abgleich, die Datenbanksicherung, die Server-Aktualisierung oder ein Plugin-Auftrag schlägt fehl | den Fehler mit seinem Grund. |
 
-Gemeldet werden nur Veränderungen: was beim Anlegen einer Regel schon zutrifft, ist ihr Ausgangsstand, und frühere
+Außer bei Prüfungen (unten) werden nur Veränderungen gemeldet: was beim Anlegen einer Regel schon zutrifft, ist ihr Ausgangsstand, und frühere
 Verteilungen werden nicht nachgemeldet. Sammlungen und Bestand werden alle fünf Minuten geprüft, Fehler von Diensten
 binnen einer Minute gemeldet. *Pause nach einer Nachricht* hält eine Regel eine Weile still; was in der Pause
 geschieht, wird nicht nachgereicht. Nimmt kein Kanal eine Nachricht an (Mailserver nicht erreichbar), geht nichts
 verloren: die Regel findet die Veränderung bei der nächsten Prüfung wieder, und Fehler von Diensten werden etwa zehn
 Minuten lang erneut versucht. Eine Regel schickt an alle eingeschalteten Kanäle oder an die gewählten. Links in
 Nachrichten verwenden die HTTPS-Adresse des Servers, ohne HTTPS die Adresse aus *Einstellungen → Agenten*.
+
+**Prüfungen** sind Alarmregeln, die sich jeden Rechner ansehen und das Gefundene als offene Probleme führen:
+
+| Prüfung | Findet | Vorgabe |
+|---|---|---|
+| Ein Laufwerk ist fast voll | feste Laufwerke mit weniger freiem Platz als beide Grenzen; so wird ein großes Laufwerk mit wenig Prozent, aber reichlich Platz nicht gemeldet. Auf Wunsch nur das Systemlaufwerk (C:, beim Mac /). Rot unter der Hälfte der Prozent oder einem Viertel der Gigabyte. | 10 % und 20 GB |
+| Ein Datenträger meldet einen Fehler | physische Datenträger, die das System als *Warnung* oder *Fehlerhaft* meldet. | – |
+| Virenschutz ist aus oder veraltet | kein aktiver Echtzeitschutz (weder Defender noch ein anderes registriertes Produkt) oder veraltete Definitionen. | – |
+| Die Firewall ist aus | ein Profil der Windows-Firewall (Domäne, privat, öffentlich) oder die Mac-Firewall ausgeschaltet. | – |
+| Das Systemlaufwerk ist nicht verschlüsselt | BitLocker bzw. FileVault auf dem Systemlaufwerk aus. | – |
+| Sicherheitsupdates stehen zu lange aus | Sicherheitsupdates warten, und seit den angegebenen Tagen wurde nichts installiert. | 14 Tage |
+| Ein Neustart steht zu lange aus | ein Neustart ist nötig, um Updates abzuschließen, und der Rechner läuft seit den angegebenen Tagen. | 7 Tage |
+| Ein Rechner wurde länger nicht gesehen | seit den angegebenen Tagen weder an der Domäne angemeldet noch vom Inventory gesehen. | 14 Tage |
+| Der letzte Scan ist zu alt | seit den angegebenen Tagen kein Scan, oder nie gescannt. | 7 Tage |
+| Ein Akku ist verschlissen | Akkukapazität unter dem angegebenen Anteil der ursprünglichen. | 60 % |
+| Eine Garantie läuft bald ab | die Garantie endet innerhalb der angegebenen Tage oder ist abgelaufen. | 30 Tage |
+
+Eine Prüfung gilt für alle Rechner oder für die Mitglieder einer Sammlung. Jedes Problem wird einmal gemeldet – mehrere
+in einer Nachricht, eine Zeile je Laufwerk bzw. Rechner – und bleibt offen, bis die Prüfung es nicht mehr findet; dann
+meldet die Regel es als behoben, wenn das nicht abgeschaltet ist. Eine Erinnerung an noch offene Probleme kann täglich
+oder wöchentlich kommen. Beim Start meldet eine Regel die schon bestehenden Probleme oder nimmt sie als Ausgangsstand.
+Verlässt ein Rechner die Sammlung, wird er gelöscht oder ändern sich Auslöser oder Grenzen der Regel, schließen seine
+Probleme ohne Nachricht; Probleme, die nie zugestellt wurden, ebenso. Der Reiter *Offene Probleme* listet, was die
+Prüfungen gerade finden, nach Regel filterbar; quittieren muss man nichts. Beim Bearbeiten zeigt der Dialog, was die
+Prüfung jetzt finden würde, und *Vorschau senden* schickt diese Nachricht mit echten Daten an die gewählten Kanäle.
+
+Prüfungen lesen, was der letzte Scan geliefert hat; sie beobachten die Rechner nicht selbst. Ein volllaufendes
+Laufwerk fällt nach dem nächsten Scan des Rechners auf, ein Scan-Zeitplan (etwa täglich) hält die Prüfungen also
+aussagekräftig. Nachrichten nennen das Alter der Daten, und die Vorschau weist auf Rechner hin, die seit einer Woche
+nicht gescannt wurden.
 
 Der Server braucht eine ausgehende Verbindung zum Mailserver bzw. zum Webhook-Dienst. Webhooks nutzen den Proxy aus
 den Systemeinstellungen des Dienstkontos; E-Mail geht direkt.

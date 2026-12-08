@@ -82,7 +82,35 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         Inventory.Core.Model.AlertKind.PluginFailed => T("A plugin job fails"),
         Inventory.Core.Model.AlertKind.ApprovalRequested => T("A deployment waits for approval"),
         Inventory.Core.Model.AlertKind.ServerCertificate => T("The HTTPS certificate of the server expires soon or cannot be loaded"),
+        Inventory.Core.Model.AlertKind.DiskFull => T("A drive is almost full"),
+        Inventory.Core.Model.AlertKind.DiskHealth => T("A disk reports a health problem"),
+        Inventory.Core.Model.AlertKind.AntivirusProblem => T("Antivirus protection is off or outdated"),
+        Inventory.Core.Model.AlertKind.FirewallOff => T("The firewall is off"),
+        Inventory.Core.Model.AlertKind.EncryptionOff => T("The system drive is not encrypted"),
+        Inventory.Core.Model.AlertKind.SecurityUpdatesPending => T("Security updates are pending too long"),
+        Inventory.Core.Model.AlertKind.RebootPending => T("A restart is pending too long"),
+        Inventory.Core.Model.AlertKind.NotSeen => T("A computer has not been seen for a while"),
+        Inventory.Core.Model.AlertKind.ScanOutdated => T("The last scan is too old"),
+        Inventory.Core.Model.AlertKind.BatteryWorn => T("A battery is worn"),
+        Inventory.Core.Model.AlertKind.WarrantyEnding => T("A warranty ends soon"),
         _ => kind.ToString(),
+    };
+
+    /// <summary>Kurzname des Problems einer Prüfung, wie in den Nachrichten.</summary>
+    public string AlertProblem(AlertKind kind) => kind switch
+    {
+        Inventory.Core.Model.AlertKind.DiskFull => T("Disk almost full"),
+        Inventory.Core.Model.AlertKind.DiskHealth => T("Disk reports a problem"),
+        Inventory.Core.Model.AlertKind.AntivirusProblem => T("Antivirus problem"),
+        Inventory.Core.Model.AlertKind.FirewallOff => T("Firewall off"),
+        Inventory.Core.Model.AlertKind.EncryptionOff => T("System drive not encrypted"),
+        Inventory.Core.Model.AlertKind.SecurityUpdatesPending => T("Security updates pending"),
+        Inventory.Core.Model.AlertKind.RebootPending => T("Restart pending"),
+        Inventory.Core.Model.AlertKind.NotSeen => T("Not seen for a while"),
+        Inventory.Core.Model.AlertKind.ScanOutdated => T("Scan outdated"),
+        Inventory.Core.Model.AlertKind.BatteryWorn => T("Battery worn"),
+        Inventory.Core.Model.AlertKind.WarrantyEnding => T("Warranty ending"),
+        _ => AlertKind(kind),
     };
 
     public string DeviceKind(DeviceKind kind) => kind switch
@@ -201,6 +229,20 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
             text += $": {rule.Collection?.Name ?? "–"}";
         if (AlertRule.NeedsThreshold(rule.Kind))
             text += $" (≥ {rule.Threshold})";
+        if (AlertRule.IsCheck(rule.Kind) && rule.Check is { } check)
+        {
+            var limits = rule.Kind switch
+            {
+                Inventory.Core.Model.AlertKind.DiskFull => string.Join(T(" and "), new[] { check.Percent > 0 ? $"< {check.Percent} %" : null, check.Gigabytes > 0 ? $"< {check.Gigabytes} GB" : null }
+                    .OfType<string>()) + (check.SystemDriveOnly ? $", {T("system drive")}" : ""),
+                Inventory.Core.Model.AlertKind.BatteryWorn => $"< {check.Percent} %",
+                _ when AlertRule.UsesDays(rule.Kind) => T("{0} days", check.Days),
+                _ => null,
+            };
+            if (limits is not null)
+                text += $" ({limits})";
+            text += $" · {(check.InCollection ? rule.Collection?.Name ?? "–" : T("All computers"))}";
+        }
         return text;
     }
 

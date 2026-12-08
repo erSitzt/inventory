@@ -7,18 +7,20 @@
 @inject Auditor Audit
 @inject Display Display
 @inject IStringLocalizer<SharedResource> L
+@inject NavigationManager Navigation
 
 <PageTitle>@L["Notifications"] – Inventory</PageTitle>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-4">
-    <MudText Typo="Typo.h5">@L["Notifications"]</MudText>
-    <MudSpacer />
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditAsync(null))">@L["Add"]</MudButton>
-</MudStack>
+<MudText Typo="Typo.h5" Class="mb-4">@L["Notifications"]</MudText>
 
-<MudText Typo="Typo.body2" Class="mb-4">
+<MudTabs @ref="_tabs" Outlined="true" Border="true" TabPanelsClass="pt-4" ApplyEffectsToContainer="true" ActivePanelIndexChanged="@(i => TabState.Changed(i))">
+<MudTabPanel ID="@("channels")" Text="@L["Channels"]">
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-4">
+<MudText Typo="Typo.body2" Style="flex: 1 1 400px">
     @L["Channels through which the server sends messages: e-mail to a list of recipients, or a webhook (Microsoft Teams, Slack, or any service that accepts JSON). Webhook addresses are stored encrypted and never shown again."]
 </MudText>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditAsync(null))">@L["Add"]</MudButton>
+</MudStack>
 
 <MudDataGrid T="NotificationChannel" Items="_channels" Dense="true" Hover="true" SortMode="SortMode.None">
     <Columns>
@@ -59,16 +61,16 @@
         <MudText Class="pa-4">@L["No channels set up yet."]</MudText>
     </NoRecordsContent>
 </MudDataGrid>
+</MudTabPanel>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mt-8 mb-4">
-    <MudText Typo="Typo.h5">@L["Alert rules"]</MudText>
-    <MudSpacer />
+<MudTabPanel ID="@("rules")" Text="@L["Alert rules"]">
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-4">
+<MudText Typo="Typo.body2" Style="flex: 1 1 400px">
+    @L["A rule sends a message when something happens: a computer enters a collection, a deployment finishes with failures, a schedule or the directory synchronization fails. Dynamic collections are the rule language – \"computers without antivirus\" is a collection, and the rule reports who enters it. Only changes are reported; what already applies when a rule is created is the starting point."]
+    @L["Checks look at every computer: a drive almost full, the firewall off, a restart pending for days. They keep what they find as open problems and report when a problem is resolved."]
+</MudText>
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditRuleAsync(null))">@L["Add"]</MudButton>
 </MudStack>
-
-<MudText Typo="Typo.body2" Class="mb-4">
-    @L["A rule sends a message when something happens: a computer enters a collection, a deployment finishes with failures, a schedule or the directory synchronization fails. Dynamic collections are the rule language – \"computers without antivirus\" is a collection, and the rule reports who enters it. Only changes are reported; what already applies when a rule is created is the starting point."]
-</MudText>
 
 <MudDataGrid T="AlertRule" Items="_rules" Dense="true" Hover="true" SortMode="SortMode.None">
     <Columns>
@@ -85,9 +87,13 @@
                 {
                     <MudChip T="string" Size="Size.Small">@L["off"]</MudChip>
                 }
-                else if (AlertRule.NeedsCollection(context.Item.Kind) && context.Item.Collection is null)
+                else if (context.Item.CollectionMissing)
                 {
                     <MudChip T="string" Size="Size.Small" Color="Color.Warning">@L["Collection deleted"]</MudChip>
+                }
+                else if (_openCounts.TryGetValue(context.Item.Id, out var open) && open > 0)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" OnClick="@(() => ShowProblemsAsync(context.Item.Id))">@L["{0} open problems", open]</MudChip>
                 }
                 else if (context.Item.LastFiredUtc is not null)
                 {
@@ -108,17 +114,118 @@
         <MudText Class="pa-4">@L["No rules set up yet."]</MudText>
     </NoRecordsContent>
 </MudDataGrid>
+</MudTabPanel>
+
+<MudTabPanel ID="@("problems")" Text="@($"{L["Open problems"]} ({_problems.Count})")">
+<MudText Typo="Typo.body2" Class="mb-4">
+    @L["What the checks find right now. A problem stays here until the check no longer finds it, usually after the next scan of the computer; nothing needs to be acknowledged."]
+</MudText>
+<MudSelect T="int" Value="_ruleFilter" ValueChanged="RuleFilterChanged" Label="@L["Rule"]" Variant="Variant.Outlined" Dense="true" Class="mb-3" Style="max-width: 420px">
+    <MudSelectItem T="int" Value="0">@L["All checks"]</MudSelectItem>
+    @foreach (var rule in _rules.Where(r => AlertRule.IsCheck(r.Kind)))
+    {
+        <MudSelectItem T="int" Value="rule.Id">@rule.Name</MudSelectItem>
+    }
+</MudSelect>
+<MudDataGrid T="AlertProblem" Items="FilteredProblems" Dense="true" Hover="true" SortMode="SortMode.None" RowsPerPage="50">
+    <Columns>
+        <TemplateColumn Title="@L["Computer"]">
+            <CellTemplate>
+                <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                    <MudIcon Icon="@(context.Item.Level == NotificationSeverity.Error ? Icons.Material.Filled.Error : Icons.Material.Filled.Warning)" Size="Size.Small"
+                             Color="@(context.Item.Level == NotificationSeverity.Error ? Color.Error : Color.Warning)" />
+                    @if (context.Item.ComputerId is { } id)
+                    {
+                        <MudLink Href="@($"computers/{id}")" Typo="Typo.body2">@context.Item.Subject</MudLink>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.body2">@context.Item.Subject</MudText>
+                    }
+                </MudStack>
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn Title="@L["Problem"]">
+            <CellTemplate>@Display.AlertProblem(context.Item.Rule!.Kind)</CellTemplate>
+        </TemplateColumn>
+        <PropertyColumn Property="p => p.Detail" Title="@L["Detail"]" />
+        <PropertyColumn Property="p => p.Value" Title="@L["Value"]" />
+        <TemplateColumn Title="@L["Rule"]">
+            <CellTemplate>@context.Item.Rule!.Name</CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn Title="@L["Open since"]">
+            <CellTemplate>@Display.LocalTime(context.Item.OpenedUtc)</CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <NoRecordsContent>
+        <MudText Class="pa-4">@(_rules.Any(r => AlertRule.IsCheck(r.Kind)) ? L["No open problems."] : L["No check is set up yet. Add a rule with a check, for example \"A drive is almost full\"."])</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudDataGridPager T="AlertProblem" />
+    </PagerContent>
+</MudDataGrid>
+</MudTabPanel>
+</MudTabs>
 
 
 @code {
+    /// <summary>Der gezeigte Reiter ("rules", "problems"); steht in der Adresse, damit Links aus Nachrichten ihn öffnen.</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+    /// <summary>Offene Probleme nur dieser Regel; so verlinken die Nachrichten einer Prüfung.</summary>
+    [SupplyParameterFromQuery(Name = "rule")] public int? RuleFilter { get; set; }
+
     private List<NotificationChannel> _channels = [];
     private List<AlertRule> _rules = [];
+    private List<AlertProblem> _problems = [];
+    private Dictionary<int, int> _openCounts = [];
+    private int _ruleFilter;
     private int? _testing;
+
+    private MudTabs? _tabs;
+    private QueryState? _url;
+    private QueryState Url => _url ??= new(Navigation);
+    private UrlTabs? _tabState;
+    private UrlTabs TabState => _tabState ??= new(Url, "channels");
+
+    private IEnumerable<AlertProblem> FilteredProblems => _ruleFilter == 0 ? _problems : _problems.Where(p => p.RuleId == _ruleFilter);
 
     protected override async Task OnInitializedAsync()
     {
         _channels = await Channels.ListAsync();
+        await LoadRulesAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!Url.IsEcho())
+            _ruleFilter = RuleFilter ?? 0;
+        TabState.FromUrl(Tab);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        TabState.Tabs = _tabs;
+        await TabState.ApplyAsync();
+    }
+
+    private async Task LoadRulesAsync()
+    {
         _rules = await Alerts.ListAsync();
+        _problems = await Alerts.ListProblemsAsync();
+        _openCounts = await Alerts.OpenCountsAsync();
+    }
+
+    private void RuleFilterChanged(int ruleId)
+    {
+        _ruleFilter = ruleId;
+        Url.Replace(("rule", ruleId == 0 ? null : ruleId));
+    }
+
+    private async Task ShowProblemsAsync(int ruleId)
+    {
+        RuleFilterChanged(ruleId);
+        if (_tabs is not null)
+            await _tabs.ActivatePanelAsync("problems");
     }
 
     private async Task EditRuleAsync(AlertRule? rule)
@@ -127,7 +234,7 @@
         var dialog = await Dialogs.ShowAsync<EditAlertRuleDialog>(rule?.Name ?? L["Add rule"], parameters,
             new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
         if (await dialog.Result is { Canceled: false })
-            _rules = await Alerts.ListAsync();
+            await LoadRulesAsync();
     }
 
     private async Task DeleteRuleAsync(AlertRule rule)
@@ -138,7 +245,7 @@
             return;
         await Alerts.DeleteAsync(rule.Id);
         await Audit.LogAsync(L["Alert rule deleted"], rule.Name);
-        _rules = await Alerts.ListAsync();
+        await LoadRulesAsync();
     }
 
     private async Task EditAsync(NotificationChannel? channel)
@@ -177,6 +284,6 @@
         await Channels.DeleteAsync(channel.Id);
         await Audit.LogAsync(L["Notification channel deleted"], channel.Name);
         _channels = await Channels.ListAsync();
-        _rules = await Alerts.ListAsync();
+        await LoadRulesAsync();
     }
 }

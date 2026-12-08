@@ -50,6 +50,7 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<NotificationChannel> NotificationChannels => Set<NotificationChannel>();
     public DbSet<AlertRule> AlertRules => Set<AlertRule>();
+    public DbSet<AlertProblem> AlertProblems => Set<AlertProblem>();
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<DailySnapshot> DailySnapshots => Set<DailySnapshot>();
     public DbSet<SoftwareLicense> SoftwareLicenses => Set<SoftwareLicense>();
@@ -158,6 +159,18 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
             // Ohne ihre Sammlung kann die Regel nichts mehr prüfen; sie bleibt sichtbar und ruht.
             e.HasOne(r => r.Collection).WithMany().HasForeignKey(r => r.CollectionId).OnDelete(DeleteBehavior.SetNull);
             e.HasMany(r => r.Channels).WithMany().UsingEntity("AlertRuleChannels");
+            e.Property(r => r.Check).HasConversion(
+                check => check == null ? null : JsonSerializer.Serialize(check, JsonSerializerOptions.Default),
+                json => json == null ? null : JsonSerializer.Deserialize<AlertCheckSettings>(json, JsonSerializerOptions.Default));
+        });
+
+        modelBuilder.Entity<AlertProblem>(e =>
+        {
+            e.HasIndex(p => new { p.RuleId, p.ResolvedUtc });
+            e.HasOne(p => p.Rule).WithMany().HasForeignKey(p => p.RuleId).OnDelete(DeleteBehavior.Cascade);
+            // Ein gelöschter Rechner hat keine Probleme mehr; sie verschwinden still, ohne Entwarnung.
+            e.HasOne(p => p.Computer).WithMany().HasForeignKey(p => p.ComputerId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(p => p.Key).HasMaxLength(400);
         });
 
         modelBuilder.Entity<DailySnapshot>().HasIndex(s => s.Date).IsUnique();

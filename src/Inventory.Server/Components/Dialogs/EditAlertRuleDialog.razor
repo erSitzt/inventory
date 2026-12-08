@@ -4,17 +4,108 @@
 @inject Display Display
 @inject IStringLocalizer<SharedResource> L
 @inject Access Access
+@inject ISnackbar Snackbar
 
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="3">
             <MudTextField @bind-Value="_name" Label="@L["Name"]" Variant="Variant.Outlined" Required="true" AutoFocus="true" Immediate="true" />
-            <MudSelect T="AlertKind" @bind-Value="_kind" Label="@L["Trigger"]" Variant="Variant.Outlined">
-                @foreach (var kind in Enum.GetValues<AlertKind>())
+            <MudSelect T="AlertKind" Value="_kind" ValueChanged="KindChangedAsync" Label="@L["Trigger"]" Variant="Variant.Outlined">
+                @foreach (var (group, kinds) in Groups)
                 {
-                    <MudSelectItem T="AlertKind" Value="kind">@Display.AlertKind(kind)</MudSelectItem>
+                    <MudListSubheader Class="mud-text-secondary pb-0">@group</MudListSubheader>
+                    @foreach (var kind in kinds)
+                    {
+                        <MudSelectItem T="AlertKind" Value="kind">@Display.AlertKind(kind)</MudSelectItem>
+                    }
                 }
             </MudSelect>
+            @if (IsCheck)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    @L["Checks read what the last scan delivered. Each problem is reported once and stays open until the check no longer finds it."]
+                </MudText>
+                <MudSelect T="int" Value="_scope" ValueChanged="ScopeChangedAsync" Label="@L["Applies to"]" Variant="Variant.Outlined">
+                    <MudSelectItem T="int" Value="0">@L["All computers"]</MudSelectItem>
+                    @foreach (var collection in _collections)
+                    {
+                        <MudSelectItem T="int" Value="collection.Id">@collection.Name</MudSelectItem>
+                    }
+                </MudSelect>
+                @if (_kind == AlertKind.DiskFull)
+                {
+                    <MudStack Row="true" Spacing="2">
+                        <MudNumericField T="int" Value="_percent" ValueChanged="@(v => SetAsync(() => _percent = v))" Label="@L["Free less than (%)"]" Variant="Variant.Outlined" Min="0" Max="100" />
+                        <MudNumericField T="int" Value="_gigabytes" ValueChanged="@(v => SetAsync(() => _gigabytes = v))" Label="@L["and less than (GB)"]" Variant="Variant.Outlined" Min="0" />
+                    </MudStack>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary mt-n2">
+                        @L["Both limits must be undercut, so a large drive with a low percentage but plenty of space is not reported. 0 switches a limit off."]
+                    </MudText>
+                    <MudSwitch T="bool" Value="_systemOnly" ValueChanged="@(v => SetAsync(() => _systemOnly = v))" Color="Color.Primary" Label="@L["Only the system drive (C:, on a Mac /)"]" />
+                }
+                else if (_kind == AlertKind.BatteryWorn)
+                {
+                    <MudNumericField T="int" Value="_percent" ValueChanged="@(v => SetAsync(() => _percent = v))" Label="@L["Capacity below (%)"]" Variant="Variant.Outlined" Min="1" Max="100" />
+                }
+                else if (AlertRule.UsesDays(_kind))
+                {
+                    <MudNumericField T="int" Value="_days" ValueChanged="@(v => SetAsync(() => _days = v))" Label="@DaysLabel" Variant="Variant.Outlined" Min="1" Max="3650" />
+                }
+                <MudSelect T="int" @bind-Value="_reminder" Label="@L["Reminder for open problems"]" Variant="Variant.Outlined">
+                    <MudSelectItem T="int" Value="0">@L["No reminder"]</MudSelectItem>
+                    <MudSelectItem T="int" Value="24">@L["Daily"]</MudSelectItem>
+                    <MudSelectItem T="int" Value="168">@L["Weekly"]</MudSelectItem>
+                </MudSelect>
+                <MudSwitch T="bool" @bind-Value="_sendResolved" Color="Color.Primary" Label="@L["Report when a problem is resolved"]" />
+                <MudSwitch T="bool" @bind-Value="_reportExisting" Color="Color.Primary" Label="@L["Also report problems that already exist when the rule starts"]" />
+                <MudPaper Outlined="true" Class="pa-3">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                        <MudText Typo="Typo.subtitle2">@L["Right now"]</MudText>
+                        @if (_previewing)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                        }
+                        <MudSpacer />
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Send" Disabled="@(_preview is not { Findings.Count: > 0 } || _sending)"
+                                   OnClick="SendPreviewAsync">@L["Send preview"]</MudButton>
+                    </MudStack>
+                    @if (_preview is { } preview)
+                    {
+                        @if (preview.Findings.Count == 0)
+                        {
+                            <MudText Typo="Typo.body2" Class="mt-1">@L["The check finds no problem on the {0} computers it covers.", preview.InScope]</MudText>
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.body2" Class="mt-1">
+                                @L["The check finds {0} problems on {1} of {2} computers.", preview.Findings.Count, preview.Findings.Select(f => f.ComputerId).Distinct().Count(), preview.InScope]
+                            </MudText>
+                            <MudSimpleTable Dense="true" Elevation="0" Class="mt-1">
+                                <tbody>
+                                    @foreach (var finding in preview.Findings.Take(PreviewRows))
+                                    {
+                                        <tr>
+                                            <td>@finding.Subject</td>
+                                            <td class="mud-text-secondary">@finding.Detail</td>
+                                            <td class="@(finding.Level == NotificationSeverity.Error ? "mud-error-text" : "mud-warning-text")">@finding.Value</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </MudSimpleTable>
+                            @if (preview.Findings.Count > PreviewRows)
+                            {
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["and {0} more", preview.Findings.Count - PreviewRows]</MudText>
+                            }
+                        }
+                        @if (preview.NotScanned > 0 && AlertChecks.UsesScanData(_kind))
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
+                                @L["{0} of these {1} computers have not been scanned for a week; for them the check only knows older data. A scan schedule keeps the data fresh.", preview.NotScanned, preview.InScope]
+                            </MudAlert>
+                        }
+                    }
+                </MudPaper>
+            }
             @if (AlertRule.NeedsCollection(_kind))
             {
                 <MudSelect T="int?" @bind-Value="_collectionId" Label="@L["Collection"]" Variant="Variant.Outlined">
@@ -29,8 +120,11 @@
                 <MudNumericField T="int" @bind-Value="_threshold" Label="@L["Threshold (number of computers)"]" Variant="Variant.Outlined" Min="1"
                                  HelperText="@L["Reported once when the number reaches the threshold, and again after it had dropped below."]" />
             }
-            <MudNumericField T="int" @bind-Value="_cooldown" Label="@L["Pause after a message (minutes)"]" Variant="Variant.Outlined" Min="0" Max="10080"
-                             HelperText="@L["During the pause this rule sends nothing; 0 = report every time."]" />
+            @if (!IsCheck)
+            {
+                <MudNumericField T="int" @bind-Value="_cooldown" Label="@L["Pause after a message (minutes)"]" Variant="Variant.Outlined" Min="0" Max="10080"
+                                 HelperText="@L["During the pause this rule sends nothing; 0 = report every time."]" />
+            }
             <MudSelect T="int" MultiSelection="true" SelectedValues="_channelIds" SelectedValuesChanged="@(ids => _channelIds = ids.ToHashSet())" Label="@L["Channels"]" Variant="Variant.Outlined"
                        Placeholder="@L["all enabled channels"]" MultiSelectionTextFunc="@(_ => string.Join(", ", AvailableChannels.Where(c => _channelIds.Contains(c.Id)).Select(c => c.Name)))">
                 @foreach (var channel in AvailableChannels)
@@ -71,6 +165,48 @@
     private string? _error;
     private List<Collection> _collections = [];
 
+    // Prüfungen
+    /// <summary>Geltungsbereich: 0 = alle Rechner, sonst die Sammlung.</summary>
+    private int _scope;
+    private int _percent;
+    private int _gigabytes;
+    private int _days;
+    private bool _systemOnly;
+    private int _reminder;
+    private bool _sendResolved = true;
+    private bool _reportExisting = true;
+    private AlertService.CheckPreview? _preview;
+    private bool _previewing;
+    private bool _sending;
+    /// <summary>Nur das Ergebnis der jüngsten Vorschau zählt, wenn mehrere unterwegs sind.</summary>
+    private int _previewVersion;
+    private const int PreviewRows = 5;
+
+    private bool IsCheck => AlertRule.IsCheck(_kind);
+
+    /// <summary>Auslöser in Gruppen; was keiner Gruppe angehört, steht unter Ereignisse.</summary>
+    private IEnumerable<(string Group, AlertKind[] Kinds)> Groups
+    {
+        get
+        {
+            AlertKind[] changes = [AlertKind.CollectionEntered, AlertKind.CollectionCount, AlertKind.NewComputer, AlertKind.NewDevice, AlertKind.ScanErrors,
+                AlertKind.LicenseExceeded, AlertKind.DeploymentFailed];
+            var checks = Enum.GetValues<AlertKind>().Where(AlertRule.IsCheck).ToArray();
+            var events = Enum.GetValues<AlertKind>().Except(changes).Except(checks).ToArray();
+            return [(L["Changes in the inventory"], changes), (L["Checks of each computer"], checks), (L["Events"], events)];
+        }
+    }
+
+    private string DaysLabel => _kind switch
+    {
+        AlertKind.SecurityUpdatesPending => L["Nothing installed for more than (days)"],
+        AlertKind.RebootPending => L["Running for more than (days)"],
+        AlertKind.NotSeen => L["Not seen for more than (days)"],
+        AlertKind.ScanOutdated => L["Not scanned for more than (days)"],
+        AlertKind.WarrantyEnding => L["Ends within (days)"],
+        _ => L["Days"],
+    };
+
     protected override async Task OnInitializedAsync()
     {
         _collections = (await CollectionService.ListAsync()).Select(s => s.Collection).ToList();
@@ -79,6 +215,91 @@
         (_name, _kind, _enabled, _collectionId) = (Rule.Name, Rule.Kind, Rule.Enabled, Rule.CollectionId);
         (_threshold, _cooldown) = (Rule.Threshold ?? 1, Rule.CooldownMinutes);
         _channelIds = Rule.Channels.Select(c => c.Id).ToHashSet();
+        (_reminder, _sendResolved, _reportExisting) = (Rule.ReminderHours, Rule.SendResolved, Rule.ReportExisting);
+        if (IsCheck)
+        {
+            var check = Rule.Check ?? AlertCheckSettings.Default(_kind);
+            (_percent, _gigabytes, _days, _systemOnly) = (check.Percent, check.Gigabytes, check.Days, check.SystemDriveOnly);
+            _scope = check.InCollection ? Rule.CollectionId ?? 0 : 0;
+            if (Rule.CollectionMissing)
+                _error = L["The collection of this rule was deleted. Choose what it applies to."];
+            await RefreshPreviewAsync();
+        }
+    }
+
+    private async Task KindChangedAsync(AlertKind kind)
+    {
+        _kind = kind;
+        _preview = null;
+        if (!IsCheck)
+            return;
+        // Jede Prüfung beginnt mit ihren eigenen Vorgaben; die gespeicherten gelten nur für die gespeicherte Art.
+        var check = Rule?.Kind == kind && Rule.Check is { } saved ? saved : AlertCheckSettings.Default(kind);
+        (_percent, _gigabytes, _days, _systemOnly) = (check.Percent, check.Gigabytes, check.Days, check.SystemDriveOnly);
+        await RefreshPreviewAsync();
+    }
+
+    private async Task ScopeChangedAsync(int scope)
+    {
+        _scope = scope;
+        await RefreshPreviewAsync();
+    }
+
+    private async Task SetAsync(Action set)
+    {
+        set();
+        await RefreshPreviewAsync();
+    }
+
+    private AlertRule Build() => new()
+    {
+        Id = Rule?.Id ?? 0, Name = _name, Kind = _kind, Enabled = _enabled, Threshold = _threshold, CooldownMinutes = _cooldown,
+        CollectionId = IsCheck ? (_scope == 0 ? null : _scope) : _collectionId,
+        Check = IsCheck ? new AlertCheckSettings { Percent = _percent, Gigabytes = _gigabytes, Days = _days, SystemDriveOnly = _systemOnly, InCollection = _scope != 0 } : null,
+        SendResolved = _sendResolved, ReminderHours = _reminder, ReportExisting = _reportExisting,
+    };
+
+    private async Task RefreshPreviewAsync()
+    {
+        if (!IsCheck)
+            return;
+        var version = ++_previewVersion;
+        _previewing = true;
+        try
+        {
+            var preview = await Alerts.PreviewAsync(Build());
+            if (version == _previewVersion)
+                _preview = preview;
+        }
+        finally
+        {
+            if (version == _previewVersion)
+                _previewing = false;
+        }
+    }
+
+    private async Task SendPreviewAsync()
+    {
+        if (!await Access.DemandAdminAsync())
+            return;
+        _sending = true;
+        try
+        {
+            var results = await Alerts.SendPreviewAsync(Build(), _channelIds);
+            if (results.Count == 0)
+                Snackbar.Add(L["No channel is set up yet; without one the rule cannot send anything."], Severity.Warning);
+            foreach (var result in results)
+            {
+                if (result.Error is null)
+                    Snackbar.Add(L["Preview sent via \"{0}\".", result.Channel], Severity.Success);
+                else
+                    Snackbar.Add(L["Sending via \"{0}\" failed: {1}", result.Channel, result.Error], Severity.Error);
+            }
+        }
+        finally
+        {
+            _sending = false;
+        }
     }
 
     private async Task SaveAsync()
@@ -87,10 +308,7 @@
             return;
         try
         {
-            var saved = await Alerts.SaveAsync(new AlertRule
-            {
-                Id = Rule?.Id ?? 0, Name = _name, Kind = _kind, Enabled = _enabled, CollectionId = _collectionId, Threshold = _threshold, CooldownMinutes = _cooldown,
-            }, _channelIds);
+            var saved = await Alerts.SaveAsync(Build(), _channelIds);
             await Audit.LogAsync(Rule is null ? L["Alert rule created"] : L["Alert rule changed"], $"{saved.Name} ({Display.AlertKind(saved.Kind)})");
             MudDialog.Close(DialogResult.Ok(true));
         }

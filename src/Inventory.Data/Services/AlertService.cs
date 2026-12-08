@@ -35,6 +35,10 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
             throw new ArgumentException(L["Please choose a collection."]);
         if (AlertRule.NeedsThreshold(input.Kind) && input.Threshold is not > 0)
             throw new ArgumentException(L["The threshold must be at least 1."]);
+        var isCheck = AlertRule.IsCheck(input.Kind);
+        var check = isCheck ? Normalize(input.Kind, input.Check) : null;
+        if (check?.InCollection == true && input.CollectionId is null)
+            throw new ArgumentException(L["Please choose a collection."]);
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var rule = input.Id == 0 ? null : await db.AlertRules.Include(r => r.Channels).FirstOrDefaultAsync(r => r.Id == input.Id, ct) ?? throw new KeyNotFoundException(L["Rule {0} not found", input.Id]);
@@ -43,14 +47,23 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
             rule = new AlertRule { Name = input.Name.Trim(), CreatedUtc = time.GetUtcNow().UtcDateTime };
             db.AlertRules.Add(rule);
         }
-        var collectionId = AlertRule.NeedsCollection(input.Kind) ? input.CollectionId : null;
+        var collectionId = AlertRule.NeedsCollection(input.Kind) || check?.InCollection == true ? input.CollectionId : null;
         var threshold = AlertRule.NeedsThreshold(input.Kind) ? input.Threshold : null;
-        if (input.Id == 0 || rule.Kind != input.Kind || rule.CollectionId != collectionId || rule.Threshold != threshold)
+        // Eine Prüfung einer anderen Art hat andere Probleme; die bisherigen gelten nicht mehr.
+        if (input.Id != 0 && rule.Kind != input.Kind && AlertRule.IsCheck(rule.Kind))
+            await db.AlertProblems.Where(p => p.RuleId == rule.Id).ExecuteDeleteAsync(ct);
+        if (input.Id == 0 || rule.Kind != input.Kind || rule.CollectionId != collectionId || rule.Threshold != threshold || rule.Check != check
+            || isCheck && input.Enabled && !rule.Enabled)
         {
             // Regeln, die auf Neues achten, sehen ab jetzt hin: nichts Älteres wird nachgemeldet, und nichts geht bis zum ersten Durchlauf verloren.
+            // Prüfungen beginnen neu: Was nach der Änderung nicht mehr zutrifft, schließt still, statt als behoben gemeldet zu werden.
             rule.State = input.Kind is AlertKind.DeploymentFailed or AlertKind.NewComputer or AlertKind.NewDevice ? Stamp(time.GetUtcNow().UtcDateTime) : null;
             rule.LastCheckedUtc = null;
         }
+        rule.Check = check;
+        rule.SendResolved = input.SendResolved;
+        rule.ReminderHours = Math.Clamp(input.ReminderHours, 0, 30 * 24);
+        rule.ReportExisting = input.ReportExisting;
         rule.Name = input.Name.Trim();
         rule.Kind = input.Kind;
         rule.Enabled = input.Enabled;
@@ -95,7 +108,7 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
                 continue;
             var inCooldown = rule.LastFiredUtc is { } fired && now - fired < TimeSpan.FromMinutes(rule.CooldownMinutes);
             var channelIds = rule.Channels.Count == 0 ? null : rule.Channels.Select(c => c.Id).ToList();
-            var ruleLink = Link(baseUrl, "notifications");
+            var ruleLink = Link(baseUrl, "notifications?tab=rules");
 
             if (isEvent)
             {
@@ -115,6 +128,15 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
                 }
                 if (lastTitle is not null)
                     await StoreAsync(rule.Id, rule.State, checkedUtc: null, firedUtc: now, lastTitle, ct);
+                continue;
+            }
+
+            if (AlertRule.IsCheck(rule.Kind))
+            {
+                // Prüfungen kennen keine Pause: Sie melden jedes Problem ohnehin nur einmal.
+                var (checkSent, title) = await CheckAsync(rule, now, baseUrl, ct);
+                sent += checkSent;
+                await StoreAsync(rule.Id, null, now, checkSent > 0 ? now : null, title, ct);
                 continue;
             }
 
@@ -296,6 +318,216 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
             default:
                 return new Polled(messages, rule.State);
         }
+    }
+
+    /// <summary>Grenzwerte einer Prüfung in sinnvollen Bereichen; was die Art nicht nutzt, fällt weg.</summary>
+    /// <exception cref="ArgumentException">Die Grenzwerte schließen jeden Fund aus.</exception>
+    private AlertCheckSettings Normalize(AlertKind kind, AlertCheckSettings? input)
+    {
+        var s = input ?? AlertCheckSettings.Default(kind);
+        var check = new AlertCheckSettings
+        {
+            Percent = AlertRule.UsesPercent(kind) ? Math.Clamp(s.Percent, 0, 100) : 0,
+            Gigabytes = kind == AlertKind.DiskFull ? Math.Clamp(s.Gigabytes, 0, 100_000) : 0,
+            Days = AlertRule.UsesDays(kind) ? Math.Clamp(s.Days, 1, 3650) : 0,
+            SystemDriveOnly = kind == AlertKind.DiskFull && s.SystemDriveOnly,
+            InCollection = s.InCollection,
+        };
+        if (kind == AlertKind.DiskFull && check.Percent == 0 && check.Gigabytes == 0)
+            throw new ArgumentException(L["Please enter a limit in percent or in GB."]);
+        if (kind == AlertKind.BatteryWorn && check.Percent == 0)
+            throw new ArgumentException(L["Please enter a limit in percent."]);
+        return check;
+    }
+
+    /// <summary>Die Rechner, für die eine Prüfung gilt; null = alle.</summary>
+    private async Task<IReadOnlyCollection<int>?> ScopeAsync(AlertRule rule, CancellationToken ct) => rule.Check?.InCollection == true
+        ? rule.CollectionId is { } id ? await collections.GetMemberIdsAsync(id, ct) : []
+        : null;
+
+    private async Task<string> ScopeNameAsync(InventoryDbContext db, AlertRule rule, CancellationToken ct) => rule.Check?.InCollection == true
+        ? await db.Collections.Where(c => c.Id == rule.CollectionId).Select(c => c.Name).FirstOrDefaultAsync(ct) ?? "–"
+        : L["All computers"];
+
+    /// <summary>
+    /// Ein Durchlauf einer Prüfung: Funde mit den offenen Problemen abgleichen, dann gebündelt melden, was neu, behoben oder
+    /// zur Erinnerung fällig ist. Als gemeldet gilt nur, was ein Kanal angenommen hat; der Rest kommt beim nächsten Durchlauf.
+    /// </summary>
+    private async Task<(int Sent, string? Title)> CheckAsync(AlertRule rule, DateTime now, string? baseUrl, CancellationToken ct)
+    {
+        if (rule.CollectionMissing)
+            return (0, null);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var scope = await ScopeAsync(rule, ct);
+        var findings = await AlertChecks.FindAsync(db, rule, scope, now, L, ct);
+        // Der erste Durchlauf (neue oder geänderte Regel) legt den Ausgangsstand fest.
+        var first = rule.LastCheckedUtc is null;
+        var open = (await db.AlertProblems.Where(p => p.RuleId == rule.Id && p.ResolvedUtc == null).ToListAsync(ct))
+            .GroupBy(p => p.Key).ToDictionary(g => g.Key, g => g.First());
+        foreach (var finding in findings)
+        {
+            if (open.Remove(finding.Key, out var problem))
+            {
+                (problem.Subject, problem.Detail, problem.Value, problem.Level) = (finding.Subject, finding.Detail, finding.Value, finding.Level);
+                (problem.UsedPercent, problem.DataUtc, problem.LastSeenUtc) = (finding.UsedPercent, finding.DataUtc, now);
+                continue;
+            }
+            db.AlertProblems.Add(new AlertProblem
+            {
+                RuleId = rule.Id, Key = finding.Key, ComputerId = finding.ComputerId, Subject = finding.Subject, Detail = finding.Detail, Value = finding.Value,
+                Level = finding.Level, UsedPercent = finding.UsedPercent, DataUtc = finding.DataUtc, OpenedUtc = now, LastSeenUtc = now,
+                NotifiedUtc = first && !rule.ReportExisting ? now : null,
+            });
+        }
+        foreach (var gone in open.Values)
+        {
+            // Still schließen, was nie gemeldet war, was aus dem Geltungsbereich gefallen ist und was eine Änderung der Regel ausschließt.
+            if (first || gone.NotifiedUtc is null || scope is not null && gone.ComputerId is { } id && !scope.Contains(id))
+                db.AlertProblems.Remove(gone);
+            else
+            {
+                gone.ResolvedUtc = now;
+                gone.ResolvedNotifiedUtc = rule.SendResolved ? null : now;
+            }
+        }
+        await db.SaveChangesAsync(ct);
+        // Behobene bleiben eine Woche sichtbar, dann ist ihre Geschichte erzählt.
+        await db.AlertProblems.Where(p => p.RuleId == rule.Id && p.ResolvedUtc != null && p.ResolvedUtc < now.AddDays(-7)).ExecuteDeleteAsync(ct);
+
+        var problems = await db.AlertProblems.Where(p => p.RuleId == rule.Id && (p.ResolvedUtc == null || p.ResolvedNotifiedUtc == null)).ToListAsync(ct);
+        var remindBefore = now.AddHours(-rule.ReminderHours);
+        var batches = new List<(ProblemMessage Kind, List<AlertProblem> Problems)>
+        {
+            (ProblemMessage.New, problems.Where(p => p.ResolvedUtc == null && p.NotifiedUtc == null).ToList()),
+            (ProblemMessage.Resolved, problems.Where(p => p.ResolvedUtc != null && p.NotifiedUtc != null).ToList()),
+            (ProblemMessage.Reminder, rule.ReminderHours <= 0 ? [] :
+                problems.Where(p => p.ResolvedUtc == null && p.NotifiedUtc != null && (p.RemindedUtc ?? p.NotifiedUtc) <= remindBefore).ToList()),
+        };
+        var channelIds = rule.Channels.Count == 0 ? null : rule.Channels.Select(c => c.Id).ToList();
+        var scopeName = await ScopeNameAsync(db, rule, ct);
+        var (sent, title) = (0, (string?)null);
+        foreach (var (kind, batch) in batches.Where(b => b.Problems.Count > 0))
+        {
+            var message = Message(rule, kind, batch, scopeName, now, baseUrl);
+            if (!Delivered(await notifications.SendAsync(message, channelIds, ct)))
+                continue;
+            foreach (var problem in batch)
+            {
+                if (kind == ProblemMessage.New)
+                    problem.NotifiedUtc = now;
+                else if (kind == ProblemMessage.Resolved)
+                    problem.ResolvedNotifiedUtc = now;
+                else
+                    problem.RemindedUtc = now;
+            }
+            (sent, title) = (sent + 1, message.Title);
+        }
+        await db.SaveChangesAsync(ct);
+        return (sent, title);
+    }
+
+    private enum ProblemMessage { New, Resolved, Reminder }
+
+    /// <summary>Eine Nachricht über mehrere Probleme einer Prüfung, mit einer Zeile je Problem.</summary>
+    private Notification Message(AlertRule rule, ProblemMessage kind, IReadOnlyList<AlertProblem> problems, string scopeName, DateTime now, string? baseUrl)
+    {
+        var name = AlertChecks.Problem(rule.Kind, L);
+        var computers = problems.Select(p => p.ComputerId).Distinct().Count();
+        var what = computers == 1 ? $"{name}: {problems[0].Subject}" : L["{0}: {1} computers", name, computers];
+        var (detailHeader, valueHeader) = AlertChecks.Headers(rule.Kind, L);
+        var ordered = problems.OrderByDescending(p => p.Level).ThenBy(p => p.Subject, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(p => p.Detail, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var resolved = kind == ProblemMessage.Resolved;
+        var rows = ordered.Select(p => new NotificationRow(p.Subject, p.ComputerId is { } id ? Link(baseUrl, $"computers/{id}") : null, p.Detail,
+            resolved ? AlertChecks.Age((p.ResolvedUtc ?? now) - p.OpenedUtc, L) : p.Value, resolved ? NotificationSeverity.Resolved : p.Level,
+            resolved ? null : p.UsedPercent));
+        var dated = problems.Where(p => p.DataUtc is not null).Select(p => now - p.DataUtc!.Value).ToList();
+        string? note = null;
+        if (AlertChecks.UsesScanData(rule.Kind) && dated.Count > 0)
+        {
+            var (newest, oldest) = (AlertChecks.Age(dated.Min(), L), AlertChecks.Age(dated.Max(), L));
+            note = newest == oldest ? L["As of the last scan, {0} ago.", newest] : L["As of the last scan of each computer, {0} to {1} ago.", newest, oldest];
+        }
+        return new Notification(
+            kind switch { ProblemMessage.Resolved => L["{0} – resolved", what], ProblemMessage.Reminder => L["{0} – still open", what], _ => what },
+            kind switch
+            {
+                ProblemMessage.Resolved => L["The check no longer finds these problems."],
+                ProblemMessage.Reminder => L["These problems are still open."] + " " + AlertChecks.Intro(rule, L),
+                _ => AlertChecks.Intro(rule, L),
+            },
+            resolved ? NotificationSeverity.Resolved : ordered[0].Level,
+            Link(baseUrl, rule.Id == 0 ? "notifications?tab=problems" : $"notifications?tab=problems&rule={rule.Id}"))
+        {
+            Rule = rule.Name,
+            RuleLink = Link(baseUrl, "notifications?tab=rules"),
+            Facts = [new NotificationFact(L["Applies to"], scopeName)],
+            Table = Table(L["Computer"], detailHeader, resolved ? L["Open for"] : valueHeader, rows),
+            Note = note,
+        };
+    }
+
+    /// <summary>Was eine Prüfung jetzt finden würde, ohne etwas zu speichern; für die Vorschau beim Bearbeiten.</summary>
+    /// <param name="InScope">Rechner im Geltungsbereich.</param>
+    /// <param name="NotScanned">Davon ohne Scan in den letzten sieben Tagen: Für sie kennt die Prüfung nur alte Daten.</param>
+    public sealed record CheckPreview(List<AlertFinding> Findings, int InScope, int NotScanned);
+
+    public async Task<CheckPreview> PreviewAsync(AlertRule rule, CancellationToken ct = default)
+    {
+        var now = time.GetUtcNow().UtcDateTime;
+        var draft = Draft(rule);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var scope = await ScopeAsync(draft, ct);
+        var findings = await AlertChecks.FindAsync(db, draft, scope, now, L, ct);
+        var computers = db.Computers.AsNoTracking();
+        if (scope is not null)
+        {
+            var ids = scope.ToList();
+            computers = computers.Where(c => ids.Contains(c.Id));
+        }
+        var weekAgo = now.AddDays(-7);
+        return new CheckPreview(findings, await computers.CountAsync(ct), await computers.CountAsync(c => c.LastScanUtc == null || c.LastScanUtc < weekAgo, ct));
+    }
+
+    /// <summary>Schickt die Nachricht, die die Prüfung jetzt über neue Probleme schicken würde, mit echten Daten an die Kanäle.</summary>
+    public async Task<List<NotificationResult>> SendPreviewAsync(AlertRule rule, IReadOnlyCollection<int> channelIds, CancellationToken ct = default)
+    {
+        var draft = Draft(rule);
+        var preview = await PreviewAsync(draft, ct);
+        if (preview.Findings.Count == 0)
+            return [];
+        var now = time.GetUtcNow().UtcDateTime;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var problems = preview.Findings.Select(f => new AlertProblem
+        {
+            Key = f.Key, ComputerId = f.ComputerId, Subject = f.Subject, Detail = f.Detail, Value = f.Value, Level = f.Level, UsedPercent = f.UsedPercent,
+            DataUtc = f.DataUtc, OpenedUtc = now, LastSeenUtc = now,
+        }).ToList();
+        var message = Message(draft, ProblemMessage.New, problems, await ScopeNameAsync(db, draft, ct), now, await settings.GetLinkBaseAsync(ct));
+        return await notifications.SendAsync(message with { Title = L["Preview: {0}", message.Title] }, channelIds.Count == 0 ? null : channelIds.ToList(), ct);
+    }
+
+    /// <summary>Die Regel so, wie sie gespeichert würde, aber ohne Prüfung der Pflichtangaben.</summary>
+    private static AlertRule Draft(AlertRule rule) => new()
+    {
+        Id = rule.Id, Name = string.IsNullOrWhiteSpace(rule.Name) ? "–" : rule.Name.Trim(), Kind = rule.Kind, CollectionId = rule.CollectionId,
+        Check = rule.Check ?? AlertCheckSettings.Default(rule.Kind),
+    };
+
+    /// <summary>Offene Probleme aller eingeschalteten Prüfungen, die schwersten zuerst.</summary>
+    public async Task<List<AlertProblem>> ListProblemsAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.AlertProblems.AsNoTracking().Include(p => p.Rule).Where(p => p.ResolvedUtc == null && p.Rule!.Enabled)
+            .OrderByDescending(p => p.Level).ThenBy(p => p.Subject).ThenBy(p => p.Detail).ToListAsync(ct);
+    }
+
+    /// <summary>Zahl der offenen Probleme je Regel.</summary>
+    public async Task<Dictionary<int, int>> OpenCountsAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.AlertProblems.Where(p => p.ResolvedUtc == null).GroupBy(p => p.RuleId).Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
     }
 
     /// <summary>Ab wann eine Regel hinsieht: ab dem zuletzt Gesehenen; <see cref="SaveAsync"/> setzt den Beginn auf den Zeitpunkt des Anlegens.</summary>
