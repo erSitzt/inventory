@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Inventory.Contracts;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
 using Inventory.Remoting;
@@ -133,7 +134,7 @@ public partial class AlertTests
     public async Task Stopped_automatic_services_are_reported_unless_they_rest_on_purpose()
     {
         using var rig = new Rig();
-        var (pc, _) = await TwoComputersAsync(rig);
+        var (pc, scanned) = await TwoComputersAsync(rig);
         await UpdateAsync(rig, pc, c =>
         {
             ComputerWindowsService Service(string name, string state = "Stopped", string mode = "Auto", bool? delayed = false, bool? trigger = false, int? exit = 1)
@@ -167,6 +168,20 @@ public partial class AlertTests
             Check = new AlertCheckSettings { Services = " Spooler ;\nMy*,, spooler", Exclude = "" } }, []);
         Assert.Equal(("Spooler, My*", null), (rule.Check!.Services, rule.Check.Exclude));
         Assert.Equal(AlertCheckSettings.DefaultServiceExclusions, AlertCheckSettings.Default(AlertKind.ServiceStopped).Exclude);
+
+        // Was der Agent liefert, kommt über die Speicherung des Scans bei der Prüfung an.
+        await new InventoryStore(rig.Db).SaveAsync(scanned, new InventoryData
+        {
+            ComputerName = "PC-02",
+            Services =
+            [
+                new ServiceItem { Name = "Crash", State = "Stopped", StartMode = "Auto", DelayedStart = false, TriggerStart = false, ExitCode = 1067 },
+                new ServiceItem { Name = "Later", State = "Stopped", StartMode = "Auto", DelayedStart = true, TriggerStart = false, ExitCode = 1067 },
+                new ServiceItem { Name = "OnDemand", State = "Stopped", StartMode = "Auto", DelayedStart = false, TriggerStart = true, ExitCode = 0 },
+            ],
+        });
+        var fromScan = (await rig.Alerts.PreviewAsync(new AlertRule { Name = "", Kind = AlertKind.ServiceStopped })).Findings.Where(f => f.ComputerId == scanned);
+        Assert.Equal(["Crash|stopped, exit 1067|Error"], fromScan.Select(f => $"{f.Detail}|{f.Value}|{f.Level}").ToArray());
     }
 
     [Fact]

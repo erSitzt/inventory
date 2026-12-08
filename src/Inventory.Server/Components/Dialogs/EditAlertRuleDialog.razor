@@ -70,7 +70,7 @@
                 {
                     <MudTextField T="string" Value="_services" ValueChanged="@(v => SetAsync(() => _services = v))" Label="@L["Only these services"]" Variant="Variant.Outlined"
                                   HelperText="@L["Names or display names, separated by commas, * as a wildcard. Empty: all automatic services except those with delayed or trigger start and those that ended without an error."]" />
-                    <MudTextField T="string" Value="_exclude" ValueChanged="@(v => SetAsync(() => _exclude = v))" Label="@L["Except these services"]" Variant="Variant.Outlined"
+                    <MudTextField T="string" Value="_exclude" ValueChanged="@(v => SetAsync(() => _exclude = v))" Label="@L["Except these services"]" Variant="Variant.Outlined" Lines="2" AutoGrow="true" MaxLines="5"
                                   HelperText="@L["Never reported. The list starts with services that end on their own or only run when needed."]" />
                 }
                 else if (_kind == AlertKind.DeviceUnreachable)
