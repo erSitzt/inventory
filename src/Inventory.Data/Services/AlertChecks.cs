@@ -317,7 +317,8 @@ public static class AlertChecks
                     break;
                 var supplies = await (from d in db.NetworkDevices
                                       join supply in db.DeviceSupplies on d.Id equals supply.NetworkDeviceId
-                                      where supply.Capacity > 0 && supply.Level >= 0
+                                      // Nur was jetzt als Drucker gilt: Umgestufte Geräte behalten alte Materialstände, die niemand mehr auffrischt.
+                                      where supply.Capacity > 0 && supply.Level >= 0 && (d.KindOverride ?? d.DetectedKind) == DeviceKind.Printer
                                       select new { d.Id, d.Name, d.DiscoveredName, d.IpAddress, d.LastSeenUtc, supply.Description, supply.Level, supply.Capacity }).ToListAsync(ct);
                 foreach (var x in supplies)
                 {
