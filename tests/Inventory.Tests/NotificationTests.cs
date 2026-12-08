@@ -306,6 +306,12 @@ public class NotificationTests
         var refused = await Assert.ThrowsAsync<RemoteException>(() => sender.SendAsync(server, message));
         Assert.Contains("Relay access denied", refused.Message);
 
+        // STARTTLS verlangt, der Server bietet es nicht an: ein Fehler des Kanals, keine Ausnahme, die den Alarmlauf abbricht.
+        serving = ServeAsync(acceptRecipient: true);
+        var noTls = await Assert.ThrowsAsync<RemoteException>(() => sender.SendAsync(server with { Security = SmtpSecurity.StartTls }, message));
+        Assert.Contains("STARTTLS", noTls.Message);
+        await serving;
+
         listener.Stop();
         await Assert.ThrowsAsync<RemoteException>(() => sender.SendAsync(server, message));
     }

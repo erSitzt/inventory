@@ -118,7 +118,7 @@
 
 <MudTabPanel ID="@("problems")" Text="@($"{L["Open problems"]} ({_problems.Count})")">
 <MudText Typo="Typo.body2" Class="mb-4">
-    @L["What the checks find right now. A problem stays here until the check no longer finds it, usually after the next scan of the computer; nothing needs to be acknowledged."]
+    @L["What the checks find right now. A problem stays here until the check no longer finds it, usually after the next scan; nothing needs to be acknowledged."]
 </MudText>
 <MudSelect T="int" Value="_ruleFilter" ValueChanged="RuleFilterChanged" Label="@L["Rule"]" Variant="Variant.Outlined" Dense="true" Class="mb-3" Style="max-width: 420px">
     <MudSelectItem T="int" Value="0">@L["All checks"]</MudSelectItem>

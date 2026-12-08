@@ -227,6 +227,9 @@
   <data name=": Viewer for questions only, Operator to let the assistant act as well." xml:space="preserve">
     <value> an: Betrachter nur für Fragen, Operator, wenn der Assistent auch handeln soll.</value>
   </data>
+  <data name="&lt; {0} addresses" xml:space="preserve">
+    <value>&lt; {0} Adressen</value>
+  </data>
   <data name="A battery is worn" xml:space="preserve">
     <value>Ein Akku ist verschlissen</value>
   </data>
@@ -296,6 +299,9 @@
   <data name="A name is required." xml:space="preserve">
     <value>Ein Name ist erforderlich.</value>
   </data>
+  <data name="A network device is unreachable" xml:space="preserve">
+    <value>Ein Netzwerkgerät ist nicht erreichbar</value>
+  </data>
   <data name="A new device appears on the network" xml:space="preserve">
     <value>Ein neues Gerät taucht im Netz auf</value>
   </data>
@@ -362,6 +368,9 @@
   <data name="A standard source of Inventory. Changes stay; &quot;Reset&quot; in the list restores it." xml:space="preserve">
     <value>Eine Standardquelle von Inventory. Änderungen bleiben; „Zurücksetzen“ in der Liste stellt sie wieder her.</value>
   </data>
+  <data name="A subnet is almost full" xml:space="preserve">
+    <value>Ein Subnetz ist fast voll</value>
+  </data>
   <data name="A subnet named &quot;{0}&quot; already exists." xml:space="preserve">
     <value>Ein Subnetz namens „{0}“ gibt es schon.</value>
   </data>
@@ -373,6 +382,9 @@
   </data>
   <data name="a viewer" xml:space="preserve">
     <value>ein Betrachter</value>
+  </data>
+  <data name="A virtualization host is not connected" xml:space="preserve">
+    <value>Ein Host der Virtualisierung ist nicht verbunden</value>
   </data>
   <data name="A warranty ends soon" xml:space="preserve">
     <value>Eine Garantie läuft bald ab</value>
@@ -581,6 +593,9 @@
   <data name="Adopt new versions automatically" xml:space="preserve">
     <value>Neue Versionen automatisch übernehmen</value>
   </data>
+  <data name="Affects" xml:space="preserve">
+    <value>Betrifft</value>
+  </data>
   <data name="After" xml:space="preserve">
     <value>Nachher</value>
   </data>
@@ -746,6 +761,9 @@
   <data name="All checks" xml:space="preserve">
     <value>Alle Prüfungen</value>
   </data>
+  <data name="All rules with the same time and channels share one summary." xml:space="preserve">
+    <value>Alle Regeln mit gleicher Uhrzeit und gleichen Kanälen teilen sich eine Sammelmail.</value>
+  </data>
   <data name="All selected computers are online." xml:space="preserve">
     <value>Alle ausgewählten Rechner sind online.</value>
   </data>
@@ -892,6 +910,9 @@
   </data>
   <data name="and enter this code:" xml:space="preserve">
     <value>und geben Sie diesen Code ein:</value>
+  </data>
+  <data name="and fewer than (addresses)" xml:space="preserve">
+    <value>und weniger als (Adressen)</value>
   </data>
   <data name="and less than (GB)" xml:space="preserve">
     <value>und weniger als (GB)</value>
@@ -1376,6 +1397,9 @@
   <data name="Cheapest without SA" xml:space="preserve">
     <value>Am günstigsten ohne SA</value>
   </data>
+  <data name="Check" xml:space="preserve">
+    <value>Prüfung</value>
+  </data>
   <data name="Check now" xml:space="preserve">
     <value>Jetzt prüfen</value>
   </data>
@@ -1391,6 +1415,9 @@
   <data name="Checking {0} new computers …" xml:space="preserve">
     <value>Prüfe {0} neue Rechner …</value>
   </data>
+  <data name="Checks also cover network devices, subnets and virtualization hosts; instead of right away, they can report once a day in one summary." xml:space="preserve">
+    <value>Prüfungen gibt es auch für Netzwerkgeräte, Subnetze und Hosts der Virtualisierung; statt sofort können sie einmal am Tag in einer Sammelmail melden.</value>
+  </data>
   <data name="Checks look at every computer and list what they find under Open problems; each problem is reported once, and again when it is resolved." xml:space="preserve">
     <value>Prüfungen sehen sich jeden Rechner an und führen das Gefundene unter Offene Probleme; jedes Problem wird einmal gemeldet und noch einmal, wenn es behoben ist.</value>
   </data>
@@ -1399,6 +1426,9 @@
   </data>
   <data name="Checks of each computer" xml:space="preserve">
     <value>Prüfungen je Rechner</value>
+  </data>
+  <data name="Checks of the network" xml:space="preserve">
+    <value>Prüfungen im Netzwerk</value>
   </data>
   <data name="Checks read what the last scan delivered. Each problem is reported once and stays open until the check no longer finds it." xml:space="preserve">
     <value>Prüfungen lesen, was der letzte Scan geliefert hat. Jedes Problem wird einmal gemeldet und bleibt offen, bis die Prüfung es nicht mehr findet.</value>
@@ -1952,6 +1982,12 @@
   <data name="Daily logs of the DHCP server." xml:space="preserve">
     <value>Tagesprotokolle des DHCP-Servers.</value>
   </data>
+  <data name="Daily summary at {0}" xml:space="preserve">
+    <value>Täglich als Sammelmail um {0}</value>
+  </data>
+  <data name="Daily summary of the checks that report once a day: {0} open problems." xml:space="preserve">
+    <value>Tägliche Zusammenfassung der Prüfungen, die einmal am Tag melden: {0} offene Probleme.</value>
+  </data>
   <data name="Dark" xml:space="preserve">
     <value>Dunkel</value>
   </data>
@@ -2174,6 +2210,9 @@
   <data name="Deletes the key with everything below it. Top-level branches such as HKCU\Software or HKLM\SOFTWARE\Microsoft are refused." xml:space="preserve">
     <value>Löscht den Schlüssel mit allem darunter. Oberste Zweige wie HKCU\Software oder HKLM\SOFTWARE\Microsoft werden abgelehnt.</value>
   </data>
+  <data name="Delivery" xml:space="preserve">
+    <value>Zustellung</value>
+  </data>
   <data name="Deploy" xml:space="preserve">
     <value>Bereitstellen</value>
   </data>
@@ -2344,6 +2383,9 @@
   </data>
   <data name="Device type, model, serial number, processor and memory of every computer" xml:space="preserve">
     <value>Gerätetyp, Modell, Seriennummer, Prozessor und Arbeitsspeicher jedes Rechners</value>
+  </data>
+  <data name="Device unreachable" xml:space="preserve">
+    <value>Gerät nicht erreichbar</value>
   </data>
   <data name="Device {0}" xml:space="preserve">
     <value>Gerät {0}</value>
@@ -2897,6 +2939,9 @@
   <data name="Features" xml:space="preserve">
     <value>Features</value>
   </data>
+  <data name="Fewer than {0} addresses are free in these subnets." xml:space="preserve">
+    <value>In diesen Subnetzen sind weniger als {0} Adressen frei.</value>
+  </data>
   <data name="Field" xml:space="preserve">
     <value>Feld</value>
   </data>
@@ -3277,6 +3322,9 @@
   </data>
   <data name="Host name the certificate must cover, e.g. inventory.example.local." xml:space="preserve">
     <value>Hostname, für den das Zertifikat gelten muss, z. B. inventory.example.local.</value>
+  </data>
+  <data name="Host not connected" xml:space="preserve">
+    <value>Host nicht verbunden</value>
   </data>
   <data name="Hosts" xml:space="preserve">
     <value>Hosts</value>
@@ -3782,6 +3830,9 @@
   <data name="Keys for scripts and other systems that use the REST API." xml:space="preserve">
     <value>Schlüssel für Skripte und andere Systeme, die die REST-API nutzen.</value>
   </data>
+  <data name="Kinds of device" xml:space="preserve">
+    <value>Gerätearten</value>
+  </data>
   <data name="Label" xml:space="preserve">
     <value>Bezeichnung</value>
   </data>
@@ -3905,11 +3956,17 @@
   <data name="less than" xml:space="preserve">
     <value>kleiner als</value>
   </data>
+  <data name="Less than {0} % and fewer than {1} addresses are free in these subnets." xml:space="preserve">
+    <value>In diesen Subnetzen sind weniger als {0} % und weniger als {1} Adressen frei.</value>
+  </data>
   <data name="Less than {0} % and less than {1} GB are free on these drives." xml:space="preserve">
     <value>Auf diesen Laufwerken sind weniger als {0} % und weniger als {1} GB frei.</value>
   </data>
   <data name="Less than {0} % is free on these drives." xml:space="preserve">
     <value>Auf diesen Laufwerken sind weniger als {0} % frei.</value>
+  </data>
+  <data name="Less than {0} % of the addresses are free in these subnets." xml:space="preserve">
+    <value>In diesen Subnetzen sind weniger als {0} % der Adressen frei.</value>
   </data>
   <data name="Less than {0} GB are free on these drives." xml:space="preserve">
     <value>Auf diesen Laufwerken sind weniger als {0} GB frei.</value>
@@ -3928,6 +3985,9 @@
   </data>
   <data name="Level" xml:space="preserve">
     <value>Ebene</value>
+  </data>
+  <data name="Level below (%)" xml:space="preserve">
+    <value>Füllstand unter (%)</value>
   </data>
   <data name="Levels" xml:space="preserve">
     <value>Ebenen</value>
@@ -4523,6 +4583,9 @@
   <data name="never" xml:space="preserve">
     <value>nie</value>
   </data>
+  <data name="New since the last summary: {0} · resolved: {1}" xml:space="preserve">
+    <value>Neu seit der letzten Sammelmail: {0} · behoben: {1}</value>
+  </data>
   <data name="No reminder" xml:space="preserve">
     <value>Keine Erinnerung</value>
   </data>
@@ -4964,6 +5027,9 @@
   <data name="Not configured (Windows defaults)" xml:space="preserve">
     <value>Nicht konfiguriert (Windows-Standard)</value>
   </data>
+  <data name="not connected" xml:space="preserve">
+    <value>nicht verbunden</value>
+  </data>
   <data name="Not counted ({0}): switched off or not Windows Server" xml:space="preserve">
     <value>Nicht gezählt ({0}): ausgeschaltet oder kein Windows Server</value>
   </data>
@@ -5023,6 +5089,9 @@
   </data>
   <data name="Not seen for more than (days)" xml:space="preserve">
     <value>Nicht gesehen seit mehr als (Tage)</value>
+  </data>
+  <data name="Not seen for more than (hours)" xml:space="preserve">
+    <value>Nicht gesehen seit mehr als (Stunden)</value>
   </data>
   <data name="not signed" xml:space="preserve">
     <value>nicht signiert</value>
@@ -5221,6 +5290,9 @@
   </data>
   <data name="Only copied to computers without .NET Framework 4.8 (Windows Server 2012 to 2016, early Windows 10 releases)." xml:space="preserve">
     <value>Wird nur auf Rechner ohne .NET Framework 4.8 kopiert (Windows Server 2012 bis 2016, frühe Windows-10-Stände).</value>
+  </data>
+  <data name="Only devices whose range was scanned since they were last seen; a range without a scan schedule reports nothing." xml:space="preserve">
+    <value>Nur Geräte, deren Bereich seit ihrer letzten Sichtung gescannt wurde; ein Bereich ohne Scan-Zeitplan meldet nichts.</value>
   </data>
   <data name="Only during active hours" xml:space="preserve">
     <value>Nur während der Nutzungszeit</value>
@@ -5744,11 +5816,17 @@
   <data name="Please choose a collection." xml:space="preserve">
     <value>Bitte eine Sammlung wählen.</value>
   </data>
+  <data name="Please choose at least one kind of device." xml:space="preserve">
+    <value>Bitte mindestens eine Geräteart wählen.</value>
+  </data>
   <data name="Please choose credentials." xml:space="preserve">
     <value>Bitte Zugangsdaten auswählen.</value>
   </data>
   <data name="Please choose how to sign in." xml:space="preserve">
     <value>Bitte einen Anmeldeweg wählen.</value>
+  </data>
+  <data name="Please enter a limit in percent or in addresses." xml:space="preserve">
+    <value>Bitte eine Grenze in Prozent oder in Adressen angeben.</value>
   </data>
   <data name="Please enter a limit in percent or in GB." xml:space="preserve">
     <value>Bitte eine Grenze in Prozent oder in GB angeben.</value>
@@ -5899,6 +5977,9 @@
   </data>
   <data name="Printer" xml:space="preserve">
     <value>Drucker</value>
+  </data>
+  <data name="Printer supplies run low" xml:space="preserve">
+    <value>Verbrauchsmaterial eines Druckers geht zur Neige</value>
   </data>
   <data name="Printers" xml:space="preserve">
     <value>Drucker</value>
@@ -6580,6 +6661,9 @@
   </data>
   <data name="Rhythm" xml:space="preserve">
     <value>Rhythmus</value>
+  </data>
+  <data name="Right away" xml:space="preserve">
+    <value>Sofort</value>
   </data>
   <data name="Right now" xml:space="preserve">
     <value>Aktuell</value>
@@ -7580,6 +7664,9 @@
   <data name="Subnet" xml:space="preserve">
     <value>Subnetz</value>
   </data>
+  <data name="Subnet almost full" xml:space="preserve">
+    <value>Subnetz fast voll</value>
+  </data>
   <data name="Subnet changed" xml:space="preserve">
     <value>Subnetz geändert</value>
   </data>
@@ -7629,6 +7716,12 @@
     <value>ersetzt</value>
   </data>
   <data name="Supplies" xml:space="preserve">
+    <value>Verbrauchsmaterial</value>
+  </data>
+  <data name="Supplies low" xml:space="preserve">
+    <value>Verbrauchsmaterial knapp</value>
+  </data>
+  <data name="Supply" xml:space="preserve">
     <value>Verbrauchsmaterial</value>
   </data>
   <data name="Support logs of the Defender service (updates, scans, detections)." xml:space="preserve">
@@ -7871,11 +7964,20 @@
   <data name="The check finds no problem on the {0} computers it covers." xml:space="preserve">
     <value>Die Prüfung findet auf den {0} Rechnern, für die sie gilt, kein Problem.</value>
   </data>
+  <data name="The check finds no problem." xml:space="preserve">
+    <value>Die Prüfung findet kein Problem.</value>
+  </data>
   <data name="The check finds one problem among {0} computers." xml:space="preserve">
     <value>Die Prüfung findet ein Problem unter {0} Rechnern.</value>
   </data>
+  <data name="The check finds one problem." xml:space="preserve">
+    <value>Die Prüfung findet ein Problem.</value>
+  </data>
   <data name="The check finds {0} problems on {1} of {2} computers." xml:space="preserve">
     <value>Die Prüfung findet {0} Probleme auf {1} von {2} Rechnern.</value>
+  </data>
+  <data name="The check finds {0} problems." xml:space="preserve">
+    <value>Die Prüfung findet {0} Probleme.</value>
   </data>
   <data name="The check is lightweight (port 445, a few packets per computer); 5 minutes is a good value" xml:space="preserve">
     <value>Die Prüfung ist leichtgewichtig (Port 445, wenige Pakete je Rechner); 5 Minuten sind ein guter Wert</value>
@@ -8065,6 +8167,9 @@
   </data>
   <data name="The last scan is too old" xml:space="preserve">
     <value>Der letzte Scan ist zu alt</value>
+  </data>
+  <data name="The last scan of their range did not find these devices, and they have not been seen for more than {0} hours." xml:space="preserve">
+    <value>Der letzte Scan ihres Bereichs hat diese Geräte nicht gefunden, und sie wurden seit mehr als {0} Stunden nicht gesehen.</value>
   </data>
   <data name="The launcher is not bundled with the server." xml:space="preserve">
     <value>Der Starter liegt dem Server nicht bei.</value>
@@ -8357,6 +8462,9 @@
   <data name="The value for an allow rule by file hash in your endpoint protection. It changes with every server update." xml:space="preserve">
     <value>Der Wert für eine Freigabe per Datei-Hash in Ihrem Endpoint-Schutz. Er ändert sich mit jedem Server-Update.</value>
   </data>
+  <data name="The virtualization management reports these hosts as not connected." xml:space="preserve">
+    <value>Die Verwaltung der Virtualisierung meldet diese Hosts als nicht verbunden.</value>
+  </data>
   <data name="The VLAN must be between 1 and 4094." xml:space="preserve">
     <value>Das VLAN muss zwischen 1 und 4094 liegen.</value>
   </data>
@@ -8440,6 +8548,9 @@
   </data>
   <data name="These rules would make collections refer to each other in a circle." xml:space="preserve">
     <value>Mit diesen Regeln würden Sammlungen im Kreis aufeinander verweisen.</value>
+  </data>
+  <data name="These supplies are below {0} %." xml:space="preserve">
+    <value>Dieses Verbrauchsmaterial liegt unter {0} %.</value>
   </data>
   <data name="They follow {0}." xml:space="preserve">
     <value>Sie folgen {0}.</value>
@@ -9188,8 +9299,11 @@
   <data name="What may …" xml:space="preserve">
     <value>Was darf …</value>
   </data>
-  <data name="What the checks find right now. A problem stays here until the check no longer finds it, usually after the next scan of the computer; nothing needs to be acknowledged." xml:space="preserve">
-    <value>Was die Prüfungen gerade finden. Ein Problem bleibt hier, bis die Prüfung es nicht mehr findet, meist nach dem nächsten Scan des Rechners; quittieren muss man nichts.</value>
+  <data name="What needs attention today" xml:space="preserve">
+    <value>Was heute Aufmerksamkeit braucht</value>
+  </data>
+  <data name="What the checks find right now. A problem stays here until the check no longer finds it, usually after the next scan; nothing needs to be acknowledged." xml:space="preserve">
+    <value>Was die Prüfungen gerade finden. Ein Problem bleibt hier, bis die Prüfung es nicht mehr findet, meist nach dem nächsten Scan; quittieren muss man nichts.</value>
   </data>
   <data name="What the device reports" xml:space="preserve">
     <value>Was das Gerät meldet</value>
@@ -9548,6 +9662,9 @@
   <data name="{0:N0} more" xml:space="preserve">
     <value>{0:N0} mehr</value>
   </data>
+  <data name="{0} %" xml:space="preserve">
+    <value>{0} %</value>
+  </data>
   <data name="{0} % encrypted" xml:space="preserve">
     <value>{0} % verschlüsselt</value>
   </data>
@@ -9589,6 +9706,9 @@
   </data>
   <data name="{0} addresses reserved." xml:space="preserve">
     <value>{0} Adressen reserviert.</value>
+  </data>
+  <data name="{0} ago" xml:space="preserve">
+    <value>vor {0}</value>
   </data>
   <data name="{0} already installed" xml:space="preserve">
     <value>{0} bereits installiert</value>
@@ -9821,6 +9941,9 @@
   <data name="{0} more target computers not queried (not started yet, no longer in the inventory or over the limit)" xml:space="preserve">
     <value>{0} weitere Zielrechner nicht abgefragt (noch nicht begonnen, nicht mehr im Inventar oder über der Grenze)</value>
   </data>
+  <data name="{0} new" xml:space="preserve">
+    <value>{0} neu</value>
+  </data>
   <data name="{0} new computers" xml:space="preserve">
     <value>{0} neue Rechner</value>
   </data>
@@ -9890,6 +10013,9 @@
   <data name='{0} open items – details under "Needs attention".' xml:space="preserve">
     <value>{0} offene Punkte – Einzelheiten unter „Handlungsbedarf“.</value>
   </data>
+  <data name="{0} open" xml:space="preserve">
+    <value>{0} offen</value>
+  </data>
   <data name="{0} open problems" xml:space="preserve">
     <value>{0} offene Probleme</value>
   </data>
@@ -9916,6 +10042,9 @@
   </data>
   <data name="{0} removed" xml:space="preserve">
     <value>{0} entfernt</value>
+  </data>
+  <data name="{0} resolved" xml:space="preserve">
+    <value>{0} behoben</value>
   </data>
   <data name="{0} retries" xml:space="preserve">
     <value>{0} Wiederholungen</value>
@@ -10100,11 +10229,20 @@
   <data name="{0}: {1} cores, version {2}" xml:space="preserve">
     <value>{0}: {1} Kerne, Version {2}</value>
   </data>
+  <data name="{0}: {1} devices" xml:space="preserve">
+    <value>{0}: {1} Geräte</value>
+  </data>
+  <data name="{0}: {1} hosts" xml:space="preserve">
+    <value>{0}: {1} Hosts</value>
+  </data>
   <data name="{0}: {1} of {2} addresses answered, {3} with DNS entries." xml:space="preserve">
     <value>{0}: {1} von {2} Adressen haben geantwortet, {3} mit DNS-Einträgen.</value>
   </data>
   <data name="{0}: {1} of {2} addresses responded, {3} new." xml:space="preserve">
     <value>{0}: {1} von {2} Adressen haben geantwortet, {3} neu.</value>
+  </data>
+  <data name="{0}: {1} subnets" xml:space="preserve">
+    <value>{0}: {1} Subnetze</value>
   </data>
   <data name="{0}× on {1} computers" xml:space="preserve">
     <value>{0}× auf {1} Rechnern</value>

@@ -84,8 +84,9 @@
                 }
                 <MudSelect T="int" @bind-Value="_delivery" Label="@L["Delivery"]" Variant="Variant.Outlined"
                            HelperText="@(_delivery >= 0 ? L["All rules with the same time and channels share one summary."] : null)">
-                    <MudSelectItem T="int" Value="-1">@L["Immediately"]</MudSelectItem>
-                    @for (var hour = 0; hour < 24; hour++)
+                    <MudSelectItem T="int" Value="-1">@L["Right away"]</MudSelectItem>
+                    @* foreach statt for: Die Einträge werden später gerendert und sähen sonst alle den Endwert der Schleife. *@
+                    @foreach (var hour in Enumerable.Range(0, 24))
                     {
                         <MudSelectItem T="int" Value="@(hour * 60)">@L["Daily summary at {0}", $"{hour:00}:00"]</MudSelectItem>
                     }
@@ -232,9 +233,10 @@
         {
             AlertKind[] changes = [AlertKind.CollectionEntered, AlertKind.CollectionCount, AlertKind.NewComputer, AlertKind.NewDevice, AlertKind.ScanErrors,
                 AlertKind.LicenseExceeded, AlertKind.DeploymentFailed];
-            var checks = Enum.GetValues<AlertKind>().Where(AlertRule.IsCheck).ToArray();
-            var events = Enum.GetValues<AlertKind>().Except(changes).Except(checks).ToArray();
-            return [(L["Changes in the inventory"], changes), (L["Checks of each computer"], checks), (L["Events"], events)];
+            var checks = Enum.GetValues<AlertKind>().Where(AlertRule.IsComputerCheck).ToArray();
+            var network = Enum.GetValues<AlertKind>().Where(k => AlertRule.IsCheck(k) && !AlertRule.IsComputerCheck(k)).ToArray();
+            var events = Enum.GetValues<AlertKind>().Except(changes).Except(checks).Except(network).ToArray();
+            return [(L["Changes in the inventory"], changes), (L["Checks of each computer"], checks), (L["Checks of the network"], network), (L["Events"], events)];
         }
     }
 

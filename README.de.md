@@ -503,9 +503,10 @@ hinzukommt, eine Lizenz überschritten ist, eine Verteilung auf Freigabe wartet,
 Zeitplan, der Verzeichnisabgleich, die Sicherung, die Server-Aktualisierung oder ein Plugin-Auftrag fehlschlägt – mit
 Pause je Regel und Wahl der Kanäle. **Prüfungen** sehen sich jeden Rechner an – Laufwerk fast voll, Datenträger meldet
 Fehler, Virenschutz oder Firewall aus, Systemlaufwerk unverschlüsselt, Updates oder Neustart seit Tagen ausstehend,
-länger nicht gesehen oder nicht gescannt, Akku verschlissen, Garantie läuft ab –, melden jedes Problem einmal, erinnern
-auf Wunsch daran und melden, wenn es behoben ist; der Reiter *Offene Probleme* zeigt, was sie gerade finden
-([Details](#benachrichtigungen)).
+länger nicht gesehen oder nicht gescannt, Akku verschlissen, Garantie läuft ab – und ins Netzwerk – Gerät nicht mehr
+gefunden, Verbrauchsmaterial eines Druckers knapp, Subnetz fast voll, Host der Virtualisierung nicht verbunden –,
+melden jedes Problem einmal, erinnern auf Wunsch daran und melden, wenn es behoben ist, sofort oder einmal am Tag in
+einer Sammelmail; der Reiter *Offene Probleme* zeigt, was sie gerade finden ([Details](#benachrichtigungen)).
 
 ### Lizenzzählung
 
@@ -1359,7 +1360,7 @@ verloren: die Regel findet die Veränderung bei der nächsten Prüfung wieder, u
 Minuten lang erneut versucht. Eine Regel schickt an alle eingeschalteten Kanäle oder an die gewählten. Links in
 Nachrichten verwenden die HTTPS-Adresse des Servers, ohne HTTPS die Adresse aus *Einstellungen → Agenten*.
 
-**Prüfungen** sind Alarmregeln, die sich jeden Rechner ansehen und das Gefundene als offene Probleme führen:
+**Prüfungen** sind Alarmregeln, die sich jeden Rechner oder das Netzwerk ansehen und das Gefundene als offene Probleme führen:
 
 | Prüfung | Findet | Vorgabe |
 |---|---|---|
@@ -1374,8 +1375,12 @@ Nachrichten verwenden die HTTPS-Adresse des Servers, ohne HTTPS die Adresse aus 
 | Der letzte Scan ist zu alt | seit den angegebenen Tagen kein Scan, oder nie gescannt. | 7 Tage |
 | Ein Akku ist verschlissen | Akkukapazität unter dem angegebenen Anteil der ursprünglichen. | 60 % |
 | Eine Garantie läuft bald ab | die Garantie endet innerhalb der angegebenen Tage oder ist abgelaufen. | 30 Tage |
+| Ein Netzwerkgerät ist nicht erreichbar | Geräte der gewählten Arten, die der letzte Geräte-Scan ihres Bereichs nicht mehr gefunden hat und die seit den angegebenen Stunden nicht gesehen wurden; Bereiche ohne Scan-Zeitplan melden nichts. | 2 Stunden; Switches, Router, Firewalls, Access Points, Speicher, Drucker, Hypervisoren, USV |
+| Verbrauchsmaterial eines Druckers geht zur Neige | Toner, Tinte und anderes Material unter dem angegebenen Prozentsatz; rot, wenn leer. | 10 % |
+| Ein Subnetz ist fast voll | Subnetze unter *IP-Adressen* mit weniger freien Adressen als beide Grenzen; rot, wenn keine mehr frei ist, unter der Hälfte des Prozentsatzes oder unter einem Viertel der Adressen. | 10 % und 10 Adressen |
+| Ein Host der Virtualisierung ist nicht verbunden | Hosts, die die Verwaltung der Virtualisierung als nicht verbunden meldet. | – |
 
-Eine Prüfung gilt für alle Rechner oder für die Mitglieder einer Sammlung. Jedes Problem wird einmal gemeldet – mehrere
+Eine Prüfung von Rechnern gilt für alle Rechner oder für die Mitglieder einer Sammlung. Jedes Problem wird einmal gemeldet – mehrere
 in einer Nachricht, eine Zeile je Laufwerk bzw. Rechner – und bleibt offen, bis die Prüfung es nicht mehr findet; dann
 meldet die Regel es als behoben, wenn das nicht abgeschaltet ist. Eine Erinnerung an noch offene Probleme kann täglich
 oder wöchentlich kommen. Beim Start meldet eine Regel die schon bestehenden Probleme oder nimmt sie als Ausgangsstand.
@@ -1384,10 +1389,17 @@ Probleme ohne Nachricht; Probleme, die nie zugestellt wurden, ebenso. Der Reiter
 Prüfungen gerade finden, nach Regel filterbar; quittieren muss man nichts. Beim Bearbeiten zeigt der Dialog, was die
 Prüfung jetzt finden würde, und *Vorschau senden* schickt diese Nachricht mit echten Daten an die gewählten Kanäle.
 
+Statt sofort kann eine Prüfung einmal am Tag zu einer gewählten Stunde (Serverzeit) melden. Alle Tagesregeln mit
+gleicher Stunde und gleichen Kanälen teilen sich eine Sammelmail, *Was heute Aufmerksamkeit braucht*: eine Zeile je
+Regel mit ihren offenen Problemen, was seit der letzten Sammelmail neu und behoben ist, und einem Link zu den Problemen.
+Ist der Server zu der Stunde aus, kommt die Sammelmail beim nächsten Durchlauf; nimmt sie kein Kanal an, kommt sie
+erneut.
+
 Prüfungen lesen, was der letzte Scan geliefert hat; sie beobachten die Rechner nicht selbst. Ein volllaufendes
 Laufwerk fällt nach dem nächsten Scan des Rechners auf, ein Scan-Zeitplan (etwa täglich) hält die Prüfungen also
 aussagekräftig. Nachrichten nennen das Alter der Daten, und die Vorschau weist auf Rechner hin, die seit einer Woche
-nicht gescannt wurden.
+nicht gescannt wurden. Die Prüfungen im Netzwerk hängen ebenso vom Geräte-Scan der Bereiche, von *IP-Adressen* und von
+der Synchronisierung der Virtualisierungs-Hosts ab.
 
 Der Server braucht eine ausgehende Verbindung zum Mailserver bzw. zum Webhook-Dienst. Webhooks nutzen den Proxy aus
 den Systemeinstellungen des Dienstkontos; E-Mail geht direkt.

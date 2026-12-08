@@ -488,8 +488,10 @@ deployment waits for approval, the HTTPS certificate expires, or a schedule, the
 backup, the server update or a plugin job fails – with a pause per rule and a choice of channels. **Checks** look at
 every computer – a drive almost full, a disk reporting errors, antivirus or firewall off, the system drive not
 encrypted, updates or a restart pending for days, not seen or not scanned for a while, a worn battery, a warranty
-ending – report each problem once, remind of it on request and report when it is resolved; the tab *Open problems*
-shows what they find right now ([details](#notifications)).
+ending – and at the network – a device no longer found, printer supplies running low, a subnet almost full, a
+virtualization host not connected –, report each problem once, remind of it on request and report when it is
+resolved, right away or in one summary a day; the tab *Open problems* shows what they find right now
+([details](#notifications)).
 
 ### Licence counting
 
@@ -1306,7 +1308,7 @@ the rule finds the change again at the next check, and failures of services are 
 sends to all enabled channels or to the ones chosen. Links in messages use the HTTPS address of the server, or the
 address from *Settings → Agents* when HTTPS is not set up.
 
-**Checks** are alert rules that look at every computer and keep what they find as open problems:
+**Checks** are alert rules that look at every computer, or at the network, and keep what they find as open problems:
 
 | Check | Finds | Default |
 |---|---|---|
@@ -1321,8 +1323,12 @@ address from *Settings → Agents* when HTTPS is not set up.
 | The last scan is too old | no scan for the given days, or never scanned. | 7 days |
 | A battery is worn | battery capacity below the given percentage of the original. | 60 % |
 | A warranty ends soon | the warranty ends within the given days or has ended. | 30 days |
+| A network device is unreachable | devices of the chosen kinds that the last device scan of their range no longer found and that have not been seen for the given hours; ranges without a scan schedule report nothing. | 2 hours; switches, routers, firewalls, access points, storage, printers, hypervisors, UPS |
+| Printer supplies run low | toner, ink and other supplies below the given percentage; red when empty. | 10 % |
+| A subnet is almost full | subnets in *IP addresses* with fewer free addresses than both limits; red when none is left, below half the percentage or below a quarter of the addresses. | 10 % and 10 addresses |
+| A virtualization host is not connected | hosts the virtualization management reports as not connected. | – |
 
-A check applies to all computers or to the members of one collection. Each problem is reported once – several in
+A check of computers applies to all computers or to the members of one collection. Each problem is reported once – several in
 one message, one line per drive or computer – and stays open until the check no longer finds it; then the rule
 reports it as resolved, unless that is switched off. A reminder of problems still open can come daily or weekly. When
 a rule starts, it reports the problems that already exist, or takes them as its starting point. If a computer leaves
@@ -1331,9 +1337,16 @@ problems that were never delivered close silently, too. The tab *Open problems* 
 find, filtered by rule; nothing needs to be acknowledged. While a check is edited, the dialog shows what it would
 find right now, and *Send preview* sends that message with real data to the chosen channels.
 
+Instead of right away, a check can report once a day at a chosen hour (server time). All daily rules with the same
+hour and channels share one summary, *What needs attention today*: one line per rule with its open problems, what is
+new and what was resolved since the last summary, and a link to the problems. If the server is down at that hour, the
+summary follows at the next run; if no channel accepts it, it comes again.
+
 Checks read what the last scan delivered; they do not watch the computers themselves. A drive that fills up is
 noticed after the next scan of the computer, so a scan schedule (for example daily) keeps the checks meaningful.
 Messages say how old the data is, and the preview points out computers that have not been scanned for a week.
+The checks of the network rely in the same way on the device scan of the ranges, on *IP addresses* and on the
+synchronization of the virtualization hosts.
 
 The server needs an outbound connection to the mail server or the webhook service. Webhooks use the proxy from the
 system settings of the service account; mail is sent directly.

@@ -43,8 +43,10 @@ public sealed class MailKitSender : IMailSender
             await client.SendAsync(mail, ct);
             await client.DisconnectAsync(true, ct);
         }
+        // NotSupportedException: Der Server kann kein STARTTLS oder keine Anmeldung. Auch das ist ein Fehler des Kanals; als
+        // Ausnahme bräche es den ganzen Alarmlauf ab, mit allen anderen Regeln.
         catch (Exception ex) when (ex is MailKit.ProtocolException or MailKit.CommandException or AuthenticationException or SslHandshakeException
-                                       or SocketException or IOException or ParseException or TimeoutException && !ct.IsCancellationRequested)
+                                       or SocketException or IOException or ParseException or TimeoutException or NotSupportedException && !ct.IsCancellationRequested)
         {
             throw new RemoteException(ex.Message, ex);
         }
