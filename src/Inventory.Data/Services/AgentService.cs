@@ -428,7 +428,7 @@ public sealed class AgentService(IDbContextFactory<InventoryDbContext> dbFactory
         var now = time.GetUtcNow().UtcDateTime;
         var address = SenderAddress(from, computer.Id, now);
         if (computer.AgentLastSeenUtc is null || now - computer.AgentLastSeenUtc > SeenInterval || (version is not null && computer.AgentVersion != version)
-            || (https is not null && computer.AgentHttps != https) || (address is not null && computer.IpAddress != address))
+            || (https is not null && computer.AgentHttps != https) || (address is not null && (computer.IpAddress != address || computer.IpSeenUtc is null)))
         {
             computer.AgentHttps = https ?? computer.AgentHttps;
             computer.AgentLastSeenUtc = now;

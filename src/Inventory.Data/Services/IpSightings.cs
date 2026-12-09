@@ -15,6 +15,20 @@ internal static class IpSightings
     /// </summary>
     public static async Task RecordAsync(InventoryDbContext db, IReadOnlyCollection<Sighting> sightings, CancellationToken ct)
     {
+        if (sightings.Count == 0)
+            return;
+        // Agent und Erreichbarkeitsprüfung schreiben aus eigenen Kontexten: Was seit dem Laden der Rechner gespeichert wurde,
+        // gilt, wenn es neuer ist; eine ältere Sichtung überschreibt es nicht.
+        var all = sightings.Select(s => s.Computer.Id).Distinct().ToList();
+        var stored = await db.Computers.AsNoTracking().Where(c => all.Contains(c.Id))
+            .Select(c => new { c.Id, c.IpAddress, c.IpSeenUtc }).ToDictionaryAsync(c => c.Id, ct);
+        foreach (var computer in sightings.Select(s => s.Computer).Distinct())
+        {
+            if (stored.GetValueOrDefault(computer.Id) is { IpSeenUtc: { } newer } current && !(computer.IpSeenUtc >= newer))
+                (computer.IpAddress, computer.IpSeenUtc) = (current.IpAddress, newer);
+        }
+        sightings = [.. sightings.Where(s => !(s.Computer.IpSeenUtc > s.SeenUtc))];
+
         static bool Confirms(Sighting s) => s.Computer.IpAddress == s.Address && s.Computer.IpSeenUtc is not null;
         var ids = sightings.Where(s => !Confirms(s)).Select(s => s.Computer.Id).Distinct().ToList();
         var history = ids.Count == 0 ? [] : await db.ComputerIpSightings.Where(h => ids.Contains(h.ComputerId)).ToListAsync(ct);

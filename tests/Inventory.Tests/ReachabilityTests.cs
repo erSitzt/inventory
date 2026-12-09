@@ -31,9 +31,12 @@ public class ReachabilityTests
         var computers = new ComputerService(db, new FixedProbe(_ => answer));
         var pc = (await computers.ImportAsync("pc-01"))[0];
 
-        // Der DNS zeigt auf eine Adresse, unter der niemand antwortet, und dann auf einen anderen Rechner.
+        // Der DNS zeigt auf eine Adresse, unter der niemand antwortet, dann auf einen anderen Rechner, dann auf einen, der
+        // keinen Namen nennt.
         await computers.ProbeAsync([pc.Id]);
         answer = new ProbeResult(true, "10.0.0.7", null, "PC-99");
+        await computers.ProbeAsync([pc.Id]);
+        answer = new ProbeResult(true, "10.0.0.7", null);
         await computers.ProbeAsync([pc.Id]);
         Assert.Null((await computers.GetAsync(pc.Id))!.IpAddress);
         Assert.Empty(await computers.IpHistoryAsync(pc.Id));
@@ -118,6 +121,47 @@ public class ReachabilityTests
         }
         await using var check = db.CreateDbContext();
         Assert.Equal(["10.0.0.5", "10.0.0.9"], (await check.ComputerIpSightings.OrderBy(s => s.Address).ToListAsync()).Select(s => s.Address));
+    }
+
+    [Fact]
+    public async Task A_sighting_saved_meanwhile_by_someone_else_wins_if_it_is_newer()
+    {
+        using var db = new TestDb();
+        var computers = new ComputerService(db, new SimulatedHostProbe());
+        var pc = (await computers.ImportAsync("pc-01"))[0];
+        // Die Prüfung hat den Rechner geladen und braucht eine Weile; inzwischen meldet sich der Agent aus dem VPN.
+        await using var probe = db.CreateDbContext();
+        var loaded = probe.Computers.Single(c => c.Id == pc.Id);
+        await using (var agent = db.CreateDbContext())
+        {
+            await IpSightings.RecordAsync(agent, [new IpSightings.Sighting(agent.Computers.Single(c => c.Id == pc.Id), "10.8.0.20", IpSource.Agent, Start.AddMinutes(1))], default);
+            await agent.SaveChangesAsync();
+        }
+
+        await IpSightings.RecordAsync(probe, [new IpSightings.Sighting(loaded, "10.0.0.8", IpSource.Probe, Start)], default);
+        await probe.SaveChangesAsync();
+        var stored = (await computers.GetAsync(pc.Id))!;
+        Assert.Equal(("10.8.0.20", (DateTime?)Start.AddMinutes(1)), (stored.IpAddress, stored.IpSeenUtc));
+
+        // Eine spätere Sichtung gilt dagegen, und der Verlauf kennt beide.
+        await IpSightings.RecordAsync(probe, [new IpSightings.Sighting(loaded, "10.0.0.8", IpSource.Probe, Start.AddMinutes(2))], default);
+        await probe.SaveChangesAsync();
+        Assert.Equal("10.0.0.8", (await computers.GetAsync(pc.Id))!.IpAddress);
+        Assert.Equal(["10.0.0.8", "10.8.0.20"], (await computers.IpHistoryAsync(pc.Id)).Select(h => h.Address));
+    }
+
+    [Fact]
+    public async Task The_first_agent_check_in_confirms_an_address_from_before_the_update()
+    {
+        using var db = new TestDb();
+        var agents = new AgentService(db, new SettingsService(db), new Clock(Start));
+        var computers = new ComputerService(db, new SimulatedHostProbe());
+        var key = await agents.EnrollAsync(new AgentEnrollRequest { EnrollmentToken = await agents.GetEnrollmentTokenAsync(), HostName = "PC-01", Version = "1.0" });
+        await using (var context = db.CreateDbContext())
+            await context.Computers.ExecuteUpdateAsync(s => s.SetProperty(c => c.IpAddress, "10.0.0.8").SetProperty(c => c.IpSeenUtc, (DateTime?)null));
+
+        await agents.AuthenticateAsync(key, null, from: IPAddress.Parse("10.0.0.8"));
+        Assert.Equal((DateTime?)Start, (await computers.ListAsync()).Single().IpSeenUtc);
     }
 
     [Fact]

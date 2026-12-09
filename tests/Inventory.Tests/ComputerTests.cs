@@ -40,7 +40,8 @@ public class ComputerTests
     {
         using var db = new TestDb();
         var online = true;
-        var service = new ComputerService(db, new FixedProbe(_ => new ProbeResult(online, online ? "10.1.1.1" : null)));
+        // Die Adresse merkt sich die Prüfung nur, wo sich der Rechner mit seinem Namen gemeldet hat.
+        var service = new ComputerService(db, new FixedProbe(_ => new ProbeResult(online, online ? "10.1.1.1" : null, null, online ? "PC-01" : null)));
         await service.ImportAsync("pc-01");
 
         Assert.Equal(1, await service.ProbeAsync());

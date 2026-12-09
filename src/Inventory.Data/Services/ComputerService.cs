@@ -400,10 +400,12 @@ public sealed class ComputerService(IDbContextFactory<InventoryDbContext> dbFact
                 var online = agentRecent || result.Online && (outcome.ViaKnownIp || !(verifyName && MachineNames.Differs(computer.Name, result.MachineName)));
                 computer.IsOnline = online;
                 computer.LastProbeUtc = now;
-                // Gemerkt wird die Adresse nur, wenn dort der Rechner selbst geantwortet hat: was der DNS sagt, kann längst ein
-                // anderer Rechner sein, oder niemand. Hat der Agent sie gerade bestätigt, weiß er besser, wo der Rechner ist (VPN).
+                // Gemerkt wird die Adresse nur, wenn dort der Rechner selbst mit seinem Namen geantwortet hat: was der DNS sagt,
+                // kann längst ein anderer Rechner sein, oder niemand; nennt der Rechner dort keinen Namen, ist das nicht belegt.
+                // Hat der Agent sie gerade bestätigt, weiß er besser, wo der Rechner ist (VPN).
                 var agentKnowsAddress = agentRecent && computer.IpSeenUtc is { } ipSeen && now - ipSeen < AgentOnlineWindow;
-                if (!agentKnowsAddress && result.Online && result.IpAddress is { } ip && (outcome.ViaKnownIp || !MachineNames.Differs(computer.Name, result.MachineName)))
+                if (!agentKnowsAddress && result.Online && result.IpAddress is { } ip && result.MachineName is { } answered
+                    && !MachineNames.Differs(computer.Name, answered))
                     sightings.Add(new IpSightings.Sighting(computer, ip, IpSource.Probe, now));
                 if (result.MachineName is not null)
                     computer.ReportedName = result.MachineName;
