@@ -308,6 +308,21 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
     /// <summary>Ein Agent gilt als verbunden, solange sein letzter Kontakt nur wenige Minuten zurückliegt.</summary>
     public bool AgentConnected(Computer c) => c.AgentLastSeenUtc is { } seen && DateTime.UtcNow - seen < TimeSpan.FromMinutes(5);
 
+    /// <summary>Wann der Rechner zuletzt unter seiner IP-Adresse gesehen wurde; null ohne Adresse.</summary>
+    public string? IpSeen(Computer c) => c.IpAddress is null ? null
+        : c.IpSeenUtc is { } seen ? T("Last seen at this address: {0}", LocalTime(seen))
+        : T("Not confirmed yet: the computer has not answered at this address since the update");
+
+    /// <summary>Woher eine Adresse im Verlauf stammt.</summary>
+    public string IpOrigin(IpSource source) => source switch
+    {
+        IpSource.Probe => T("Reachability check"),
+        IpSource.Agent => T("Agent"),
+        IpSource.Scan => T("Inventory scan"),
+        IpSource.DeviceScan => T("Device scan"),
+        _ => source.ToString(),
+    };
+
     /// <summary>
     /// Zeigt einen UTC-Zeitpunkt in der Ortszeit des Browsers, in der Schreibweise der aktuellen Sprache. Werte aus der Datenbank tragen keine Kennzeichnung und gelten als UTC.
     /// Bewusst nur diese eine Überladung: eine zweite für nicht-nullbare Werte würde von allen Pflichtfeldern (CreatedUtc,

@@ -34,7 +34,20 @@ public class Computer
         ConnectAddress is null && !IsMac && IpAddress is { } ip && System.Net.IPAddress.TryParse(ip, out _)
         && !System.Net.IPAddress.TryParse(Address, out _) && ExpectedMachineName is not null ? ip : null;
     public string? Description { get; set; }
+    /// <summary>
+    /// Die IP-Adresse, unter der der Rechner zuletzt selbst gesehen wurde: er hat dort mit seinem Namen geantwortet, sein
+    /// Agent kam von dort, oder ein Mac hat sie gemeldet. Was der DNS gerade sagt, zählt nicht: eine Adresse aus dem DHCP
+    /// kann längst ein anderer Rechner haben.
+    /// </summary>
     public string? IpAddress { get; set; }
+    /// <summary>Wann der Rechner zuletzt unter <see cref="IpAddress"/> gesehen wurde; null = nie bestätigt (ältere Version).</summary>
+    public DateTime? IpSeenUtc { get; set; }
+
+    /// <summary>So lange gilt eine bestätigte Adresse als aktuell; danach kann der DHCP sie neu vergeben haben (Windows: 8 Tage).</summary>
+    public static readonly TimeSpan IpCurrentFor = TimeSpan.FromDays(7);
+
+    /// <summary>Die Adresse ist nie oder vor mehr als <see cref="IpCurrentFor"/> bestätigt worden.</summary>
+    public bool IpOutdated(DateTime now) => IpAddress is not null && (IpSeenUtc is not { } seen || now - seen > IpCurrentFor);
     public bool IsOnline { get; set; }
     public DateTime? LastSeenUtc { get; set; }
     public DateTime? LastProbeUtc { get; set; }

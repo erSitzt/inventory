@@ -343,6 +343,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         var devices = (await db.NetworkDevices.Where(d => deviceIds.Contains(d.Id) && d.ComputerId == null).ToListAsync(ct)).Where(d => d.CanAdopt).ToList();
         var computers = await db.Computers.ToListAsync(ct);
         var added = new List<Computer>();
+        var seen = new List<NetworkDevice>();
         var linked = new List<string>();
         foreach (var device in devices.OrderBy(d => IpRanges.SortKey(d.IpAddress)))
         {
@@ -351,10 +352,11 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
             if (computer is null)
             {
                 // Der DNS-Name aus dem Reverse-Lookup macht einen kurzen SMB-Namen auch über Domänengrenzen und VPN erreichbar.
-                computer = new Computer { Name = name, IpAddress = device.IpAddress, DnsName = MachineNames.ValidDnsName(device.ReverseName, name) };
+                computer = new Computer { Name = name, DnsName = MachineNames.ValidDnsName(device.ReverseName, name) };
                 db.Computers.Add(computer);
                 computers.Add(computer);
                 added.Add(computer);
+                seen.Add(device);
             }
             else if (!added.Contains(computer))
             {
@@ -363,8 +365,17 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
             device.Computer = computer;
         }
         await db.SaveChangesAsync(ct);
+        // Erst jetzt haben die neuen Rechner eine Id für den Verlauf ihrer Adressen.
+        if (added.Count > 0)
+        {
+            await IpSightings.RecordAsync(db, [.. added.Zip(seen, (c, d) => new IpSightings.Sighting(c, d.IpAddress, IpSource.DeviceScan, d.LastSeenUtc))], ct);
+            await db.SaveChangesAsync(ct);
+        }
         return new DeviceAdoption([.. added.Select(c => c.Id)], [.. added.Select(c => c.Name)], linked);
     }
+
+    /// <summary>So frisch muss eine Adresse sein, damit ein Windows-Gerät ohne Namensantwort darüber einem Rechner zugeordnet wird.</summary>
+    internal static readonly TimeSpan LinkByAddressWithin = TimeSpan.FromDays(1);
 
     private static string ShortName(string name) => IPAddress.TryParse(name, out _) ? name : name.Split('.')[0];
 
@@ -374,11 +385,11 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var devices = await db.NetworkDevices.Include(d => d.Supplies).ToListAsync(ct);
         var byIp = devices.ToDictionary(d => d.IpAddress);
-        var computers = await db.Computers.AsNoTracking().Select(c => new { c.Id, c.Name, c.IpAddress }).ToListAsync(ct);
+        var computers = await db.Computers.AsNoTracking().Select(c => new { c.Id, c.Name, c.IpAddress, c.IpSeenUtc }).ToListAsync(ct);
         var added = 0;
-        // Rechner ohne bekannte Adresse, die sich hier per SMB mit ihrem Namen gemeldet haben: Kennt der DNS ihren Namen
-        // nicht, erreicht der Server sie über diese Adresse.
-        var firstAddresses = new Dictionary<int, string>();
+        // Rechner, die sich hier per SMB mit ihrem Namen gemeldet haben. Ohne bekannte oder mit veralteter Adresse wird das
+        // ihre: Kennt der DNS ihren Namen nicht, erreicht der Server sie darüber.
+        var seenByName = new Dictionary<int, string>();
 
         foreach (var o in observations.OrderBy(o => IpRanges.SortKey(o.IpAddress)))
         {
@@ -407,16 +418,24 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
             Apply(device, o, mac, now);
             device.NetworkRangeId = rangeId ?? device.NetworkRangeId;
 
-            // Ein inventarisierter Rechner: über den Namen, den er selbst nennt, sonst über seine zuletzt gemeldete Adresse.
+            // Ein inventarisierter Rechner: über den Namen, den er selbst nennt, sonst über seine Adresse, aber nur, wenn er dort
+            // gerade erst gesehen wurde. Eine ältere Adresse kann der DHCP längst einem anderen Rechner gegeben haben.
             var named = o.WindowsName is { } windowsName ? computers.FirstOrDefault(c => c.Name.Split('.')[0].Equals(windowsName, StringComparison.OrdinalIgnoreCase)) : null;
-            var computer = named ?? (device.Kind == DeviceKind.Windows ? computers.FirstOrDefault(c => c.IpAddress == o.IpAddress) : null);
+            var computer = named ?? (device.Kind == DeviceKind.Windows
+                ? computers.FirstOrDefault(c => c.IpAddress == o.IpAddress && c.IpSeenUtc is { } ipSeen && now - ipSeen < LinkByAddressWithin) : null);
             device.ComputerId = computer?.Id ?? (o.WindowsName is null ? device.ComputerId : null);
-            if (named is { IpAddress: null })
-                firstAddresses.TryAdd(named.Id, o.IpAddress);
+            if (named is not null)
+                seenByName.TryAdd(named.Id, o.IpAddress);
         }
         await db.SaveChangesAsync(ct);
-        foreach (var (id, address) in firstAddresses)
-            await db.Computers.Where(c => c.Id == id && c.IpAddress == null).ExecuteUpdateAsync(s => s.SetProperty(c => c.IpAddress, address), ct);
+        if (seenByName.Count > 0)
+        {
+            var ids = seenByName.Keys.ToList();
+            var found = await db.Computers.Where(c => ids.Contains(c.Id)).ToListAsync(ct);
+            await IpSightings.RecordAsync(db, [.. found.Where(c => c.IpAddress is null || c.IpOutdated(now))
+                .Select(c => new IpSightings.Sighting(c, seenByName[c.Id], IpSource.DeviceScan, now))], ct);
+            await db.SaveChangesAsync(ct);
+        }
         return added;
     }
 

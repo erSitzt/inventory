@@ -371,7 +371,8 @@ so a schedule "Chrome to *Chrome outdated*" keeps every computer current.
 
 A deployment targets computers or a collection and runs in parallel. Options:
 
-- **Rescan** afterwards, **retry offline computers** once they answer (up to three days)
+- **Rescan** afterwards, **retry offline computers** once they answer (up to three days). A computer whose agent
+  takes the job counts as online while the agent reports in – it needs no open ports, e.g. in the home office over VPN
 - **Wake-on-LAN**: wake computers that are switched off and run them once they answer; *Wake* on the computer page
   does the same by hand ([details](#wake-on-lan))
 - **Only within the maintenance window**
@@ -578,13 +579,30 @@ domain's DNS does not know the name – a DMZ server, a workgroup machine, a sta
 - *Connection address* (computer page → *Edit*): an IP address or DNS name the server uses instead of the name, for
   the reachability check, scans, deployments, commands and remote access. It applies as entered.
 - Without one, the server uses the **last known IP address** of the computer when the DNS reports the name as unknown –
-  from an earlier scan, the agent or the device scan (a computer that answered there over SMB with its name). It
-  counts only while the computer there answers with its own name: the reachability check asks for the name, and every
-  job, including a pure scan, stops before running anything if another computer answers. The computer page shows
-  under *Connection* which way is used.
+  where the computer itself was last seen (see below). It counts only while the computer there answers with its own
+  name: before the reachability check counts it and before any job goes there, the server asks the machine at that
+  address for its name, without signing in. If another computer or nobody answers, the job is not sent, so no
+  credentials go to the computer the DHCP has given the address to in the meantime; the job on the computer checks
+  the name once more. The computer page shows under *Connection* which way is used.
 
 Over an IP address Windows authenticates with NTLM instead of Kerberos: SMB + service works as long as NTLM is allowed;
 WinRM by IP needs *TrustedHosts* or HTTPS on the server and is therefore not set up for you – use SMB or the agent.
+
+**IP addresses from DHCP.** Most computers get their address from DHCP, and laptops change between the office, the
+VPN and the home network. The *IP address* of a computer is therefore not what the DNS currently says, but where the
+computer itself was last seen:
+
+- the reachability check found it there – it answered with its own name;
+- its agent came from there (in the home office usually an address from the VPN pool);
+- a Mac reported it in its scan, or the device scan found the computer there by name.
+
+An address that has not been confirmed for seven days is shown in grey: the DHCP may have given it to another
+computer by now. The ⓘ next to the address on the computer page lists the last ten addresses with when they were
+first and last seen and by what. The device scan assigns a Windows device that does not say its name to a computer
+only by an address confirmed within the last day. In the IP address management, an adapter address from DHCP counts
+as in use for 30 days after the scan that reported it, a fixed one as long as the computer is seen. If several agents come
+from the same address within minutes – a reverse proxy or NAT in front of the server – that address counts for none
+of them.
 
 ### Account for agentless access
 
@@ -930,7 +948,9 @@ never been scanned or wakes through another adapter.
 with an agent to send the packet in their own network: up to two per target, chosen from the agents that reported
 within the last three minutes and have an address in the subnet where the target was last seen. So waking works in
 every subnet in which at least one computer with an agent is switched on – a server, or a PC that stays on, is
-enough. An agent that is busy with a job for more than a minute does not send; the request then lapses instead of
+enough. If the *relevant networks* are set on the network map, addresses outside them do not count as places where a
+computer was seen: a laptop last scanned at home is not woken through the agent of a colleague whose router at home
+hands out the same network. An agent that is busy with a job for more than a minute does not send; the request then lapses instead of
 waking the computer later. Nothing has to be configured.
 
 What has to be true outside Inventory:

@@ -846,11 +846,15 @@ public sealed class DeploymentService(IDbContextFactory<InventoryDbContext> dbFa
     }
 
     /// <summary>Erreichbar heißt: es antwortet der gemeinte Rechner, nicht bloß irgendeiner unter seiner alten Adresse.</summary>
-    private async Task<bool> IsReachableAsync(DeploymentTarget target, CancellationToken ct)
+    internal async Task<bool> IsReachableAsync(DeploymentTarget target, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         // Gefragt wird unter dem Namen, unter dem auch der Job den Rechner anspricht.
         var computer = target.ComputerId is { } id ? await db.Computers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct) : null;
+        // Über den Agenten zählt, dass er sich meldet: Er holt den Job selbst ab und braucht keine offenen Ports, die im
+        // Homeoffice oder über das VPN oft zu sind. Nach einem Neustart zählt erst eine Meldung danach.
+        if (computer is { AgentKeyHash: not null } && (computer.IsMac || (computer.Transport ?? await SettingsService.DefaultTransportAsync(db, ct)) == TransportKind.Agent))
+            return computer.AgentLastSeenUtc is { } seen && DateTime.UtcNow - seen < ComputerService.AgentOnlineWindow && !(target.RebootUtc >= seen);
         var name = computer?.Name ?? target.ComputerName;
         var outcome = computer is null ? new ComputerProbeResult(await probe.ProbeAsync(name, ct), false, false) : await probe.ProbeComputerAsync(computer, ct);
         var result = outcome.Result;

@@ -493,6 +493,9 @@ namespace Inventory.Data.Migrations
                     b.Property<string>("IpAddress")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("IpSeenUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsOnline")
                         .HasColumnType("INTEGER");
 
@@ -870,6 +873,36 @@ namespace Inventory.Data.Migrations
                     b.HasIndex("ComputerId");
 
                     b.ToTable("Hotfixes");
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.ComputerIpSighting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(45)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ComputerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("FirstSeenUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LastSeenUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComputerId", "Address");
+
+                    b.ToTable("ComputerIpSightings");
                 });
 
             modelBuilder.Entity("Inventory.Core.Model.ComputerLocalAdmin", b =>
@@ -2989,6 +3022,15 @@ namespace Inventory.Data.Migrations
                 {
                     b.HasOne("Inventory.Core.Model.Computer", null)
                         .WithMany("Hotfixes")
+                        .HasForeignKey("ComputerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.ComputerIpSighting", b =>
+                {
+                    b.HasOne("Inventory.Core.Model.Computer", null)
+                        .WithMany()
                         .HasForeignKey("ComputerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

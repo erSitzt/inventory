@@ -2375,6 +2375,9 @@
   <data name="Device installation" xml:space="preserve">
     <value>Geräteinstallation</value>
   </data>
+  <data name="Device scan" xml:space="preserve">
+    <value>Gerätescan</value>
+  </data>
   <data name="Device scan ranges" xml:space="preserve">
     <value>Bereiche des Gerätescans</value>
   </data>
@@ -2629,6 +2632,9 @@
   </data>
   <data name="Each virtual machine is matched to its inventoried computer by the BIOS UUID, otherwise by its name; expand a host to see its machines." xml:space="preserve">
     <value>Jede virtuelle Maschine wird über die BIOS-UUID ihrem inventarisierten Rechner zugeordnet, sonst über den Namen; ein aufgeklappter Host zeigt seine Maschinen.</value>
+  </data>
+  <data name="Earlier IP addresses" xml:space="preserve">
+    <value>Frühere IP-Adressen</value>
   </data>
   <data name="Edit" xml:space="preserve">
     <value>Bearbeiten</value>
@@ -3929,6 +3935,9 @@
   <data name="Last seen" xml:space="preserve">
     <value>Zuletzt gesehen</value>
   </data>
+  <data name="Last seen at this address: {0}" xml:space="preserve">
+    <value>Unter dieser Adresse zuletzt gesehen: {0}</value>
+  </data>
   <data name="Last seen by the inventory" xml:space="preserve">
     <value>Zuletzt vom Inventory gesehen</value>
   </data>
@@ -4613,6 +4622,9 @@
   <data name="New since the last summary: {0} · resolved: {1}" xml:space="preserve">
     <value>Neu seit der letzten Sammelmail: {0} · behoben: {1}</value>
   </data>
+  <data name="No address confirmed yet." xml:space="preserve">
+    <value>Noch keine Adresse bestätigt.</value>
+  </data>
   <data name="No reminder" xml:space="preserve">
     <value>Keine Erinnerung</value>
   </data>
@@ -5053,6 +5065,9 @@
   </data>
   <data name="Not configured (Windows defaults)" xml:space="preserve">
     <value>Nicht konfiguriert (Windows-Standard)</value>
+  </data>
+  <data name="Not confirmed yet: the computer has not answered at this address since the update" xml:space="preserve">
+    <value>Noch nicht bestätigt: Seit dem Update hat sich der Rechner unter dieser Adresse nicht gemeldet</value>
   </data>
   <data name="not connected" xml:space="preserve">
     <value>nicht verbunden</value>
@@ -6149,6 +6164,9 @@
   <data name="Re-captures the computer's hardware and software, e.g. after an installation." xml:space="preserve">
     <value>Erfasst Hard- und Software des Rechners neu, z. B. nach einer Installation.</value>
   </data>
+  <data name="Reachability check" xml:space="preserve">
+    <value>Erreichbarkeitsprüfung</value>
+  </data>
   <data name="Reachability checked via MCP" xml:space="preserve">
     <value>Erreichbarkeit über MCP geprüft</value>
   </data>
@@ -7114,6 +7132,9 @@
   </data>
   <data name="Security-relevant" xml:space="preserve">
     <value>Sicherheitsrelevant</value>
+  </data>
+  <data name="Seen by" xml:space="preserve">
+    <value>Gesehen von</value>
   </data>
   <data name="Select a program to see the computers and versions that have it." xml:space="preserve">
     <value>Ein Programm auswählen, um die Rechner und Versionen zu sehen, die es haben.</value>
@@ -8120,6 +8141,9 @@
   <data name="The DNS does not know the name and no address is known. Enter one under Edit → Connection address." xml:space="preserve">
     <value>Der DNS kennt den Namen nicht, und es ist keine Adresse bekannt. Unter Bearbeiten → Verbindungsadresse eine eintragen.</value>
   </data>
+  <data name="The DNS does not know {0}, and at its last known address {1} the computer did not answer with its name." xml:space="preserve">
+    <value>Der DNS kennt {0} nicht, und unter der zuletzt bekannten Adresse {1} hat sich der Rechner nicht mit seinem Namen gemeldet.</value>
+  </data>
   <data name="The downloaded .NET Framework installer was rejected: {0}" xml:space="preserve">
     <value>Der heruntergeladene .NET-Framework-Installer wurde abgelehnt: {0}</value>
   </data>
@@ -8206,6 +8230,9 @@
   </data>
   <data name="The last scan of their range did not find these devices, and they have not been seen for more than {0} hours." xml:space="preserve">
     <value>Der letzte Scan ihres Bereichs hat diese Geräte nicht gefunden, und sie wurden seit mehr als {0} Stunden nicht gesehen.</value>
+  </data>
+  <data name="The last {0} addresses where the computer itself answered or its agent came from. What the DNS says does not count." xml:space="preserve">
+    <value>Die letzten {0} Adressen, unter denen der Rechner selbst geantwortet hat oder von denen sein Agent kam. Was der DNS sagt, zählt nicht.</value>
   </data>
   <data name="The launcher is not bundled with the server." xml:space="preserve">
     <value>Der Starter liegt dem Server nicht bei.</value>

@@ -11,6 +11,11 @@ public sealed class SettingsService(IDbContextFactory<InventoryDbContext> dbFact
     public async Task<TransportKind> GetDefaultTransportAsync(CancellationToken ct = default) =>
         Enum.TryParse<TransportKind>(await GetAsync(SettingKeys.DefaultTransport, ct), out var kind) ? kind : TransportKind.SmbService;
 
+    /// <summary>Für Dienste, die bereits einen Kontext offen haben.</summary>
+    internal static async Task<TransportKind> DefaultTransportAsync(InventoryDbContext db, CancellationToken ct) =>
+        Enum.TryParse<TransportKind>(await db.Settings.Where(s => s.Key == SettingKeys.DefaultTransport).Select(s => s.Value).FirstOrDefaultAsync(ct), out var kind)
+            ? kind : TransportKind.SmbService;
+
     public Task SetDefaultTransportAsync(TransportKind kind, CancellationToken ct = default) =>
         SetAsync(SettingKeys.DefaultTransport, kind.ToString(), ct);
 

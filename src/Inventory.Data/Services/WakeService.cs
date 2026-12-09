@@ -49,21 +49,25 @@ public sealed class WakeService(IDbContextFactory<InventoryDbContext> dbFactory,
             .OrderBy(c => c.Name).Select(c => new { c.Id, c.Name, c.WakeMac, c.IpAddress }).ToListAsync(ct);
         var adapters = (await db.NetworkAdapters.AsNoTracking().Where(a => computerIds.Contains(a.ComputerId))
             .Select(a => new { a.ComputerId, a.MacAddress, a.IpAddresses, a.SubnetMasks }).ToListAsync(ct)).ToLookup(a => a.ComputerId);
-        var relays = await RelaysAsync(db, ct);
+        // Heim- und Fremdnetze aus Scans im Homeoffice zählen nicht als Standort, wenn die relevanten Netze festgelegt sind:
+        // sonst weckte ein Agent bei einem Kollegen zu Hause, dessen Router zufällig dasselbe Netz verteilt.
+        var networks = await NetworkMapService.NetworksAsync(db, ct);
+        var relays = await RelaysAsync(db, networks, ct);
 
         var results = new List<WakeResult>();
         var orders = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var computer in computers)
         {
-            var own = adapters[computer.Id].Select(a => new WakeOnLan.Adapter(a.MacAddress, Split(a.IpAddresses), Split(a.SubnetMasks))).ToList();
-            var plan = WakeOnLan.PlanFor(computer.WakeMac, computer.IpAddress, own);
+            var own = adapters[computer.Id].Select(a => Within(networks, a.MacAddress, a.IpAddresses, a.SubnetMasks)).ToList();
+            var lastAddress = IpRanges.InAny(networks, computer.IpAddress) ? computer.IpAddress : null;
+            var plan = WakeOnLan.PlanFor(computer.WakeMac, lastAddress, own);
             var macs = plan.Macs.Select(WakeOnLan.Format).ToList();
             var packets = 0;
             foreach (var mac in plan.Macs)
                 packets += await sender.SendAsync(WakeOnLan.MagicPacket(mac), plan.Addresses, ct);
 
             // Wo der Rechner zuletzt stand: dort muss das Paket ankommen.
-            List<string> lastSeen = [.. own.SelectMany(a => a.Addresses), .. computer.IpAddress is { } ip ? new[] { ip } : []];
+            List<string> lastSeen = [.. own.SelectMany(a => a.Addresses), .. lastAddress is { } ip ? new[] { ip } : []];
             var asked = macs.Count == 0 ? [] : relays.Where(r => r.Id != computer.Id && WakeOnLan.Reaches(r.Adapters, lastSeen)).Take(RelaysPerTarget).Select(r => r.Name).ToList();
             foreach (var relay in asked)
             {
@@ -80,7 +84,7 @@ public sealed class WakeService(IDbContextFactory<InventoryDbContext> dbFactory,
     private sealed record Relay(int Id, string Name, List<WakeOnLan.Adapter> Adapters);
 
     /// <summary>Rechner, deren Agent sich gerade gemeldet hat, die zuletzt gemeldeten zuerst.</summary>
-    private async Task<List<Relay>> RelaysAsync(InventoryDbContext db, CancellationToken ct)
+    private async Task<List<Relay>> RelaysAsync(InventoryDbContext db, IReadOnlyCollection<string> networks, CancellationToken ct)
     {
         if (_agents is null)
             return [];
@@ -95,9 +99,9 @@ public sealed class WakeService(IDbContextFactory<InventoryDbContext> dbFactory,
             .Select(a => new { a.ComputerId, a.IpAddresses, a.SubnetMasks }).ToListAsync(ct)).ToLookup(a => a.ComputerId);
         return [.. online.Select(c =>
         {
-            List<WakeOnLan.Adapter> known = [.. adapters[c.Id].Select(a => new WakeOnLan.Adapter(null, Split(a.IpAddresses), Split(a.SubnetMasks)))];
+            List<WakeOnLan.Adapter> known = [.. adapters[c.Id].Select(a => Within(networks, null, a.IpAddresses, a.SubnetMasks))];
             // Ohne IPv4-Adresse aus einem Scan (nie gescannt, nur IPv6 gemeldet) zählt die zuletzt gesehene Adresse.
-            if (c.IpAddress is { } ip && !known.Any(a => a.Addresses.Any(x => WakeOnLan.Broadcast(x) is not null)))
+            if (c.IpAddress is { } ip && IpRanges.InAny(networks, ip) && !known.Any(a => a.Addresses.Any(x => WakeOnLan.Broadcast(x) is not null)))
                 known.Add(new WakeOnLan.Adapter(null, [ip], []));
             return new Relay(c.Id, c.Name, known);
         })];
@@ -121,6 +125,16 @@ public sealed class WakeService(IDbContextFactory<InventoryDbContext> dbFactory,
         catch (Exception ex) when (ex is RemoteException or OperationCanceledException)
         {
         }
+    }
+
+    /// <summary>Ein Adapter mit den Adressen, die in den relevanten Netzen liegen (alle, wenn keine festgelegt sind); die MAC bleibt.</summary>
+    private static WakeOnLan.Adapter Within(IReadOnlyCollection<string> networks, string? mac, string? addresses, string? masks)
+    {
+        var all = Split(addresses);
+        var allMasks = Split(masks);
+        // Masken stehen in derselben Reihenfolge wie die Adressen und fehlen höchstens am Ende.
+        var keep = Enumerable.Range(0, all.Length).Where(i => IpRanges.InAny(networks, all[i])).ToList();
+        return new WakeOnLan.Adapter(mac, [.. keep.Select(i => all[i])], [.. keep.Where(i => i < allMasks.Length).Select(i => allMasks[i])]);
     }
 
     private static string[] Split(string? list) =>

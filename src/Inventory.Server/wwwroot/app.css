@@ -655,6 +655,13 @@ tr:hover .copy-on-hover, .mud-list-item:hover .copy-on-hover, .mud-expand-panel-
 .computer-chip.computer-chip-stale { opacity: 0.6; text-decoration: line-through; }
 .computer-chip .mud-typography, .computer-chip .mud-link { font-size: 0.8125rem; }
 .computer-card-list { padding: 0 !important; }
+/* IP-Adresse, die lange nicht bestätigt wurde, und der Verlauf hinter dem ⓘ. */
+.ip-outdated { color: var(--mud-palette-text-secondary); }
+.ip-history { padding: 12px 14px 8px; min-width: 320px; max-width: 520px; }
+.ip-history-rows { border-collapse: collapse; width: 100%; font-size: 0.8125rem; }
+.ip-history-rows th { text-align: left; font-weight: 500; color: var(--mud-palette-text-secondary); padding: 2px 12px 4px 0; white-space: nowrap; }
+.ip-history-rows td { padding: 2px 12px 2px 0; white-space: nowrap; }
+.ip-history-rows tr.ip-current td:first-child { font-weight: 600; }
 .computer-card { padding: 12px 14px 8px; min-width: 300px; max-width: 420px; }
 .computer-card-head { display: flex; align-items: center; gap: 6px; }
 .computer-card-name { font-weight: 600; overflow-wrap: anywhere; }

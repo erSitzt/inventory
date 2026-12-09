@@ -64,7 +64,8 @@ public static class AgentEndpoints
         {
             var request = await ReadAsync<AgentPollRequest>(http, ct);
             var version = request is null ? null : AgentService.DescribeVersion(request.Version, request.RunnerHash);
-            var computer = await agents.AuthenticateAsync(http.Request.Headers[AgentProtocol.KeyHeader], version, ct, https: http.Request.IsHttps);
+            var computer = await agents.AuthenticateAsync(http.Request.Headers[AgentProtocol.KeyHeader], version, ct, https: http.Request.IsHttps,
+                from: http.Connection.RemoteIpAddress);
             if (computer is null)
                 return Results.Unauthorized();
             // Bietet der Server HTTPS an, wechselt der Agent dorthin, sobald die Adresse mit den Pins bei ihm funktioniert.

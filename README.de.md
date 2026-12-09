@@ -382,7 +382,9 @@ hält ein Zeitplan „Chrome auf *Chrome veraltet*“ jeden Rechner aktuell.
 
 Ein Deployment zielt auf Rechner oder eine Sammlung und läuft parallel. Optionen:
 
-- danach **neu scannen**, **Offline-Rechner nachholen**, sobald sie antworten (bis zu drei Tage)
+- danach **neu scannen**, **Offline-Rechner nachholen**, sobald sie antworten (bis zu drei Tage). Ein Rechner, dessen
+  Agent den Job abholt, gilt als erreichbar, solange sich der Agent meldet – offene Ports braucht er nicht, etwa im
+  Homeoffice über das VPN
 - **Wake-on-LAN**: ausgeschaltete Rechner wecken und nachholen, sobald sie antworten; *Wecken* auf der Rechnerseite tut
   dasselbe von Hand ([Details](#wake-on-lan))
 - **Nur im Wartungsfenster**
@@ -599,14 +601,32 @@ veralteter oder fehlender Eintrag –, gibt es zwei Wege:
   Rechner statt über seinen Namen anspricht – für Erreichbarkeit, Scan, Verteilung, Befehle und Fernzugriff. Sie gilt
   so, wie sie eingetragen ist.
 - Ohne sie nimmt der Server die **zuletzt bekannte IP-Adresse** des Rechners, wenn der DNS den Namen als unbekannt
-  meldet – aus einem früheren Scan, vom Agenten oder aus dem Gerätescan (ein Rechner, der sich dort per SMB mit seinem
-  Namen gemeldet hat). Sie gilt nur, solange sich dort der Rechner mit seinem eigenen Namen meldet: Die
-  Erreichbarkeitsprüfung fragt den Namen ab, und jeder Job, auch ein reiner Scan, bricht vor dem ersten Schritt ab,
-  wenn ein anderer Rechner antwortet. Welcher Weg gilt, zeigt die Rechnerseite unter *Verbindung*.
+  meldet – dort, wo der Rechner selbst zuletzt gesehen wurde (siehe unten). Sie gilt nur, solange sich dort der
+  Rechner mit seinem eigenen Namen meldet: Bevor die Erreichbarkeitsprüfung ihn zählt und bevor ein Job dorthin geht,
+  fragt der Server den Rechner unter der Adresse nach seinem Namen, ohne sich anzumelden. Antwortet ein anderer oder
+  keiner, wird der Job nicht zugestellt; Zugangsdaten gehen also nicht an den Rechner, dem der DHCP die Adresse
+  inzwischen gegeben hat. Der Job auf dem Rechner prüft den Namen noch einmal. Welcher Weg gilt, zeigt die
+  Rechnerseite unter *Verbindung*.
 
 Über eine IP-Adresse meldet sich Windows mit NTLM statt Kerberos an: SMB + Dienst funktioniert, solange NTLM erlaubt
 ist; WinRM über eine IP braucht *TrustedHosts* oder HTTPS auf dem Server und wird daher nicht eingerichtet – dafür SMB
 oder den Agenten nehmen.
+
+**IP-Adressen aus dem DHCP.** Die meisten Rechner bekommen ihre Adresse vom DHCP, und Laptops wechseln zwischen Büro,
+VPN und Heimnetz. Die *IP-Adresse* eines Rechners ist deshalb nicht das, was der DNS gerade sagt, sondern wo der
+Rechner selbst zuletzt gesehen wurde:
+
+- die Erreichbarkeitsprüfung hat ihn dort gefunden – er hat mit seinem eigenen Namen geantwortet;
+- sein Agent kam von dort (im Homeoffice meist eine Adresse aus dem VPN-Bereich);
+- ein Mac hat sie in seinem Scan gemeldet, oder der Gerätescan hat den Rechner dort mit Namen gefunden.
+
+Eine Adresse, die sieben Tage nicht bestätigt wurde, erscheint grau: Der DHCP kann sie inzwischen einem anderen Rechner
+gegeben haben. Das ⓘ neben der Adresse auf der Rechnerseite zeigt die letzten zehn Adressen, mit wann zuerst und
+zuletzt gesehen und wodurch. Der Gerätescan ordnet ein Windows-Gerät, das seinen Namen nicht nennt, einem Rechner nur
+über eine Adresse zu, die am letzten Tag bestätigt wurde. In der IP-Verwaltung zählt eine Adapter-Adresse aus dem DHCP
+bis 30 Tage nach dem Scan, der sie gemeldet hat, als belegt, eine feste so lange, wie der Rechner gesehen wird. Kommen innerhalb
+weniger Minuten mehrere Agenten von derselben Adresse – ein Reverse Proxy oder NAT vor dem Server –, zählt diese
+Adresse für keinen von ihnen.
 
 ### Konto für den agentenlosen Zugriff
 
@@ -971,7 +991,9 @@ nimmt eine feste auf, für einen Rechner, der noch nie gescannt wurde oder über
 mit Agent, das Paket in ihrem eigenen Netz zu senden: bis zu zwei je Ziel, ausgewählt unter den Agenten, die sich in
 den letzten drei Minuten gemeldet haben und eine Adresse in dem Subnetz haben, in dem das Ziel zuletzt gesehen wurde.
 Wecken funktioniert damit in jedem Subnetz, in dem mindestens ein Rechner mit Agent eingeschaltet ist – ein Server
-oder ein PC, der an bleibt, genügt. Ein Agent, der länger als eine Minute mit einem Job beschäftigt ist, sendet
+oder ein PC, der an bleibt, genügt. Sind auf der Netzwerkkarte die *relevanten Netze* festgelegt, zählen Adressen
+außerhalb davon nicht als Ort, an dem ein Rechner gesehen wurde: Ein Laptop, der zuletzt zu Hause gescannt wurde,
+wird nicht über den Agenten eines Kollegen geweckt, dessen Router zu Hause dasselbe Netz verteilt. Ein Agent, der länger als eine Minute mit einem Job beschäftigt ist, sendet
 nicht; die Bitte verfällt dann, statt den Rechner später zu wecken. Einzurichten ist nichts.
 
 Was außerhalb von Inventory stimmen muss:

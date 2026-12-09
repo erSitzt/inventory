@@ -1,0 +1,73 @@
+@inject ComputerService ComputerService
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+@* ⓘ neben der IP-Adresse eines Rechners: die letzten Adressen, unter denen er selbst gesehen wurde. Öffnet wie die
+   Infokarte beim Überfahren oder per Klick; geladen wird erst beim Öffnen, und jedes Mal neu. *@
+<span class="computer-info" @onclick:stopPropagation="true">
+    <MudMenu ActivationEvent="MouseEvent.MouseOver" AnchorOrigin="Origin.CenterRight" TransformOrigin="Origin.CenterLeft"
+             OpenChanged="OpenChangedAsync" ListClass="computer-card-list" PopoverClass="computer-card-popover">
+        <ActivatorContent>
+            <MudIconButton Icon="@Icons.Material.Outlined.Info" Size="Size.Small" Class="computer-info-button"
+                           OnClick="@(e => e.Detail == 0 ? Task.CompletedTask : context.OpenAsync(e))"
+                           @onkeydown="@(e => e.Key == "Escape" ? context.CloseAsync() : Task.CompletedTask)"
+                           aria-label="@L["Earlier IP addresses"]" />
+        </ActivatorContent>
+        <ChildContent>
+            @if (_open)
+            {
+                <div class="ip-history">
+                    <MudText Typo="Typo.subtitle2">@L["Earlier IP addresses"]</MudText>
+                    <MudText Typo="Typo.caption" Class="computer-card-status d-block mb-2">
+                        @L["The last {0} addresses where the computer itself answered or its agent came from. What the DNS says does not count.", ComputerIpSighting.Limit]
+                    </MudText>
+                    @if (_history is null)
+                    {
+                        <MudProgressLinear Indeterminate="true" Color="Color.Primary" Size="Size.Small" />
+                    }
+                    else if (_history.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2" Class="computer-card-status">@L["No address confirmed yet."]</MudText>
+                    }
+                    else
+                    {
+                        <table class="ip-history-rows">
+                            <thead>
+                                <tr><th>@L["IP address"]</th><th>@L["First seen"]</th><th>@L["Last seen"]</th><th>@L["Seen by"]</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var entry in _history)
+                                {
+                                    <tr class="@(entry.Address == Current ? "ip-current" : null)">
+                                        <td>@entry.Address</td>
+                                        <td>@Display.LocalTime(entry.FirstSeenUtc)</td>
+                                        <td>@Display.LocalTime(entry.LastSeenUtc)</td>
+                                        <td>@Display.IpOrigin(entry.Source)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                </div>
+            }
+        </ChildContent>
+    </MudMenu>
+</span>
+
+@code {
+    [Parameter, EditorRequired] public int ComputerId { get; set; }
+    /// <summary>Die aktuelle Adresse des Rechners; sie wird im Verlauf hervorgehoben.</summary>
+    [Parameter] public string? Current { get; set; }
+
+    private bool _open;
+    private List<ComputerIpSighting>? _history;
+
+    private async Task OpenChangedAsync(bool open)
+    {
+        _open = open;
+        if (!open)
+            return;
+        _history = null;
+        _history = await ComputerService.IpHistoryAsync(ComputerId);
+    }
+}

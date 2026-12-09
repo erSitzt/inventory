@@ -125,6 +125,31 @@ public class IpAddressTests
     }
 
     [Fact]
+    public async Task A_dhcp_address_counts_until_the_scan_that_reported_it_a_fixed_one_while_the_computer_is_seen()
+    {
+        using var db = new TestDb();
+        var service = Service(db, new FakeProbe(), new FakeZones(null));
+        var subnet = await service.SaveSubnetAsync(null, "Clients", "10.0.7.0/28", null, null, null, null, true, 12);
+        await using (var context = db.CreateDbContext())
+        {
+            // Der Laptop wurde vor sechs Wochen gescannt und heute unter einer neuen Adresse aus dem DHCP gesehen.
+            var laptop = new Computer { Name = "nb-01", LastSeenUtc = Now.AddHours(-1), LastScanUtc = Now.AddDays(-42), IpAddress = "10.0.7.3", IpSeenUtc = Now.AddHours(-1) };
+            var server = new Computer { Name = "srv-01", LastSeenUtc = Now.AddHours(-1), LastScanUtc = Now.AddDays(-42) };
+            context.Computers.AddRange(laptop, server);
+            await context.SaveChangesAsync();
+            context.NetworkAdapters.AddRange(
+                new ComputerNetworkAdapter { ComputerId = laptop.Id, Name = "LAN", IpAddresses = "10.0.7.2", DhcpEnabled = true },
+                new ComputerNetworkAdapter { ComputerId = server.Id, Name = "LAN", IpAddresses = "10.0.7.5", DhcpEnabled = false });
+            await context.SaveChangesAsync();
+        }
+
+        await service.ScanAsync(subnet.Id);
+        var view = (await service.GetViewAsync(subnet.Id))!;
+        string Status(int octet) => view.Addresses.Single(a => a.Address == $"10.0.7.{octet}").Status.ToString();
+        Assert.Equal(("Stale", "InUse", "InUse"), (Status(2), Status(3), Status(5)));
+    }
+
+    [Fact]
     public async Task Finding_free_addresses_skips_candidates_that_answer_now()
     {
         using var db = new TestDb();

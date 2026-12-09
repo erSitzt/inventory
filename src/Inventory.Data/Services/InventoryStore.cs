@@ -90,9 +90,11 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
         computer.CpuLogicalProcessors = data.CpuLogicalProcessors;
         computer.MemoryBytes = data.MemoryBytes;
         computer.LoggedOnUser = data.LoggedOnUser;
-        // Der Mac kennt seine Adresse selbst (eine Erreichbarkeitsprüfung gibt es für ihn nicht).
-        if (!string.IsNullOrWhiteSpace(data.PrimaryIpAddress))
-            computer.IpAddress = data.PrimaryIpAddress;
+        // Der Mac kennt seine Adresse selbst (eine Erreichbarkeitsprüfung gibt es für ihn nicht). Hat sein Agent sie gerade
+        // bestätigt, gilt die: im Homeoffice ist die Adresse am Standard-Adapter oft die aus dem Heimnetz, nicht die aus dem VPN.
+        if (data.PrimaryIpAddress?.Trim() is { Length: > 0 } primary && System.Net.IPAddress.TryParse(primary, out _)
+            && !(computer.IpSeenUtc is { } ipSeen && now - ipSeen < ComputerService.AgentOnlineWindow && computer.IpAddress != primary))
+            await IpSightings.RecordAsync(db, [new IpSightings.Sighting(computer, primary, IpSource.Scan, now)], ct);
         if (data.RemoteAccess is { } remote)
         {
             computer.SessionId = remote.SessionId;

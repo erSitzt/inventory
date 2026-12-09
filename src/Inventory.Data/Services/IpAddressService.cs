@@ -283,17 +283,22 @@ public sealed class IpAddressService(IDbContextFactory<InventoryDbContext> dbFac
     /// <summary>Rechner (alle Adressen ihrer Netzwerkkarten), Geräte und die eigenen Adressen der Router.</summary>
     private static async Task<(List<KnownHost> Computers, List<KnownHost> Devices, List<KnownHost> Interfaces)> InventoryAsync(InventoryDbContext db, CancellationToken ct)
     {
-        var computers = await db.Computers.AsNoTracking().Select(c => new { c.Id, c.Name, c.IpAddress, c.LastSeenUtc, c.AgentLastSeenUtc }).ToListAsync(ct);
-        var adapters = await db.NetworkAdapters.AsNoTracking().Where(a => a.IpAddresses != null).Select(a => new { a.ComputerId, a.IpAddresses }).ToListAsync(ct);
+        var computers = await db.Computers.AsNoTracking().Select(c => new { c.Id, c.Name, c.IpAddress, c.IpSeenUtc, c.LastScanUtc, c.LastSeenUtc, c.AgentLastSeenUtc }).ToListAsync(ct);
+        var adapters = await db.NetworkAdapters.AsNoTracking().Where(a => a.IpAddresses != null).Select(a => new { a.ComputerId, a.IpAddresses, a.DhcpEnabled }).ToListAsync(ct);
         var devices = await db.NetworkDevices.AsNoTracking().Select(d => new { d.Id, Name = d.Name ?? d.DiscoveredName ?? d.ReverseName ?? d.IpAddress, d.IpAddress, d.LastSeenUtc, d.InterfaceAddresses }).ToListAsync(ct);
 
-        var byComputer = adapters.GroupBy(a => a.ComputerId).ToDictionary(g => g.Key, g => g.SelectMany(a => Split(a.IpAddresses)));
+        var byComputer = adapters.GroupBy(a => a.ComputerId).ToDictionary(g => g.Key, g => g.ToList());
         var hosts = new List<KnownHost>();
         foreach (var c in computers)
         {
+            // Jede Adresse zählt so lange, wie sie zuletzt galt. Eine feste Adresse bleibt beim Rechner, solange er gesehen
+            // wird; eine aus dem DHCP nur bis zum Scan, der sie gemeldet hat – danach kann sie längst ein anderer haben.
+            // Die Adresse, unter der der Rechner selbst zuletzt gesehen wurde, gilt bis dahin.
             var seen = new[] { c.LastSeenUtc, c.AgentLastSeenUtc }.Max();
-            var addresses = (byComputer.GetValueOrDefault(c.Id) ?? []).Append(c.IpAddress).Where(IpRanges.IsUsable).Distinct();
-            hosts.AddRange(addresses.Select(a => new KnownHost(c.Id, c.Name, a!, seen)));
+            List<(string? Address, DateTime? Seen)> known = [.. (byComputer.GetValueOrDefault(c.Id) ?? [])
+                .SelectMany(a => Split(a.IpAddresses).Select(ip => ((string?)ip, a.DhcpEnabled ? c.LastScanUtc : seen))), (c.IpAddress, c.IpSeenUtc)];
+            hosts.AddRange(known.Where(a => IpRanges.IsUsable(a.Address)).GroupBy(a => a.Address!)
+                .Select(g => new KnownHost(c.Id, c.Name, g.Key, g.Max(a => a.Seen))));
         }
         var interfaces = devices.SelectMany(d => Split(d.InterfaceAddresses).Select(e => e.Split('/')[0]).Where(a => a != d.IpAddress && IpRanges.IsUsable(a))
             .Select(a => new KnownHost(d.Id, d.Name, a, d.LastSeenUtc))).ToList();

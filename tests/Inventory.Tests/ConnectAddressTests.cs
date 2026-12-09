@@ -113,24 +113,52 @@ public class ConnectAddressTests
         Assert.Equal(("192.168.50.11", null), (smb.Target!.Host, smb.Job!.ExpectedComputerName));
     }
 
+    [Theory]
+    [InlineData("PC-99")]
+    [InlineData(null)]
+    public async Task No_credentials_go_to_the_known_ip_when_another_computer_or_nobody_answers_there(string? answeringName)
+    {
+        using var db = new TestDb();
+        var computers = new ComputerService(db, Probe(answeringName));
+        var smb = new Recorder();
+        var jobs = new RemoteJobService([smb], computers, new CredentialService(db, new ReversingProtector()), new SettingsService(db), probe: Probe(answeringName));
+        var computer = (await computers.ImportAsync("pc-01"))[0];
+        await using (var context = db.CreateDbContext())
+            await context.Computers.ExecuteUpdateAsync(s => s.SetProperty(c => c.IpAddress, "10.0.0.5"));
+
+        // Der DHCP hat die Adresse inzwischen einem anderen Rechner gegeben: der Job wird gar nicht erst zugestellt.
+        var result = await jobs.RunAsync(computer.Id, new JobManifest { Steps = [new JobStep { Type = StepType.InventoryScan }] });
+
+        Assert.False(result.Success);
+        Assert.Contains("10.0.0.5", result.Error);
+        Assert.Null(smb.Target);
+    }
+
     [Fact]
-    public async Task The_device_scan_gives_a_computer_without_an_address_the_one_where_it_answered_by_name()
+    public async Task The_device_scan_gives_a_computer_the_address_where_it_answered_by_name_unless_a_current_one_is_known()
     {
         using var db = new TestDb();
         var computers = new ComputerService(db, new SimulatedHostProbe());
-        var imported = await computers.ImportAsync("pc-01\npc-02");
+        await computers.ImportAsync("pc-01\npc-02\npc-03");
         await using (var context = db.CreateDbContext())
-            await context.Computers.Where(c => c.Name == "pc-02").ExecuteUpdateAsync(s => s.SetProperty(c => c.IpAddress, "10.0.0.20"));
+        {
+            await context.Computers.Where(c => c.Name == "pc-02").ExecuteUpdateAsync(s => s.SetProperty(c => c.IpAddress, "10.0.0.20").SetProperty(c => c.IpSeenUtc, DateTime.UtcNow));
+            // Nie bestätigt (aus einer älteren Version, damals das, was der DNS sagte).
+            await context.Computers.Where(c => c.Name == "pc-03").ExecuteUpdateAsync(s => s.SetProperty(c => c.IpAddress, "10.0.0.30"));
+        }
         var devices = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
         var range = await devices.SaveRangeAsync(null, "Office", "10.0.0.0/24", true, null, null);
 
         await devices.StoreAsync(range.Id, [
             new DeviceObservation { IpAddress = "10.0.0.11", PingReply = true, WindowsName = "PC-01", OpenPorts = [445] },
             new DeviceObservation { IpAddress = "10.0.0.21", PingReply = true, WindowsName = "PC-02", OpenPorts = [445] },
+            new DeviceObservation { IpAddress = "10.0.0.31", PingReply = true, WindowsName = "PC-03", OpenPorts = [445] },
         ], default);
 
-        // pc-02 hatte schon eine Adresse aus dem eigenen Scan; die bleibt.
-        Assert.Equal(["10.0.0.11", "10.0.0.20"], (await computers.ListAsync()).OrderBy(c => c.Name).Select(c => c.IpAddress));
+        // pc-02 wurde gerade unter seiner Adresse gesehen (zweiter Adapter?); die bleibt.
+        var stored = (await computers.ListAsync()).OrderBy(c => c.Name).ToList();
+        Assert.Equal(["10.0.0.11", "10.0.0.20", "10.0.0.31"], stored.Select(c => c.IpAddress));
+        Assert.Equal(IpSource.DeviceScan, Assert.Single(await computers.IpHistoryAsync(stored[0].Id)).Source);
     }
 
     private sealed class DnsProbe(Func<string, ProbeResult> result) : IHostProbe

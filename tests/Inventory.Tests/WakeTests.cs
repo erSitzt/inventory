@@ -6,6 +6,7 @@ using Inventory.Core.Model;
 using Inventory.Data;
 using Inventory.Data.Services;
 using Inventory.Remoting;
+using Microsoft.EntityFrameworkCore;
 
 namespace Inventory.Tests;
 
@@ -279,6 +280,56 @@ public sealed class WakeTests : IDisposable
         Assert.Equal("00:1A:2B:3C:4D:5E", step.Script);
         // Der Server sendet weiterhin selbst.
         Assert.Single(_sender.Sent);
+    }
+
+    [Fact]
+    public async Task A_home_network_outside_the_relevant_networks_is_not_where_the_computer_is()
+    {
+        // Zuletzt im Homeoffice gescannt; ein Kollege hat zu Hause einen Router mit demselben Netz.
+        var off = await ComputerAsync("pc-laptop", ip: "192.168.178.23", mask: "255.255.255.0");
+        await AgentAsync("pc-colleague", "192.168.178.50");
+
+        var before = await _wake.WakeAsync(off.Id);
+        await before!.Relayed;
+        Assert.Equal(["pc-colleague"], before.Relays);
+
+        await new NetworkMapService(_db).SetNetworksAsync("10.0.0.0/8");
+        var after = await _wake.WakeAsync(off.Id);
+        await after!.Relayed;
+        Assert.Empty(after.Relays);
+        // Geweckt wird die MAC trotzdem, nur nicht mehr gezielt ins fremde Netz.
+        Assert.Equal(["00:1A:2B:3C:4D:5E"], after.Macs);
+        Assert.DoesNotContain(_sender.Sent.Last().Addresses, a => a.ToString().StartsWith("192.168.178.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_agent_that_reports_in_is_reachable_for_a_deployment_even_with_closed_ports()
+    {
+        // Im Homeoffice über das VPN: SMB und WinRM sind zu, der Agent holt seine Jobs trotzdem ab.
+        var pc = await AgentAsync("pc-home", "10.8.0.20");
+        async Task Set(TransportKind transport, int agentMinutesAgo)
+        {
+            await using var db = _db.CreateDbContext();
+            await db.Computers.Where(c => c.Id == pc.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.Transport, transport)
+                .SetProperty(c => c.AgentLastSeenUtc, DateTime.UtcNow.AddMinutes(-agentMinutesAgo)));
+        }
+        await Set(TransportKind.Agent, 0);
+        _offline.Add("pc-home");
+        var deployments = CreateDeployments();
+        DeploymentTarget Target(DateTime? rebooted = null) => new() { ComputerId = pc.Id, ComputerName = "pc-home", RebootUtc = rebooted };
+
+        Assert.True(await deployments.IsReachableAsync(Target(), default));
+        // Nach einem Neustart erst, wenn er sich danach wieder gemeldet hat.
+        Assert.False(await deployments.IsReachableAsync(Target(DateTime.UtcNow.AddMinutes(1)), default));
+        Assert.True(await deployments.IsReachableAsync(Target(DateTime.UtcNow.AddMinutes(-1)), default));
+        await Set(TransportKind.Agent, 10);
+        Assert.False(await deployments.IsReachableAsync(Target(), default));
+
+        // Ohne Agenten als Weg entscheiden weiterhin die Ports.
+        await Set(TransportKind.SmbService, 0);
+        Assert.False(await deployments.IsReachableAsync(Target(), default));
+        _offline.Remove("pc-home");
+        Assert.True(await deployments.IsReachableAsync(Target(), default));
     }
 
     [Fact]

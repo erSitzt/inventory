@@ -72,7 +72,10 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
                 return JobResult.Failed(job.JobId, L["The transport {0} is not available on this server", kind]);
 
             // Kennt der DNS den Namen nicht, geht es über die zuletzt bekannte IP-Adresse (der Agent braucht keine).
-            var (host, viaKnownIp) = kind != TransportKind.Agent && probe is not null ? await probe.ConnectHostAsync(computer, ct) : (computer.Address, false);
+            var (found, viaKnownIp) = kind != TransportKind.Agent && probe is not null ? await probe.ConnectHostAsync(computer, ct) : (computer.Address, false);
+            if (found is not { } host)
+                return JobResult.Failed(job.JobId, L["The DNS does not know {0}, and at its last known address {1} the computer did not answer with its name.",
+                    computer.Name, computer.FallbackAddress ?? ""]);
             // Reine Scans dürfen überall laufen: sie zeigen ja gerade, welcher Rechner tatsächlich antwortet. Über eine alte
             // IP-Adresse aber nicht: Dort könnte längst ein anderer Rechner stehen, dessen Inventar dann beim falschen Eintrag landete.
             if (viaKnownIp || job.Steps.Any(s => s.Type != StepType.InventoryScan) && await settings.GetVerifyTargetNameAsync(ct))

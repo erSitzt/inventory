@@ -359,16 +359,25 @@ public sealed class ComputerService(IDbContextFactory<InventoryDbContext> dbFact
         return await db.Computers.Where(c => idList.Contains(c.Id)).ExecuteDeleteAsync(ct);
     }
 
-    /// <summary>Prüft die Erreichbarkeit der angegebenen Rechner (null = alle) und speichert das Ergebnis.</summary>
     /// <summary>So lange gilt ein Rechner nach dem letzten Kontakt seines Agenten als erreichbar.</summary>
     public static readonly TimeSpan AgentOnlineWindow = TimeSpan.FromMinutes(3);
 
+    /// <summary>Die IP-Adressen, unter denen der Rechner zuletzt gesehen wurde (höchstens zehn), die jüngste zuerst.</summary>
+    public async Task<List<ComputerIpSighting>> IpHistoryAsync(int computerId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var computer = await db.Computers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == computerId, ct);
+        return computer is null ? [] : await IpSightings.HistoryAsync(db, computer, ct);
+    }
+
+    /// <summary>Prüft die Erreichbarkeit der angegebenen Rechner (null = alle) und speichert das Ergebnis.</summary>
     public async Task<int> ProbeAsync(IEnumerable<int>? ids = null, CancellationToken ct = default)
     {
         var idList = ids?.ToList();
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var computers = await db.Computers.Where(c => idList == null || idList.Contains(c.Id)).ToListAsync(ct);
         var verifyName = await SettingsService.VerifyTargetNameAsync(db, ct);
+        var sightings = new System.Collections.Concurrent.ConcurrentBag<IpSightings.Sighting>();
 
         await Parallel.ForEachAsync(computers, new ParallelOptions { MaxDegreeOfParallelism = MaxParallelProbes, CancellationToken = ct },
             async (computer, token) =>
@@ -391,8 +400,11 @@ public sealed class ComputerService(IDbContextFactory<InventoryDbContext> dbFact
                 var online = agentRecent || result.Online && (outcome.ViaKnownIp || !(verifyName && MachineNames.Differs(computer.Name, result.MachineName)));
                 computer.IsOnline = online;
                 computer.LastProbeUtc = now;
-                if (result.IpAddress is not null)
-                    computer.IpAddress = result.IpAddress;
+                // Gemerkt wird die Adresse nur, wenn dort der Rechner selbst geantwortet hat: was der DNS sagt, kann längst ein
+                // anderer Rechner sein, oder niemand. Hat der Agent sie gerade bestätigt, weiß er besser, wo der Rechner ist (VPN).
+                var agentKnowsAddress = agentRecent && computer.IpSeenUtc is { } ipSeen && now - ipSeen < AgentOnlineWindow;
+                if (!agentKnowsAddress && result.Online && result.IpAddress is { } ip && (outcome.ViaKnownIp || !MachineNames.Differs(computer.Name, result.MachineName)))
+                    sightings.Add(new IpSightings.Sighting(computer, ip, IpSource.Probe, now));
                 if (result.MachineName is not null)
                     computer.ReportedName = result.MachineName;
                 if (result.Online)
@@ -404,6 +416,7 @@ public sealed class ComputerService(IDbContextFactory<InventoryDbContext> dbFact
                 }
             });
 
+        await IpSightings.RecordAsync(db, sightings, ct);
         await db.SaveChangesAsync(ct);
         return computers.Count(c => c.IsOnline);
     }

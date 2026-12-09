@@ -380,8 +380,42 @@ public sealed class AgentService(IDbContextFactory<InventoryDbContext> dbFactory
         return (await agents.CountAsync(ct), await agents.CountAsync(c => c.AgentHttps == true, ct));
     }
 
+    /// <summary>Welcher Rechner zuletzt von einer Adresse kam; kommen mehrere, ist es ein Proxy oder NAT davor.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (int ComputerId, DateTime SeenUtc, DateTime? SharedUtc)> _senders = new();
+
+    /// <summary>
+    /// Kommen innerhalb dieser Zeit Agenten verschiedener Rechner von derselben Adresse, teilen sie sie sich (Proxy, NAT). Ein
+    /// Agent meldet sich etwa jede Minute; dass der DHCP eine Adresse so schnell neu vergibt, ist die Ausnahme.
+    /// </summary>
+    private static readonly TimeSpan SharedWithin = TimeSpan.FromMinutes(5);
+
+    /// <summary>So lange zählt eine geteilte Adresse für keinen Rechner; jeder weitere Wechsel verlängert das.</summary>
+    private static readonly TimeSpan SharedFor = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Die Adresse, von der ein Agent kam, als IP des Rechners; null für den Server selbst, IPv6 und eine Adresse, über die
+    /// innerhalb kurzer Zeit mehrere Agenten kamen: dann steht ein Reverse Proxy oder NAT davor, nicht der Rechner.
+    /// </summary>
+    internal string? SenderAddress(System.Net.IPAddress? from, int computerId, DateTime now)
+    {
+        if (from is null)
+            return null;
+        if (from.IsIPv4MappedToIPv6)
+            from = from.MapToIPv4();
+        if (from.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || System.Net.IPAddress.IsLoopback(from))
+            return null;
+        var address = from.ToString();
+        if (_senders.Count > 10_000)
+            foreach (var stale in _senders.Where(e => now - e.Value.SeenUtc > SharedFor).Select(e => e.Key).ToList())
+                _senders.TryRemove(stale, out _);
+        var entry = _senders.AddOrUpdate(address, (computerId, now, null), (_, last) =>
+            (computerId, now, last.ComputerId != computerId && now - last.SeenUtc < SharedWithin ? now : last.SharedUtc));
+        return entry.SharedUtc is { } shared && now - shared < SharedFor ? null : address;
+    }
+
     /// <param name="https">Ob die Anfrage über HTTPS kam; null = nicht vermerken.</param>
-    public async Task<Computer?> AuthenticateAsync(string? key, string? version, CancellationToken ct = default, bool? https = null)
+    /// <param name="from">Woher die Anfrage kam; wird die IP-Adresse des Rechners. null = nicht vermerken.</param>
+    public async Task<Computer?> AuthenticateAsync(string? key, string? version, CancellationToken ct = default, bool? https = null, System.Net.IPAddress? from = null)
     {
         if (string.IsNullOrWhiteSpace(key))
             return null;
@@ -392,8 +426,9 @@ public sealed class AgentService(IDbContextFactory<InventoryDbContext> dbFactory
             return null;
 
         var now = time.GetUtcNow().UtcDateTime;
+        var address = SenderAddress(from, computer.Id, now);
         if (computer.AgentLastSeenUtc is null || now - computer.AgentLastSeenUtc > SeenInterval || (version is not null && computer.AgentVersion != version)
-            || (https is not null && computer.AgentHttps != https))
+            || (https is not null && computer.AgentHttps != https) || (address is not null && computer.IpAddress != address))
         {
             computer.AgentHttps = https ?? computer.AgentHttps;
             computer.AgentLastSeenUtc = now;
@@ -401,6 +436,9 @@ public sealed class AgentService(IDbContextFactory<InventoryDbContext> dbFactory
             computer.DirectoryInactive = false;
             computer.IsOnline = true;
             computer.AgentVersion = version ?? computer.AgentVersion;
+            // Von dort hat sich der Rechner gerade gemeldet: im Homeoffice die Adresse aus dem VPN.
+            if (address is not null)
+                await IpSightings.RecordAsync(db, [new IpSightings.Sighting(computer, address, IpSource.Agent, now)], ct);
             await db.SaveChangesAsync(ct);
         }
         return computer;

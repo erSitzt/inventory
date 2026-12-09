@@ -57,7 +57,8 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
         + "optional Windows features that are turned on, WSL (Windows Subsystem for Linux: version and the users' distributions with their last use) of one computer, "
         + "for a virtual machine the host it runs on (ESXi host from vCenter, XCP-ng host or Hyper-V host; for VMs without an agent use list_virtual_hosts), "
         + "and the effective Windows Update policy: every setting from Group Policy or Intune with the GPO it comes from, overruled GPOs that set it too, "
-        + "and the domain groups (nested ones included) the computer applied Group Policy with.")]
+        + "and the domain groups (nested ones included) the computer applied Group Policy with. "
+        + "ipHistory lists the last IP addresses where the computer itself was seen (DHCP addresses change; the DNS does not count).")]
     public async Task<object> GetComputer([Description("Computer name, DNS name or id.")] string computer, CancellationToken ct = default)
     {
         var c = await computerService.GetDetailAsync((await caller.ComputerAsync(computer, ct)).Id, ct) ?? throw new McpException("The computer no longer exists.");
@@ -76,6 +77,8 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
             updates = new { c.UpdatePendingCount, c.UpdatePendingSecurityCount, c.UpdateRebootRequired, c.UpdateLastSearchUtc, c.UpdateLastInstallUtc },
             disks = c.Disks.Select(d => new { d.Drive, d.SizeBytes, d.FreeBytes }),
             network = c.NetworkAdapters.Select(a => new { a.Name, a.MacAddress, a.IpAddresses, a.Gateways, a.DhcpEnabled }),
+            // Wo der Rechner selbst gesehen wurde (Prüfung, Agent, Scan); computer.ipSeenUtc gilt für die aktuelle Adresse.
+            ipHistory = (await computerService.IpHistoryAsync(c.Id, ct)).Select(h => new { h.Address, h.FirstSeenUtc, h.LastSeenUtc, source = h.Source.ToString() }),
             agent = new { c.AgentVersion, c.AgentLastSeenUtc },
             virtualization = new { isVirtual = c.IsVirtual || host is not null, host, hostReportedByGuest = c.ReportedHostName },
             // null = noch nicht erfasst (älterer Runner, Mac).

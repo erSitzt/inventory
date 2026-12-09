@@ -22,14 +22,22 @@ public static class ComputerReach
             return new ComputerProbeResult(result, result.NameNotFound, ViaKnownIp: false);
         var known = await probe.ProbeAsync(ip, ct);
         // Antwortet dort niemand mit Namen oder ein anderer Rechner, gilt der gemeinte als nicht erreichbar.
-        var confirmed = known.Online && known.MachineName is { } name && !MachineNames.Differs(computer.Name, name);
-        return new ComputerProbeResult(known with { Online = confirmed }, NameNotFound: true, ViaKnownIp: true);
+        return new ComputerProbeResult(known with { Online = Answers(computer, known) }, NameNotFound: true, ViaKnownIp: true);
     }
 
     /// <summary>
     /// Die Adresse für eine Verbindung (Job, Installation): die des Rechners, oder die zuletzt bekannte IP, wenn der DNS den
-    /// Namen sicher nicht kennt. Bei der IP muss der Job prüfen, dass er auf dem gemeinten Rechner läuft.
+    /// Namen sicher nicht kennt. Unter der IP muss sich der Rechner vorher mit seinem Namen melden, ohne Anmeldung: Zugangsdaten
+    /// gehen nur an den gemeinten Rechner, nicht an den, dem der DHCP die Adresse inzwischen gegeben hat. Meldet sich dort
+    /// keiner oder ein anderer, ist Host null. Der Job prüft den Namen trotzdem noch einmal auf dem Rechner selbst.
     /// </summary>
-    public static async Task<(string Host, bool ViaKnownIp)> ConnectHostAsync(this IHostProbe probe, Computer computer, CancellationToken ct = default) =>
-        computer.FallbackAddress is { } ip && !await probe.ResolvesAsync(computer.Address, ct) ? (ip, true) : (computer.Address, false);
+    public static async Task<(string? Host, bool ViaKnownIp)> ConnectHostAsync(this IHostProbe probe, Computer computer, CancellationToken ct = default)
+    {
+        if (computer.FallbackAddress is not { } ip || await probe.ResolvesAsync(computer.Address, ct))
+            return (computer.Address, false);
+        return (Answers(computer, await probe.ProbeAsync(ip, ct)) ? ip : null, true);
+    }
+
+    private static bool Answers(Computer computer, ProbeResult result) =>
+        result.Online && result.MachineName is { } name && !MachineNames.Differs(computer.Name, name);
 }

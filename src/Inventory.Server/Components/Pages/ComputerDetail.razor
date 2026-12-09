@@ -139,7 +139,7 @@ else if (_computer.ReverseDnsMismatch)
                         @Row(L["Logged-on user"], _computer.LoggedOnUser, copy: _computer.LoggedOnUser)
                         @Row(L["Primary user"], _computer.PrimaryUser, copy: _computer.PrimaryUser)
                         @Row(L["Domain"], _computer.Domain)
-                        @Row(L["IP address"], _computer.IpAddress, copy: _computer.IpAddress)
+                        @IpRow()
                         @if (ConnectionText is { } connection)
                         {
                             @Row(L["Connection"], connection, copy: _computer.ConnectAddress ?? (_computer.NameNotInDns ? _computer.FallbackAddress : null))
@@ -1204,6 +1204,31 @@ else if (_computer.ReverseDnsMismatch)
     private static RenderFragment ListRow(string label, IEnumerable<string> items) => @<tr>
         <td style="width: 40%; color: var(--mud-palette-text-secondary)">@label</td>
         <td class="py-1"><ChipList Items="items" /></td>
+    </tr>;
+
+    /// <summary>
+    /// Die IP-Adresse, unter der der Rechner zuletzt gesehen wurde, mit dem Verlauf hinter dem ⓘ. Ist sie lange nicht
+    /// bestätigt, steht darunter seit wann: der DHCP kann sie inzwischen einem anderen Rechner gegeben haben.
+    /// </summary>
+    private RenderFragment IpRow() => @<tr>
+        <td style="width: 40%; color: var(--mud-palette-text-secondary)">@L["IP address"]</td>
+        <td>
+            @if (_computer.IpAddress is { } ip)
+            {
+                var outdated = _computer.IpOutdated(DateTime.UtcNow);
+                <span class="@(outdated ? "ip-outdated" : null)" title="@Display.IpSeen(_computer)">@ip</span>
+                <CopyButton Text="@ip" Label="@L["IP address"]" Hover="true" />
+                <IpHistoryInfo ComputerId="_computer.Id" Current="@ip" />
+                @if (outdated)
+                {
+                    <MudText Typo="Typo.caption" Class="ip-outdated d-block">@Display.IpSeen(_computer)</MudText>
+                }
+            }
+            else
+            {
+                @("–")
+            }
+        </td>
     </tr>;
 
     /// <summary>Wie der Server den Rechner anspricht, wenn nicht einfach über den Namen; null = über den Namen.</summary>

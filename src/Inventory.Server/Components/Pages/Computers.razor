@@ -257,7 +257,8 @@
         <PropertyColumn Property="c => c.LoggedOnUser" Title="@L["User"]" Hidden="@(!Shown("user"))" />
         <TemplateColumn Sortable="true" Title="@L["IP address"]" SortBy="c => c.IpAddress" Hidden="@(!Shown("ip"))">
             <CellTemplate>
-                @context.Item.IpAddress
+                @* Eine lange nicht bestätigte Adresse kann der DHCP längst einem anderen Rechner gegeben haben: grau. *@
+                <span class="@(context.Item.IpOutdated(DateTime.UtcNow) ? "ip-outdated" : null)" title="@Display.IpSeen(context.Item)">@context.Item.IpAddress</span>
                 <CopyButton Text="@context.Item.IpAddress" Label="@L["IP address"]" Hover="true" />
             </CellTemplate>
         </TemplateColumn>
