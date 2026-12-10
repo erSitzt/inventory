@@ -1,3 +1,4 @@
+using Inventory.Core;
 using Inventory.Core.Model;
 using Microsoft.EntityFrameworkCore;
 
@@ -46,6 +47,14 @@ public sealed class SettingsService(IDbContextFactory<InventoryDbContext> dbFact
 
     public Task SetVerifyTargetNameAsync(bool enabled, CancellationToken ct = default) =>
         SetAsync(SettingKeys.SkipTargetNameCheck, (!enabled).ToString(), ct);
+
+    /// <summary>Die Adressbereiche des VPN; danach ordnet ein gescheiterter Scan „im VPN“ ein. Standard: keine.</summary>
+    public async Task<VpnRanges> GetVpnRangesAsync(CancellationToken ct = default) =>
+        VpnRanges.Parse(await GetAsync(SettingKeys.VpnRanges, ct));
+
+    /// <summary>Speichert die Bereiche; prüfen und Fehler melden muss der Aufrufer vorher (<see cref="VpnRanges.TryParse"/>).</summary>
+    public Task SetVpnRangesAsync(VpnRanges ranges, CancellationToken ct = default) =>
+        SetAsync(SettingKeys.VpnRanges, ranges.ToString(), ct);
 
     /// <summary>Automatisch übernommene Bibliotheks-Updates behalten die Freigabe des Pakets. Standard: aus.</summary>
     public async Task<bool> GetAutoApproveLibraryUpdatesAsync(CancellationToken ct = default) =>

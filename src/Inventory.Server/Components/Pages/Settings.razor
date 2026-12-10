@@ -54,6 +54,9 @@
         <MudText Typo="Typo.body2">
             @L["Commands and deployments only run if the reached computer has the listed name. This prevents a stale DNS entry from steering an installation to a foreign computer. Scans are exempt: they still run and thus show which computer actually responds. The captured data then belongs to that computer, and the entry does not count as online."]
         </MudText>
+        <MudTextField T="string" @bind-Value="_vpnRanges" Label="@L["VPN address ranges"]" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="192.0.2.0/24"
+                      Error="@(_vpnError is not null)" ErrorText="@_vpnError" OnBlur="SaveVpnRangesAsync"
+                      HelperText="@L["The addresses the VPN gives to its clients, separated by commas. A scan that fails at such an address names the VPN as the cause: there mobile computers can usually only be scanned with the agent."]" />
         <MudText Typo="Typo.body2">
             @L["SMB + service needs the ADMIN$ share and the Service Control Manager (port 445); the job runs as Local System. WinRM needs PowerShell remoting enabled (port 5985); the job runs with the stored account."]
         </MudText>
@@ -752,6 +755,9 @@
 
     private bool _fallback;
     private bool _verifyName = true;
+    private string? _vpnRanges;
+    private string? _savedVpnRanges;
+    private string? _vpnError;
 
     private int _rebootWait = Inventory.Data.Services.SettingsService.DefaultRebootWaitMinutes;
 
@@ -820,6 +826,24 @@
         await Audit.LogAsync(L["Setting changed"], $"{L["Default maintenance window"]}: {Display.Window(window)}");
     }
 
+    private async Task SaveVpnRangesAsync()
+    {
+        if (!VpnRanges.TryParse(_vpnRanges, out var ranges, out var invalid))
+        {
+            _vpnError = L["\"{0}\" is not an address range (example: 192.0.2.0/24).", invalid ?? ""];
+            return;
+        }
+        _vpnError = null;
+        var text = ranges.ToString();
+        _vpnRanges = text;
+        if (text == _savedVpnRanges)
+            return;
+        await SettingsService.SetVpnRangesAsync(ranges);
+        _savedVpnRanges = text;
+        await Audit.LogAsync(L["Setting changed"], $"{L["VPN address ranges"]}: {(text.Length == 0 ? "–" : text)}");
+        Snackbar.Add(L["Saved."], Severity.Success);
+    }
+
     private async Task SetVerifyNameAsync(bool enabled)
     {
         _verifyName = enabled;
@@ -834,6 +858,7 @@
         _agentless = await SettingsService.GetAgentlessPolicyAsync();
         _fallback = await SettingsService.GetTransportFallbackAsync();
         _verifyName = await SettingsService.GetVerifyTargetNameAsync();
+        _vpnRanges = _savedVpnRanges = (await SettingsService.GetVpnRangesAsync()).ToString();
         _rebootWait = await SettingsService.GetRebootWaitMinutesAsync();
         _defaultWindow = await Maintenance.GetDefaultAsync();
         _maxParallel = await SettingsService.GetMaxParallelTargetsAsync();

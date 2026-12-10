@@ -63,9 +63,9 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
                 // Vor jedem Zugriff prüfen: auch der Ausweichweg unten ist agentenlos und damit mit abgedeckt.
                 var policy = await settings.GetAgentlessPolicyAsync(ct);
                 if (policy == AgentlessPolicy.Never)
-                    return JobResult.Failed(job.JobId, L["Agentless access ({0}) is switched off in the settings. Jobs reach this computer only through an agent.", kind]);
+                    return Undelivered(job, L["Agentless access ({0}) is switched off in the settings. Jobs reach this computer only through an agent.", kind], DeliveryFailure.AgentlessDisabled);
                 if (policy == AgentlessPolicy.AgentInstallOnly && !agentInstall)
-                    return JobResult.Failed(job.JobId, L["Agentless access ({0}) is only allowed for installing the agent (see settings). Other jobs reach this computer only through an agent.", kind]);
+                    return Undelivered(job, L["Agentless access ({0}) is only allowed for installing the agent (see settings). Other jobs reach this computer only through an agent.", kind], DeliveryFailure.AgentlessDisabled);
             }
             var transport = transports.FirstOrDefault(t => t.Kind == kind);
             if (transport is null)
@@ -74,8 +74,8 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
             // Kennt der DNS den Namen nicht, geht es über die zuletzt bekannte IP-Adresse (der Agent braucht keine).
             var (found, viaKnownIp) = kind != TransportKind.Agent && probe is not null ? await probe.ConnectHostAsync(computer, ct) : (computer.Address, false);
             if (found is not { } host)
-                return JobResult.Failed(job.JobId, L["The DNS does not know {0}, and at its last known address {1} the computer did not answer with its name.",
-                    computer.Name, computer.FallbackAddress ?? ""]);
+                return Undelivered(job, L["The DNS does not know {0}, and at its last known address {1} the computer did not answer with its name.",
+                    computer.Name, computer.FallbackAddress ?? ""], DeliveryFailure.NameNotInDns);
             // Reine Scans dürfen überall laufen: sie zeigen ja gerade, welcher Rechner tatsächlich antwortet. Über eine alte
             // IP-Adresse aber nicht: Dort könnte längst ein anderer Rechner stehen, dessen Inventar dann beim falschen Eintrag landete.
             if (viaKnownIp || job.Steps.Any(s => s.Type != StepType.InventoryScan) && await settings.GetVerifyTargetNameAsync(ct))
@@ -105,7 +105,7 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
             catch (RemoteException ex) when (ex.ResultMayFollow)
             {
                 // Der Job lief womöglich schon: kein zweiter Versuch auf anderem Weg, sonst liefe er doppelt.
-                var failed = JobResult.Failed(job.JobId, ex.Message);
+                var failed = Undelivered(job, ex.Message, ex.Failure);
                 failed.ResultMayFollow = true;
                 return failed;
             }
@@ -114,7 +114,7 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
                 // Zustellfehler heißt: auf dem Ziel ist noch nichts gelaufen, ein zweiter Versuch auf anderem Weg ist gefahrlos.
                 var fallback = Fallback(kind);
                 if (fallback is null || ex.NoFallback || !await settings.GetTransportFallbackAsync(ct))
-                    return JobResult.Failed(job.JobId, ex.Message);
+                    return Undelivered(job, ex.Message, ex.Failure);
                 try
                 {
                     var target = Target(fallback);
@@ -122,7 +122,9 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
                 }
                 catch (RemoteException second)
                 {
-                    return JobResult.Failed(job.JobId, $"{ex.Message} – " + L["fallback attempt via {0}: {1}", fallback.Kind, second.Message]);
+                    // Der erste Weg ist der eingestellte; seine Art zählt, es sei denn, nur der zweite weiß Genaueres.
+                    return Undelivered(job, $"{ex.Message} – " + L["fallback attempt via {0}: {1}", fallback.Kind, second.Message],
+                        ex.Failure == DeliveryFailure.Other ? second.Failure : ex.Failure);
                 }
             }
         }
@@ -130,6 +132,14 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
         {
             return JobResult.Failed(job.JobId, "Abgebrochen");
         }
+    }
+
+    /// <summary>Der Job hat den Rechner nicht erreicht: mit dem Grund, aus dem ein gescheiterter Scan seine Ursache ableitet.</summary>
+    private static JobResult Undelivered(JobManifest job, string error, DeliveryFailure failure)
+    {
+        var result = JobResult.Failed(job.JobId, error);
+        result.DeliveryFailure = failure;
+        return result;
     }
 
     /// <summary>

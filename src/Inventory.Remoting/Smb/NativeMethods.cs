@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Inventory.Contracts;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
@@ -114,6 +115,21 @@ internal static class NativeMethods
         86 or 1326 or 1327 or 1331 or 1909 => "Logon failed – user name or password wrong, account locked or disabled",
         1722 or 1753 => "RPC server unreachable – the target computer's Service Control Manager does not respond (check firewall)",
         _ => new Win32Exception(error).Message,
+    };
+
+    /// <summary>Der Win32-Fehlercode einer Ausnahme beim Dateizugriff: HResult von IOExceptions trägt ihn in den unteren 16 Bit.</summary>
+    public static int IoError(Exception ex) => ex is UnauthorizedAccessException ? 5 : ex.HResult & 0xFFFF;
+
+    /// <summary>Die Art des Win32-Fehlers, für die Einordnung eines gescheiterten Scans.</summary>
+    public static DeliveryFailure Failure(int error) => error switch
+    {
+        5 or 86 or 1326 or 1327 or 1330 or 1331 or 1385 or 1909 => DeliveryFailure.AccessDenied,
+        // Netzwerkpfad/-name nicht gefunden, nicht mehr verfügbar, Zeitüberschreitung, Remotecomputer lehnt ab, Netz nicht erreichbar.
+        51 or 53 or 59 or 64 or 67 or 121 or 1231 or 1232 or 1225 => DeliveryFailure.Unreachable,
+        // ERROR_WRONG_TARGET_NAME: Kerberos – unter der Adresse sitzt ein anderer Rechner als der, dessen Namen der DNS-Eintrag trägt.
+        1396 => DeliveryFailure.WrongTarget,
+        1722 or 1753 => DeliveryFailure.Blocked,
+        _ => DeliveryFailure.Other,
     };
 }
 

@@ -287,10 +287,11 @@
             <CellTemplate>
                 @if (context.Item.LastScanError is not null)
                 {
-                    <MudTooltip Text="@context.Item.LastScanError">
+                    @* Die Ursache statt „fehlgeschlagen“: offline oder ein veralteter DNS-Eintrag ist kein Fehler, nur echte Fehler sind rot. *@
+                    <MudTooltip Text="@Display.ScanFailureTooltip(context.Item)">
                         <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
-                            <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Color="Color.Error" Size="Size.Small" />
-                            <span>@L["failed"]</span>
+                            <MudIcon Icon="@Display.ScanFailureIcon(ScanFailures.Of(context.Item))" Color="@(context.Item.ScanProblem ? Color.Error : Color.Default)" Size="Size.Small" />
+                            <span class="@(context.Item.ScanProblem ? null : "mud-text-secondary")">@Display.ScanFailureLabel(context.Item)</span>
                         </MudStack>
                     </MudTooltip>
                 }
@@ -371,7 +372,8 @@
     private static readonly (string Key, string Label)[] BuiltInViews =
     [
         ("online", "Online"), ("offline", "Offline"), ("mismatch", "Wrong computer responds"),
-        ("nodirectory", "Not (anymore) in AD"), ("inactive", "Presumably decommissioned"), ("unscanned", "Not scanned yet"), ("scanerror", "Scan failed"), ("agent", "With agent"),
+        ("nodirectory", "Not (anymore) in AD"), ("inactive", "Presumably decommissioned"), ("unscanned", "Not scanned yet"), ("scanerror", "Scan failed"),
+        ("scannotpossible", "Scan not possible (offline, DNS, VPN)"), ("agent", "With agent"),
         ("firewall", "Firewall off"), ("antivirus", "No real-time antivirus"), ("updates", "Updates pending"), ("reboot", "Reboot pending"),
         ("warranty", "Warranty ends within 90 days"),
     ];
@@ -391,7 +393,8 @@
         "unscanned" => c.LastScanUtc is null,
         "nodirectory" => c.MissingInDirectory,
         "inactive" => c.DirectoryInactive,
-        "scanerror" => c.LastScanError is not null,
+        "scanerror" => c.ScanProblem,
+        "scannotpossible" => c.ScanNotPossible,
         "agent" => c.AgentKeyHash is not null,
         "firewall" => c.FirewallOff,
         "antivirus" => c.AntivirusProblem,

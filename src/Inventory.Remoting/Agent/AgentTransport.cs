@@ -32,7 +32,8 @@ public sealed class AgentTransport(AgentHub hub, IStringLocalizer<SharedResource
             }
             catch (TimeoutException)
             {
-                throw new RemoteException(L["The agent on {0} did not pick up the job – the computer is off or the agent is not running.", target.Host]);
+                throw new RemoteException(L["The agent on {0} did not pick up the job – the computer is off or the agent is not running.", target.Host],
+                    failure: DeliveryFailure.AgentNotConnected);
             }
 
             // Die Schritte haben eigene Zeitlimits; die Obergrenze fängt nur einen mitten im Job verschwundenen Agenten ab.

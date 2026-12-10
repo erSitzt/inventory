@@ -49,6 +49,14 @@ shows reachability, the last scan and security indicators, and offers
 actions for the selection: scan, deploy, run a command, wake, install the agent. Reachability can be checked on a
 regular heartbeat (computers with name anomalies are skipped).
 
+When a scan does not get through, the list names the cause instead of just *failed*: the computer is offline, the DNS
+does not know the name, the address from the DNS now belongs to another computer (which one, if it says), a VPN address
+that is unreachable or reassigned, the agent did not pick up the job, access denied or blocked. The first ones are no
+error: they are shown grey, explained on the computer's page, and the next scan catches up. Only access denied, blocked
+and unknown errors count as *Scan failed* on the overview, in the filter and in the alerts; the filter *Scan not possible*
+lists the rest. The address ranges of the VPN are set under *Settings*; Inventory finds out the cause right after the
+failed scan by checking who answers at the address.
+
 Filters combine: pick a collection, any number of conditions (online, updates pending, firewall off, with agent …) that a
 computer must all meet, one or more device types, and add a search term on top. The choice is part of the address
 (`computers?collection=3&filter=online,updates&type=laptop&q=pc-01`), so a view can be bookmarked or shared.

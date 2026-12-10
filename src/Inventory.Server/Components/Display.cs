@@ -297,6 +297,31 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
     public string Channel(NotificationChannel channel) =>
         channel.Kind == NotificationKind.Email ? T("E-mail") : $"{T("Webhook")} – {Webhook(channel.WebhookFormat)}";
 
+    /// <summary>Kurz: warum der letzte Scan nicht geklappt hat („offline“, „Adresse hat jetzt PC-02“); null, wenn er geklappt hat.</summary>
+    public string? ScanFailureLabel(Computer computer) => ScanFailures.Label(computer, localizer);
+
+    /// <summary>Was passiert ist und was zu tun ist; null, wenn der letzte Scan geklappt hat.</summary>
+    public string? ScanFailureExplanation(Computer computer) => ScanFailures.Explanation(computer, localizer);
+
+    /// <summary>Für den Tooltip in Listen: Erklärung, letzter erfolgreicher Scan und die Meldung des Transports.</summary>
+    public string? ScanFailureTooltip(Computer computer) => computer.LastScanError is null ? null : string.Join(" ",
+        ScanFailures.Explanation(computer, localizer),
+        localizer["Last successful scan: {0}.", computer.LastScanUtc is null ? T("never") : LocalTime(computer.LastScanUtc)],
+        localizer["Message: {0}", computer.LastScanError]);
+
+    /// <summary>Symbol zur Ursache: erwartete Gründe sagen, was los ist; echte Fehler warnen.</summary>
+    public static string ScanFailureIcon(ScanFailure? kind) => kind switch
+    {
+        ScanFailure.Offline => Icons.Material.Filled.PowerOff,
+        ScanFailure.NotInDns => Icons.Material.Filled.Dns,
+        ScanFailure.AddressTaken => Icons.Material.Filled.SwapHoriz,
+        ScanFailure.VpnUnreachable or ScanFailure.VpnAddressTaken => Icons.Material.Filled.VpnLock,
+        ScanFailure.AgentOffline or ScanFailure.AgentOnly => Icons.Material.Filled.SettingsRemote,
+        ScanFailure.AccessDenied => Icons.Material.Filled.Lock,
+        ScanFailure.Blocked => Icons.Material.Filled.Block,
+        _ => Icons.Material.Filled.ErrorOutline,
+    };
+
     public string Agentless(AgentlessPolicy policy) => policy switch
     {
         AgentlessPolicy.Always => T("allowed for all jobs"),

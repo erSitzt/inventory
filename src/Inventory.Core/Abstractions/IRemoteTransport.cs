@@ -25,10 +25,13 @@ public sealed record JobFile(string LocalPath, string RelativePath);
 /// Fehlschlag noch ersetzen.
 /// </param>
 /// <param name="noFallback">Der Rechner selbst ist ungeeignet (etwa ein zu altes .NET Framework): ein anderer Transport scheitert genauso.</param>
-public sealed class RemoteException(string message, Exception? inner = null, bool resultMayFollow = false, bool noFallback = false) : Exception(message, inner)
+/// <param name="failure">Woran es lag, soweit der Transport das weiß; daraus wird die Ursache, die die Oberfläche nennt.</param>
+public sealed class RemoteException(string message, Exception? inner = null, bool resultMayFollow = false, bool noFallback = false,
+    DeliveryFailure failure = DeliveryFailure.Other) : Exception(message, inner)
 {
     public bool ResultMayFollow { get; } = resultMayFollow;
     public bool NoFallback { get; } = noFallback;
+    public DeliveryFailure Failure { get; } = failure;
 }
 
 /// <summary>Bringt einen Job auf den Zielrechner, lässt ihn dort vom Runner ausführen und holt das Ergebnis.</summary>

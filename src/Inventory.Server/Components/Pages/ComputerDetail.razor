@@ -110,7 +110,18 @@ else if (_computer.ReverseDnsMismatch)
 }
 @if (_computer.LastScanError is not null)
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4">@L["Last scan failed: {0}", _computer.LastScanError]</MudAlert>
+    @* Erwartete Ursachen (offline, veralteter DNS-Eintrag, VPN) als Hinweis, nur echte Fehler als Fehler. *@
+    <MudAlert Severity="@(_computer.ScanProblem ? Severity.Error : Severity.Info)" Icon="@Display.ScanFailureIcon(ScanFailures.Of(_computer))" Class="mb-4">
+        <div>
+            <b>@(_computer.ScanProblem ? L["Last scan failed: {0}", Display.ScanFailureLabel(_computer)!] : L["Last scan not possible: {0}", Display.ScanFailureLabel(_computer)!])</b>
+            @if (_computer.LastScanAttemptUtc is not null)
+            {
+                <span> (@Display.LocalTime(_computer.LastScanAttemptUtc))</span>
+            }
+        </div>
+        <div>@Display.ScanFailureExplanation(_computer)</div>
+        <div class="mud-text-secondary">@L["Message: {0}", _computer.LastScanError]</div>
+    </MudAlert>
 }
 @if (_computer.LastScanUtc is null)
 {

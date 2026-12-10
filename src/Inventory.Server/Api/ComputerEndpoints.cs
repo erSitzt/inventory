@@ -16,7 +16,8 @@ public static class ComputerEndpoints
         string? PrimaryUser = null, string? Owner = null, string? Location = null, string? CostCenter = null, string? InventoryNumber = null,
         DateOnly? PurchaseDate = null, DateOnly? WarrantyUntil = null, string? Tags = null, string? Notes = null, string? WakeMac = null, string? DnsName = null,
         IReadOnlyDictionary<string, string>? CustomValues = null, OsPlatform Platform = OsPlatform.Windows, string? ConnectAddress = null, bool NameNotInDns = false,
-        DateTime? IpSeenUtc = null);
+        DateTime? IpSeenUtc = null, ScanFailure? LastScanFailure = null, string? LastScanFailureAddress = null, string? LastScanFailureName = null,
+        bool? ScanProblem = null, DateTime? LastScanAttemptUtc = null);
 
     public sealed record WakeDto(bool Sent, IReadOnlyList<string> Macs, int Packets, IReadOnlyList<string> Relays);
 
@@ -320,5 +321,7 @@ public static class ComputerEndpoints
         new(c.Id, c.Name, c.Description, c.IpAddress, c.IsOnline, c.LastSeenUtc, c.LastScanUtc, c.LastScanError, c.Transport, c.CredentialId,
             c.ReportedName, c.ReverseDnsName, c.NameMismatch, c.OsName, c.OsVersion, c.Manufacturer, c.Model, c.SerialNumber, c.MemoryBytes, c.LoggedOnUser,
             c.PrimaryUser, c.Owner, c.Location, c.CostCenter, c.InventoryNumber, c.PurchaseDate, c.WarrantyUntil, c.Tags, c.Notes, c.WakeMac, c.DnsName,
-            Platform: c.Platform, ConnectAddress: c.ConnectAddress, NameNotInDns: c.NameNotInDns, IpSeenUtc: c.IpSeenUtc);
+            Platform: c.Platform, ConnectAddress: c.ConnectAddress, NameNotInDns: c.NameNotInDns, IpSeenUtc: c.IpSeenUtc,
+            LastScanFailure: ScanFailures.Of(c), LastScanFailureAddress: c.LastScanFailureAddress, LastScanFailureName: c.LastScanFailureName,
+            ScanProblem: c.LastScanError is null ? null : c.ScanProblem, LastScanAttemptUtc: c.LastScanAttemptUtc);
 }

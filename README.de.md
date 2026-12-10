@@ -49,6 +49,15 @@ an. Die Liste zeigt Erreichbarkeit, letzten Scan und Sicherheitsampel und bietet
 installieren. Die Erreichbarkeit lässt sich regelmäßig per Heartbeat prüfen (Rechner mit Namensauffälligkeiten
 ausgenommen).
 
+Kommt ein Scan nicht durch, nennt die Liste die Ursache statt nur *fehlgeschlagen*: Der Rechner ist offline, der DNS
+kennt den Namen nicht, die Adresse aus dem DNS hat jetzt ein anderer Rechner (welcher, wenn er es sagt), eine VPN-Adresse
+ist nicht erreichbar oder neu vergeben, der Agent hat den Job nicht abgeholt, Zugriff verweigert oder blockiert. Die
+ersten sind kein Fehler: Sie erscheinen grau, die Seite des Rechners erklärt sie, und der nächste Scan holt es nach. Nur
+verweigerter oder blockierter Zugriff und unbekannte Fehler zählen in der Übersicht, im Filter und bei den
+Benachrichtigungen als *Scan fehlgeschlagen*; der Filter *Scan nicht möglich* zeigt den Rest. Die Adressbereiche des VPN
+stehen unter *Einstellungen*; die Ursache ermittelt Inventory gleich nach dem gescheiterten Scan, indem es prüft, wer
+unter der Adresse antwortet.
+
 Filter lassen sich kombinieren: eine Sammlung, beliebig viele Bedingungen (online, Updates ausstehend, Firewall aus …),
 die ein Rechner alle erfüllen muss, ein oder mehrere Gerätetypen und dazu ein Suchbegriff. Die Auswahl steht in der
 Adresse (`computers?collection=3&filter=online,updates&type=laptop&q=pc-01`); eine Ansicht lässt sich so als Lesezeichen
