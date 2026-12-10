@@ -156,7 +156,7 @@ else if (_computer.ReverseDnsMismatch)
                             @Row(L["Connection"], connection, copy: _computer.ConnectAddress ?? (_computer.NameNotInDns ? _computer.FallbackAddress : null))
                         }
                         @Row(L["Reverse DNS"], _computer.ReverseDnsName, copy: _computer.ReverseDnsName)
-                        @Row(L["Last scan"], Display.LocalTime(_computer.LastScanUtc))
+                        @Row(L["Last successful scan"], _computer.LastScanUtc is null ? L["never"] : Display.LocalTime(_computer.LastScanUtc))
                         @Row(L["Last seen"], Display.LocalTime(_computer.LastSeenUtc))
                     </tbody>
                 </MudSimpleTable>
@@ -928,6 +928,45 @@ else if (_computer.ReverseDnsMismatch)
             <ComputerLogs @key="_computer.Id" ComputerId="_computer.Id" ComputerName="@_computer.Name" State="_logs" />
         </MudTabPanel>
     }
+    <MudTabPanel ID="@("scans")" Text="@($"{L["Scans"]} ({_scans.Count})")">
+        @if (_scans.Count == 0)
+        {
+            <MudText Class="mud-text-secondary">@L["No scans recorded yet."]</MudText>
+        }
+        else
+        {
+            @* Jeder Versuch mit Ergebnis: so ist zu sehen, wann der Rechner zuletzt erfasst wurde und was seitdem dazwischenkam. *@
+            <MudDataGrid T="ScanAttempt" Items="_scans" Dense="true" Hover="true" SortMode="SortMode.Single" RowsPerPage="50">
+                <Columns>
+                    <TemplateColumn Title="@L["Time"]" Sortable="true" SortBy="a => a.FinishedUtc" InitialDirection="SortDirection.Descending">
+                        <CellTemplate>@Display.LocalTime(context.Item.FinishedUtc)</CellTemplate>
+                    </TemplateColumn>
+                    <TemplateColumn Title="@L["Result"]" Sortable="true" SortBy="a => Display.ScanAttemptLabel(a)">
+                        <CellTemplate>
+                            <MudTooltip Text="@Display.ScanAttemptExplanation(context.Item)" Disabled="@(Display.ScanAttemptExplanation(context.Item) is null)">
+                                <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                                    <MudIcon Icon="@Display.ScanAttemptIcon(context.Item)" Color="@Display.ScanAttemptColor(context.Item)" Size="Size.Small" />
+                                    <span class="@(Display.ScanAttemptColor(context.Item) == Color.Default ? "mud-text-secondary" : null)">@Display.ScanAttemptLabel(context.Item)</span>
+                                </MudStack>
+                            </MudTooltip>
+                        </CellTemplate>
+                    </TemplateColumn>
+                    <TemplateColumn Title="@L["Address"]" Sortable="true" SortBy="a => a.Address ?? string.Empty">
+                        <CellTemplate>@context.Item.Address</CellTemplate>
+                    </TemplateColumn>
+                    <TemplateColumn Title="@L["Duration"]" Sortable="true" SortBy="a => a.Duration ?? TimeSpan.Zero">
+                        <CellTemplate>@Display.Duration(context.Item.Duration)</CellTemplate>
+                    </TemplateColumn>
+                    <TemplateColumn Title="@L["Message"]" Sortable="false">
+                        <CellTemplate><span class="mud-text-secondary" style="word-break: break-word">@context.Item.Error</span></CellTemplate>
+                    </TemplateColumn>
+                </Columns>
+                <PagerContent>
+                    <PersistentPager Key="computer-scans" T="ScanAttempt" PageSizeOptions="@(new[] { 50, 100 })" RowsPerPageString="@L["Rows per page"]" />
+                </PagerContent>
+            </MudDataGrid>
+        }
+    </MudTabPanel>
     <MudTabPanel ID="@("history")" Text="@($"{L["History"]} ({_changes.Count})")">
         @if (_changes.Count == 0)
         {
@@ -1016,6 +1055,7 @@ else if (_computer.ReverseDnsMismatch)
     private bool _scanning;
     private string _softwareSearch = "";
     private List<(InventoryChange Change, string Computer)> _changes = [];
+    private List<ScanAttempt> _scans = [];
     /// <summary>Namen von Host und Gästen für die Verweise im Reiter Lizenzierung.</summary>
     private Dictionary<int, string> _names = [];
     private List<Computer> _guests = [];
@@ -1105,22 +1145,27 @@ else if (_computer.ReverseDnsMismatch)
         await LoadCustomAsync();
         _computer = await ComputerService.GetDetailAsync(Id);
         _changes = await Store.ChangesAsync(Id);
+        _scans = await Store.ScanHistoryAsync(Id);
         await LoadLinksAsync();
-        _shownScanUtc = _computer?.LastScanUtc;
+        _shownScanUtc = ShownScan(_computer);
         _loaded = true;
     }
 
     /// <summary>Lädt neu, wenn inzwischen ein Scan gelaufen ist (Zeitplan, Deployment, anderer Benutzer).</summary>
     private async Task RefreshAsync()
     {
-        if (_scanning || _computer is null || await ComputerService.GetAsync(Id) is not { } current || current.LastScanUtc == _shownScanUtc)
+        if (_scanning || _computer is null || await ComputerService.GetAsync(Id) is not { } current || ShownScan(current) == _shownScanUtc)
             return;
         _computer = await ComputerService.GetDetailAsync(Id);
         _changes = await Store.ChangesAsync(Id);
+        _scans = await Store.ScanHistoryAsync(Id);
         await LoadLinksAsync();
         await LoadCustomAsync();
-        _shownScanUtc = _computer?.LastScanUtc;
+        _shownScanUtc = ShownScan(_computer);
     }
+
+    /// <summary>Der zuletzt angezeigte Scan, ob er geklappt hat oder nicht: ändert er sich, lädt die Seite neu.</summary>
+    private static DateTime? ShownScan(Computer? computer) => computer?.LastScanAttemptUtc ?? computer?.LastScanUtc;
 
     private async Task WakeAsync()
     {
@@ -1150,11 +1195,18 @@ else if (_computer.ReverseDnsMismatch)
         {
             await Audit.LogAsync(L["Inventory scan started"], _computer!.Name);
             var outcome = await ScanService.ScanAsync(Id);
-            Snackbar.Add(outcome.Success ? L["Scan completed."] : L["Scan failed: {0}", outcome.Error], outcome.Success ? Severity.Success : Severity.Error);
+            if (outcome.Success)
+                Snackbar.Add(L["Scan completed."], Severity.Success);
+            else if (outcome.Failure is { } failure && ScanFailures.IsExpected(failure.Kind))
+                Snackbar.Add(L["Scan not possible: {0}", ScanFailures.Label(failure.Kind, failure.AnsweringName, L)], Severity.Info);
+            else
+                Snackbar.Add(L["Scan failed: {0}", outcome.Error ?? ""], Severity.Error);
             _computer = await ComputerService.GetDetailAsync(Id);
             await LoadCustomAsync();
             _changes = await Store.ChangesAsync(Id);
+            _scans = await Store.ScanHistoryAsync(Id);
             await LoadLinksAsync();
+            _shownScanUtc = ShownScan(_computer);
         }
         finally
         {

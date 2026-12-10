@@ -789,7 +789,7 @@ public sealed class DeploymentService(IDbContextFactory<InventoryDbContext> dbFa
             }
 
             if (result.Inventory is not null && target.ComputerId is { } scannedId)
-                await inventory.SaveAsync(scannedId, result.Inventory, CancellationToken.None);
+                await inventory.SaveAsync(scannedId, result.Inventory, ct: CancellationToken.None);
         }
         catch (OperationCanceledException)
         {
@@ -1022,7 +1022,7 @@ public sealed class DeploymentService(IDbContextFactory<InventoryDbContext> dbFa
         // Das Inventar zuerst: scheitert das Speichern, bleibt das Ziel übernehmbar und der Agent liefert erneut.
         // Doppelt gespeichert schadet es nicht, es ersetzt nur den Stand des Rechners.
         if (result.Inventory is not null)
-            await inventory.SaveAsync(computerId, result.Inventory, CancellationToken.None);
+            await inventory.SaveAsync(computerId, result.Inventory, ct: CancellationToken.None);
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Genau eine Zustellung gewinnt: wer die Markierung nicht mehr vorfindet, kam zu spät.

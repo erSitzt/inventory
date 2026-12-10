@@ -249,9 +249,84 @@ public class ScanFailureTests
         Assert.Equal(2, (await new ReportService(db).DashboardAsync(includeAudit: false)).ScanErrors);
     }
 
+    [Fact]
+    public async Task Every_scan_goes_into_the_history_with_its_result_and_duration()
+    {
+        using var db = new TestDb();
+        var probe = new FixedProbe(_ => new ProbeResult(true, "192.0.2.11", MachineName: "PC-02"));
+        var computers = new ComputerService(db, probe);
+        var settings = new SettingsService(db);
+        var transport = new Failing(new RemoteException("Kerberos", failure: DeliveryFailure.WrongTarget));
+        var jobs = new RemoteJobService([transport], computers, new CredentialService(db, new ReversingProtector()), settings);
+        var store = new InventoryStore(db);
+        var scans = new ScanService(jobs, store, probe: probe, computers: computers, settings: settings);
+        var computer = (await computers.ImportAsync("pc-01"))[0];
+
+        await scans.ScanAsync(computer.Id);
+        transport.Error = null;
+        await scans.ScanAsync(computer.Id);
+        transport.ReportedName = "PC-99";
+        await scans.ScanAsync(computer.Id);
+        // Abgebrochen: sagt nichts über den Rechner, also auch kein Eintrag.
+        using (var cancel = new CancellationTokenSource())
+        {
+            await cancel.CancelAsync();
+            await scans.ScanAsync(computer.Id, cancel.Token);
+        }
+
+        var history = await store.ScanHistoryAsync(computer.Id);
+        Assert.Equal([(true, "PC-99"), (true, null), (false, "PC-02")], history.Select(a => (a.Success, a.AnsweringName)));
+        var failed = history[2];
+        Assert.Equal((ScanFailure.AddressTaken, "192.0.2.11", "Kerberos"), (failed.Failure!.Value, failed.Address, failed.Error));
+        Assert.All(history, a => Assert.NotNull(a.Duration));
+        Assert.Equal((await computers.GetAsync(computer.Id))!.LastScanUtc, history[0].FinishedUtc);
+    }
+
+    [Fact]
+    public async Task The_history_keeps_the_last_scans_and_also_a_failure_that_came_too_late()
+    {
+        using var db = new TestDb();
+        var computers = new ComputerService(db, new SimulatedHostProbe());
+        var store = new InventoryStore(db);
+        var computer = (await computers.ImportAsync("pc-01"))[0];
+
+        for (var i = 0; i < ScanAttempt.Limit + 5; i++)
+            await store.SaveErrorAsync(computer.Id, $"error {i}", new ScanFailureInfo(ScanFailure.Offline));
+        var history = await store.ScanHistoryAsync(computer.Id);
+        Assert.Equal(ScanAttempt.Limit, history.Count);
+        Assert.Equal(($"error {ScanAttempt.Limit + 4}", "error 5"), (history[0].Error, history[^1].Error));
+
+        // Ein Erfolg, dann ein langsamer Fehlschlag, der vorher begann: der Rechner bleibt erfolgreich, der Verlauf zeigt beides.
+        var started = DateTime.UtcNow.AddMinutes(-1);
+        await store.SaveAsync(computer.Id, new InventoryData { ComputerName = "PC-01" });
+        await store.SaveErrorAsync(computer.Id, "late", new ScanFailureInfo(ScanFailure.Offline), started);
+        Assert.Null((await computers.GetAsync(computer.Id))!.LastScanError);
+        Assert.Equal([(false, "late"), (true, null)], (await store.ScanHistoryAsync(computer.Id, 2)).Select(a => (a.Success, a.Error)));
+
+        // Eine lange Meldung wird gekürzt, der Rechner selbst behält sie ganz.
+        await store.SaveErrorAsync(computer.Id, new string('x', ScanAttempt.ErrorLength + 10));
+        Assert.Equal(ScanAttempt.ErrorLength, (await store.ScanHistoryAsync(computer.Id, 1))[0].Error!.Length);
+    }
+
+    [Fact]
+    public void A_scan_in_the_history_reads_like_the_list()
+    {
+        var display = new Inventory.Server.Components.Display(PassthroughLocalizer.Instance, new Inventory.Server.Services.BrowserTime());
+        Assert.Equal("successful", display.ScanAttemptLabel(new ScanAttempt { Success = true }));
+        Assert.Equal("scanned, but PC-99 answered", display.ScanAttemptLabel(new ScanAttempt { Success = true, AnsweringName = "PC-99.corp.example" }));
+        Assert.Equal("address now with PC-02", display.ScanAttemptLabel(new ScanAttempt { Failure = ScanFailure.AddressTaken, AnsweringName = "PC-02" }));
+        Assert.Equal("failed", display.ScanAttemptLabel(new ScanAttempt()));
+        Assert.Null(display.ScanAttemptExplanation(new ScanAttempt { Success = true }));
+        Assert.Contains("192.0.2.11", display.ScanAttemptExplanation(new ScanAttempt { Failure = ScanFailure.Offline, Address = "192.0.2.11" }));
+        Assert.Equal(["–", "1 s", "42 s", "3:05 min", "1:02:03 h"],
+            new TimeSpan?[] { null, TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(42), new TimeSpan(0, 3, 5), new TimeSpan(1, 2, 3) }
+                .Select(Inventory.Server.Components.Display.Duration));
+    }
+
     private sealed class Failing(Exception error) : IRemoteTransport
     {
         public Exception? Error { get; set; } = error;
+        public string ReportedName { get; set; } = "PC-01";
         public TransportKind Kind => TransportKind.SmbService;
 
         public Task<JobResult> RunAsync(RemoteTarget target, JobManifest job, IReadOnlyList<JobFile> files, IProgress<ProgressEvent>? progress, CancellationToken ct)
@@ -261,7 +336,7 @@ public class ScanFailureTests
             return Task.FromResult(new JobResult
             {
                 JobId = job.JobId, Success = true,
-                Inventory = new InventoryData { ComputerName = "PC-01", OsName = "Windows 11 Enterprise" },
+                Inventory = new InventoryData { ComputerName = ReportedName, OsName = "Windows 11 Enterprise" },
             });
         }
     }

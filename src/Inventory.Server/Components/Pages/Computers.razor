@@ -283,7 +283,7 @@
                 <CellTemplate>@Display.CustomValue(field.Kind, CustomValue(context.Item, field.Key))</CellTemplate>
             </TemplateColumn>
         }
-        <TemplateColumn Sortable="true" Title="@L["Last scan"]" SortBy="c => c.LastScanUtc" Hidden="@(!Shown("lastScan"))">
+        <TemplateColumn Sortable="true" Title="@L["Last scan"]" SortBy="c => c.LastScanAttemptUtc ?? c.LastScanUtc" Hidden="@(!Shown("lastScan"))">
             <CellTemplate>
                 @if (context.Item.LastScanError is not null)
                 {
@@ -294,6 +294,19 @@
                             <span class="@(context.Item.ScanProblem ? null : "mud-text-secondary")">@Display.ScanFailureLabel(context.Item)</span>
                         </MudStack>
                     </MudTooltip>
+                }
+                else
+                {
+                    @Display.LocalTime(context.Item.LastScanUtc)
+                }
+            </CellTemplate>
+        </TemplateColumn>
+        @* Auch wenn der letzte Versuch scheiterte: wann der Rechner zuletzt vollständig erfasst wurde. *@
+        <TemplateColumn Sortable="true" Title="@L["Last successful scan"]" SortBy="c => c.LastScanUtc" Hidden="@(!Shown("lastSuccess"))">
+            <CellTemplate>
+                @if (context.Item.LastScanUtc is null)
+                {
+                    <span class="mud-text-secondary">@L["never"]</span>
                 }
                 else
                 {
@@ -501,6 +514,7 @@
         new("owner", L["Owner"], false),
         .. CustomValues.Fields.Select(f => new ColumnChoice(CustomColumn(f.Key), $"{f.Source}: {f.Title}", false)),
         new("lastScan", L["Last scan"], true),
+        new("lastSuccess", L["Last successful scan"], true),
     ];
 
     private const string ColumnsStorageKey = "inventory.computers.columns";
@@ -715,9 +729,18 @@
                 _progressText = L["Scanning … {0} of {1} done", current, ids.Count];
                 InvokeAsync(StateHasChanged);
             });
-            var failed = outcomes.Count(o => !o.Success);
-            Snackbar.Add(failed == 0 ? L["{0} computers scanned.", outcomes.Count] : L["{0} scanned, {1} failed.", outcomes.Count - failed, failed],
-                failed == 0 ? Severity.Success : Severity.Warning);
+            // Offline, veralteter DNS-Eintrag, VPN: kein Fehler, nur gerade nicht möglich.
+            var notPossible = outcomes.Count(o => !o.Success && o.Failure is { } f && ScanFailures.IsExpected(f.Kind));
+            var failed = outcomes.Count(o => !o.Success) - notPossible;
+            var scanned = outcomes.Count - failed - notPossible;
+            Snackbar.Add((failed, notPossible) switch
+                {
+                    (0, 0) => L["{0} computers scanned.", outcomes.Count],
+                    (0, _) => L["{0} scanned, {1} not possible (offline, DNS, VPN).", scanned, notPossible],
+                    (_, 0) => L["{0} scanned, {1} failed.", scanned, failed],
+                    _ => L["{0} scanned, {1} not possible (offline, DNS, VPN), {2} failed.", scanned, notPossible, failed],
+                },
+                failed > 0 ? Severity.Warning : notPossible > 0 ? Severity.Info : Severity.Success);
             var mismatched = outcomes.Count(o => o.MismatchedName is not null);
             if (mismatched > 0)
                 Snackbar.Add(L["{0} computers reported a different name than listed – see the marker in the list.", mismatched], Severity.Warning);
