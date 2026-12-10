@@ -7,23 +7,41 @@
 @inject IStringLocalizer<SharedResource> L
 @inject Display Display
 @inject Access Access
+@inject IJSRuntime Js
 
 <PageTitle>@L["Packages"] – Inventory</PageTitle>
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
     <MudText Typo="Typo.h5">@L["Packages"]</MudText>
     <MudSpacer />
+    <MudTooltip Text="@(_tree ? L["List view"] : L["Tree view"])">
+        <MudIconButton Icon="@(_tree ? Icons.Material.Filled.ViewList : Icons.Material.Filled.AccountTree)" aria-label="@(_tree ? L["List view"] : L["Tree view"])" OnClick="ToggleViewAsync" />
+    </MudTooltip>
     <Permitted Key="@Permissions.PackagesEdit">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="ImportPdqAsync">@L["Import from PDQ"]</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateAsync">@L["New package"]</MudButton>
     </Permitted>
 </MudStack>
 
+@if (_tree)
+{
+    @if (_packages.Count == 0)
+    {
+        <MudText Class="pa-4">@L["No packages yet. A package consists of one or more steps, e.g. installation, command and reboot."]</MudText>
+    }
+    <MudTreeView T="string" Dense="true" Hover="true" ReadOnly="true">
+        @TreeLevel("")
+    </MudTreeView>
+}
+else
+{
 <MudDataGrid T="Package" Items="_packages" Dense="true" Hover="true" SortMode="SortMode.Single">
     <Columns>
         <TemplateColumn Sortable="true" Title="@L["Name"]" SortBy="p => p.Name">
             <CellTemplate><MudLink Href="@($"packages/{context.Item.Id}")">@context.Item.Name</MudLink></CellTemplate>
         </TemplateColumn>
         <PropertyColumn Property="p => p.Version" Title="@L["Version"]" />
+        <PropertyColumn Property="p => p.Folder" Title="@L["Folder"]" />
         <TemplateColumn Sortable="true" Title="@L["Steps"]" SortBy="p => p.Steps.Count">
             <CellTemplate>@context.Item.Steps.Count</CellTemplate>
         </TemplateColumn>
@@ -60,11 +78,85 @@
         <MudText Class="pa-4">@L["No packages yet. A package consists of one or more steps, e.g. installation, command and reboot."]</MudText>
     </NoRecordsContent>
 </MudDataGrid>
+}
 
 @code {
     private List<Package> _packages = [];
 
     private bool _mayDeployUnapproved;
+    private bool _tree;
+
+    private const string ViewKey = "view:packages:tree";
+    private const string CollapsedKey = "view:packages:collapsed";
+    // Gemerkt werden die zugeklappten Ordner, damit neue aufgeklappt erscheinen.
+    private HashSet<string> _collapsed = [];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        try
+        {
+            _collapsed = System.Text.Json.JsonSerializer.Deserialize<HashSet<string>>(await Js.InvokeAsync<string?>("localStorage.getItem", CollapsedKey) ?? "[]") ?? [];
+            _tree = await Js.InvokeAsync<string?>("localStorage.getItem", ViewKey) == "true";
+            if (_tree)
+                StateHasChanged();
+        }
+        catch (Exception e) when (e is JSException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            // Ohne localStorage (privates Fenster, gesperrte Website-Daten) gilt die Listenansicht.
+        }
+    }
+
+    private async Task StoreAsync(string key, string value)
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("localStorage.setItem", key, value);
+        }
+        catch (Exception e) when (e is JSException or InvalidOperationException or JSDisconnectedException)
+        {
+        }
+    }
+
+    private async Task ToggleViewAsync()
+    {
+        _tree = !_tree;
+        await StoreAsync(ViewKey, _tree ? "true" : "false");
+    }
+
+    private async Task SetExpandedAsync(string folder, bool expanded)
+    {
+        if (expanded ? _collapsed.Remove(folder) : _collapsed.Add(folder))
+            await StoreAsync(CollapsedKey, System.Text.Json.JsonSerializer.Serialize(_collapsed));
+    }
+
+    private static string FolderOf(Package p) => p.Folder ?? "";
+
+    // Ordner zuerst, dann die Pakete dieser Ebene; Zwischenebenen ohne eigene Pakete entstehen aus tieferen Pfaden.
+    private RenderFragment TreeLevel(string parent) => __builder =>
+    {
+        var prefix = parent.Length == 0 ? "" : parent + "\\";
+        var children = _packages.Select(FolderOf).Where(f => f.Length > prefix.Length && f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Select(f => prefix + f[prefix.Length..].Split('\\')[0]).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in children)
+        {
+            <MudTreeViewItem T="string" Value="@("folder:" + folder)" Text="@folder[prefix.Length..]" Icon="@Icons.Material.Filled.Folder"
+                             Expanded="@(!_collapsed.Contains(folder))" ExpandedChanged="@(e => SetExpandedAsync(folder, e))" ChildContent="@TreeLevel(folder)" />
+        }
+        foreach (var package in _packages.Where(p => string.Equals(FolderOf(p), parent, StringComparison.OrdinalIgnoreCase)))
+        {
+            <MudTreeViewItem T="string" Value="@("package:" + package.Id)" Icon="@Icons.Material.Filled.Inventory2">
+                <BodyContent>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                        <MudLink Href="@($"packages/{package.Id}")">@package.Name</MudLink>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">@package.Version</MudText>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(package.IsApproved ? Color.Success : Color.Warning)">@(package.IsApproved ? L["approved"] : L["not approved"])</MudChip>
+                    </MudStack>
+                </BodyContent>
+            </MudTreeViewItem>
+        }
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -89,6 +181,15 @@
         {
             Snackbar.Add(L["A package named \"{0}\" already exists.", name.Trim()], Severity.Error);
         }
+    }
+
+    private async Task ImportPdqAsync()
+    {
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
+            return;
+        var dialog = await Dialogs.ShowAsync<ImportPdqDialog>(L["Import from PDQ Deploy"], new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.ExtraLarge, CloseOnEscapeKey = false, BackdropClick = false, CloseButton = false });
+        if (await dialog.Result is { Canceled: false, Data: true })
+            _packages = await PackageService.ListAsync();
     }
 
     private async Task DeployAsync(Package package)

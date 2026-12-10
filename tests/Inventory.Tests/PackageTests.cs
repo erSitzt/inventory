@@ -712,4 +712,37 @@ public sealed class PackageTests : IDisposable
             return new JobResult();
         }
     }
+
+    [Fact]
+    public async Task Replacing_keeps_a_shadow_copy_that_can_be_restored_until_the_next_approval()
+    {
+        var other = await _packages.SaveAsync(null, "Voraussetzung", null, null);
+        await _packages.SaveStepAsync(other.Id, null, Command("x"), null);
+        var package = await _packages.SaveAsync(null, "Viewer", "1.0", "alt");
+        await _packages.SaveStepAsync(package.Id, null, Command("alt"), null);
+        await _packages.SetDependenciesAsync(package.Id, [other.Id]);
+        await _packages.ApproveAsync(package.Id, "admin");
+
+        await _packages.ReplaceAsync(package.Id, new Package { Name = "egal", Version = "2.0", Folder = "Firma", Steps = [new PackageStep { Definition = Command("neu") }, new PackageStep { Definition = Command("Voraussetzung"), NestedPackageId = other.Id }] });
+        // Ein zweites Ersetzen behält die Kopie des freigegebenen Stands.
+        await _packages.ReplaceAsync(package.Id, new Package { Name = "egal", Version = "3.0", Steps = [new PackageStep { Definition = Command("neuer") }] });
+        var replaced = (await _packages.GetAsync(package.Id))!;
+        Assert.Equal(("Viewer", "3.0", false), (replaced.Name, replaced.Version, replaced.IsApproved));
+        Assert.Equal(["neuer"], replaced.Steps.Select(s => s.Definition.Name));
+        Assert.NotNull(replaced.ReplacedUtc);
+
+        Assert.True(await _packages.UndoReplaceAsync(package.Id));
+        var restored = (await _packages.GetAsync(package.Id))!;
+        Assert.Equal(("1.0", "alt", null, "admin"), (restored.Version, restored.Description, restored.Folder, restored.ApprovedBy));
+        Assert.Equal(["alt"], restored.Steps.Select(s => s.Definition.Name));
+        Assert.Equal([other.Id], restored.Dependencies.Select(d => d.RequiredPackageId));
+        Assert.Null(restored.ReplacedDefinition);
+        Assert.False(await _packages.UndoReplaceAsync(package.Id));
+
+        // Mit der Freigabe verschwindet die Kopie.
+        await _packages.ReplaceAsync(package.Id, new Package { Name = "egal", Steps = [new PackageStep { Definition = Command("neu") }] });
+        await _packages.ApproveAsync(package.Id, "admin");
+        Assert.Null((await _packages.GetAsync(package.Id))!.ReplacedDefinition);
+        Assert.False(await _packages.UndoReplaceAsync(package.Id));
+    }
 }

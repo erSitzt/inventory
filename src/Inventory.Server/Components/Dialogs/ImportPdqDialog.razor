@@ -1,0 +1,482 @@
+@inject PdqImportService Import
+@inject Auditor Audit
+@inject IStringLocalizer<SharedResource> L
+@inject Access Access
+@inject Display Display
+@inject PdqServerSource Server
+@inject CredentialService Credentials
+
+<MudDialog>
+    <DialogContent>
+        @if (_busy && _preview is not null)
+        {
+            @* Statt der langen Vorschau, damit der Fortschritt nicht unten aus dem Blick gerät. *@
+            <MudStack Spacing="2" AlignItems="AlignItems.Center" Class="py-8">
+                <MudProgressCircular Indeterminate="true" Color="Color.Primary" Size="Size.Large" />
+                <MudText Typo="Typo.h6">@L["Importing …"]</MudText>
+                <MudText Typo="Typo.body2" Align="Align.Center">@L["Packages from the package library are downloaded from the vendor; this can take a few minutes. Please keep this dialog open."]
+                @if (_copyFiles)
+                {
+                    @L["Installers are being copied from the PDQ repository."]
+                }</MudText>
+            </MudStack>
+        }
+        else if (_preview is null)
+        {
+            <MudStack Spacing="3">
+                <MudText Typo="Typo.body2">
+                    @L["Either the XML export from PDQ Deploy (Export Package or PDQDeploy ExportPackages) or a copy of its database (Database.db from a backup, never the file of the running server)."]
+                </MudText>
+                @if (_mayUseCredentials)
+                {
+                    <MudRadioGroup T="bool" @bind-Value="_fromServer">
+                        <MudRadio T="bool" Value="true" Dense="true" Disabled="@(!PdqServerSource.Supported)">@L["Fetch from the PDQ server"]</MudRadio>
+                        <MudRadio T="bool" Value="false" Dense="true">@L["Upload a file"]</MudRadio>
+                    </MudRadioGroup>
+                    @if (!PdqServerSource.Supported)
+                    {
+                        <MudText Typo="Typo.caption" Class="mt-n2">@L["Fetching from the PDQ server needs an Inventory server running on Windows. Upload the file instead."]</MudText>
+                    }
+                }
+                @if (_fromServer)
+                {
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+                        <MudTextField @bind-Value="_host" Label="@L["PDQ server"]" Placeholder="srv-pdq" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 240px" Immediate="true" />
+                        <MudSelect T="int?" @bind-Value="_credentialId" Label="@L["Credentials"]" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 240px">
+                            @foreach (var credential in _credentials)
+                            {
+                                <MudSelectItem T="int?" Value="credential.Id">@credential.Name (@credential.Username)</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudStack>
+                    <MudTextField @bind-Value="_backupFolder" Label="@L["Backup folder (optional)"]" Placeholder="D:\PDQ\Backups" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  HelperText="@L["Only if the backup folder was changed in PDQ (Preferences › Database): the path as shown there. The standard folder is searched as well."]" />
+                    <MudText Typo="Typo.caption" Class="mt-n2">@L["Inventory reads the newest backup in C$\\ProgramData\\Admin Arsenal\\PDQ Deploy\\Backups with these credentials; the account needs read access to C$ of the PDQ server. Stored PDQ credentials in the file are not read."]</MudText>
+                }
+                else
+                {
+                    <MudStack Row="true" AlignItems="AlignItems.Center">
+                        <MudButton HtmlTag="label" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.UploadFile" for="pdq-file" Disabled="_busy">@L["Choose file"]</MudButton>
+                        <InputFile id="pdq-file" OnChange="@(e => _file = e.File)" accept=".xml,.db" hidden />
+                        <MudText Typo="Typo.caption">@_file?.Name</MudText>
+                    </MudStack>
+                }
+                @if (_busy)
+                {
+                    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+                    <MudText Typo="Typo.caption">@L["Reading …"]</MudText>
+                }
+                @if (!_fromServer && _file is not null && !IsDatabase)
+                {
+                    <MudTextField @bind-Value="_repository" Label="$(Repository)" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="\\server\Repository"
+                                  HelperText="@L["UNC path of the PDQ repository; installers are started from there. The computer accounts need read access."]" />
+                }
+                @if (_fromServer || (_file is not null && (IsDatabase || !string.IsNullOrWhiteSpace(_repository))))
+                {
+                    <MudCheckBox @bind-Value="_copyFiles" Label="@L["Copy installers into the package repository"]" Dense="true" />
+                    <MudText Typo="Typo.caption" Class="mt-n2">
+                        @CopyHint
+                    </MudText>
+                }
+            </MudStack>
+        }
+        else if (_result is not null)
+        {
+            <MudAlert Severity="@(_result.Errors.Count > 0 ? Severity.Warning : Severity.Success)">
+                @L["{0} created, {1} replaced, {2} from the package library, {3} skipped. The packages taken over from PDQ are not approved yet.", _result.Created, _result.Replaced, _result.FromLibrary, _result.Skipped]
+                @foreach (var error in _result.Errors)
+                {
+                    <div>@error</div>
+                }
+            </MudAlert>
+        }
+        else
+        {
+            <MudStack Spacing="2">
+                @if (_backupUtc is { } backup)
+                {
+                    @if (DateTime.UtcNow - backup > PdqServerSource.StaleAfter)
+                    {
+                        <MudAlert Severity="Severity.Warning" Dense="true">@L["The backup of PDQ Deploy is from {0}; packages changed since then are missing. Create a current backup in PDQ Deploy (Preferences › Database) or upload the file.", Display.LocalTime(backup)]</MudAlert>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.caption">@L["Backup of PDQ Deploy from {0}.", Display.LocalTime(backup)]</MudText>
+                    }
+                }
+                @* Bei einer Datenbank gibt die Datei das Repository vor; wer kopieren lässt, soll sehen, woher der Server liest. *@
+                @if (_copyFiles && _preview.Repository is { Length: > 0 } repository)
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true">@L["Installers are copied from {0}. The server reads this path with its own account.", repository]</MudAlert>
+                }
+                @if (_preview.Warning is not null)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true">@_preview.Warning</MudAlert>
+                }
+                <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
+                    <MudText Typo="Typo.body2">@L["{0} of {1} packages selected, {2} with a name conflict.", _preview.Rows.Count(r => r.Selected), _preview.Rows.Count, _preview.Rows.Count(r => r.HasConflict)]</MudText>
+                    <MudSpacer />
+                    <MudSelect T="PdqConflict?" Value="null" ValueChanged="SetAllConflicts" Label="@L["On name conflicts for all"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width: 220px">
+                        @foreach (var action in Enum.GetValues<PdqConflict>())
+                        {
+                            <MudSelectItem T="PdqConflict?" Value="action">@Label(action)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudStack>
+                <MudPaper Outlined="true" Class="pa-3">
+                    <MudStack Spacing="2">
+                        <MudText Typo="Typo.subtitle2">@L["Which packages are still installed?"]</MudText>
+                        <MudText Typo="Typo.body2">@L["Compares the program of each package with the installed software of the computers, from the scans of Inventory and optionally from PDQ Inventory. Packages that only run scripts or uninstall something cannot be checked this way."]</MudText>
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                            @if (_fromServer)
+                            {
+                                <MudCheckBox @bind-Value="_pdqInventoryFromServer" Label="@L["Include PDQ Inventory from the same server"]" Dense="true" />
+                            }
+                            else
+                            {
+                                <MudButton HtmlTag="label" Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.UploadFile" for="pdq-inventory-file" Disabled="_checking">@L["PDQ Inventory database (optional)"]</MudButton>
+                                <InputFile id="pdq-inventory-file" OnChange="@(e => _inventoryFile = e.File)" accept=".db" hidden />
+                                <MudText Typo="Typo.caption">@_inventoryFile?.Name</MudText>
+                            }
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="_checking" OnClick="CheckInstalledAsync">@L["Check now"]</MudButton>
+                        </MudStack>
+                        @if (_check is not null)
+                        {
+                            <MudText Typo="Typo.body2">@L["Import these packages:"]</MudText>
+                            <MudStack Row="true" Spacing="3" Wrap="Wrap.Wrap" Class="mt-n2">
+                                <MudCheckBox T="bool" Value="_takeInstalled" ValueChanged="@(v => SetCategory(Installed, v, c => _takeInstalled = c))" Dense="true"
+                                             Label="@L["found on computers ({0})", _preview.Rows.Count(Installed)]" />
+                                <MudCheckBox T="bool" Value="_takeMissing" ValueChanged="@(v => SetCategory(NotInstalled, v, c => _takeMissing = c))" Dense="true"
+                                             Label="@L["not installed ({0})", _preview.Rows.Count(NotInstalled)]" />
+                                <MudCheckBox T="bool" Value="_takeUncheckable" ValueChanged="@(v => SetCategory(Uncheckable, v, c => _takeUncheckable = c))" Dense="true"
+                                             Label="@L["cannot be checked ({0})", _preview.Rows.Count(Uncheckable)]" />
+                            </MudStack>
+                        }
+                        @if (_checking)
+                        {
+                            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+                        }
+                        @if (_check is not null)
+                        {
+                            <MudText Typo="Typo.caption">
+                                @L["Software of {0} computers (Inventory: {1}, PDQ Inventory: {2}). Installed: {3} packages, not installed: {4}, cannot be checked: {5}.", _check.Computers, _check.FromInventory, _check.FromPdqInventory,
+                                    _preview.Rows.Count(r => r.InstalledOn > 0), _preview.Rows.Count(r => r.InstalledOn == 0), _preview.Rows.Count(r => r.InstalledOn is null)]
+                                @if (_check.PdqInventoryScanUtc is { } scan)
+                                {
+                                    @(" " + L["Last PDQ Inventory scan: {0}.", Display.LocalTime(scan)])
+                                }
+                            </MudText>
+                            @if (_check.Warning is not null)
+                            {
+                                <MudAlert Severity="Severity.Warning" Dense="true">@_check.Warning</MudAlert>
+                            }
+                        }
+                    </MudStack>
+                </MudPaper>
+                <MudTreeView T="string" ReadOnly="true">
+                    @TreeLevel("")
+                </MudTreeView>
+            </MudStack>
+        }
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-2">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="_busy" OnClick="@(() => MudDialog.Close(DialogResult.Ok(_result is not null)))">@(_result is null ? L["Cancel"] : L["Close"])</MudButton>
+        @if (_preview is null)
+        {
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(!CanRead || _busy)" OnClick="ReadAsync">@L["Preview"]</MudButton>
+        }
+        else if (_result is null && !_busy)
+        {
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_busy || !_preview.Rows.Any(r => r.Selected))" OnClick="ImportAsync">@L["Import"]</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    // Eine Datenbank-Kopie ist mit Verlauf leicht einige hundert MB groß.
+    private const long MaxFileBytes = 1L << 30;
+
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private IBrowserFile? _file;
+    private bool _mayUseCredentials;
+    private bool _fromServer;
+    private string? _host;
+    private string? _backupFolder;
+    private DateTime? _backupUtc;
+    private int? _credentialId;
+    private List<Inventory.Core.Model.Credential> _credentials = [];
+    private bool _pdqInventoryFromServer = true;
+    private IBrowserFile? _inventoryFile;
+    private PdqInstalledCheck? _check;
+    private bool _checking;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _mayUseCredentials = await Access.MayUseStoredCredentialsAsync();
+        if (_mayUseCredentials)
+        {
+            _credentials = await Credentials.ListAsync();
+            _credentialId = _credentials.FirstOrDefault(c => c.IsDefault)?.Id ?? _credentials.FirstOrDefault()?.Id;
+            // Das Holen vom Server ist der Standard, sofern es möglich ist und Zugangsdaten vorhanden sind.
+            _fromServer = PdqServerSource.Supported && _credentials.Count > 0;
+        }
+    }
+
+    private bool CanRead => _fromServer ? !string.IsNullOrWhiteSpace(_host) && _credentialId is not null : _file is not null;
+    private string? _repository;
+    private bool _copyFiles;
+
+    private string CopyHint => _copyFiles
+        ? L["The server copies the installers (and with \"include entire directory\" the whole folder) from the PDQ repository with its own account; the computers then get them from the server. Needs disk space and may take a while."]
+        : L["Installers are started directly from the PDQ repository; the computer accounts need read access there."];
+    private PdqPreview? _preview;
+    private PdqImportResult? _result;
+    private string? _error;
+    private bool _busy;
+
+    private bool IsDatabase => _file?.Name.EndsWith(".db", StringComparison.OrdinalIgnoreCase) == true;
+
+    private string Label(PdqConflict action) => action switch
+    {
+        PdqConflict.Rename => L["Rename"],
+        PdqConflict.Replace => L["Replace"],
+        _ => L["Skip"],
+    };
+
+    private async Task ReadAsync()
+    {
+        if (!await Access.DemandAsync(Permissions.PackagesEdit) || !CanRead)
+            return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            if (_fromServer)
+            {
+                if (!await Access.DemandAdminAsync())
+                    return;
+                var fetched = await Server.FetchAsync(_host!, _credentialId!.Value, PdqProduct.Deploy, _backupFolder);
+                _backupUtc = fetched.ModifiedUtc;
+                try
+                {
+                    await using var stream = File.OpenRead(fetched.Path);
+                    _preview = await Import.ReadAsync(stream, fetched.FileName, null, _copyFiles);
+                }
+                finally
+                {
+                    PdqDatabaseReader.DeleteCopy(fetched.Path);
+                }
+            }
+            else
+            {
+                _backupUtc = null;
+                await using var stream = _file!.OpenReadStream(MaxFileBytes);
+                _preview = await Import.ReadAsync(stream, _file.Name, _repository, _copyFiles);
+            }
+        }
+        catch (Exception e) when (e is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException or Inventory.Core.Abstractions.RemoteException
+                                      or System.Xml.XmlException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            _error = e.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CheckInstalledAsync()
+    {
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
+            return;
+        _checking = true;
+        _error = null;
+        string? path = null;
+        try
+        {
+            if (_fromServer && _pdqInventoryFromServer)
+            {
+                if (!await Access.DemandAdminAsync())
+                    return;
+                path = (await Server.FetchAsync(_host!, _credentialId!.Value, PdqProduct.Inventory, _backupFolder)).Path;
+            }
+            else if (!_fromServer && _inventoryFile is not null)
+            {
+                // SQLite liest nur aus Dateien.
+                path = Path.Combine(Path.GetTempPath(), $"pdq-{Guid.NewGuid():N}.db");
+                await using (var stream = _inventoryFile.OpenReadStream(MaxFileBytes))
+                await using (var copy = File.Create(path))
+                    await stream.CopyToAsync(copy);
+            }
+            _check = await Import.CheckInstalledAsync(_preview!.Rows, path);
+            _takeInstalled = _takeMissing = _takeUncheckable = _preview.Rows.All(r => r.Selected);
+        }
+        catch (Exception e) when (e is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException or Inventory.Core.Abstractions.RemoteException
+                                      or Microsoft.Data.Sqlite.SqliteException)
+        {
+            _error = e.Message;
+        }
+        finally
+        {
+            if (path is not null)
+                PdqDatabaseReader.DeleteCopy(path);
+            _checking = false;
+        }
+    }
+
+    private bool _takeInstalled = true, _takeMissing = true, _takeUncheckable = true;
+
+    private static bool Installed(PdqImportRow r) => r.InstalledOn > 0;
+    private static bool NotInstalled(PdqImportRow r) => r.InstalledOn == 0;
+    private static bool Uncheckable(PdqImportRow r) => r.InstalledOn is null;
+
+    /// <summary>Wählt alle Pakete einer Gruppe an oder ab; was ein ausgewähltes Paket einbettet, bleibt ausgewählt.</summary>
+    private void SetCategory(Func<PdqImportRow, bool> category, bool take, Action<bool> remember)
+    {
+        remember(take);
+        foreach (var row in _preview!.Rows.Where(category))
+            row.Selected = take;
+        var byItem = _preview.Rows.ToDictionary(r => r.Item);
+        var pending = new Stack<PdqImportRow>(_preview.Rows.Where(r => r.Selected));
+        while (pending.TryPop(out var row))
+            foreach (var nested in row.Item.Nested)
+                if (nested.Target is { } target && byItem.TryGetValue(target, out var embedded) && !embedded.Selected)
+                {
+                    embedded.Selected = true;
+                    pending.Push(embedded);
+                }
+    }
+
+    private async Task ImportAsync()
+    {
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
+            return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            _result = await Import.ImportAsync(_preview!.Rows, await Audit.ActorAsync());
+            await Audit.LogAsync(L["Packages imported from PDQ Deploy"],
+                L["{0} created, {1} replaced, {2} from the package library, {3} skipped. The packages taken over from PDQ are not approved yet.", _result.Created, _result.Replaced, _result.FromLibrary, _result.Skipped]);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void SetAllConflicts(PdqConflict? action)
+    {
+        foreach (var row in _preview!.Rows.Where(r => r.HasConflict))
+            row.Action = action == PdqConflict.Replace && row.Existing is null ? PdqConflict.Rename : action ?? row.Action;
+    }
+
+    private IEnumerable<PdqImportRow> Below(string folder) =>
+        _preview!.Rows.Where(r => folder.Length == 0 || r.Item.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase) || r.Item.Folder.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase));
+
+    private void SelectFolder(string folder, bool selected)
+    {
+        foreach (var row in Below(folder))
+            row.Selected = selected;
+    }
+
+    private RenderFragment TreeLevel(string parent) => __builder =>
+    {
+        var prefix = parent.Length == 0 ? "" : parent + "\\";
+        var children = _preview!.Rows.Select(r => r.Item.Folder).Where(f => f.Length > prefix.Length && f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Select(f => prefix + f[prefix.Length..].Split('\\')[0]).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in children)
+        {
+            var rows = Below(folder).ToList();
+            <MudTreeViewItem T="string" Value="@("folder:" + folder)" Icon="@Icons.Material.Filled.Folder" Expanded="true" ChildContent="@TreeLevel(folder)">
+                <BodyContent>
+                    <MudCheckBox T="bool?" Value="@(rows.All(r => r.Selected) ? true : rows.Any(r => r.Selected) ? null : false)" ValueChanged="@(v => SelectFolder(folder, v != false))"
+                                 Dense="true" Size="Size.Small" aria-label="@folder" />
+                    <MudText Typo="Typo.body2">@folder[prefix.Length..] (@rows.Count)</MudText>
+                </BodyContent>
+            </MudTreeViewItem>
+        }
+        foreach (var row in _preview.Rows.Where(r => r.Item.Folder.Equals(parent, StringComparison.OrdinalIgnoreCase)))
+        {
+            <MudTreeViewItem T="string" Value="@("package:" + row.Item.Path + row.GetHashCode())" Icon="@Icons.Material.Filled.Inventory2">
+                <BodyContent>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Style="width: 100%">
+                        <MudCheckBox @bind-Value="row.Selected" Dense="true" Size="Size.Small" aria-label="@row.Item.Package.Name" />
+                        @if (row.HasConflict && row.Action == PdqConflict.Rename && !row.UseCatalog)
+                        {
+                            <MudTextField @bind-Value="row.Name" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 240px" HelperText="@L["Name \"{0}\" is taken.", row.Item.Package.Name]" />
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.body2">@row.Item.Package.Name</MudText>
+                        }
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@(row.Item.Package.Steps.Count == 1 ? L["1 step"] : L["{0} steps", row.Item.Package.Steps.Count])</MudText>
+                        @if (row.HasConflict && !row.UseCatalog)
+                        {
+                            <MudSelect T="PdqConflict" @bind-Value="row.Action" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width: 170px">
+                                <MudSelectItem T="PdqConflict" Value="PdqConflict.Rename">@Label(PdqConflict.Rename)</MudSelectItem>
+                                @if (row.Existing is { CatalogId: null })
+                                {
+                                    <MudSelectItem T="PdqConflict" Value="PdqConflict.Replace">@Label(PdqConflict.Replace)</MudSelectItem>
+                                }
+                                <MudSelectItem T="PdqConflict" Value="PdqConflict.Skip">@Label(PdqConflict.Skip)</MudSelectItem>
+                            </MudSelect>
+                        }
+                        @if (row.CatalogMatch is { } match)
+                        {
+                            <MudSwitch T="bool" @bind-Value="row.UseCatalog" Color="Color.Primary" Label="@L["Use \"{0}\" from the package library", match.Name]" />
+                        }
+                        else if (row.Item.Library)
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Text">@L["PDQ library, no match"]</MudChip>
+                        }
+                        @if (_check is not null)
+                        {
+                            @if (row.InstalledOn is > 0)
+                            {
+                                <MudTooltip>
+                                    <TooltipContent>
+                                        @foreach (var (program, computers) in row.InstalledPrograms)
+                                        {
+                                            <div>@program: @computers</div>
+                                        }
+                                    </TooltipContent>
+                                    <ChildContent>
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Text" Icon="@Icons.Material.Filled.Computer">@L["on {0} computers", row.InstalledOn]</MudChip>
+                                    </ChildContent>
+                                </MudTooltip>
+                            }
+                            else if (row.InstalledOn == 0)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text">@L["not installed"]</MudChip>
+                            }
+                            else
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Text">@L["cannot be checked"]</MudChip>
+                            }
+                        }
+                        @if (row.Item.Warnings.Count > 0)
+                        {
+                            <MudTooltip>
+                                <TooltipContent>
+                                    @foreach (var warning in row.Item.Warnings)
+                                    {
+                                        <div>@warning</div>
+                                    }
+                                </TooltipContent>
+                                <ChildContent>
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text" Icon="@Icons.Material.Filled.Warning">@row.Item.Warnings.Count</MudChip>
+                                </ChildContent>
+                            </MudTooltip>
+                        }
+                    </MudStack>
+                </BodyContent>
+            </MudTreeViewItem>
+        }
+    };
+}

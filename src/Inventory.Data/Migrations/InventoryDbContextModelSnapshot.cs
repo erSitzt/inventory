@@ -2605,6 +2605,10 @@ namespace Inventory.Data.Migrations
                     b.Property<string>("Detection")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Folder")
+                        .HasMaxLength(400)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("MaxDeferrals")
                         .HasColumnType("INTEGER");
 
@@ -2616,6 +2620,12 @@ namespace Inventory.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT")
                         .UseCollation("NOCASE");
+
+                    b.Property<string>("ReplacedDefinition")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ReplacedUtc")
+                        .HasColumnType("TEXT");
 
                     b.Property<bool>("VerifyAfterInstall")
                         .HasColumnType("INTEGER");

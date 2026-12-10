@@ -26,7 +26,7 @@ Zu jeder Funktion gehört unten ein Bild der passenden Seite. Die Bilder stammen
   [Änderungsverlauf](#änderungsverlauf) · [Netzwerkgeräte](#netzwerkgeräte) · [Netzwerkkarte](#netzwerkkarte) · [IP-Adressen](#ip-adressen) · [Virtualisierung](#virtualisierung-und-vcenter)
 - [Sammlungen und Wartungsfenster](#sammlungen-und-wartungsfenster) · [Pakete und Schritte](#pakete-und-schritte) ·
   [Erkennung, Voraussetzungen und Hinweis an den Benutzer](#erkennung-voraussetzungen-und-hinweis-an-den-benutzer) ·
-  [Fertige Pakete](#fertige-pakete)
+  [Fertige Pakete](#fertige-pakete) · [Import aus PDQ Deploy](#import-aus-pdq-deploy)
 - [Ein Paket bereitstellen](#ein-paket-bereitstellen) · [Pilotgruppe zuerst](#pilotgruppe-zuerst) ·
   [Zeitpläne und Pflicht-Verteilungen](#zeitpläne-und-pflicht-verteilungen) ·
   [Remote-Befehl und Fernzugriff](#remote-befehl-und-fernzugriff) · [Ereignisprotokolle](#ereignisprotokolle) · [Protokolldateien](#protokolldateien)
@@ -381,6 +381,15 @@ Pakete, und jede Änderung an Schritten, Erkennung oder Dateien hebt die Freigab
 Die [Paketbibliothek](#paketbibliothek) bietet Pakete gängiger Programme, täglich aus den winget-Manifesten erzeugt:
 Import per Klick, automatische Übernahme neuer Versionen und eine mitwandernde dynamische Sammlung „… veraltet“ – so
 hält ein Zeitplan „Chrome auf *Chrome veraltet*“ jeden Rechner aktuell.
+
+### Import aus PDQ Deploy
+
+![PDQ-Import: Vorschau mit Installationsprüfung](docs/screenshots/de/pdq-import.png)
+
+Vorhandene Pakete aus PDQ Deploy werden samt Schritten, Bedingungen und Ordnern übernommen, statt sie von Hand
+nachzubauen. Quelle ist die neueste Sicherung direkt vom PDQ-Server, ein XML-Export oder eine Kopie der Datenbank. Die
+Vorschau zeigt, welche Pakete auf den Rechnern noch installiert sind, und schlägt passende Pakete aus der
+Paketbibliothek vor. Einzelheiten unter [PDQ-Deploy-Import](#pdq-deploy-import).
 
 ### Ein Paket bereitstellen
 
@@ -1041,6 +1050,57 @@ altes Setup vom Server, schlägt der Download fehl.
 - Eigener Katalog: `Inventory:Catalog:Url` auf eine eigene Datei oder Adresse zeigen lassen (gleiches Format).
 - Programme automatisch aktuell halten: beim Import die Sammlung „… veraltet“ anlegen lassen und einen Zeitplan
   einrichten, der das Paket regelmäßig auf diese Sammlung bereitstellt.
+
+### PDQ-Deploy-Import
+
+*Pakete › Aus PDQ importieren* öffnet den Import. Der Ablauf: Quelle wählen, *Vorschau*, Pakete auswählen,
+Namenskonflikte lösen, *Importieren*. Die Vorschau zeigt die Pakete als Baum nach den PDQ-Ordnern, mit Schrittanzahl
+und Warnungen zu allem, was sich nicht genau übernehmen lässt. Der PDQ-Ordner landet im Feld *Ordner* des Pakets; die
+Paketliste lässt sich als Baum danach anzeigen.
+
+![Pakete in der Baumansicht nach PDQ-Ordnern](docs/screenshots/de/packages-tree.png)
+
+Quellen:
+
+- **Vom PDQ-Server holen** (Standard, nur Administratoren, nur mit einem Inventory-Server unter Windows): PDQ-Server
+  und hinterlegte Zugangsdaten angeben. Inventory liest die neueste Sicherung aus
+  `C$\ProgramData\Admin Arsenal\PDQ Deploy\Backups`, auch gepackt (`.db.cab`, `.db.gz`); das Konto braucht Leserechte
+  auf `C$`. Wurde der Sicherungsordner in PDQ geändert (*Preferences › Database*), den Pfad wie dort angezeigt unter
+  *Sicherungsordner* eintragen, z. B. `D:\PDQ\Backups`. Ist die Sicherung älter als 7 Tage, warnt der Dialog: Was in
+  PDQ seither geändert wurde, fehlt.
+- **Datei hochladen:** der XML-Export (*Export Package* bzw. `PDQDeploy ExportPackages`) oder eine Kopie der Datenbank
+  (`Database.db` aus einer Sicherung, nie die Datei des laufenden Servers). Beim XML-Export zusätzlich den UNC-Pfad
+  angeben, für den `$(Repository)` steht; die Datenbank bringt ihn mit.
+
+In PDQ gespeicherte Zugangsdaten werden aus keiner Quelle gelesen. Die geholte oder hochgeladene Datei wird nach dem
+Lesen gelöscht.
+
+Vor dem Import:
+
+![PDQ-Import: Vorschläge aus der Paketbibliothek und ein Namenskonflikt](docs/screenshots/de/pdq-import-library.png)
+
+- **Welche Pakete sind noch installiert?** vergleicht das Programm jedes Pakets mit der installierten Software aus den
+  Scans von Inventory und optional aus PDQ Inventory (*PDQ Inventory vom selben Server einbeziehen* oder die
+  *PDQ-Inventory-Datenbank* hochladen). Unter *Diese Pakete importieren:* lässt sich die Auswahl dann auf *auf Rechnern
+  gefunden*, *nicht installiert* und *nicht prüfbar* einschränken. Pakete, die nur Skripte ausführen oder etwas
+  deinstallieren, sind nicht prüfbar.
+- **Paketbibliothek:** Für Pakete aus der PDQ-Bibliothek schlägt die Vorschau ein Paket aus der
+  [Paketbibliothek](#paketbibliothek) mit demselben Programmnamen vor; es wird dann von dort angelegt. Der Vorschlag lässt
+  sich abwählen, dann wird das PDQ-Paket übernommen.
+- **Installer in das Paket-Repository kopieren:** kopiert `.msi`, `.msp`, `.msu`, `.exe`, `.bat`, `.cmd` und `.ps1`
+  samt Zusatzdateien ins Paket; bei *Include Entire Directory* den ganzen Ordner. Der Server liest dafür mit
+  seinem eigenen Konto, das Leserechte auf der Freigabe braucht. Ohne diese Option starten die Zielrechner den Installer
+  direkt von der Freigabe; dann brauchen die Computerkonten Leserechte.
+- **Namenskonflikte:** je Paket *Umbenennen* (Vorschlag „Name (2)“), *Ersetzen* oder *Überspringen*, oder über *Bei
+  Namenskonflikten für alle*. Ersetzen behält Id, Zeitpläne und Verweise des bestehenden Pakets; bis zur nächsten
+  Freigabe holt *Vorigen Stand wiederherstellen* den alten Stand zurück. Pakete aus der Paketbibliothek werden nicht
+  ersetzt.
+
+Importierte Pakete sind nicht freigegeben – vor dem Verteilen prüfen und freigeben. Nicht übernommen werden Ziellisten,
+Zeitpläne, Verlauf und Zugangsdaten. Wo Inventory eine PDQ-Einstellung nicht abbilden kann, warnt die Vorschau und
+übernimmt das Nächstliegende: Bei Registry-Bedingungen mit Wertvergleich bleibt nur die Prüfung des Schlüssels,
+Betriebssystem-Bedingungen unterscheiden nicht zwischen Client und Server, und „Stop Deployment with Success“ fehlt.
+Hintergrund und Zuordnung der Schritte: [docs/pdq-import.md](docs/pdq-import.md).
 
 ### Ausführungskontext
 

@@ -47,6 +47,10 @@ public sealed partial class SmbServiceTransport(RunnerPackage runner, IStringLoc
         Task.Factory.StartNew(() => RunImpersonated(target, () => RunCore(target.Host, job, files, progress, ct, JobSecrets.Needed(job) ? target.RunAsAccount : null)),
             ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
+    /// <summary>Führt <paramref name="action"/> mit den Zugangsdaten des Ziels für Netzwerkzugriffe aus (z. B. Dateien auf einer Freigabe lesen).</summary>
+    public Task<T> RunAsAsync<T>(RemoteTarget target, Func<T> action, CancellationToken ct) =>
+        Task.Factory.StartNew(() => RunImpersonated(target, action), ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
     private T RunImpersonated<T>(RemoteTarget target, Func<T> action)
     {
         if (target.Credential is null)

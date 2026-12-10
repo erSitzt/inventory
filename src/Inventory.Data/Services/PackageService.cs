@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Inventory.Contracts;
 using Inventory.Core.Abstractions;
 using Inventory.Core.Model;
@@ -140,6 +141,22 @@ public sealed class PackageService(IDbContextFactory<InventoryDbContext> dbFacto
         return package;
     }
 
+    /// <summary>Ordnet das Paket in der Baumansicht ein; ändert nichts an der Ausführung, die Freigabe bleibt.</summary>
+    public async Task SetFolderAsync(int id, string? folder, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var package = await db.Packages.FindAsync([id], ct) ?? throw new KeyNotFoundException(L["Package {0} not found", id]);
+        package.Folder = NormalizeFolder(folder);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Ebenen getrimmt, leere entfernt, / wie \ als Trenner; nichts übrig = null.</summary>
+    public static string? NormalizeFolder(string? folder)
+    {
+        var levels = (folder ?? "").Split('\\', '/').Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+        return levels.Length == 0 ? null : string.Join('\\', levels);
+    }
+
     /// <summary>Gibt das Paket zum Verteilen durch Operatoren und Zeitpläne frei.</summary>
     /// <exception cref="InvalidOperationException">Ein Paket ohne Schritte lässt sich nicht freigeben.</exception>
     public async Task ApproveAsync(int id, string user, CancellationToken ct = default)
@@ -150,6 +167,8 @@ public sealed class PackageService(IDbContextFactory<InventoryDbContext> dbFacto
             throw new InvalidOperationException(L["The package contains no steps."]);
         package.ApprovedBy = user;
         package.ApprovedUtc = DateTime.UtcNow;
+        package.ReplacedDefinition = null;
+        package.ReplacedUtc = null;
         await db.SaveChangesAsync(ct);
     }
 
@@ -165,7 +184,97 @@ public sealed class PackageService(IDbContextFactory<InventoryDbContext> dbFacto
             throw new InvalidOperationException(L["The package contains no steps."]);
         var now = DateTime.UtcNow;
         return await db.Packages.Where(p => p.Id == id && p.ModifiedUtc == reviewedModifiedUtc)
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.ApprovedBy, user).SetProperty(p => p.ApprovedUtc, now), ct) == 1;
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.ApprovedBy, user).SetProperty(p => p.ApprovedUtc, now)
+                .SetProperty(p => p.ReplacedDefinition, (string?)null).SetProperty(p => p.ReplacedUtc, (DateTime?)null), ct) == 1;
+    }
+
+    private sealed record Snapshot(string? Version, string? Description, string? Folder, List<SnapshotStep> Steps, List<int> Dependencies,
+        StepConditions? Detection, bool VerifyAfterInstall, bool AskUser, int MaxDeferrals, int DeferMinutes, string? ApprovedBy, DateTime? ApprovedUtc);
+
+    private sealed record SnapshotStep(int? NestedPackageId, JobStep Definition);
+
+    /// <summary>
+    /// Ersetzt Version, Beschreibung, Ordner und Schritte durch die von <paramref name="draft"/> (Import). Der vorige Stand
+    /// bleibt als Schattenkopie, bis das Paket wieder freigegeben ist; eine ältere Kopie bleibt dabei stehen, denn sie ist
+    /// der zuletzt freigegebene Stand. Name, Dateien und Voraussetzungen bleiben.
+    /// </summary>
+    public async Task ReplaceAsync(int id, Package draft, CancellationToken ct = default)
+    {
+        await GraphLock.WaitAsync(ct);
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            var package = await db.Packages.Include(p => p.Steps).Include(p => p.Dependencies).FirstOrDefaultAsync(p => p.Id == id, ct)
+                ?? throw new KeyNotFoundException(L["Package {0} not found", id]);
+            if (package.CatalogId is not null)
+                throw new InvalidOperationException(L["Packages from the package library cannot be replaced."]);
+            foreach (var nested in draft.Steps.Select(s => s.NestedPackageId).OfType<int>())
+                if (nested == id || await ContainsAsync(db, nested, id, MaxNestingDepth, ct))
+                    throw new InvalidOperationException(L["This package would then contain itself."]);
+
+            package.ReplacedDefinition ??= JsonSerializer.Serialize(new Snapshot(package.Version, package.Description, package.Folder,
+                [.. package.Steps.OrderBy(s => s.Order).Select(s => new SnapshotStep(s.NestedPackageId, s.Definition))],
+                [.. package.Dependencies.OrderBy(d => d.Order).Select(d => d.RequiredPackageId)],
+                package.Detection, package.VerifyAfterInstall, package.AskUser, package.MaxDeferrals, package.DeferMinutes, package.ApprovedBy, package.ApprovedUtc));
+            package.ReplacedUtc ??= DateTime.UtcNow;
+
+            package.Version = draft.Version;
+            package.Description = draft.Description;
+            package.Folder = NormalizeFolder(draft.Folder);
+            db.PackageSteps.RemoveRange(package.Steps);
+            package.Steps = [.. draft.Steps.Select((s, i) => new PackageStep { Order = i + 1, NestedPackageId = s.NestedPackageId, Definition = s.Definition })];
+            package.ModifiedUtc = DateTime.UtcNow;
+            package.ApprovedBy = null;
+            package.ApprovedUtc = null;
+            await db.SaveChangesAsync(ct);
+        }
+        finally
+        {
+            GraphLock.Release();
+        }
+    }
+
+    /// <summary>Stellt den Stand vor dem Ersetzen samt Freigabe wieder her. Inzwischen gelöschte eingebettete oder vorausgesetzte Pakete entfallen.</summary>
+    /// <returns>false, wenn es keine Schattenkopie gibt.</returns>
+    public async Task<bool> UndoReplaceAsync(int id, CancellationToken ct = default)
+    {
+        await GraphLock.WaitAsync(ct);
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            var package = await db.Packages.Include(p => p.Steps).Include(p => p.Dependencies).FirstOrDefaultAsync(p => p.Id == id, ct)
+                ?? throw new KeyNotFoundException(L["Package {0} not found", id]);
+            if (package.ReplacedDefinition is null || JsonSerializer.Deserialize<Snapshot>(package.ReplacedDefinition) is not { } old)
+                return false;
+            var existing = await db.Packages.Select(p => p.Id).ToHashSetAsync(ct);
+
+            package.Version = old.Version;
+            package.Description = old.Description;
+            package.Folder = old.Folder;
+            db.PackageSteps.RemoveRange(package.Steps);
+            package.Steps = [.. old.Steps.Where(s => s.NestedPackageId is not { } n || existing.Contains(n))
+                .Select((s, i) => new PackageStep { Order = i + 1, NestedPackageId = s.NestedPackageId, Definition = s.Definition })];
+            db.PackageDependencies.RemoveRange(package.Dependencies);
+            package.Dependencies = [.. old.Dependencies.Where(existing.Contains).Select((d, i) => new PackageDependency { Order = i + 1, RequiredPackageId = d })];
+            package.Detection = old.Detection;
+            package.VerifyAfterInstall = old.VerifyAfterInstall;
+            package.AskUser = old.AskUser;
+            package.MaxDeferrals = old.MaxDeferrals;
+            package.DeferMinutes = old.DeferMinutes;
+            // Fehlt etwas, ist es nicht mehr der freigegebene Stand.
+            var complete = package.Steps.Count == old.Steps.Count && package.Dependencies.Count == old.Dependencies.Count;
+            package.ApprovedBy = complete ? old.ApprovedBy : null;
+            package.ApprovedUtc = complete ? old.ApprovedUtc : null;
+            package.ReplacedDefinition = null;
+            package.ReplacedUtc = null;
+            package.ModifiedUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        finally
+        {
+            GraphLock.Release();
+        }
     }
 
     /// <summary>Hebt die Freigabe auf, z. B. weil sich Dateien des Pakets geändert haben.</summary>

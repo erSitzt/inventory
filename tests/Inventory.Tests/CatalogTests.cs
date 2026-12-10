@@ -216,7 +216,7 @@ public sealed class CatalogTests : IDisposable
         Assert.Single(await _catalog.ListAsync());
     }
 
-    private sealed class FakeCatalog : ICatalogSource
+    internal sealed class FakeCatalog : ICatalogSource
     {
         private readonly Dictionary<string, CatalogEntry> _entries = [];
         public bool Corrupt { get; set; }

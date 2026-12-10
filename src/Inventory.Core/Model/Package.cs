@@ -9,6 +9,8 @@ public class Package
     public required string Name { get; set; }
     public string? Version { get; set; }
     public string? Description { get; set; }
+    /// <summary>Ordner in der Baumansicht, Ebenen mit \ getrennt (z. B. Firma\Tools); null = oberste Ebene. Ordnet nur.</summary>
+    public string? Folder { get; set; }
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
     public DateTime ModifiedUtc { get; set; } = DateTime.UtcNow;
     public List<PackageStep> Steps { get; set; } = [];
@@ -44,6 +46,13 @@ public class Package
     /// </summary>
     public string? AiCreatedBy { get; set; }
     public bool IsAiGenerated => AiCreatedBy is not null;
+
+    /// <summary>
+    /// Schattenkopie (JSON) des Stands vor dem letzten Ersetzen durch einen Import; lässt sich bis zur nächsten Freigabe
+    /// wiederherstellen und verschwindet mit ihr. null = nichts zum Zurücknehmen.
+    /// </summary>
+    public string? ReplacedDefinition { get; set; }
+    public DateTime? ReplacedUtc { get; set; }
 
     /// <summary>
     /// Vor dem Start den angemeldeten Benutzer fragen; er darf <see cref="MaxDeferrals"/>-mal um <see cref="DeferMinutes"/>

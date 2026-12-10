@@ -26,7 +26,7 @@ Every feature below comes with a picture of the page that belongs to it. The pic
   [Change history](#change-history) · [Network devices](#network-devices) · [Network map](#network-map) · [IP addresses](#ip-addresses) · [Virtualization](#virtualization-and-vcenter)
 - [Collections and maintenance windows](#collections-and-maintenance-windows) · [Packages and steps](#packages-and-steps) ·
   [Detection, prerequisites and user notice](#detection-prerequisites-and-user-notice) ·
-  [Ready-made packages](#ready-made-packages)
+  [Ready-made packages](#ready-made-packages) · [Importing from PDQ Deploy](#importing-from-pdq-deploy)
 - [Deploying a package](#deploying-a-package) · [Pilot group first](#pilot-group-first) ·
   [Schedules and required deployments](#schedules-and-required-deployments) ·
   [Remote command and remote access](#remote-command-and-remote-access) · [Event logs](#event-logs) · [Log files](#log-files)
@@ -369,6 +369,15 @@ packages, and every change to steps, detection or files withdraws the approval.
 The [package library](#package-library) offers packages of common programs, generated daily from the winget manifests:
 import with one click, new versions adopted automatically, and a dynamic "… outdated" collection that follows along –
 so a schedule "Chrome to *Chrome outdated*" keeps every computer current.
+
+### Importing from PDQ Deploy
+
+![PDQ import: preview with installed check](docs/screenshots/en/pdq-import.png)
+
+Existing PDQ Deploy packages are taken over with their steps, conditions and folders instead of being rebuilt by hand.
+The source is the newest backup straight from the PDQ server, an XML export or a copy of the database. The preview
+shows which packages are still installed on the computers and suggests matching packages from the package library.
+Details under [PDQ Deploy import](#pdq-deploy-import).
 
 ### Deploying a package
 
@@ -996,6 +1005,54 @@ server, the download fails.
 - Own catalog: point `Inventory:Catalog:Url` to your own file or address (same format).
 - Keep programs up to date automatically: have the "… outdated" collection created on import and set up a schedule
   that regularly deploys the package to this collection.
+
+### PDQ Deploy import
+
+*Packages › Import from PDQ* opens the import. The flow: choose the source, *Preview*, select packages, resolve name
+conflicts, *Import*. The preview shows the packages as a tree by PDQ folder, with the number of steps and warnings for
+everything that cannot be taken over exactly. The PDQ folder goes into the package's *Folder* field; the package list
+can be shown as a tree by it.
+
+![Packages in the tree view by PDQ folder](docs/screenshots/en/packages-tree.png)
+
+Sources:
+
+- **Fetch from the PDQ server** (default, administrators only, needs an Inventory server running on Windows): enter the
+  PDQ server and stored credentials. Inventory reads the newest backup in
+  `C$\ProgramData\Admin Arsenal\PDQ Deploy\Backups`, compressed ones too (`.db.cab`, `.db.gz`); the account needs read
+  access to `C$`. If the backup folder was changed in PDQ (*Preferences › Database*), enter the path as shown there
+  under *Backup folder*, e.g. `D:\PDQ\Backups`. If the backup is older than 7 days, the dialog warns: whatever was
+  changed in PDQ since then is missing.
+- **Upload a file:** the XML export (*Export Package* or `PDQDeploy ExportPackages`) or a copy of the database
+  (`Database.db` from a backup, never the file of the running server). For the XML export also enter the UNC path that
+  `$(Repository)` stands for; the database brings it along.
+
+Credentials stored in PDQ are not read from any source. The fetched or uploaded file is deleted after reading.
+
+Before importing:
+
+![PDQ import: package library suggestions and a name conflict](docs/screenshots/en/pdq-import-library.png)
+
+- **Which packages are still installed?** compares the program of each package with the installed software from the
+  scans of Inventory and optionally from PDQ Inventory (*Include PDQ Inventory from the same server* or upload the
+  *PDQ Inventory database*). Under *Import these packages:* the selection can then be limited to *found on computers*,
+  *not installed* and *cannot be checked*. Packages that only run scripts or uninstall something cannot be checked.
+- **Package library:** for packages from the PDQ library the preview suggests a package from the
+  [package library](#package-library) with the same program name; it is then created from there. Untick the suggestion
+  to take over the PDQ package instead.
+- **Copy installers into the package repository:** copies `.msi`, `.msp`, `.msu`, `.exe`, `.bat`, `.cmd` and `.ps1`
+  with their additional files into the package; with *Include Entire Directory* the whole folder. The server reads them
+  with its own account, which needs read access to the share. Without this option the target computers start the
+  installer straight from the share; then the computer accounts need read access.
+- **Name conflicts:** per package *Rename* (suggests "Name (2)"), *Replace* or *Skip*, or via *On name conflicts for
+  all*. Replacing keeps the existing package's id, schedules and references; until the next approval *Restore previous
+  version* brings back the old state. Packages from the package library are not replaced.
+
+Imported packages are not approved – review and approve them before deploying. Target lists, schedules, history and
+credentials are not taken over. Where Inventory cannot express a PDQ setting, the preview warns and takes the closest
+match: registry conditions with a value comparison keep only the key check, operating system conditions do not
+distinguish client and server, and "Stop Deployment with Success" is missing. Background and step mapping (German):
+[docs/pdq-import.md](docs/pdq-import.md).
 
 ### Run context
 

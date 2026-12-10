@@ -10346,4 +10346,280 @@
   <data name="A collection cannot be placed below itself." xml:space="preserve">
     <value>Eine Sammlung kann nicht unter sich selbst eingeordnet werden.</value>
   </data>
+  <data name="Tree view" xml:space="preserve">
+    <value>Baumansicht</value>
+  </data>
+  <data name="List view" xml:space="preserve">
+    <value>Listenansicht</value>
+  </data>
+  <data name="Only for the tree view, levels separated by \, e.g. Company\Tools." xml:space="preserve">
+    <value>Nur für die Baumansicht, Ebenen mit \ getrennt, z. B. Firma\Tools.</value>
+  </data>
+  <data name="The file is empty." xml:space="preserve">
+    <value>Die Datei ist leer.</value>
+  </data>
+  <data name="Not an export file from PDQ Deploy." xml:space="preserve">
+    <value>Keine Exportdatei von PDQ Deploy.</value>
+  </data>
+  <data name="Not a PDQ Deploy database." xml:space="preserve">
+    <value>Keine Datenbank von PDQ Deploy.</value>
+  </data>
+  <data name="PDQ Deploy database version {0}; tested is {1}. Please check the preview closely." xml:space="preserve">
+    <value>PDQ-Deploy-Datenbank Version {0}; geprüft ist {1}. Bitte die Vorschau genau ansehen.</value>
+  </data>
+  <data name="Nested package &quot;{0}&quot; is ambiguous; the step is dropped." xml:space="preserve">
+    <value>Verschachteltes Paket „{0}“ ist mehrdeutig; der Schritt entfällt.</value>
+  </data>
+  <data name="Nested package &quot;{0}&quot; is missing; the step is dropped." xml:space="preserve">
+    <value>Verschachteltes Paket „{0}“ fehlt; der Schritt entfällt.</value>
+  </data>
+  <data name="&quot;{0}&quot;: post step only runs at the end, not after a failure." xml:space="preserve">
+    <value>„{0}“: Nachschritt läuft nur am Ende, nicht nach einem Fehler.</value>
+  </data>
+  <data name="&quot;{0}&quot;: &quot;stop deployment with success&quot; does not exist; an error aborts." xml:space="preserve">
+    <value>„{0}“: „Bei Fehler mit Erfolg beenden“ gibt es nicht; ein Fehler bricht ab.</value>
+  </data>
+  <data name="{0} is not given: &quot;{1}&quot;" xml:space="preserve">
+    <value>{0} ist nicht angegeben: „{1}“</value>
+  </data>
+  <data name="Variable {0} is not replaced." xml:space="preserve">
+    <value>Variable {0} wird nicht ersetzt.</value>
+  </data>
+  <data name="&quot;{0}&quot;: custom PowerShell command line is ignored." xml:space="preserve">
+    <value>„{0}“: eigene PowerShell-Befehlszeile wird ignoriert.</value>
+  </data>
+  <data name="&quot;{0}&quot;: shutdown instead of restart does not exist; the computer restarts." xml:space="preserve">
+    <value>„{0}“: Herunterfahren statt Neustart gibt es nicht; der Rechner startet neu.</value>
+  </data>
+  <data name="&quot;{0}&quot;: message via msg.exe, which Windows Home does not have." xml:space="preserve">
+    <value>„{0}“: Meldung über msg.exe, das es in Windows Home nicht gibt.</value>
+  </data>
+  <data name="&quot;{0}&quot;: step type {1} is not supported and is dropped." xml:space="preserve">
+    <value>„{0}“: Schritttyp {1} wird nicht unterstützt und entfällt.</value>
+  </data>
+  <data name="&quot;{0}&quot;: app package is provisioned for all users (Add-AppxProvisionedPackage)." xml:space="preserve">
+    <value>„{0}“: App-Paket wird für alle Benutzer bereitgestellt (Add-AppxProvisionedPackage).</value>
+  </data>
+  <data name="&quot;{0}&quot;: existing files are overwritten." xml:space="preserve">
+    <value>„{0}“: vorhandene Dateien werden überschrieben.</value>
+  </data>
+  <data name="&quot;{0}&quot;: ran as the deploy user in PDQ, here as System. Set credentials on the step if needed." xml:space="preserve">
+    <value>„{0}“: lief in PDQ als Deploy-Benutzer, hier als System. Bei Bedarf Zugangsdaten am Schritt hinterlegen.</value>
+  </data>
+  <data name="&quot;{0}&quot;: condition {1} is set on the package and the step; the step wins." xml:space="preserve">
+    <value>„{0}“: Bedingung {1} steht am Paket und am Schritt; die des Schritts gilt.</value>
+  </data>
+  <data name="&quot;{0}&quot;: operating systems &quot;{1}&quot; taken over as a version range; client and server are not distinguished." xml:space="preserve">
+    <value>„{0}“: Betriebssysteme „{1}“ als Versionsbereich übernommen; Client und Server werden nicht unterschieden.</value>
+  </data>
+  <data name="&quot;{0}&quot;: logged-on user condition &quot;{1}&quot; is dropped." xml:space="preserve">
+    <value>„{0}“: Bedingung angemeldeter Benutzer „{1}“ entfällt.</value>
+  </data>
+  <data name="&quot;{0}&quot;: PDQ Inventory collection condition &quot;{1}&quot; is dropped." xml:space="preserve">
+    <value>„{0}“: Bedingung PDQ-Inventory-Sammlung „{1}“ entfällt.</value>
+  </data>
+  <data name="&quot;{0}&quot;: registry value &quot;{1}&quot; is not compared, only the key is checked." xml:space="preserve">
+    <value>„{0}“: Registry-Wert „{1}“ wird nicht verglichen, nur der Schlüssel geprüft.</value>
+  </data>
+  <data name="&quot;{0}&quot;: registry condition checks the 64-bit view instead of WOW6432Node." xml:space="preserve">
+    <value>„{0}“: Registry-Bedingung prüft die 64-Bit-Ansicht statt WOW6432Node.</value>
+  </data>
+  <data name="&quot;{0}&quot;: file condition only checks whether {1} exists." xml:space="preserve">
+    <value>„{0}“: Dateibedingung prüft nur, ob {1} existiert.</value>
+  </data>
+  <data name="&quot;{0}&quot;: PowerShell version condition is dropped." xml:space="preserve">
+    <value>„{0}“: Bedingung PowerShell-Version entfällt.</value>
+  </data>
+  <data name="&quot;{0}&quot;: condition {1} is not supported and is dropped." xml:space="preserve">
+    <value>„{0}“: Bedingung {1} wird nicht unterstützt und entfällt.</value>
+  </data>
+  <data name="Packages from the package library cannot be replaced." xml:space="preserve">
+    <value>Pakete aus der Paketbibliothek lassen sich nicht ersetzen.</value>
+  </data>
+  <data name="Replaced by an import on {0}. Until the next approval the previous version can be restored." xml:space="preserve">
+    <value>Am {0} durch einen Import ersetzt. Bis zur nächsten Freigabe lässt sich der vorige Stand wiederherstellen.</value>
+  </data>
+  <data name="Restore previous version" xml:space="preserve">
+    <value>Vorigen Stand wiederherstellen</value>
+  </data>
+  <data name="Restore &quot;{0}&quot; to the version before the import? The imported steps are discarded." xml:space="preserve">
+    <value>„{0}“ auf den Stand vor dem Import zurücksetzen? Die importierten Schritte werden verworfen.</value>
+  </data>
+  <data name="Restore" xml:space="preserve">
+    <value>Wiederherstellen</value>
+  </data>
+  <data name="Package import undone" xml:space="preserve">
+    <value>Paketimport zurückgenommen</value>
+  </data>
+  <data name="Either the XML export from PDQ Deploy (Export Package or PDQDeploy ExportPackages) or a copy of its database (Database.db from a backup, never the file of the running server)." xml:space="preserve">
+    <value>Entweder der XML-Export aus PDQ Deploy (Paket exportieren oder PDQDeploy ExportPackages) oder eine Kopie seiner Datenbank (Database.db aus einem Backup, nie die Datei des laufenden Servers).</value>
+  </data>
+  <data name="Import from PDQ Deploy" xml:space="preserve">
+    <value>Aus PDQ Deploy importieren</value>
+  </data>
+  <data name="Import from PDQ" xml:space="preserve">
+    <value>Aus PDQ importieren</value>
+  </data>
+  <data name="Name &quot;{0}&quot; is taken." xml:space="preserve">
+    <value>Name „{0}“ ist vergeben.</value>
+  </data>
+  <data name="On name conflicts for all" xml:space="preserve">
+    <value>Bei Namenskonflikten für alle</value>
+  </data>
+  <data name="PDQ library, no match" xml:space="preserve">
+    <value>PDQ-Bibliothek, kein Treffer</value>
+  </data>
+  <data name="Packages imported from PDQ Deploy" xml:space="preserve">
+    <value>Pakete aus PDQ Deploy importiert</value>
+  </data>
+  <data name="Rename" xml:space="preserve">
+    <value>Umbenennen</value>
+  </data>
+  <data name="Replace" xml:space="preserve">
+    <value>Ersetzen</value>
+  </data>
+  <data name="Skip" xml:space="preserve">
+    <value>Überspringen</value>
+  </data>
+  <data name="UNC path of the PDQ repository; installers are started from there. The computer accounts need read access." xml:space="preserve">
+    <value>UNC-Pfad des PDQ-Repositorys; die Installer starten von dort. Die Computerkonten brauchen Leserechte.</value>
+  </data>
+  <data name="Use &quot;{0}&quot; from the package library" xml:space="preserve">
+    <value>„{0}“ aus der Paketbibliothek verwenden</value>
+  </data>
+  <data name="{0} created, {1} replaced, {2} from the package library, {3} skipped. The packages taken over from PDQ are not approved yet." xml:space="preserve">
+    <value>{0} angelegt, {1} ersetzt, {2} aus der Paketbibliothek, {3} übersprungen. Die aus PDQ übernommenen Pakete sind noch nicht freigegeben.</value>
+  </data>
+  <data name="{0} of {1} packages selected, {2} with a name conflict." xml:space="preserve">
+    <value>{0} von {1} Paketen ausgewählt, {2} mit Namenskonflikt.</value>
+  </data>
+  <data name="1 step" xml:space="preserve">
+    <value>1 Schritt</value>
+  </data>
+  <data name="{0} steps" xml:space="preserve">
+    <value>{0} Schritte</value>
+  </data>
+  <data name="{0}: nested package &quot;{1}&quot; was not imported; the step is dropped." xml:space="preserve">
+    <value>{0}: eingebettetes Paket „{1}“ wurde nicht importiert; der Schritt entfällt.</value>
+  </data>
+  <data name="Reading …" xml:space="preserve">
+    <value>Wird gelesen …</value>
+  </data>
+  <data name="Importing …" xml:space="preserve">
+    <value>Wird importiert …</value>
+  </data>
+  <data name="Packages from the package library are downloaded from the vendor; this can take a few minutes. Please keep this dialog open." xml:space="preserve">
+    <value>Pakete aus der Paketbibliothek werden beim Hersteller heruntergeladen; das kann einige Minuten dauern. Bitte den Dialog geöffnet lassen.</value>
+  </data>
+  <data name="Copy installers into the package repository" xml:space="preserve">
+    <value>Installer in das Paket-Repository kopieren</value>
+  </data>
+  <data name="The server copies the installers (and with &quot;include entire directory&quot; the whole folder) from the PDQ repository with its own account; the computers then get them from the server. Needs disk space and may take a while." xml:space="preserve">
+    <value>Der Server kopiert die Installer (bei „Gesamtes Verzeichnis einschließen“ den ganzen Ordner) mit seinem eigenen Konto aus dem PDQ-Repository; die Rechner bekommen sie dann vom Server. Braucht Speicherplatz und kann dauern.</value>
+  </data>
+  <data name="Installers are started directly from the PDQ repository; the computer accounts need read access there." xml:space="preserve">
+    <value>Die Installer starten direkt aus dem PDQ-Repository; die Computerkonten brauchen dort Leserechte.</value>
+  </data>
+  <data name="Installers are being copied from the PDQ repository." xml:space="preserve">
+    <value>Die Installer werden aus dem PDQ-Repository kopiert.</value>
+  </data>
+  <data name="&quot;{0}&quot;: additional file {1} is outside the repository and not copied." xml:space="preserve">
+    <value>„{0}“: Zusatzdatei {1} liegt außerhalb des Repositorys und wird nicht kopiert.</value>
+  </data>
+  <data name="&quot;{0}&quot;: still started from the share; this kind of installer is not copied." xml:space="preserve">
+    <value>„{0}“: startet weiter von der Freigabe; diese Art Installer wird nicht kopiert.</value>
+  </data>
+  <data name="{0}: {1} could not be copied: {2}" xml:space="preserve">
+    <value>{0}: {1} ließ sich nicht kopieren: {2}</value>
+  </data>
+  <data name="{0} cannot be read: {1}" xml:space="preserve">
+    <value>{0} lässt sich nicht lesen: {1}</value>
+  </data>
+  <data name="{0} contains no backup of {1}. Create one in {1} (Preferences › Database) or upload the file." xml:space="preserve">
+    <value>{0} enthält keine Sicherung von {1}. Lege in {1} eine an (Einstellungen › Datenbank) oder lade die Datei hoch.</value>
+  </data>
+  <data name="cannot be checked" xml:space="preserve">
+    <value>nicht prüfbar</value>
+  </data>
+  <data name="Compares the program of each package with the installed software of the computers, from the scans of Inventory and optionally from PDQ Inventory. Packages that only run scripts or uninstall something cannot be checked this way." xml:space="preserve">
+    <value>Vergleicht das Programm jedes Pakets mit der installierten Software der Rechner, aus den Scans von Inventory und optional aus PDQ Inventory. Pakete, die nur Skripte ausführen oder etwas deinstallieren, lassen sich so nicht prüfen.</value>
+  </data>
+  <data name="Enter only the name of the PDQ server." xml:space="preserve">
+    <value>Nur den Namen des PDQ-Servers angeben.</value>
+  </data>
+  <data name="Fetch from the PDQ server" xml:space="preserve">
+    <value>Vom PDQ-Server holen</value>
+  </data>
+  <data name="Fetching from the PDQ server needs an Inventory server running on Windows. Upload the file instead." xml:space="preserve">
+    <value>Das Holen vom PDQ-Server braucht einen Inventory-Server unter Windows. Lade die Datei stattdessen hoch.</value>
+  </data>
+  <data name="Include PDQ Inventory from the same server" xml:space="preserve">
+    <value>PDQ Inventory vom selben Server einbeziehen</value>
+  </data>
+  <data name="Inventory reads the newest backup in C$\ProgramData\Admin Arsenal\PDQ Deploy\Backups with these credentials; the account needs read access to C$ of the PDQ server. Stored PDQ credentials in the file are not read." xml:space="preserve">
+    <value>Inventory liest mit diesen Zugangsdaten die neueste Sicherung in C$\ProgramData\Admin Arsenal\PDQ Deploy\Backups; das Konto braucht Leserechte auf C$ des PDQ-Servers. In der Datei gespeicherte PDQ-Zugangsdaten werden nicht gelesen.</value>
+  </data>
+  <data name="Last PDQ Inventory scan: {0}." xml:space="preserve">
+    <value>Letzter Scan in PDQ Inventory: {0}.</value>
+  </data>
+  <data name="Not a PDQ Inventory database." xml:space="preserve">
+    <value>Keine Datenbank von PDQ Inventory.</value>
+  </data>
+  <data name="on {0} computers" xml:space="preserve">
+    <value>auf {0} Rechnern</value>
+  </data>
+  <data name="PDQ Inventory database (optional)" xml:space="preserve">
+    <value>PDQ-Inventory-Datenbank (optional)</value>
+  </data>
+  <data name="PDQ Inventory database version {0}; tested is {1}. Please check the preview closely." xml:space="preserve">
+    <value>PDQ-Inventory-Datenbank Version {0}; geprüft ist {1}. Bitte die Vorschau genau ansehen.</value>
+  </data>
+  <data name="PDQ server" xml:space="preserve">
+    <value>PDQ-Server</value>
+  </data>
+  <data name="Software of {0} computers (Inventory: {1}, PDQ Inventory: {2}). Installed: {3} packages, not installed: {4}, cannot be checked: {5}." xml:space="preserve">
+    <value>Software von {0} Rechnern (Inventory: {1}, PDQ Inventory: {2}). Installiert: {3} Pakete, nicht installiert: {4}, nicht prüfbar: {5}.</value>
+  </data>
+  <data name="Upload a file" xml:space="preserve">
+    <value>Datei hochladen</value>
+  </data>
+  <data name="Which packages are still installed?" xml:space="preserve">
+    <value>Welche Pakete sind noch installiert?</value>
+  </data>
+  <data name="The backup could not be unpacked." xml:space="preserve">
+    <value>Die Sicherung ließ sich nicht entpacken.</value>
+  </data>
+  <data name="The backup could not be unpacked: {0}" xml:space="preserve">
+    <value>Die Sicherung ließ sich nicht entpacken: {0}</value>
+  </data>
+  <data name="Import these packages:" xml:space="preserve">
+    <value>Diese Pakete importieren:</value>
+  </data>
+  <data name="found on computers ({0})" xml:space="preserve">
+    <value>auf Rechnern gefunden ({0})</value>
+  </data>
+  <data name="not installed ({0})" xml:space="preserve">
+    <value>nicht installiert ({0})</value>
+  </data>
+  <data name="cannot be checked ({0})" xml:space="preserve">
+    <value>nicht prüfbar ({0})</value>
+  </data>
+  <data name="Enter the backup folder as a local path on the PDQ server, for example D:\PDQ\Backups." xml:space="preserve">
+    <value>Gib den Sicherungsordner als lokalen Pfad auf dem PDQ-Server an, zum Beispiel D:\PDQ\Backups.</value>
+  </data>
+  <data name="Backup folder (optional)" xml:space="preserve">
+    <value>Sicherungsordner (optional)</value>
+  </data>
+  <data name="Only if the backup folder was changed in PDQ (Preferences › Database): the path as shown there. The standard folder is searched as well." xml:space="preserve">
+    <value>Nur nötig, wenn der Sicherungsordner in PDQ geändert wurde (Einstellungen › Datenbank): der Pfad, wie er dort steht. Der Standardordner wird zusätzlich durchsucht.</value>
+  </data>
+  <data name="The backup of PDQ Deploy is from {0}; packages changed since then are missing. Create a current backup in PDQ Deploy (Preferences › Database) or upload the file." xml:space="preserve">
+    <value>Die Sicherung von PDQ Deploy ist vom {0}; seitdem geänderte Pakete fehlen. Lege in PDQ Deploy eine aktuelle Sicherung an (Einstellungen › Datenbank) oder lade die Datei hoch.</value>
+  </data>
+  <data name="Backup of PDQ Deploy from {0}." xml:space="preserve">
+    <value>Sicherung von PDQ Deploy vom {0}.</value>
+  </data>
+  <data name="Installers are copied from {0}. The server reads this path with its own account." xml:space="preserve">
+    <value>Installer werden aus {0} kopiert. Der Server liest diesen Pfad mit seinem eigenen Konto.</value>
+  </data>
 </root>

@@ -50,6 +50,15 @@
     </MudStack>
 </MudAlert>
 
+@if (_package.ReplacedUtc is not null)
+{
+    <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
+            <span>@L["Replaced by an import on {0}. Until the next approval the previous version can be restored.", Display.LocalTime(_package.ReplacedUtc)]</span>
+            <Permitted Key="@Permissions.PackagesEdit"><MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Undo" OnClick="UndoReplaceAsync">@L["Restore previous version"]</MudButton></Permitted>
+        </MudStack>
+    </MudAlert>
+}
 @if (_package.CatalogId is not null)
 {
     <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4">
@@ -143,6 +152,7 @@
             <MudStack Spacing="3">
                 <MudTextField @bind-Value="_name" Label="@L["Name"]" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
                 <MudTextField @bind-Value="_version" Label="@L["Version"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField @bind-Value="_folder" Label="@L["Folder"]" Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="@L["Only for the tree view, levels separated by \\, e.g. Company\\Tools."]" />
                 <MudTextField @bind-Value="_description" Label="@L["Description"]" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" Sizing="InputSizing.Auto" MaxLines="12" />
                 <Permitted Key="@Permissions.PackagesEdit">
                     <div>
@@ -309,6 +319,7 @@
     private string _name = "";
     private string? _version;
     private string? _description;
+    private string? _folder;
     private List<Inventory.Data.RepositoryFile> _files = [];
     private bool _uploading;
     private bool _mayDeployUnapproved;
@@ -335,6 +346,7 @@
             _name = _package.Name;
             _version = _package.Version;
             _description = _package.Description;
+            _folder = _package.Folder;
             _askUser = _package.AskUser;
             _maxDeferrals = _package.MaxDeferrals;
             _deferMinutes = _package.DeferMinutes;
@@ -395,6 +407,7 @@
         {
             var before = $"{_package!.Name} {_package.Version}".Trim();
             await PackageService.SaveAsync(Id, _name, _version, _description);
+            await PackageService.SetFolderAsync(Id, _folder);
             var after = $"{_name.Trim()} {_version?.Trim()}".Trim();
             await Audit.LogAsync(L["Package changed"], before == after ? after : $"{before} → {after}");
             Snackbar.Add(L["Saved."], Severity.Success);
@@ -413,6 +426,19 @@
         await PackageService.ApproveAsync(Id, await Audit.UserNameAsync());
         await Audit.LogAsync(L["Package approved"], $"{_package!.Name} {_package.Version}".Trim());
         await ReloadAsync();
+    }
+
+    private async Task UndoReplaceAsync()
+    {
+        if (!await Access.DemandAsync(Permissions.PackagesEdit))
+            return;
+        if (await Dialogs.ShowMessageBoxAsync(L["Restore previous version"], L["Restore \"{0}\" to the version before the import? The imported steps are discarded.", _package!.Name],
+                yesText: L["Restore"], cancelText: L["Cancel"]) != true)
+            return;
+        if (await PackageService.UndoReplaceAsync(Id))
+            await Audit.LogAsync(L["Package import undone"], _package.Name);
+        // Neu laden, damit auch die Eingabefelder den alten Stand zeigen.
+        Navigation.NavigateTo($"packages/{Id}", forceLoad: true);
     }
 
     private async Task RevokeApprovalAsync()
