@@ -309,6 +309,26 @@ public class ScanFailureTests
     }
 
     [Fact]
+    public async Task A_result_delivered_twice_is_one_entry_and_parallel_failures_are_all_recorded()
+    {
+        using var db = new TestDb();
+        var computers = new ComputerService(db, new SimulatedHostProbe());
+        var store = new InventoryStore(db);
+        var computer = (await computers.ImportAsync("pc-01"))[0];
+        var data = new InventoryData { ComputerName = "PC-01" };
+
+        // Ein Agent liefert das Ergebnis eines Deployments erneut: im Verlauf bleibt es ein Eintrag.
+        await store.SaveAsync(computer.Id, data, jobId: "job-1");
+        await store.SaveAsync(computer.Id, data, jobId: "job-1");
+        await store.SaveAsync(computer.Id, data, jobId: "job-1#1");
+        Assert.Equal(["job-1#1", "job-1"], (await store.ScanHistoryAsync(computer.Id)).Select(a => a.JobId));
+
+        // Viele Scans scheitern gleichzeitig (Alle scannen): jeder steht im Verlauf.
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(i => store.SaveErrorAsync(computer.Id, $"error {i}", new ScanFailureInfo(ScanFailure.Offline))));
+        Assert.Equal(22, (await store.ScanHistoryAsync(computer.Id)).Count);
+    }
+
+    [Fact]
     public void A_scan_in_the_history_reads_like_the_list()
     {
         var display = new Inventory.Server.Components.Display(PassthroughLocalizer.Instance, new Inventory.Server.Services.BrowserTime());

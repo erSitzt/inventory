@@ -28,7 +28,7 @@ public sealed class ScanService(RemoteJobService jobs, InventoryStore store, ISt
 
         if (result is { Success: true, Inventory: not null })
         {
-            var mismatch = await store.SaveAsync(computerId, result.Inventory, started, ct);
+            var mismatch = await store.SaveAsync(computerId, result.Inventory, started, job.JobId, ct);
             // Nur auf dem richtigen Rechner: meldet sich ein anderer, gehören seine Werte nicht zu diesem Eintrag.
             // Die Skripte sind PowerShell: auf einem Mac laufen sie nicht.
             if (!mismatch && result.Inventory.Platform != AgentPlatforms.MacOS)
@@ -41,7 +41,7 @@ public sealed class ScanService(RemoteJobService jobs, InventoryStore store, ISt
         if (ct.IsCancellationRequested)
             return new ScanOutcome(computerId, false, error);
         var failure = await ClassifyAsync(computerId, result.DeliveryFailure, ct);
-        await store.SaveErrorAsync(computerId, error, failure, started, CancellationToken.None);
+        await store.SaveErrorAsync(computerId, error, failure, started, job.JobId, CancellationToken.None);
         return new ScanOutcome(computerId, false, error, Failure: failure);
     }
 

@@ -83,6 +83,7 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
             e.Property(a => a.Address).HasMaxLength(45);
             e.Property(a => a.AnsweringName).HasMaxLength(253);
             e.Property(a => a.Error).HasMaxLength(ScanAttempt.ErrorLength);
+            e.Property(a => a.JobId).HasMaxLength(64);
         });
         modelBuilder.Entity<Computer>(e =>
         {

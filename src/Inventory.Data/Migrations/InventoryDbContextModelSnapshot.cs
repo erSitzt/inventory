@@ -2771,6 +2771,10 @@ namespace Inventory.Data.Migrations
                     b.Property<DateTime>("FinishedUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("JobId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("StartedUtc")
                         .HasColumnType("TEXT");
 

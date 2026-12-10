@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Inventory.Data.Migrations
 {
     [DbContext(typeof(InventoryDbContext))]
-    [Migration("20261210173203_ScanHistory")]
+    [Migration("20261210180810_ScanHistory")]
     partial class ScanHistory
     {
         /// <inheritdoc />
@@ -2772,6 +2772,10 @@ namespace Inventory.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("FinishedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("JobId")
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("StartedUtc")

@@ -27,6 +27,8 @@ public class ScanAttempt
     /// </summary>
     public string? AnsweringName { get; set; }
     public string? Error { get; set; }
+    /// <summary>Der Job, der das Ergebnis lieferte (Scan oder Deployment); dasselbe Ergebnis wird nur einmal eingetragen.</summary>
+    public string? JobId { get; set; }
 
     public TimeSpan? Duration => StartedUtc is { } started && FinishedUtc >= started ? FinishedUtc - started : null;
 }

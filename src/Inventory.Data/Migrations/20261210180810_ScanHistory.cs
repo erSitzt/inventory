@@ -24,7 +24,8 @@ namespace Inventory.Data.Migrations
                     Failure = table.Column<int>(type: "INTEGER", nullable: true),
                     Address = table.Column<string>(type: "TEXT", maxLength: 45, nullable: true),
                     AnsweringName = table.Column<string>(type: "TEXT", maxLength: 253, nullable: true),
-                    Error = table.Column<string>(type: "TEXT", maxLength: 2000, nullable: true)
+                    Error = table.Column<string>(type: "TEXT", maxLength: 2000, nullable: true),
+                    JobId = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true)
                 },
                 constraints: table =>
                 {

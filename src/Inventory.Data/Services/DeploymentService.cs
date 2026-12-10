@@ -789,7 +789,7 @@ public sealed class DeploymentService(IDbContextFactory<InventoryDbContext> dbFa
             }
 
             if (result.Inventory is not null && target.ComputerId is { } scannedId)
-                await inventory.SaveAsync(scannedId, result.Inventory, ct: CancellationToken.None);
+                await inventory.SaveAsync(scannedId, result.Inventory, jobId: HistoryKey(result.JobId, result.Sequence), ct: CancellationToken.None);
         }
         catch (OperationCanceledException)
         {
@@ -1003,6 +1003,9 @@ public sealed class DeploymentService(IDbContextFactory<InventoryDbContext> dbFa
         return await db.DeploymentTargets.AnyAsync(t => t.JobId == jobId && t.ComputerId == computerId && t.Status == TargetStatus.Running, ct);
     }
 
+    /// <summary>Ein Ergebnis im Scan-Verlauf: der Job, bei einer Fortsetzung nach dem Neustart mit ihrer Folgenummer.</summary>
+    private static string HistoryKey(string jobId, int sequence) => sequence > 0 ? $"{jobId}#{sequence}" : jobId;
+
     /// <summary>
     /// Übernimmt ein Ergebnis, das ein Agent nachliefert, weil der Server beim Ende des Jobs nicht lief. Nur für ein Ziel,
     /// dessen Job beim Beenden des Servers unterbrochen wurde, und nur einmal.
@@ -1020,9 +1023,10 @@ public sealed class DeploymentService(IDbContextFactory<InventoryDbContext> dbFa
         if (!await db.DeploymentTargets.AnyAsync(adoptable, ct))
             return false;
         // Das Inventar zuerst: scheitert das Speichern, bleibt das Ziel übernehmbar und der Agent liefert erneut.
-        // Doppelt gespeichert schadet es nicht, es ersetzt nur den Stand des Rechners.
+        // Doppelt gespeichert schadet es nicht, es ersetzt nur den Stand des Rechners; im Verlauf bleibt es über die
+        // Job-ID ein Eintrag.
         if (result.Inventory is not null)
-            await inventory.SaveAsync(computerId, result.Inventory, ct: CancellationToken.None);
+            await inventory.SaveAsync(computerId, result.Inventory, jobId: HistoryKey(jobId, sequence), ct: CancellationToken.None);
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Genau eine Zustellung gewinnt: wer die Markierung nicht mehr vorfindet, kam zu spät.
