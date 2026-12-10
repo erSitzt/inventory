@@ -63,6 +63,7 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
     public DbSet<ComputerCustomScriptRun> CustomScriptRuns => Set<ComputerCustomScriptRun>();
     public DbSet<IpObservation> IpObservations => Set<IpObservation>();
     public DbSet<ComputerIpSighting> ComputerIpSightings => Set<ComputerIpSighting>();
+    public DbSet<ScanAttempt> ScanAttempts => Set<ScanAttempt>();
     public DbSet<IpReservation> IpReservations => Set<IpReservation>();
     public DbSet<LogSource> LogSources => Set<LogSource>();
 
@@ -75,6 +76,14 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
         {
             e.HasIndex(s => new { s.ComputerId, s.Address });
             e.Property(s => s.Address).HasMaxLength(45);
+        });
+        modelBuilder.Entity<ScanAttempt>(e =>
+        {
+            e.HasIndex(a => new { a.ComputerId, a.FinishedUtc });
+            e.Property(a => a.Address).HasMaxLength(45);
+            e.Property(a => a.AnsweringName).HasMaxLength(253);
+            e.Property(a => a.Error).HasMaxLength(ScanAttempt.ErrorLength);
+            e.Property(a => a.JobId).HasMaxLength(64);
         });
         modelBuilder.Entity<Computer>(e =>
         {
@@ -91,6 +100,7 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
             e.HasMany(c => c.UserProfiles).WithOne().HasForeignKey(s => s.ComputerId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany<ComputerUserSighting>().WithOne().HasForeignKey(s => s.ComputerId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany<ComputerIpSighting>().WithOne().HasForeignKey(s => s.ComputerId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany<ScanAttempt>().WithOne().HasForeignKey(a => a.ComputerId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(c => c.PendingUpdates).WithOne().HasForeignKey(s => s.ComputerId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(c => c.MemoryModules).WithOne().HasForeignKey(s => s.ComputerId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(c => c.PhysicalDisks).WithOne().HasForeignKey(s => s.ComputerId).OnDelete(DeleteBehavior.Cascade);

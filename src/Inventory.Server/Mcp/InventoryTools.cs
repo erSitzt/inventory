@@ -63,7 +63,9 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
         + "for a virtual machine the host it runs on (ESXi host from vCenter, XCP-ng host or Hyper-V host; for VMs without an agent use list_virtual_hosts), "
         + "and the effective Windows Update policy: every setting from Group Policy or Intune with the GPO it comes from, overruled GPOs that set it too, "
         + "and the domain groups (nested ones included) the computer applied Group Policy with. "
-        + "ipHistory lists the last IP addresses where the computer itself was seen (DHCP addresses change; the DNS does not count).")]
+        + "ipHistory lists the last IP addresses where the computer itself was seen (DHCP addresses change; the DNS does not count). "
+        + "scanHistory lists the last scans, newest first: failure is the cause of a failed one (expected = false means a real error, "
+        + "otherwise e.g. offline, stale DNS entry, VPN); answeringName is the computer that answered instead.")]
     public async Task<object> GetComputer([Description("Computer name, DNS name or id.")] string computer, CancellationToken ct = default)
     {
         var c = await computerService.GetDetailAsync((await caller.ComputerAsync(computer, ct)).Id, ct) ?? throw new McpException("The computer no longer exists.");
@@ -84,6 +86,7 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
             network = c.NetworkAdapters.Select(a => new { a.Name, a.MacAddress, a.IpAddresses, a.Gateways, a.DhcpEnabled }),
             // Wo der Rechner selbst gesehen wurde (Prüfung, Agent, Scan); computer.ipSeenUtc gilt für die aktuelle Adresse.
             ipHistory = (await computerService.IpHistoryAsync(c.Id, ct)).Select(h => new { h.Address, h.FirstSeenUtc, h.LastSeenUtc, source = h.Source.ToString() }),
+            scanHistory = await ScanHistoryAsync(c.Id, ct),
             agent = new { c.AgentVersion, c.AgentLastSeenUtc },
             virtualization = new { isVirtual = c.IsVirtual || host is not null, host, hostReportedByGuest = c.ReportedHostName },
             // null = noch nicht erfasst (älterer Runner, Mac).
@@ -120,6 +123,21 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
                 alsoSetBy = s.Overrides.Select(o => new { gpo = o.Gpo, value = o.Value }),
             }),
         };
+    }
+
+    /// <summary>Die letzten Scans eines Rechners, der neueste zuerst.</summary>
+    private async Task<object[]> ScanHistoryAsync(int computerId, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var attempts = await db.ScanAttempts.AsNoTracking().Where(a => a.ComputerId == computerId)
+            .OrderByDescending(a => a.FinishedUtc).ThenByDescending(a => a.Id).Take(20).ToListAsync(ct);
+        return [.. attempts.Select(a => (object)new
+        {
+            a.FinishedUtc, a.Success, durationSeconds = a.Duration is { } d ? (int?)Math.Round(d.TotalSeconds) : null,
+            failure = a.Success ? null : (a.Failure ?? ScanFailure.Failed).ToString(),
+            expected = a.Success ? (bool?)null : ScanFailures.IsExpected(a.Failure ?? ScanFailure.Failed),
+            a.Address, a.AnsweringName, a.Error,
+        })];
     }
 
     [McpPermission(Permissions.InventoryRead)]

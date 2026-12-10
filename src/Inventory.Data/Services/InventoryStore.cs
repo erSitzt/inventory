@@ -17,12 +17,14 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
     private readonly SemaphoreSlim _writeLock = new(1, 1);
 
     /// <returns>true, wenn sich der Rechner mit einem anderen Namen gemeldet hat als eingetragen.</returns>
-    public async Task<bool> SaveAsync(int computerId, InventoryData data, CancellationToken ct = default)
+    /// <param name="startedUtc">Wann der Scan begann, für seine Dauer im Verlauf.</param>
+    /// <param name="jobId">Der Job, der das Inventar lieferte: Wird dasselbe Ergebnis erneut zugestellt, bleibt es ein Eintrag im Verlauf.</param>
+    public async Task<bool> SaveAsync(int computerId, InventoryData data, DateTime? startedUtc = null, string? jobId = null, CancellationToken ct = default)
     {
         await _writeLock.WaitAsync(ct);
         try
         {
-            return await SaveCoreAsync(computerId, data, ct);
+            return await SaveCoreAsync(computerId, data, startedUtc, jobId, ct);
         }
         finally
         {
@@ -30,7 +32,7 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
         }
     }
 
-    private async Task<bool> SaveCoreAsync(int computerId, InventoryData data, CancellationToken ct)
+    private async Task<bool> SaveCoreAsync(int computerId, InventoryData data, DateTime? startedUtc, string? jobId, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -301,7 +303,16 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
             db.UpdatePolicySettings.AddRange(policy.Settings.Select(s => UpdatePolicies.ToEntity(s, computerId)));
         }
 
+        if (jobId is null || !await db.ScanAttempts.AnyAsync(a => a.ComputerId == computerId && a.JobId == jobId, ct))
+        {
+            db.ScanAttempts.Add(new ScanAttempt
+            {
+                ComputerId = computerId, StartedUtc = startedUtc, FinishedUtc = now, Success = true,
+                AnsweringName = computer.NameMismatch ? data.ComputerName : null, JobId = jobId,
+            });
+        }
         await db.SaveChangesAsync(ct);
+        await TrimScanHistoryAsync(db, computerId, ct);
         await VirtualHosts.ResolveAsync(db, computer.Id, ct);
         await transaction.CommitAsync(ct);
         return computer.NameMismatch;
@@ -514,6 +525,23 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
         return await db.InventoryChanges.Where(c => computerId == null || c.ComputerId == computerId).MaxAsync(c => (long?)c.Id, ct) ?? 0;
     }
 
+    /// <summary>Die Scans eines Rechners, der letzte zuerst.</summary>
+    public async Task<List<ScanAttempt>> ScanHistoryAsync(int computerId, int take = ScanAttempt.Limit, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.ScanAttempts.AsNoTracking().Where(a => a.ComputerId == computerId)
+            .OrderByDescending(a => a.FinishedUtc).ThenByDescending(a => a.Id).Take(take).ToListAsync(ct);
+    }
+
+    /// <summary>Behält je Rechner die letzten <see cref="ScanAttempt.Limit"/> Scans.</summary>
+    private static async Task TrimScanHistoryAsync(InventoryDbContext db, int computerId, CancellationToken ct)
+    {
+        var old = await db.ScanAttempts.Where(a => a.ComputerId == computerId)
+            .OrderByDescending(a => a.FinishedUtc).ThenByDescending(a => a.Id).Skip(ScanAttempt.Limit).Select(a => a.Id).ToListAsync(ct);
+        if (old.Count > 0)
+            await db.ScanAttempts.Where(a => old.Contains(a.Id)).ExecuteDeleteAsync(ct);
+    }
+
     /// <summary>Entfernt Verlaufseinträge, die älter als die Aufbewahrungsfrist sind.</summary>
     public async Task<int> CleanupChangesAsync(TimeSpan keep, CancellationToken ct = default)
     {
@@ -527,13 +555,37 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
     /// nur, wenn seit dem Start kein anderer Scan des Rechners ein Ergebnis gespeichert hat: ein langsamer Fehlschlag
     /// überschreibt so keinen späteren Erfolg.
     /// </summary>
-    public async Task SaveErrorAsync(int computerId, string error, ScanFailureInfo? failure = null, DateTime? startedUtc = null, CancellationToken ct = default)
+    public async Task SaveErrorAsync(int computerId, string error, ScanFailureInfo? failure = null, DateTime? startedUtc = null, string? jobId = null,
+        CancellationToken ct = default)
+    {
+        // Wie beim Erfolg: SQLite schreibt nur einer, und Verlauf und Stand des Rechners gehören zusammen.
+        await _writeLock.WaitAsync(ct);
+        try
+        {
+            await SaveErrorCoreAsync(computerId, error, failure, startedUtc, jobId, ct);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    private async Task SaveErrorCoreAsync(int computerId, string error, ScanFailureInfo? failure, DateTime? startedUtc, string? jobId, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         DateTime? now = DateTime.UtcNow;
         var kind = failure?.Kind;
         var address = failure?.Address;
         var name = failure?.AnsweringName;
+        // In den Verlauf gehört jeder Versuch, auch einer, den ein späterer Erfolg schon überholt hat.
+        db.ScanAttempts.Add(new ScanAttempt
+        {
+            ComputerId = computerId, StartedUtc = startedUtc, FinishedUtc = now.Value, Success = false, Failure = kind, Address = address,
+            AnsweringName = name, Error = error.Length > ScanAttempt.ErrorLength ? error[..ScanAttempt.ErrorLength] : error, JobId = jobId,
+        });
+        await db.SaveChangesAsync(ct);
+        await TrimScanHistoryAsync(db, computerId, ct);
         await db.Computers.Where(c => c.Id == computerId && (startedUtc == null || c.LastScanAttemptUtc == null || c.LastScanAttemptUtc < startedUtc))
             .ExecuteUpdateAsync(s => s
             .SetProperty(c => c.LastScanError, error)
@@ -541,5 +593,6 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
             .SetProperty(c => c.LastScanFailureAddress, address)
             .SetProperty(c => c.LastScanFailureName, name)
             .SetProperty(c => c.LastScanAttemptUtc, now), ct);
+        await transaction.CommitAsync(ct);
     }
 }

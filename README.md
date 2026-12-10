@@ -55,7 +55,8 @@ that is unreachable or reassigned, the agent did not pick up the job, access den
 error: they are shown grey, explained on the computer's page, and the next scan catches up. Only access denied, blocked
 and unknown errors count as *Scan failed* on the overview, in the filter and in the alerts; the filter *Scan not possible*
 lists the rest. The address ranges of the VPN are set under *Settings*; Inventory finds out the cause right after the
-failed scan by checking who answers at the address.
+failed scan by checking who answers at the address. The column *Last successful scan* shows when the computer was last
+captured completely, and the tab *Scans* on its page lists its last 100 scans with result, duration and message.
 
 Filters combine: pick a collection, any number of conditions (online, updates pending, firewall off, with agent …) that a
 computer must all meet, one or more device types, and add a search term on top. The choice is part of the address

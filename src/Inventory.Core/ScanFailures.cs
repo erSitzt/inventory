@@ -88,14 +88,17 @@ public static class ScanFailures
     public static ScanFailure? Of(Computer computer) => computer.LastScanError is null ? null : computer.LastScanFailure ?? ScanFailure.Failed;
 
     /// <summary>Kurz, für Listen und Benachrichtigungen; null, wenn der letzte Scan geklappt hat.</summary>
-    public static string? Label(Computer computer, IStringLocalizer L) => Of(computer) switch
+    public static string? Label(Computer computer, IStringLocalizer L) =>
+        Of(computer) is { } kind ? Label(kind, computer.LastScanFailureName, L) : null;
+
+    /// <summary>Kurz, für Listen und Benachrichtigungen: eine Ursache mit dem Rechner, der stattdessen antwortete.</summary>
+    public static string Label(ScanFailure kind, string? answeringName, IStringLocalizer L) => kind switch
     {
-        null => null,
         ScanFailure.Offline => L["offline"],
         ScanFailure.NotInDns => L["not in DNS"],
-        ScanFailure.AddressTaken => computer.LastScanFailureName is { } name ? L["address now with {0}", Short(name)] : L["address now with another computer"],
+        ScanFailure.AddressTaken => answeringName is { } name ? L["address now with {0}", Short(name)] : L["address now with another computer"],
         ScanFailure.VpnUnreachable => L["VPN, not reachable"],
-        ScanFailure.VpnAddressTaken => computer.LastScanFailureName is { } name ? L["VPN address now with {0}", Short(name)] : L["VPN address reassigned"],
+        ScanFailure.VpnAddressTaken => answeringName is { } name ? L["VPN address now with {0}", Short(name)] : L["VPN address reassigned"],
         ScanFailure.AgentOffline => L["agent not connected"],
         ScanFailure.AgentOnly => L["agent only"],
         ScanFailure.AccessDenied => L["access denied"],
@@ -104,13 +107,15 @@ public static class ScanFailures
     };
 
     /// <summary>Was passiert ist und was zu tun ist, in ganzen Sätzen; null, wenn der letzte Scan geklappt hat.</summary>
-    public static string? Explanation(Computer computer, IStringLocalizer L)
+    public static string? Explanation(Computer computer, IStringLocalizer L) =>
+        Of(computer) is { } kind ? Explanation(kind, computer.LastScanFailureAddress, computer.LastScanFailureName, L) : null;
+
+    /// <summary>Was passiert ist und was zu tun ist, in ganzen Sätzen.</summary>
+    public static string Explanation(ScanFailure kind, string? address, string? answeringName, IStringLocalizer L)
     {
-        var address = computer.LastScanFailureAddress;
-        var name = computer.LastScanFailureName is { } n ? Short(n) : null;
-        return Of(computer) switch
+        var name = answeringName is { } n ? Short(n) : null;
+        return kind switch
         {
-            null => null,
             ScanFailure.Offline => address is null
                 ? L["The computer did not answer: it is off, away or not on the network. Nothing to do – the next scan catches up once it is back."]
                 : L["The computer did not answer at {0}: it is off, away or not on the network. Nothing to do – the next scan catches up once it is back.", address],
@@ -138,5 +143,5 @@ public static class ScanFailures
     }
 
     /// <summary>Der Rechnername ohne Domäne: in einer Zeile ist „PC-02“ lesbarer als der volle DNS-Name.</summary>
-    private static string Short(string name) => System.Net.IPAddress.TryParse(name, out _) ? name : name.Split('.')[0];
+    public static string Short(string name) => System.Net.IPAddress.TryParse(name, out _) ? name : name.Split('.')[0];
 }

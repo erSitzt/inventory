@@ -56,7 +56,8 @@ ersten sind kein Fehler: Sie erscheinen grau, die Seite des Rechners erklärt si
 verweigerter oder blockierter Zugriff und unbekannte Fehler zählen in der Übersicht, im Filter und bei den
 Benachrichtigungen als *Scan fehlgeschlagen*; der Filter *Scan nicht möglich* zeigt den Rest. Die Adressbereiche des VPN
 stehen unter *Einstellungen*; die Ursache ermittelt Inventory gleich nach dem gescheiterten Scan, indem es prüft, wer
-unter der Adresse antwortet.
+unter der Adresse antwortet. Die Spalte *Letzter erfolgreicher Scan* zeigt, wann der Rechner zuletzt vollständig erfasst
+wurde, und der Reiter *Scans* auf seiner Seite listet die letzten 100 Scans mit Ergebnis, Dauer und Meldung.
 
 Filter lassen sich kombinieren: eine Sammlung, beliebig viele Bedingungen (online, Updates ausstehend, Firewall aus …),
 die ein Rechner alle erfüllen muss, ein oder mehrere Gerätetypen und dazu ein Suchbegriff. Die Auswahl steht in der

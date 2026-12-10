@@ -10451,4 +10451,34 @@
   <data name="Scan not possible (offline, DNS, VPN)" xml:space="preserve">
     <value>Scan nicht möglich (offline, DNS, VPN)</value>
   </data>
+  <data name="{0} scanned, {1} not possible (offline, DNS, VPN), {2} failed." xml:space="preserve">
+    <value>{0} gescannt, {1} nicht möglich (offline, DNS, VPN), {2} fehlgeschlagen.</value>
+  </data>
+  <data name="{0} scanned, {1} not possible (offline, DNS, VPN)." xml:space="preserve">
+    <value>{0} gescannt, {1} nicht möglich (offline, DNS, VPN).</value>
+  </data>
+  <data name="Duration" xml:space="preserve">
+    <value>Dauer</value>
+  </data>
+  <data name="Last successful scan" xml:space="preserve">
+    <value>Letzter erfolgreicher Scan</value>
+  </data>
+  <data name="No scans recorded yet." xml:space="preserve">
+    <value>Noch keine Scans aufgezeichnet.</value>
+  </data>
+  <data name="Scan not possible: {0}" xml:space="preserve">
+    <value>Scan nicht möglich: {0}</value>
+  </data>
+  <data name="Scans" xml:space="preserve">
+    <value>Scans</value>
+  </data>
+  <data name="successful" xml:space="preserve">
+    <value>erfolgreich</value>
+  </data>
+  <data name="scanned, but {0} answered" xml:space="preserve">
+    <value>gescannt, aber {0} hat geantwortet</value>
+  </data>
+  <data name="Under this name the computer {0} answered; its data was stored here. Check the DNS entry and the name of the entry." xml:space="preserve">
+    <value>Unter diesem Namen hat der Rechner {0} geantwortet; seine Daten wurden hier gespeichert. DNS-Eintrag und Namen des Eintrags prüfen.</value>
+  </data>
 </root>

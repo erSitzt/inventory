@@ -202,7 +202,7 @@ public sealed partial class ReportService
         new("memoryGb", L["Memory (GB)"], c => c.MemoryBytes is { } bytes ? Math.Round(bytes / 1024d / 1024 / 1024).ToString(CultureInfo.InvariantCulture) : null, Numeric: true),
         new("user", L["User"], c => c.LoggedOnUser),
         new("lastBoot", L["Last boot"], c => Stamp(c.LastBootUtc, zone)),
-        new("lastScan", L["Last scan"], c => Stamp(c.LastScanUtc, zone)),
+        new("lastScan", L["Last successful scan"], c => Stamp(c.LastScanUtc, zone)),
         new("scanFailure", L["Why the last scan failed"], c => ScanFailures.Label(c, L)),
         new("scanError", L["Scan error message"], c => c.LastScanError),
         new("description", L["Description"], c => c.Description),

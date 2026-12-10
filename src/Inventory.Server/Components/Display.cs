@@ -322,6 +322,48 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         _ => Icons.Material.Filled.ErrorOutline,
     };
 
+    /// <summary>Ergebnis eines Scans im Verlauf: „erfolgreich“ oder die Ursache wie in der Liste.</summary>
+    public string ScanAttemptLabel(ScanAttempt attempt) => attempt switch
+    {
+        { Success: true, AnsweringName: { } other } => localizer["scanned, but {0} answered", ScanFailures.Short(other)],
+        { Success: true } => T("successful"),
+        _ => ScanFailures.Label(attempt.Failure ?? ScanFailure.Failed, attempt.AnsweringName, localizer),
+    };
+
+    /// <summary>Was bei einem Scan im Verlauf passiert ist; null bei einem gewöhnlichen Erfolg.</summary>
+    public string? ScanAttemptExplanation(ScanAttempt attempt) => attempt switch
+    {
+        { Success: true, AnsweringName: { } other } =>
+            localizer["Under this name the computer {0} answered; its data was stored here. Check the DNS entry and the name of the entry.", ScanFailures.Short(other)],
+        { Success: true } => null,
+        _ => ScanFailures.Explanation(attempt.Failure ?? ScanFailure.Failed, attempt.Address, attempt.AnsweringName, localizer),
+    };
+
+    public static string ScanAttemptIcon(ScanAttempt attempt) => attempt switch
+    {
+        { Success: true, AnsweringName: not null } => Icons.Material.Filled.SwapHoriz,
+        { Success: true } => Icons.Material.Filled.CheckCircle,
+        _ => ScanFailureIcon(attempt.Failure ?? ScanFailure.Failed),
+    };
+
+    /// <summary>Grün für Erfolg, gelb für den falschen Rechner, grau für erwartete Ursachen, rot für echte Fehler.</summary>
+    public static Color ScanAttemptColor(ScanAttempt attempt) => attempt switch
+    {
+        { Success: true, AnsweringName: not null } => Color.Warning,
+        { Success: true } => Color.Success,
+        _ when ScanFailures.IsExpected(attempt.Failure ?? ScanFailure.Failed) => Color.Default,
+        _ => Color.Error,
+    };
+
+    /// <summary>Dauer als „12 s“, „3:05 min“ oder „1:02:03 h“.</summary>
+    public static string Duration(TimeSpan? duration) => duration switch
+    {
+        null => "–",
+        { TotalSeconds: < 60 } d => $"{Math.Max(1, (int)Math.Round(d.TotalSeconds))} s",
+        { TotalHours: < 1 } d => $"{d.Minutes}:{d.Seconds:00} min",
+        { } d => $"{(int)d.TotalHours}:{d.Minutes:00}:{d.Seconds:00} h",
+    };
+
     public string Agentless(AgentlessPolicy policy) => policy switch
     {
         AgentlessPolicy.Always => T("allowed for all jobs"),
