@@ -94,6 +94,10 @@ public static class SettingKeys
     public const string HeartbeatIntervalMinutes = "Heartbeat.IntervalMinutes";
     public const string HeartbeatLastRunUtc = "Heartbeat.LastRunUtc";
     public const string HeartbeatLastResult = "Heartbeat.LastResult";
+    /// <summary>"True"/"False": nach der Prüfung Rechner scannen, die online sind und deren letzter erfolgreicher Scan zu alt ist.</summary>
+    public const string HeartbeatScanStale = "Heartbeat.ScanStale";
+    /// <summary>Ab wie vielen Stunden seit dem letzten erfolgreichen Scan der Heartbeat einen Rechner scannt.</summary>
+    public const string HeartbeatScanStaleHours = "Heartbeat.ScanStaleHours";
     /// <summary>MCP-Server unter /mcp eingeschaltet (bool); aus, solange nicht gesetzt.</summary>
     public const string McpEnabled = "Mcp.Enabled";
     /// <summary>Interne Hosts (Namen, Adressen, CIDR), von denen KI-Assistenten Paketdateien laden lassen dürfen; je Zeile einer.</summary>

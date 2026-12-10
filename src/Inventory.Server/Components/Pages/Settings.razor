@@ -130,6 +130,11 @@
         <MudSwitch T="bool" @bind-Value="_hbEnabled" Color="Color.Primary" Label="@L["Check reachability regularly"]" />
         <MudNumericField T="int" @bind-Value="_hbIntervalMinutes" Label="@L["Interval (minutes)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1" Max="1440"
                          HelperText="@L["The check is lightweight (port 445, a few packets per computer); 5 minutes is a good value"]" />
+        <MudSwitch T="bool" @bind-Value="_hbScanStale" Color="Color.Primary" Disabled="!_hbEnabled"
+                   Label="@L["Scan computers that are online but whose last successful scan is too old"]" />
+        <MudNumericField T="int" @bind-Value="_hbScanStaleHours" Label="@L["Last successful scan older than (hours)"]" Variant="Variant.Outlined" Margin="Margin.Dense"
+                         Min="1" Max="HeartbeatService.MaxScanStaleHours" Disabled="!_hbEnabled || !_hbScanStale"
+                         HelperText="@L["Catches up on computers that were switched off or on the road at the scheduled scan as soon as they are back. After a failed attempt the computer waits this long again; if it was only unreachable, 30 minutes."]" />
         <MudStack Row="true" Wrap="Wrap.Wrap">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveHeartbeatAsync">@L["Save"]</MudButton>
             <MudButton Variant="Variant.Outlined" Disabled="_hbBusy" OnClick="RunHeartbeatAsync">@L["Check now"]</MudButton>
@@ -646,6 +651,8 @@
 
     private bool _hbEnabled;
     private int _hbIntervalMinutes = HeartbeatService.DefaultIntervalMinutes;
+    private bool _hbScanStale;
+    private int _hbScanStaleHours = HeartbeatService.DefaultScanStaleHours;
     private DateTime? _hbLastRunUtc;
     private string? _hbLastResult;
     private string? _hbMessage;
@@ -655,22 +662,27 @@
     {
         var hb = await Heartbeat.GetSettingsAsync();
         (_hbEnabled, _hbIntervalMinutes, _hbLastRunUtc, _hbLastResult) = (hb.Enabled, hb.IntervalMinutes, hb.LastRunUtc, hb.LastResult);
+        (_hbScanStale, _hbScanStaleHours) = (hb.ScanStale, hb.ScanStaleHours);
     }
 
     private async Task SaveHeartbeatAsync()
     {
-        await Heartbeat.SaveSettingsAsync(_hbEnabled, _hbIntervalMinutes);
-        await Audit.LogAsync(L["Setting changed"], $"Heartbeat: {(_hbEnabled ? L["on, every {0} min", _hbIntervalMinutes] : Display.OnOff(false))}");
+        if (!await Access.DemandAdminAsync())
+            return;
+        await Heartbeat.SaveSettingsAsync(_hbEnabled, _hbIntervalMinutes, _hbScanStale, _hbScanStaleHours);
+        await Audit.LogAsync(L["Setting changed"], $"Heartbeat: {(_hbEnabled ? L["on, every {0} min", _hbIntervalMinutes] + (_hbScanStale ? ", " + L["scans computers whose last scan is older than {0} h", _hbScanStaleHours] : "") : Display.OnOff(false))}");
         Snackbar.Add(L["Saved."], Severity.Success);
     }
 
     private async Task RunHeartbeatAsync()
     {
+        if (!await Access.DemandAdminAsync())
+            return;
         _hbBusy = true;
         _hbMessage = null;
         try
         {
-            await Heartbeat.SaveSettingsAsync(_hbEnabled, _hbIntervalMinutes);
+            await Heartbeat.SaveSettingsAsync(_hbEnabled, _hbIntervalMinutes, _hbScanStale, _hbScanStaleHours);
             _hbMessage = await Heartbeat.RunAsync();
         }
         finally

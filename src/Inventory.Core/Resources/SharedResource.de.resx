@@ -10481,4 +10481,22 @@
   <data name="Under this name the computer {0} answered; its data was stored here. Check the DNS entry and the name of the entry." xml:space="preserve">
     <value>Unter diesem Namen hat der Rechner {0} geantwortet; seine Daten wurden hier gespeichert. DNS-Eintrag und Namen des Eintrags prüfen.</value>
   </data>
+  <data name="Scan computers that are online but whose last successful scan is too old" xml:space="preserve">
+    <value>Rechner scannen, die online sind, deren letzter erfolgreicher Scan aber zu alt ist</value>
+  </data>
+  <data name="Last successful scan older than (hours)" xml:space="preserve">
+    <value>Letzter erfolgreicher Scan älter als (Stunden)</value>
+  </data>
+  <data name="Catches up on computers that were switched off or on the road at the scheduled scan as soon as they are back. After a failed attempt the computer waits this long again; if it was only unreachable, 30 minutes." xml:space="preserve">
+    <value>Holt Rechner nach, die beim geplanten Scan aus oder unterwegs waren, sobald sie wieder da sind. Nach einem gescheiterten Versuch wartet der Rechner wieder so lange; war er nur nicht erreichbar, 30 Minuten.</value>
+  </data>
+  <data name="{0} scans started" xml:space="preserve">
+    <value>{0} Scans gestartet</value>
+  </data>
+  <data name="scans of the previous check still running" xml:space="preserve">
+    <value>Scans der vorigen Prüfung laufen noch</value>
+  </data>
+  <data name="scans computers whose last scan is older than {0} h" xml:space="preserve">
+    <value>scannt Rechner, deren letzter Scan älter als {0} h ist</value>
+  </data>
 </root>
