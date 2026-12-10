@@ -265,7 +265,18 @@ public class ScanFailureTests
         await scans.ScanAsync(computer.Id);
         transport.Error = null;
         await scans.ScanAsync(computer.Id);
+        var scanned = (await computers.GetAsync(computer.Id))!.LastScanUtc;
+        // Unter dem Namen antwortet ein anderer Rechner (umbenannt, veralteter DNS-Eintrag): sein Inventar gehört nicht hierher,
+        // und der Scan zählt nicht als erfolgreich.
         transport.ReportedName = "PC-99";
+        var outcome = await scans.ScanAsync(computer.Id);
+        Assert.Equal((false, ScanFailure.AddressTaken, "PC-99"), (outcome.Success, outcome.Failure!.Kind, outcome.Failure.AnsweringName));
+        var kept = (await computers.GetAsync(computer.Id))!;
+        // Festgehalten wird nur, wer geantwortet hat: das zeigt die Liste als Namensauffälligkeit.
+        Assert.Equal((scanned, "PC-99", "PC-99", false), (kept.LastScanUtc, kept.ReportedName, kept.LastScanFailureName, kept.IsOnline));
+        Assert.True(kept.NameMismatch);
+        // Ohne Namensprüfung bleibt es beim Alten: gespeichert, mit dem Hinweis, wer geantwortet hat.
+        await settings.SetVerifyTargetNameAsync(false);
         await scans.ScanAsync(computer.Id);
         // Abgebrochen: sagt nichts über den Rechner, also auch kein Eintrag.
         using (var cancel = new CancellationTokenSource())
@@ -275,11 +286,33 @@ public class ScanFailureTests
         }
 
         var history = await store.ScanHistoryAsync(computer.Id);
-        Assert.Equal([(true, "PC-99"), (true, null), (false, "PC-02")], history.Select(a => (a.Success, a.AnsweringName)));
-        var failed = history[2];
+        Assert.Equal([(true, "PC-99"), (false, "PC-99"), (true, null), (false, "PC-02")], history.Select(a => (a.Success, a.AnsweringName)));
+        var failed = history[3];
         Assert.Equal((ScanFailure.AddressTaken, "192.0.2.11", "Kerberos"), (failed.Failure!.Value, failed.Address, failed.Error));
+        Assert.Equal("Under the name pc-01 the computer PC-99 answered; its inventory was not stored.", history[1].Error);
         Assert.All(history, a => Assert.NotNull(a.Duration));
         Assert.Equal((await computers.GetAsync(computer.Id))!.LastScanUtc, history[0].FinishedUtc);
+    }
+
+    [Fact]
+    public async Task What_the_agent_delivers_is_stored_even_under_another_name()
+    {
+        using var db = new TestDb();
+        var computers = new ComputerService(db, new SimulatedHostProbe());
+        var settings = new SettingsService(db);
+        var transport = new Failing(null!) { ReportedName = "PC-NEU", Kind = TransportKind.Agent };
+        var jobs = new RemoteJobService([transport], computers, new CredentialService(db, new ReversingProtector()), settings);
+        var scans = new ScanService(jobs, new InventoryStore(db), computers: computers, settings: settings);
+        var computer = (await computers.ImportAsync("pc-01"))[0];
+        using (var ctx = db.CreateDbContext())
+        {
+            ctx.Computers.Single().Transport = TransportKind.Agent;
+            await ctx.SaveChangesAsync();
+        }
+
+        // Der Agent holt seine Jobs selbst ab: meldet er einen anderen Namen, wurde dieser Rechner umbenannt.
+        var outcome = await scans.ScanAsync(computer.Id);
+        Assert.Equal((true, "PC-NEU"), (outcome.Success, outcome.MismatchedName));
     }
 
     [Fact]
@@ -347,7 +380,7 @@ public class ScanFailureTests
     {
         public Exception? Error { get; set; } = error;
         public string ReportedName { get; set; } = "PC-01";
-        public TransportKind Kind => TransportKind.SmbService;
+        public TransportKind Kind { get; init; } = TransportKind.SmbService;
 
         public Task<JobResult> RunAsync(RemoteTarget target, JobManifest job, IReadOnlyList<JobFile> files, IProgress<ProgressEvent>? progress, CancellationToken ct)
         {

@@ -76,9 +76,10 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
             if (found is not { } host)
                 return Undelivered(job, L["The DNS does not know {0}, and at its last known address {1} the computer did not answer with its name.",
                     computer.Name, computer.FallbackAddress ?? ""], DeliveryFailure.NameNotInDns);
-            // Reine Scans dürfen überall laufen: sie zeigen ja gerade, welcher Rechner tatsächlich antwortet. Über eine alte
-            // IP-Adresse aber nicht: Dort könnte längst ein anderer Rechner stehen, dessen Inventar dann beim falschen Eintrag landete.
-            if (viaKnownIp || job.Steps.Any(s => s.Type != StepType.InventoryScan) && await settings.GetVerifyTargetNameAsync(ct))
+            // Reine Scans dürfen überall laufen: sie zeigen ja gerade, welcher Rechner tatsächlich antwortet (Checked unten). Über
+            // eine alte IP-Adresse aber nicht: Dort könnte längst ein anderer Rechner stehen.
+            var verifyName = await settings.GetVerifyTargetNameAsync(ct);
+            if (viaKnownIp || job.Steps.Any(s => s.Type != StepType.InventoryScan) && verifyName)
                 job.ExpectedComputerName = computer.ExpectedMachineName;
 
             var credential = credentialId is null ? await credentials.ResolveAsync(computerId, ct) : await credentials.GetAsync(credentialId, ct);
@@ -97,10 +98,24 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
             }
             // Der Agent holt seine Jobs unter dem Namen des Eintrags ab; alle anderen Wege verbinden sich zum Rechner und brauchen einen Namen, der überall aufgelöst wird.
             RemoteTarget Target(IRemoteTransport via) => new(via.Kind == TransportKind.Agent ? computer.Name : host, credential, accounts.Count > 0 ? accounts : null);
+            // Hat beim Scan ohne Agent ein anderer Rechner geantwortet (veralteter DNS-Eintrag, umbenannter Rechner), gehört sein
+            // Inventar nicht zu diesem Eintrag: das Ergebnis zählt dann wie ein Job, den der falsche Rechner abgewiesen hat. Der
+            // Agent holt seine Jobs selbst ab; was er liefert, kommt immer vom eigenen Rechner.
+            JobResult Checked(JobResult result, IRemoteTransport via)
+            {
+                if (verifyName && via.Kind != TransportKind.Agent && job.ExpectedComputerName is null
+                    && result.Inventory?.ComputerName is { } answered && MachineNames.Differs(computer.Name, answered))
+                {
+                    result.Success = false;
+                    result.Error = L["Under the name {0} the computer {1} answered; its inventory was not stored.", computer.Name, answered];
+                    result.DeliveryFailure = DeliveryFailure.WrongTarget;
+                }
+                return result;
+            }
             try
             {
                 var target = Target(transport);
-                return await transport.RunAsync(target, For(transport, job, target), files ?? [], progress, ct);
+                return Checked(await transport.RunAsync(target, For(transport, job, target), files ?? [], progress, ct), transport);
             }
             catch (RemoteException ex) when (ex.ResultMayFollow)
             {
@@ -118,7 +133,7 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
                 try
                 {
                     var target = Target(fallback);
-                    return await fallback.RunAsync(target, For(fallback, job, target), files ?? [], progress, ct);
+                    return Checked(await fallback.RunAsync(target, For(fallback, job, target), files ?? [], progress, ct), fallback);
                 }
                 catch (RemoteException second)
                 {

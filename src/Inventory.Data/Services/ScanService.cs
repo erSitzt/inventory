@@ -2,6 +2,7 @@ using Inventory.Contracts;
 
 using Inventory.Core;
 using Inventory.Core.Abstractions;
+using Inventory.Core.Model;
 using Microsoft.Extensions.Localization;
 
 namespace Inventory.Data.Services;
@@ -41,8 +42,12 @@ public sealed class ScanService(RemoteJobService jobs, InventoryStore store, ISt
         if (ct.IsCancellationRequested)
             return new ScanOutcome(computerId, false, error);
         var failure = await ClassifyAsync(computerId, result.DeliveryFailure, ct);
-        await store.SaveErrorAsync(computerId, error, failure, started, job.JobId, CancellationToken.None);
-        return new ScanOutcome(computerId, false, error, Failure: failure);
+        // Hat ein anderer Rechner den Scan ausgeführt (RemoteJobService), nennt sein Inventar ihn sicherer als die Prüfung danach.
+        var answered = result.DeliveryFailure == DeliveryFailure.WrongTarget ? result.Inventory?.ComputerName : null;
+        if (answered is not null && failure.Kind is ScanFailure.AddressTaken or ScanFailure.VpnAddressTaken)
+            failure = failure with { AnsweringName = answered };
+        await store.SaveErrorAsync(computerId, error, failure, started, job.JobId, answered, CancellationToken.None);
+        return new ScanOutcome(computerId, false, error, answered, failure);
     }
 
     /// <summary>

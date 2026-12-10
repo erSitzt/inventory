@@ -99,8 +99,13 @@ public class InventoryTests
         var outcomes = (await scans.ScanAsync(added.Select(c => c.Id))).OrderBy(o => o.ComputerId).ToList();
 
         Assert.Equal(["PC-07", null], outcomes.Select(o => o.MismatchedName));
+        // Das Inventar von PC-07 gehört nicht zum Alias: dort zählt der Scan als nicht möglich, die Adresse hat jetzt PC-07.
+        Assert.Equal([false, true], outcomes.Select(o => o.Success));
+        Assert.Equal((ScanFailure.AddressTaken, "PC-07"), (outcomes[0].Failure!.Kind, outcomes[0].Failure!.AnsweringName));
         var stored = await computers.ListAsync();
         Assert.Equal([true, false], stored.Select(c => c.NameMismatch));
+        Assert.Equal(new string?[] { null, "PC-07" }, stored.Select(c => c.LastScanUtc is null ? null : c.ReportedName));
+        Assert.False(stored[0].IsOnline);
         Assert.True(CollectionEvaluator.Matches(new CollectionRule { Field = RuleField.NameMismatch, Operator = RuleOperator.Equals, Value = "true" }, stored[0]));
     }
 
