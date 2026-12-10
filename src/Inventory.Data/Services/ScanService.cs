@@ -43,7 +43,7 @@ public sealed class ScanService(RemoteJobService jobs, InventoryStore store, ISt
             return new ScanOutcome(computerId, false, error);
         var failure = await ClassifyAsync(computerId, result.DeliveryFailure, ct);
         // Hat ein anderer Rechner den Scan ausgeführt (RemoteJobService), nennt sein Inventar ihn sicherer als die Prüfung danach.
-        var answered = result.DeliveryFailure == DeliveryFailure.WrongTarget ? result.Inventory?.ComputerName : null;
+        var answered = result.AnsweredBy;
         if (answered is not null && failure.Kind is ScanFailure.AddressTaken or ScanFailure.VpnAddressTaken)
             failure = failure with { AnsweringName = answered };
         await store.SaveErrorAsync(computerId, error, failure, started, job.JobId, answered, CancellationToken.None);

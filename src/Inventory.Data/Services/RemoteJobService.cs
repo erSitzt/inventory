@@ -106,7 +106,10 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
                 if (verifyName && via.Kind != TransportKind.Agent && job.ExpectedComputerName is null
                     && result.Inventory?.ComputerName is { } answered && MachineNames.Differs(computer.Name, answered))
                 {
+                    // Verworfen, nicht nur als gescheitert markiert: wer ein Inventar im Ergebnis findet, speichert es.
                     result.Success = false;
+                    result.Inventory = null;
+                    result.AnsweredBy = answered;
                     result.Error = L["Under the name {0} the computer {1} answered; its inventory was not stored.", computer.Name, answered];
                     result.DeliveryFailure = DeliveryFailure.WrongTarget;
                 }

@@ -106,6 +106,9 @@ public class InventoryTests
         Assert.Equal([true, false], stored.Select(c => c.NameMismatch));
         Assert.Equal(new string?[] { null, "PC-07" }, stored.Select(c => c.LastScanUtc is null ? null : c.ReportedName));
         Assert.False(stored[0].IsOnline);
+        // Das fremde Inventar ist aus dem Ergebnis verworfen, damit es auch sonst niemand speichert (Deployments).
+        var result = await jobs.RunAsync(added[0].Id, new JobManifest { Steps = [new JobStep { Type = StepType.InventoryScan }] });
+        Assert.Equal((false, null, "PC-07", DeliveryFailure.WrongTarget), (result.Success, result.Inventory, result.AnsweredBy, result.DeliveryFailure));
         Assert.True(CollectionEvaluator.Matches(new CollectionRule { Field = RuleField.NameMismatch, Operator = RuleOperator.Equals, Value = "true" }, stored[0]));
     }
 
