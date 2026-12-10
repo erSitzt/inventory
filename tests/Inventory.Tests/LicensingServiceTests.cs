@@ -58,6 +58,9 @@ public class LicensingServiceTests
         Assert.Contains(overview.Gaps, g => g.Args.Any(a => string.Equals(a as string, "vm-sql01", StringComparison.OrdinalIgnoreCase)));
         // Clients zählen nicht als Server.
         Assert.DoesNotContain(overview.WindowsServer.Hosts, h => h.Host.ComputerId == ids["pc-01"]);
+        // Die Linux-VM ohne Inventar meldet ihr Betriebssystem über die Integrationsdienste und braucht keine Windows-Server-Lizenz.
+        var linux = hyperV.SelectMany(h => h.Host.VirtualMachines).Single(v => v.Name == "LNX-PROXY01");
+        Assert.Equal(("Ubuntu 24.04", (bool?)false, false), (linux.Os, linux.WindowsServer, linux.Counts));
 
         // Mit Bestand: Differenz und Software Assurance.
         await service.SaveEntitlementAsync(new LicenseEntitlement { Product = MicrosoftRules.WindowsServerDatacenter, Quantity = 48, SoftwareAssuranceUntil = DateOnly.FromDateTime(DateTime.Today.AddYears(1)) });

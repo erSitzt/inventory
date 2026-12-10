@@ -106,9 +106,11 @@ monitors and printers.
 
 **Licensing data** (tab *Licensing*): processor sockets and physical cores per socket, Windows edition and licence
 channel (OEM, retail, MAK, KMS), server roles and features, SQL Server instances with edition and version, and for
-virtual machines the host they run on. A Hyper-V host lists its virtual machines; each one is matched to its
-inventoried guest by the BIOS UUID, otherwise by the host name the guest's integration services report, and the
-failover cluster is recorded. Everything is read-only; values that cannot be read are kept from the previous scan.
+virtual machines the host they run on. A Hyper-V host lists its virtual machines, and for running guests what their
+integration services report: host name, operating system and IPv4 addresses, with the prefix where the guest's network
+configuration has one; a VM that is off keeps its last report. Each VM is matched to its inventoried guest by the BIOS
+UUID (cloned VMs with the same UUID by the VM name or the host name the guest reports), otherwise by the Hyper-V host
+that the guest itself names through its integration services, and the failover cluster is recorded. Everything is read-only; values that cannot be read are kept from the previous scan.
 These fields are also available in dynamic collections and in the computer report.
 
 ### Security and configuration
@@ -247,15 +249,17 @@ ships with the server.
 Used and free addresses per subnet, for the moment a new server needs an IP. Administrators add the subnets
 (/20 to /30) with name, VLAN, gateway and excluded ranges such as the DHCP pool. Any network can be entered as CIDR;
 the dialog also suggests the networks the inventory already knows from the computers' network adapters, the network
-map, the device scan ranges and the virtual machines of a connected vCenter – so the VLANs of servers outside the
-domain show up as well, as long as VMware Tools report their addresses. XCP-ng and Xen Orchestra report guest
+map, the device scan ranges and the virtual machines of a connected vCenter and of the Hyper-V hosts – so the VLANs of
+servers outside the domain show up as well, as long as VMware Tools or the Hyper-V integration services report their
+addresses. XCP-ng and Xen Orchestra report guest
 addresses without a prefix: they mark the addresses as in use, but suggest no networks. Every
 subnet is checked regularly (every 12 hours by default, or with *Scan now*): ping, the server's ARP table, and the
 A and PTR records of the DNS zones stored in Active Directory, read over LDAP with the domain controller and
 credentials of the [Active Directory synchronization](#active-directory) – read-only. If the directory cannot be read,
 the server's resolver supplies the reverse names instead. Added to that is everything the inventory knows: all
 addresses of the computers' network adapters, the network devices, the interfaces of routers, and the addresses that
-virtual machines in vCenter and XCP-ng report through their guest tools – also for servers that are not inventoried.
+virtual machines in vCenter, XCP-ng and on Hyper-V hosts report through their guest tools – also for servers that are
+not inventoried.
 
 Each address gets one status, and the evidence behind it is listed next to it:
 
@@ -281,7 +285,8 @@ Scripts get the same through the API: `GET /api/subnets/<id>/free?count=3&contig
 ### Virtualization and vCenter
 
 The page *Virtualization* lists the physical hosts with their virtual machines, grouped by cluster: Hyper-V hosts from
-the inventory scan and ESXi hosts from a VMware **vCenter**. Under *Settings → Virtualization* any number of systems can be set up – several vCenters, pool masters or Xen
+the inventory scan (with guest operating system and IPv4 addresses from the integration services) and ESXi hosts from a
+VMware **vCenter**. Under *Settings → Virtualization* any number of systems can be set up – several vCenters, pool masters or Xen
 Orchestra instances, each with a short name such as vcenter1 – and the page groups the hosts by platform, system and
 cluster. For a vCenter, enter its address and a read-only account; the server reads hosts (sockets, physical cores, model, cluster) and virtual machines (BIOS UUID,
 vCPUs, power state, guest name, IPv4 addresses from VMware Tools) through the vSphere API on a schedule or on demand and never changes anything there. A
@@ -510,8 +515,9 @@ record – an estimate according to versioned rules (`rules/microsoft/*.json`), 
   [Virtualization](#virtualization-and-vcenter)) and physical Windows servers: physical cores with the minimums (8 per
   processor, 16 per server, 2-core packs), then *Standard* (all cores again for every two Windows Server VMs),
   *Datacenter* (unlimited VMs) and, with active Software Assurance or a subscription, *per VM* (at least 8 cores per
-  VM). The cheapest allowed variant is chosen, using your prices per pack or the list price from the rules file; the
-  others stay visible per host.
+  VM). A running VM counts as a Windows Server VM unless its operating system is known to be another one – from its own
+  inventory, otherwise from VMware Tools, the Xen guest agent or the Hyper-V integration services. The cheapest allowed
+  variant is chosen, using your prices per pack or the list price from the rules file; the others stay visible per host.
 - **Clusters**: core licences may move to another host only every 90 days, VMs at any time. Where the VMs of a cluster
   move (live migration, vMotion, DRS, HA), every host is licensed for all VMs of the cluster, or – with SA – every VM
   per VM, whose licence moves with it; the whole cluster is licensed one way, since mixed a moved VM would not be

@@ -1838,8 +1838,20 @@ namespace Inventory.Data.Migrations
                     b.Property<int>("ComputerId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("GuestAddresses")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("GuestAddressesUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("GuestComputerId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("GuestHostName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GuestOs")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Name")
                         .IsRequired()

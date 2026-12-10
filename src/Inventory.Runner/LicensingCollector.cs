@@ -58,7 +58,7 @@ namespace Inventory.Runner
             });
             Step(warnings, "Lizenz: Hyper-V", () =>
             {
-                if (Absent(() => info.VirtualMachines = ReadHyperVMachines()))
+                if (Absent(() => info.VirtualMachines = ReadHyperVMachines(warnings)))
                     info.HyperVHost = false;
                 else
                     info.HyperVHost = true;
@@ -152,7 +152,7 @@ namespace Inventory.Runner
         /// VMs eines Hyper-V-Hosts über root\virtualization\v2 (ab Server 2012). Der Host selbst steht ebenfalls in Msvm_ComputerSystem;
         /// VMs erkennt man an der GUID als Name, nicht an der übersetzten Beschriftung.
         /// </summary>
-        private static List<HostedVmItem> ReadHyperVMachines()
+        private static List<HostedVmItem> ReadHyperVMachines(List<string> warnings)
         {
             const string scope = @"root\virtualization\v2";
             var settings = Query(scope, "SELECT VirtualSystemIdentifier, BIOSGUID FROM Msvm_VirtualSystemSettingData WHERE VirtualSystemType = 'Microsoft:Hyper-V:System:Realized'")
@@ -172,19 +172,56 @@ namespace Inventory.Runner
                 if (settings.ContainsKey(vm) && !processors.ContainsKey(vm))
                     processors[vm] = (int)Number(o, "VirtualQuantity");
             }
+            // Was die Integrationsdienste der Gäste melden (Name, Betriebssystem, Adressen). Fehlt es, gilt die VM-Liste trotzdem.
+            var guests = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            Step(warnings, "Lizenz: Hyper-V-Integrationsdienste", () =>
+            {
+                foreach (var o in Query(scope, "SELECT SystemName, GuestIntrinsicExchangeItems FROM Msvm_KvpExchangeComponent"))
+                    if (Text(o, "SystemName") is { } vm)
+                        guests[vm] = HyperVGuestDetails.Items(o["GuestIntrinsicExchangeItems"] as string[]);
+            });
+            // Die Netzmasken stehen nur in der Netzwerkkonfiguration der Gäste. Sie ergänzen die Adressen nur, daher ohne Warnung.
+            var configured = new Dictionary<string, List<(string? Address, string? Subnet)>>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var o in Query(scope, "SELECT InstanceID, IPAddresses, Subnets FROM Msvm_GuestNetworkAdapterConfiguration"))
+                {
+                    if (HyperVGuestDetails.VmId(Text(o, "InstanceID")) is not { } vm)
+                        continue;
+                    var addresses = o["IPAddresses"] as string[] ?? new string[0];
+                    var subnets = o["Subnets"] as string[] ?? new string[0];
+                    if (!configured.TryGetValue(vm, out var list))
+                        configured[vm] = list = new List<(string? Address, string? Subnet)>();
+                    for (var i = 0; i < addresses.Length; i++)
+                        list.Add((addresses[i], i < subnets.Length ? subnets[i] : null));
+                }
+            }
+            catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+            {
+            }
+
             var result = new List<HostedVmItem>();
             foreach (var o in Query(scope, "SELECT Name, ElementName, EnabledState FROM Msvm_ComputerSystem"))
             {
                 var id = Text(o, "Name");
                 if (id == null || !Guid.TryParse(id, out _))
                     continue;
+                // 2 = eingeschaltet. Was eine ausgeschaltete VM noch führt, ist alt; der Server behält dann den letzten Stand.
+                var running = Number(o, "EnabledState") == 2;
+                var items = running && guests.TryGetValue(id, out var reported) ? reported : new Dictionary<string, string>();
+                var addresses = running
+                    ? HyperVGuestDetails.Addresses(items.TryGetValue("NetworkAddressIPv4", out var kvp) ? kvp : null,
+                        configured.TryGetValue(id, out var list) ? list : new List<(string? Address, string? Subnet)>())
+                    : new List<string>();
                 result.Add(new HostedVmItem
                 {
                     Name = Text(o, "ElementName") ?? id,
                     BiosUuid = settings.TryGetValue(id, out var bios) ? bios : null,
                     VirtualCpus = processors.TryGetValue(id, out var cpus) ? cpus : (int?)null,
-                    // 2 = eingeschaltet
-                    Running = Number(o, "EnabledState") == 2,
+                    Running = running,
+                    GuestHostName = HyperVGuestDetails.HostName(items),
+                    GuestOs = HyperVGuestDetails.OperatingSystem(items),
+                    GuestAddresses = addresses.Count > 0 ? addresses : null,
                 });
             }
             return result;

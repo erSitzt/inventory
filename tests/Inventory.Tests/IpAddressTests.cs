@@ -290,6 +290,31 @@ public class IpAddressTests
     }
 
     [Fact]
+    public async Task Hyper_v_guests_mark_their_addresses_with_their_host()
+    {
+        using var db = new TestDb();
+        var service = Service(db, new FakeProbe(), new FakeZones(new DnsZoneData([], [], 0)));
+        await AddComputerAsync(db, "hv-01", "10.0.1.5", Now.AddHours(-1));
+        await using (var context = db.CreateDbContext())
+        {
+            var host = context.Computers.Single().Id;
+            context.HostedVirtualMachines.AddRange(
+                // Linux ohne Inventar: die Adresse kennt nur der Hyper-V-Host aus seinem Scan.
+                new HostedVirtualMachine { ComputerId = host, Name = "lnx-proxy01", Running = true, GuestAddresses = "10.50.34.20/24", GuestAddressesUtc = Now.AddHours(-3) },
+                // Seit zwei Monaten aus: nur noch eine Spur.
+                new HostedVirtualMachine { ComputerId = host, Name = "lnx-old", GuestAddresses = "10.50.34.21/24", GuestAddressesUtc = Now.AddDays(-60) });
+            await context.SaveChangesAsync();
+        }
+
+        Assert.Contains(("10.50.34.0/24", "Virtual machines in hv-01", 2), (await service.SuggestSubnetsAsync()).Select(s => (s.Cidr, s.Source, s.Hosts)));
+        var subnet = await service.SaveSubnetAsync(null, "Linux", "10.50.34.0/27", null, null, null, null, false, 12);
+        var view = (await service.GetViewAsync(subnet.Id))!;
+        var proxy = view.Addresses.Single(a => a.Address == "10.50.34.20");
+        Assert.Equal((IpAddressStatus.InUse, IpEvidenceKind.VirtualMachine, "lnx-proxy01 (hv-01)"), (proxy.Status, Assert.Single(proxy.Evidence).Kind, proxy.Evidence[0].Text));
+        Assert.Equal(IpAddressStatus.Stale, view.Addresses.Single(a => a.Address == "10.50.34.21").Status);
+    }
+
+    [Fact]
     public async Task Virtual_machines_mark_their_addresses_and_suggest_networks_no_computer_knows()
     {
         using var db = new TestDb();

@@ -17,7 +17,7 @@ public enum VirtualHostSource
 }
 
 /// <param name="GuestComputerId">Der inventarisierte Rechner dieser VM; null = nicht inventarisiert.</param>
-/// <param name="Addresses">IPv4-Adressen laut Gastwerkzeugen (vCenter, XCP-ng), zuletzt gemeldet; leer bei Hyper-V.</param>
+/// <param name="Addresses">IPv4-Adressen laut Gastwerkzeugen (VMware Tools, Xen-Gastagent, Hyper-V-Integrationsdienste), zuletzt gemeldet.</param>
 public sealed record VirtualMachineView(string Name, int? VirtualCpus, bool? Running, string? GuestOs, int? GuestComputerId, string? GuestName,
     IReadOnlyList<string>? Addresses = null);
 
@@ -69,7 +69,8 @@ public sealed class VirtualizationService(IDbContextFactory<InventoryDbContext> 
         foreach (var host in hosts)
         {
             var vms = host.VirtualMachines.OrderBy(v => v.Name)
-                .Select(v => new VirtualMachineView(v.Name, v.VirtualCpus, v.Running, null, v.GuestComputerId, Name(v.GuestComputerId))).ToList();
+                .Select(v => new VirtualMachineView(v.Name, v.VirtualCpus, v.Running, v.GuestOs, v.GuestComputerId, Name(v.GuestComputerId),
+                    [.. Inventory.Core.Abstractions.GuestAddressList.Parse(v.GuestAddresses).Select(a => a.Address)])).ToList();
             // Gäste, die der Host nicht selbst meldet (z. B. ohne Rechte auf die Hyper-V-Verwaltung).
             vms.AddRange(guests.Where(g => g.HostComputerId == host.Id && host.VirtualMachines.All(v => v.GuestComputerId != g.Id))
                 .Select(g => new VirtualMachineView(g.Name, g.CpuCores, null, g.OsName, g.Id, g.Name)));

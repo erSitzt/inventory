@@ -56,7 +56,7 @@ public static class VirtualHosts
             // Dieselbe UUID bei einem anderen Rechner: eine geklonte VM. Dann sagt die UUID allein nicht, welche VM welcher Rechner ist.
             var shared = await db.Computers.AnyAsync(c => c.Id != guest.Id && c.BiosUuid != null && candidates.Contains(c.BiosUuid), ct);
             var machines = await db.HostedVirtualMachines.Where(v => v.BiosUuid != null && candidates.Contains(v.BiosUuid) && v.ComputerId != guest.Id).ToListAsync(ct);
-            machine = Pick(machines, v => SameName(v.Name, guest), v => v.Name, v => v.Running, shared);
+            machine = Pick(machines, v => SameName(v.Name, guest) || v.GuestHostName is { } reported && SameName(reported, guest), v => v.Name, v => v.Running, shared);
             if (machine is not null)
                 (source, hostComputer) = (HostSources.BiosUuid, machine.ComputerId);
             else if ((vm = Pick(await db.HypervisorVms.Where(v => v.BiosUuid != null && candidates.Contains(v.BiosUuid)).ToListAsync(ct),
@@ -91,7 +91,8 @@ public static class VirtualHosts
     }
 
     /// <summary>
-    /// Unter den VMs mit der UUID eines Rechners die richtige. Die mit seinem Namen geht vor. Sonst gilt die UUID allein nur,
+    /// Unter den VMs mit der UUID eines Rechners die richtige. Die mit seinem Namen geht vor (bei Hyper-V auch der Name, den die
+    /// Integrationsdienste des Gasts melden). Sonst gilt die UUID allein nur,
     /// wenn alle Treffer Kopien derselben VM sind (gleicher Name, z. B. nach einer Migration auf einen anderen Host; dann die
     /// laufende) und kein anderer Rechner dieselbe UUID trägt. Bei geklonten VMs mit kopierter BIOS-UUID wäre die Zuordnung
     /// sonst Zufall, und zwei Gäste stünden über Kreuz.
@@ -192,7 +193,7 @@ public static class VirtualHosts
 
     /// <summary>
     /// Der inventarisierte Gast einer Hyper-V-VM über die UUID. Tragen mehrere Rechner sie oder mehrere unterschiedlich
-    /// benannte VMs (geklont), entscheidet der Name.
+    /// benannte VMs (geklont), entscheidet der Name der VM oder der, den ihre Integrationsdienste melden.
     /// </summary>
     private static async Task<Computer?> FindByUuidAsync(InventoryDbContext db, HostedVirtualMachine machine, int hostId, CancellationToken ct)
     {
@@ -200,7 +201,7 @@ public static class VirtualHosts
             return null;
         var candidates = new[] { normalized, BiosUuids.Swapped(normalized) };
         var computers = await db.Computers.Where(c => c.Id != hostId && c.BiosUuid != null && candidates.Contains(c.BiosUuid)).ToListAsync(ct);
-        if (computers.FirstOrDefault(c => SameName(machine.Name, c)) is { } named)
+        if (computers.FirstOrDefault(c => SameName(machine.Name, c) || machine.GuestHostName is { } reported && SameName(reported, c)) is { } named)
             return named;
         if (computers.Count != 1)
             return null;

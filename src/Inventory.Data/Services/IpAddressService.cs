@@ -311,20 +311,31 @@ public sealed class IpAddressService(IDbContextFactory<InventoryDbContext> dbFac
         return [.. computers.Concat(devices).Concat(interfaces).Select(h => h.Address).Concat(vms.Select(v => v.Address)).Distinct()];
     }
 
-    /// <param name="Manager">Name der Virtualisierungsverwaltung, z. B. vcenter2.</param>
+    /// <param name="Manager">Name der Virtualisierungsverwaltung, z. B. vcenter2, bei Hyper-V der Host.</param>
     /// <param name="Prefix">Präfix laut Gastwerkzeugen; null, wenn die Quelle ihn nicht meldet (XCP-ng).</param>
     /// <param name="SeenUtc">Wann die Gastwerkzeuge die Adresse zuletzt gemeldet haben.</param>
     /// <param name="ComputerId">Der inventarisierte Rechner der VM, falls zugeordnet.</param>
     private sealed record KnownVm(string Name, string Manager, string Address, int? Prefix, DateTime? SeenUtc, int? ComputerId);
 
-    /// <summary>Adressen, die VMs aus vCenter und XCP-ng über ihre Gastwerkzeuge melden.</summary>
+    /// <summary>
+    /// Adressen, die VMs über ihre Gastwerkzeuge melden: aus vCenter und XCP-ng, und von Hyper-V-Hosts beim Scan. Bei Hyper-V steht
+    /// statt der Verwaltung der Host.
+    /// </summary>
     private static async Task<List<KnownVm>> VirtualMachinesAsync(InventoryDbContext db, CancellationToken ct)
     {
         var managers = await db.HypervisorManagers.AsNoTracking().ToDictionaryAsync(m => m.Id, m => m.Name, ct);
         var vms = await db.HypervisorVms.AsNoTracking().Where(v => v.GuestAddresses != null)
             .Select(v => new { v.Name, v.ManagerId, v.GuestAddresses, v.GuestAddressesUtc, v.GuestComputerId }).ToListAsync(ct);
-        return [.. vms.SelectMany(v => GuestAddressList.Parse(v.GuestAddresses)
-            .Select(a => new KnownVm(v.Name, managers.GetValueOrDefault(v.ManagerId) ?? "", a.Address, a.Prefix, v.GuestAddressesUtc, v.GuestComputerId)))];
+        var hyperV = await db.HostedVirtualMachines.AsNoTracking().Where(v => v.GuestAddresses != null)
+            .Join(db.Computers, v => v.ComputerId, c => c.Id, (v, c) => new { v.Name, Host = c.Name, v.GuestAddresses, v.GuestAddressesUtc, v.GuestComputerId })
+            .ToListAsync(ct);
+        return
+        [
+            .. vms.SelectMany(v => GuestAddressList.Parse(v.GuestAddresses)
+                .Select(a => new KnownVm(v.Name, managers.GetValueOrDefault(v.ManagerId) ?? "", a.Address, a.Prefix, v.GuestAddressesUtc, v.GuestComputerId))),
+            .. hyperV.SelectMany(v => GuestAddressList.Parse(v.GuestAddresses)
+                .Select(a => new KnownVm(v.Name, v.Host, a.Address, a.Prefix, v.GuestAddressesUtc, v.GuestComputerId))),
+        ];
     }
 
     private static string[] Split(string? text) => (text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

@@ -35,6 +35,17 @@ public class HostedVirtualMachine
     public string? BiosUuid { get; set; }
     public int? VirtualCpus { get; set; }
     public bool Running { get; set; }
+    /// <summary>Rechnername laut Integrationsdiensten des Gasts, meist voll qualifiziert.</summary>
+    public string? GuestHostName { get; set; }
+    /// <summary>Betriebssystem laut Integrationsdiensten des Gasts, z. B. "Windows Server 2022 Datacenter" oder "Ubuntu 24.04".</summary>
+    public string? GuestOs { get; set; }
+    /// <summary>
+    /// IPv4-Adressen laut Integrationsdiensten in der Form von <see cref="HypervisorVm.GuestAddresses"/>. Wie dort bleiben sie stehen,
+    /// wenn die VM aus ist oder der Gast nichts meldet.
+    /// </summary>
+    public string? GuestAddresses { get; set; }
+    /// <summary>Wann der Gast <see cref="GuestAddresses"/> zuletzt gemeldet hat (Scan des Hosts).</summary>
+    public DateTime? GuestAddressesUtc { get; set; }
     /// <summary>Der inventarisierte Rechner, der diese VM ist; null = nicht inventarisiert oder nicht zugeordnet.</summary>
     public int? GuestComputerId { get; set; }
 }

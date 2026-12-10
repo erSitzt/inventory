@@ -1,5 +1,6 @@
 using Inventory.Contracts;
 using Inventory.Core;
+using Inventory.Core.Abstractions;
 using Inventory.Core.Model;
 using Microsoft.EntityFrameworkCore;
 
@@ -345,13 +346,37 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
         }
         // Die VM-Liste wird ersetzt, wenn sie gelesen wurde, und geleert, wenn der Rechner sicher kein Host (mehr) ist.
         // Ließ sie sich nur nicht lesen, bleibt der bisherige Stand.
+        List<HostedVirtualMachine> previous = [];
         if (licensing.VirtualMachines is not null || licensing.HyperVHost == false)
+        {
+            previous = await db.HostedVirtualMachines.AsNoTracking().Where(x => x.ComputerId == computerId).ToListAsync(ct);
             await db.HostedVirtualMachines.Where(x => x.ComputerId == computerId).ExecuteDeleteAsync(ct);
+        }
         if (licensing.VirtualMachines is { } machines)
-            db.HostedVirtualMachines.AddRange(machines.Select(v => new HostedVirtualMachine
-            {
-                ComputerId = computerId, Name = v.Name, BiosUuid = BiosUuids.Normalize(v.BiosUuid), VirtualCpus = v.VirtualCpus, Running = v.Running,
-            }));
+            db.HostedVirtualMachines.AddRange(machines.Select(v => HostedMachine(computerId, v, previous, now)));
+    }
+
+    /// <summary>
+    /// Eine VM aus dem Scan ihres Hosts. Ausgeschaltet oder ohne Integrationsdienste meldet der Gast nichts; dann bleibt, was er
+    /// zuletzt gemeldet hat, die Adressen mit dem Zeitpunkt von damals. Die frühere VM ist die mit derselben UUID (bei Klonen mit
+    /// demselben Namen), sonst die gleichen Namens, wenn eine der beiden keine UUID hat.
+    /// </summary>
+    private static HostedVirtualMachine HostedMachine(int computerId, HostedVmItem vm, List<HostedVirtualMachine> previous, DateTime now)
+    {
+        var uuid = BiosUuids.Normalize(vm.BiosUuid);
+        bool SameName(HostedVirtualMachine p) => string.Equals(p.Name, vm.Name, StringComparison.OrdinalIgnoreCase);
+        var before = previous.FirstOrDefault(p => p.BiosUuid == uuid && SameName(p))
+                     ?? (uuid is null ? null : previous.FirstOrDefault(p => p.BiosUuid == uuid))
+                     ?? previous.FirstOrDefault(p => (p.BiosUuid is null || uuid is null) && SameName(p));
+        var addresses = GuestAddressList.From(GuestAddressList.Parse(string.Join(",", vm.GuestAddresses ?? [])).Select(a => ((string?)a.Address, a.Prefix)));
+        return new HostedVirtualMachine
+        {
+            ComputerId = computerId, Name = vm.Name, BiosUuid = uuid, VirtualCpus = vm.VirtualCpus, Running = vm.Running,
+            GuestHostName = string.IsNullOrWhiteSpace(vm.GuestHostName) ? before?.GuestHostName : vm.GuestHostName.Trim(),
+            GuestOs = string.IsNullOrWhiteSpace(vm.GuestOs) ? before?.GuestOs : vm.GuestOs.Trim(),
+            GuestAddresses = addresses.Count > 0 ? string.Join(", ", addresses) : before?.GuestAddresses,
+            GuestAddressesUtc = addresses.Count > 0 ? now : before?.GuestAddressesUtc,
+        };
     }
 
     /// <summary>Über diesen Zeitraum wird beobachtet, wer ein Gerät nutzt.</summary>

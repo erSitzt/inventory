@@ -370,6 +370,9 @@ internal static class SimulatedInventory
     private static readonly string[] ServerVms = ["SRV-DC01", "SRV-FILE01", "SRV-SQL01", "SRV-SQL02", "SRV-APP01", "SRV-APP02", "SRV-RDS01"];
     private static readonly string[] HyperVHosts = ["HV-01", "HV-02"];
 
+    /// <summary>Linux-VM ohne Inventar: Betriebssystem und Adresse kennt nur ihr Hyper-V-Host über die Integrationsdienste.</summary>
+    private const string LinuxVm = "LNX-PROXY01";
+
     private static string HostOf(string vm) => HyperVHosts[StableHash(vm) % (uint)HyperVHosts.Length];
 
     /// <summary>
@@ -408,10 +411,19 @@ internal static class SimulatedInventory
                 OsSku = 8, OsProductType = 3, OsEdition = "ServerDatacenter", LicenseChannel = LicenseChannels.VolumeMak,
                 ServerFeatures = [new ServerFeatureItem { Id = 20, Name = "Hyper-V" }, new ServerFeatureItem { Id = 33, Name = "Failover Clustering" }],
                 SqlInstances = [], ClusterName = "HVCLUSTER01", HyperVHost = true,
-                VirtualMachines = ServerVms.Where(vm => HostOf(vm) == name).Select(vm => new HostedVmItem
-                {
-                    Name = vm, BiosUuid = "{" + Uuid(vm) + "}", VirtualCpus = vm.StartsWith("SRV-SQL", StringComparison.Ordinal) ? 8 : 4, Running = true,
-                }).ToList(),
+                VirtualMachines =
+                [
+                    .. ServerVms.Where(vm => HostOf(vm) == name).Select(vm => new HostedVmItem
+                    {
+                        Name = vm, BiosUuid = "{" + Uuid(vm) + "}", VirtualCpus = vm.StartsWith("SRV-SQL", StringComparison.Ordinal) ? 8 : 4, Running = true,
+                        GuestHostName = vm.ToLowerInvariant() + ".corp.example", GuestOs = "Windows Server 2022 Standard",
+                    }),
+                    .. new[] { LinuxVm }.Where(vm => HostOf(vm) == name).Select(vm => new HostedVmItem
+                    {
+                        Name = vm, BiosUuid = "{" + Uuid(vm) + "}", VirtualCpus = 2, Running = true,
+                        GuestHostName = vm.ToLowerInvariant(), GuestOs = "Ubuntu 24.04", GuestAddresses = ["10.0.50.20/24"],
+                    }),
+                ],
             };
         }
         if (ServerVms.Contains(name))
