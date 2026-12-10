@@ -522,15 +522,20 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
         return await db.InventoryChanges.Where(c => c.TimeUtc < limit).ExecuteDeleteAsync(ct);
     }
 
-    /// <summary>Hält einen gescheiterten Scan fest: die Meldung und, soweit bekannt, die Ursache.</summary>
-    public async Task SaveErrorAsync(int computerId, string error, ScanFailureInfo? failure = null, CancellationToken ct = default)
+    /// <summary>
+    /// Hält einen gescheiterten Scan fest: die Meldung und, soweit bekannt, die Ursache. Mit <paramref name="startedUtc"/>
+    /// nur, wenn seit dem Start kein anderer Scan des Rechners ein Ergebnis gespeichert hat: ein langsamer Fehlschlag
+    /// überschreibt so keinen späteren Erfolg.
+    /// </summary>
+    public async Task SaveErrorAsync(int computerId, string error, ScanFailureInfo? failure = null, DateTime? startedUtc = null, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         DateTime? now = DateTime.UtcNow;
         var kind = failure?.Kind;
         var address = failure?.Address;
         var name = failure?.AnsweringName;
-        await db.Computers.Where(c => c.Id == computerId).ExecuteUpdateAsync(s => s
+        await db.Computers.Where(c => c.Id == computerId && (startedUtc == null || c.LastScanAttemptUtc == null || c.LastScanAttemptUtc < startedUtc))
+            .ExecuteUpdateAsync(s => s
             .SetProperty(c => c.LastScanError, error)
             .SetProperty(c => c.LastScanFailure, kind)
             .SetProperty(c => c.LastScanFailureAddress, address)

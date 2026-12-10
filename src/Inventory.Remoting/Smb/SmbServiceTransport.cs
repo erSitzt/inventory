@@ -55,8 +55,9 @@ public sealed partial class SmbServiceTransport(RunnerPackage runner, IStringLoc
         var (user, domain) = SplitUsername(target.Credential, target.Host);
         // NEW_CREDENTIALS: lokal bleibt die Identität des Servers, nur Netzwerkzugriffe (SMB, RPC) nutzen das angegebene Konto.
         // Die Anmeldung wird dabei erst beim ersten Zugriff auf den Zielrechner geprüft.
-        if (!LogonUserW(user, domain, target.Credential.Password, LOGON32_LOGON_NEW_CREDENTIALS, LOGON32_PROVIDER_WINNT50, out var token))
-            throw new RemoteException(L["Logon as {0} not possible: {1}", target.Credential.UserName, L[Describe(Marshal.GetLastWin32Error())]]);
+        if (!LogonUserW(user, domain, target.Credential.Password, LOGON32_LOGON_NEW_CREDENTIALS, LOGON32_PROVIDER_WINNT50, out var token)
+            && Marshal.GetLastWin32Error() is var logonError)
+            throw new RemoteException(L["Logon as {0} not possible: {1}", target.Credential.UserName, L[Describe(logonError)]], failure: Failure(logonError));
         using (token)
             return WindowsIdentity.RunImpersonated(token, action);
     }

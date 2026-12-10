@@ -23,6 +23,7 @@ public sealed class ScanService(RemoteJobService jobs, InventoryStore store, ISt
     public async Task<ScanOutcome> ScanAsync(int computerId, CancellationToken ct = default)
     {
         var job = new JobManifest { Steps = [new JobStep { Name = "Inventar-Scan", Type = StepType.InventoryScan, TimeoutSeconds = 300 }] };
+        var started = DateTime.UtcNow;
         var result = await jobs.RunAsync(computerId, job, null, ct);
 
         if (result is { Success: true, Inventory: not null })
@@ -40,7 +41,7 @@ public sealed class ScanService(RemoteJobService jobs, InventoryStore store, ISt
         if (ct.IsCancellationRequested)
             return new ScanOutcome(computerId, false, error);
         var failure = await ClassifyAsync(computerId, result.DeliveryFailure, ct);
-        await store.SaveErrorAsync(computerId, error, failure, CancellationToken.None);
+        await store.SaveErrorAsync(computerId, error, failure, started, CancellationToken.None);
         return new ScanOutcome(computerId, false, error, Failure: failure);
     }
 

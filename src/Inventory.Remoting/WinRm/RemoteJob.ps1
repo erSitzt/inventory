@@ -2,6 +2,7 @@
 # Eingabe (stdin): Base64 eines UTF-8-JSON mit host, user, password, jobId, runnerHash, runnerFiles[], selfContainedHash,
 # selfContainedFiles[] (leer, wenn der Server keine eigenständige Variante hat), files[{local,relative}], manifest.
 # Ausgabe (stdout), eine Meldung je Zeile:  P:<Fortschritt als JSON>   R:<result.json als Base64>   E:<Fehlertext>
+#   F:<Fehlercode der Remoting-Verbindung> vor E:, wenn die Verbindung selbst scheiterte (der Server ordnet ihn ein)
 # Das Skript braucht .NET-Typen. Erzwingt eine Richtlinie (AppLocker/WDAC) den eingeschränkten Sprachmodus,
 # lieber gleich mit einem eindeutigen Code abbrechen; der Server übersetzt ihn in eine verständliche Meldung.
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { 'E:CONSTRAINED_LOCAL'; exit 1 }
@@ -104,6 +105,9 @@ try {
     }
 }
 catch {
+    $transport = $_.Exception
+    while ($transport -and -not ($transport -is [System.Management.Automation.Remoting.PSRemotingTransportException])) { $transport = $transport.InnerException }
+    if ($transport) { 'F:' + $transport.ErrorCode }
     'E:' + ($_.Exception.Message -replace '\s+', ' ')
 }
 finally {

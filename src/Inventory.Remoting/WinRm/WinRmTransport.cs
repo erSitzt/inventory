@@ -77,6 +77,7 @@ public sealed class WinRmTransport(RunnerPackage runner, IStringLocalizer<Shared
 
         JobResult? result = null;
         string? error = null;
+        int? failureCode = null;
         while (await process.StandardOutput.ReadLineAsync(CancellationToken.None) is { } line)
         {
             switch (Parse(line))
@@ -90,6 +91,9 @@ public sealed class WinRmTransport(RunnerPackage runner, IStringLocalizer<Shared
                 case (MessageKind.Error, var message):
                     error = message;
                     break;
+                case (MessageKind.Failure, var number) when int.TryParse(number, out var code):
+                    failureCode = code;
+                    break;
             }
         }
         await process.WaitForExitAsync(CancellationToken.None);
@@ -99,7 +103,30 @@ public sealed class WinRmTransport(RunnerPackage runner, IStringLocalizer<Shared
             return result;
         var details = Explain(error, L) ?? ErrorText(await stderr);
         throw new RemoteException(L["WinRM access to {0} failed: {1}", target.Host, details.Length > 0 ? details : L["PowerShell exited with code {0}", process.ExitCode].Value],
-            noFallback: error?.Contains(NetFramework.MissingMarker, StringComparison.Ordinal) == true);
+            noFallback: error?.Contains(NetFramework.MissingMarker, StringComparison.Ordinal) == true, failure: Failure(failureCode, error));
+    }
+
+    private const int ClientCannotConnect = unchecked((int)0x80338012);
+    private const int CannotCompleteOperation = unchecked((int)0x80338126);
+
+    /// <summary>
+    /// Was die Verbindung scheitern ließ: der Fehlercode der Remoting-Verbindung, für Kerberos der Code im Text (der steht
+    /// dort in jeder Sprache hexadezimal). Ohne Code, wenn die Sitzung stand und erst der Job scheiterte: <see cref="DeliveryFailure.Other"/>.
+    /// </summary>
+    internal static DeliveryFailure Failure(int? code, string? error)
+    {
+        if (error?.Contains("0x80090322", StringComparison.OrdinalIgnoreCase) == true)
+            return DeliveryFailure.WrongTarget;
+        if (error?.Contains("0x8009030c", StringComparison.OrdinalIgnoreCase) == true)
+            return DeliveryFailure.AccessDenied;
+        return code switch
+        {
+            null => DeliveryFailure.Other,
+            ClientCannotConnect or CannotCompleteOperation => DeliveryFailure.Unreachable,
+            > 0 and <= 0xFFFF => Smb.NativeMethods.Failure(code.Value),
+            _ when (code.Value & 0xFFFF0000) == 0x80070000 => Smb.NativeMethods.Failure(code.Value & 0xFFFF),
+            _ => DeliveryFailure.Other,
+        };
     }
 
     internal static string? Explain(string? error, IStringLocalizer<SharedResource>? localizer = null)
@@ -126,7 +153,7 @@ public sealed class WinRmTransport(RunnerPackage runner, IStringLocalizer<Shared
         return System.Net.WebUtility.HtmlDecode(text.Replace("_x000D__x000A_", " ")).Trim();
     }
 
-    internal enum MessageKind { Other, Progress, Result, Error }
+    internal enum MessageKind { Other, Progress, Result, Error, Failure }
 
     /// <summary>Zerlegt eine Ausgabezeile des Skripts in Art und Inhalt.</summary>
     internal static (MessageKind Kind, string Payload) Parse(string line) => line switch
@@ -134,6 +161,7 @@ public sealed class WinRmTransport(RunnerPackage runner, IStringLocalizer<Shared
         ['P', ':', .. var rest] => (MessageKind.Progress, rest),
         ['R', ':', .. var rest] => (MessageKind.Result, rest),
         ['E', ':', .. var rest] => (MessageKind.Error, rest),
+        ['F', ':', .. var rest] => (MessageKind.Failure, rest),
         _ => (MessageKind.Other, line),
     };
 }

@@ -144,6 +144,41 @@ public class ScanFailureTests
     public void Win32_errors_map_to_a_delivery_failure(int error, DeliveryFailure expected) =>
         Assert.Equal(expected, NativeMethods.Failure(error));
 
+    [Theory]
+    [InlineData(5, null, DeliveryFailure.AccessDenied)]
+    [InlineData(unchecked((int)0x80070005), null, DeliveryFailure.AccessDenied)]
+    [InlineData(unchecked((int)0x80338012), null, DeliveryFailure.Unreachable)]
+    [InlineData(unchecked((int)0x80338126), null, DeliveryFailure.Unreachable)]
+    [InlineData(unchecked((int)0x800706BA), null, DeliveryFailure.Blocked)]
+    [InlineData(unchecked((int)0x8033809D), "Fehlercode 0x80090322 bei der Kerberos-Authentifizierung", DeliveryFailure.WrongTarget)]
+    [InlineData(unchecked((int)0x8033809D), "error with errorcode 0x8009030C occurred while using Kerberos authentication", DeliveryFailure.AccessDenied)]
+    [InlineData(unchecked((int)0x8033809D), "something else", DeliveryFailure.Other)]
+    [InlineData(null, "The runner exited without a result", DeliveryFailure.Other)]
+    public void WinRm_connection_errors_map_to_a_delivery_failure(int? code, string? error, DeliveryFailure expected)
+    {
+        Assert.Equal(expected, Inventory.Remoting.WinRm.WinRmTransport.Failure(code, error));
+        Assert.Equal((Inventory.Remoting.WinRm.WinRmTransport.MessageKind.Failure, "5"), Inventory.Remoting.WinRm.WinRmTransport.Parse("F:5"));
+    }
+
+    [Fact]
+    public async Task A_slow_failure_does_not_overwrite_a_later_success()
+    {
+        using var db = new TestDb();
+        var computers = new ComputerService(db, new SimulatedHostProbe());
+        var store = new InventoryStore(db);
+        var computer = (await computers.ImportAsync("pc-01"))[0];
+        var started = DateTime.UtcNow;
+
+        // Ein zweiter Scan, später gestartet, war schon erfolgreich, bevor der erste mit seinem Fehler fertig wurde.
+        await store.SaveAsync(computer.Id, new InventoryData { ComputerName = "PC-01" });
+        await store.SaveErrorAsync(computer.Id, "late", new ScanFailureInfo(ScanFailure.Offline), started.AddMinutes(-1));
+        Assert.Null((await computers.GetAsync(computer.Id))!.LastScanError);
+
+        // Ein danach gestarteter Scan hält seinen Fehler fest.
+        await store.SaveErrorAsync(computer.Id, "now", new ScanFailureInfo(ScanFailure.Offline), DateTime.UtcNow.AddSeconds(1));
+        Assert.Equal("now", (await computers.GetAsync(computer.Id))!.LastScanError);
+    }
+
     [Fact]
     public async Task A_scan_that_meets_another_computer_at_the_dns_address_says_so_and_a_later_success_clears_it()
     {

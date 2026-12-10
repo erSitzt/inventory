@@ -836,7 +836,7 @@
         _vpnError = null;
         var text = ranges.ToString();
         _vpnRanges = text;
-        if (text == _savedVpnRanges)
+        if (text == _savedVpnRanges || !await Access.DemandAdminAsync())
             return;
         await SettingsService.SetVpnRangesAsync(ranges);
         _savedVpnRanges = text;
