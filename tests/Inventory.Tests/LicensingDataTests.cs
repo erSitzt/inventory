@@ -3,6 +3,7 @@ using Inventory.Core;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
 using Inventory.Remoting;
+using Inventory.Runner;
 using Microsoft.EntityFrameworkCore;
 
 namespace Inventory.Tests;
@@ -265,13 +266,95 @@ public class LicensingDataTests
         Assert.False(CollectionEvaluator.Matches(new CollectionRule { Field = RuleField.IsVirtual, Operator = RuleOperator.Equals, Value = "false" }, unknown));
     }
 
+    private static string KvpItem(string name, string data) =>
+        "<INSTANCE CLASSNAME=\"Msvm_KvpExchangeDataItem\"><PROPERTY NAME=\"Caption\" PROPAGATED=\"true\" TYPE=\"string\"></PROPERTY>"
+        + $"<PROPERTY NAME=\"Data\" TYPE=\"string\"><VALUE>{System.Security.SecurityElement.Escape(data)}</VALUE></PROPERTY>"
+        + $"<PROPERTY NAME=\"Name\" TYPE=\"string\"><VALUE>{name}</VALUE></PROPERTY><PROPERTY NAME=\"Source\" TYPE=\"uint16\"><VALUE>2</VALUE></PROPERTY></INSTANCE>";
+
+    [Fact]
+    public void Hyper_v_integration_services_report_name_operating_system_and_addresses()
+    {
+        var windows = HyperVGuestDetails.Items([
+            KvpItem("FullyQualifiedDomainName", "srv-app01.corp.example"), KvpItem("OSName", "Windows Server 2022 Datacenter"),
+            KvpItem("OSMajorVersion", "10"), KvpItem("NetworkAddressIPv4", "10.0.1.7;10.0.2.7"), KvpItem("NetworkAddressIPv6", "fe80::1"),
+            "<INSTANCE", KvpItem("RDPAddressIPv4", "")]);
+        Assert.Equal(("srv-app01.corp.example", "Windows Server 2022 Datacenter"), (HyperVGuestDetails.HostName(windows), HyperVGuestDetails.OperatingSystem(windows)));
+        Assert.False(windows.ContainsKey("RDPAddressIPv4"));
+        // Die Netzwerkkonfiguration nennt die Maske; was nur der KVP-Eintrag kennt, steht ohne Präfix da. IPv6 zählt nicht.
+        Assert.Equal(["10.0.1.7/24", "10.0.2.7"],
+            HyperVGuestDetails.Addresses(windows["NetworkAddressIPv4"], [("10.0.1.7", "255.255.255.0"), ("fe80::1", "/64"), ("10.0.1.7", null)]));
+        Assert.Equal("A1B2C3D4-0000-4000-8000-000000000001",
+            HyperVGuestDetails.VmId(@"Microsoft:GuestNetwork\A1B2C3D4-0000-4000-8000-000000000001\5E8C9F10-0000-4000-8000-000000000002"));
+        Assert.Equal(new int?[] { 24, 32, 20, null, null, null },
+            new[] { "255.255.255.0", "255.255.255.255", "/20", "255.0.255.0", "0.0.0.0", "/64x" }.Select(HyperVGuestDetails.Prefix));
+
+        // Der Linux-Dienst meldet die Distribution und ihre Version getrennt.
+        var linux = HyperVGuestDetails.Items([KvpItem("OSName", "Debian GNU/Linux"), KvpItem("OSMajorVersion", "12"), KvpItem("OSVersion", "6.1.0")]);
+        Assert.Equal("Debian GNU/Linux 12", HyperVGuestDetails.OperatingSystem(linux));
+        Assert.Null(HyperVGuestDetails.OperatingSystem(HyperVGuestDetails.Items(null)));
+    }
+
+    [Fact]
+    public async Task A_hyper_v_host_keeps_what_its_guests_reported_while_they_are_off()
+    {
+        using var db = new TestDb();
+        var computers = new ComputerService(db, new SimulatedHostProbe());
+        var store = new InventoryStore(db);
+        var id = (await computers.ImportAsync("hv-01"))[0].Id;
+        HostedVmItem Proxy(bool running, string uuid = GuestUuid) => running
+            ? new HostedVmItem
+            {
+                Name = "LNX-PROXY01", BiosUuid = uuid, Running = true, GuestHostName = "lnx-proxy01", GuestOs = "Ubuntu 24.04",
+                GuestAddresses = ["10.0.50.20/24", "169.254.10.1", "127.0.0.1", "10.0.50.20"],
+            }
+            : new HostedVmItem { Name = "LNX-PROXY01", BiosUuid = uuid };
+        async Task<HostedVirtualMachine> Machine() => Assert.Single((await computers.GetDetailAsync(id))!.VirtualMachines);
+
+        await store.SaveAsync(id, Host("HV-01", Proxy(true)));
+        var reported = await Machine();
+        Assert.Equal(("lnx-proxy01", "Ubuntu 24.04", "10.0.50.20/24"), (reported.GuestHostName, reported.GuestOs, reported.GuestAddresses));
+        Assert.NotNull(reported.GuestAddressesUtc);
+
+        // Ausgeschaltet meldet der Gast nichts: der letzte Stand bleibt, die Adressen mit ihrem Zeitpunkt.
+        await store.SaveAsync(id, Host("HV-01", Proxy(false)));
+        var off = await Machine();
+        Assert.Equal((false, "Ubuntu 24.04", "10.0.50.20/24", reported.GuestAddressesUtc), (off.Running, off.GuestOs, off.GuestAddresses, off.GuestAddressesUtc));
+
+        // Eine andere VM gleichen Namens (neue UUID) beginnt ohne die Angaben der alten.
+        await store.SaveAsync(id, Host("HV-01", Proxy(false, Guid.NewGuid().ToString())));
+        var other = await Machine();
+        Assert.Equal(((string?)null, (string?)null), (other.GuestOs, other.GuestAddresses));
+    }
+
+    /// <summary>Geklonte VMs mit derselben UUID und nichtssagenden Namen: der Name, den der Gast selbst meldet, entscheidet.</summary>
+    [Fact]
+    public async Task Cloned_hyper_v_vms_are_told_apart_by_the_name_their_guest_reports()
+    {
+        using var db = new TestDb();
+        var computers = new ComputerService(db, new SimulatedHostProbe());
+        var store = new InventoryStore(db);
+        var ids = (await computers.ImportAsync("hv-01\nsrv-a\nsrv-b")).ToDictionary(c => c.Name, c => c.Id, StringComparer.OrdinalIgnoreCase);
+        await store.SaveAsync(ids["srv-a"], Guest("SRV-A", GuestUuid));
+        await store.SaveAsync(ids["srv-b"], Guest("SRV-B", GuestUuid));
+        await store.SaveAsync(ids["hv-01"], Host("HV-01",
+            new HostedVmItem { Name = "Template copy 1", BiosUuid = GuestUuid, Running = true, GuestHostName = "srv-b.corp.example" },
+            new HostedVmItem { Name = "Template copy 2", BiosUuid = GuestUuid, Running = true, GuestHostName = "SRV-A" }));
+
+        var machines = (await computers.GetDetailAsync(ids["hv-01"]))!.VirtualMachines;
+        Assert.Equal((ids["srv-b"], ids["srv-a"]),
+            (machines.Single(v => v.Name == "Template copy 1").GuestComputerId, machines.Single(v => v.Name == "Template copy 2").GuestComputerId));
+        Assert.Equal((ids["hv-01"], ids["hv-01"]), ((await computers.GetAsync(ids["srv-a"]))!.HostComputerId, (await computers.GetAsync(ids["srv-b"]))!.HostComputerId));
+    }
+
     [Fact]
     public void The_simulation_places_server_vms_on_the_hyper_v_cluster()
     {
         var host = SimulatedInventory.Create("hv-01").Licensing!;
         var other = SimulatedInventory.Create("hv-02").Licensing!;
         var vms = host.VirtualMachines!.Concat(other.VirtualMachines!).ToList();
-        Assert.Equal(7, vms.Count);
+        Assert.Equal(8, vms.Count);
+        // Die Linux-VM ist nicht inventarisiert; was sie ist, melden nur ihre Integrationsdienste.
+        Assert.Contains(vms, v => v is { Name: "LNX-PROXY01", GuestOs: "Ubuntu 24.04", GuestAddresses: ["10.0.50.20/24"] });
         Assert.Equal("HVCLUSTER01", host.ClusterName);
         var sql = SimulatedInventory.Create("srv-sql02").Licensing!;
         Assert.Contains(vms, v => v.Name == "SRV-SQL02" && BiosUuids.Same(v.BiosUuid, sql.BiosUuid));

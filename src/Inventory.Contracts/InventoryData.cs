@@ -500,6 +500,12 @@ namespace Inventory.Contracts
         public string? BiosUuid { get; set; }
         public int? VirtualCpus { get; set; }
         public bool Running { get; set; }
+        /// <summary>Rechnername laut Integrationsdiensten des Gasts, meist voll qualifiziert; null = aus oder nicht gemeldet.</summary>
+        public string? GuestHostName { get; set; }
+        /// <summary>Betriebssystem laut Integrationsdiensten, z. B. "Windows Server 2022 Datacenter" oder "Ubuntu 24.04".</summary>
+        public string? GuestOs { get; set; }
+        /// <summary>IPv4-Adressen laut Integrationsdiensten, mit Präfix ("10.0.1.5/24"), wenn bekannt; null = keine gemeldet.</summary>
+        public List<string>? GuestAddresses { get; set; }
     }
 
     public sealed class OptionalFeatureItem

@@ -528,7 +528,7 @@ else if (_computer.ReverseDnsMismatch)
                         <MudItem xs="12">
                             <MudText Typo="Typo.subtitle2" Class="mb-1">@L["Virtual machines on this host"]</MudText>
                             <MudSimpleTable Dense="true" Outlined="true" Elevation="0">
-                                <thead><tr><th>@L["Name"]</th><th>@L["Virtual processors"]</th><th>@L["State"]</th><th>@L["Inventoried as"]</th></tr></thead>
+                                <thead><tr><th>@L["Name"]</th><th>@L["Virtual processors"]</th><th>@L["State"]</th><th>@L["Guest operating system"]</th><th>@L["IP addresses"]</th><th>@L["Inventoried as"]</th></tr></thead>
                                 <tbody>
                                     @foreach (var vm in _computer.VirtualMachines.OrderBy(v => v.Name))
                                     {
@@ -536,6 +536,8 @@ else if (_computer.ReverseDnsMismatch)
                                             <td>@vm.Name</td>
                                             <td>@vm.VirtualCpus</td>
                                             <td>@(vm.Running ? L["running"] : L["off"])</td>
+                                            <td>@vm.GuestOs</td>
+                                            <td>@string.Join(", ", Inventory.Core.Abstractions.GuestAddressList.Parse(vm.GuestAddresses).Select(a => a.Address))</td>
                                             <td>
                                                 @if (vm.GuestComputerId is { } guestId && _names.TryGetValue(guestId, out var guestName))
                                                 {
@@ -555,6 +557,8 @@ else if (_computer.ReverseDnsMismatch)
                                             <td>@guest.Name</td>
                                             <td>@guest.CpuCores</td>
                                             <td>–</td>
+                                            <td>@guest.OsName</td>
+                                            <td></td>
                                             <td><ComputerLink Id="guest.Id" Name="@guest.Name" Info="ComputerInfo.From(guest)" /></td>
                                         </tr>
                                     }

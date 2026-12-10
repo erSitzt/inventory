@@ -107,9 +107,12 @@ Akkuzustand, Monitore und Drucker.
 
 **Lizenzangaben** (Reiter *Lizenzierung*): Prozessorsockel und physische Kerne je Sockel, Windows-Edition und
 Lizenzkanal (OEM, Retail, MAK, KMS), Serverrollen und -features, SQL-Server-Instanzen mit Edition und Version und bei
-virtuellen Maschinen der Host, auf dem sie laufen. Ein Hyper-V-Host listet seine virtuellen Maschinen; jede wird über
-die BIOS-UUID dem inventarisierten Gast zugeordnet, sonst über den Hostnamen, den die Integrationsdienste des Gasts
-melden, und der Failover-Cluster wird festgehalten. Alles wird nur gelesen; was sich nicht lesen lässt, bleibt vom
+virtuellen Maschinen der Host, auf dem sie laufen. Ein Hyper-V-Host listet seine virtuellen Maschinen und bei
+laufenden Gästen, was deren Integrationsdienste melden: Rechnername, Betriebssystem und IPv4-Adressen, mit Präfix, wo die
+Netzwerkkonfiguration des Gasts einen kennt; eine ausgeschaltete VM behält ihre letzte Meldung. Jede VM wird über die
+BIOS-UUID dem inventarisierten Gast zugeordnet (geklonte VMs mit derselben UUID über den VM-Namen oder den Rechnernamen,
+den der Gast meldet), sonst über den Hyper-V-Host, den der Gast selbst über seine Integrationsdienste nennt, und der
+Failover-Cluster wird festgehalten. Alles wird nur gelesen; was sich nicht lesen lässt, bleibt vom
 vorigen Scan erhalten. Die Felder stehen auch in dynamischen Sammlungen und im Rechnerbericht zur Verfügung.
 
 ### Sicherheit und Konfiguration
@@ -251,14 +254,16 @@ Das Diagramm nutzt [Cytoscape.js](https://js.cytoscape.org/) (MIT-Lizenz), das m
 Belegte und freie Adressen je Subnetz, für den Moment, in dem ein neuer Server eine IP braucht. Administratoren legen
 die Subnetze an (/20 bis /30), mit Name, VLAN, Gateway und ausgenommenen Bereichen wie dem DHCP-Pool. Jedes Netz lässt
 sich als CIDR eintragen; dazu schlägt der Dialog die Netze vor, die das Inventar schon kennt – aus den Netzwerkkarten der
-Rechner, der Netzwerkkarte, den Bereichen des Gerätescans und den virtuellen Maschinen eines angebundenen vCenters. So
-tauchen auch die VLANs von Servern außerhalb der Domäne auf, sofern die VMware Tools ihre Adressen melden. XCP-ng und
+Rechner, der Netzwerkkarte, den Bereichen des Gerätescans und den virtuellen Maschinen eines angebundenen vCenters und
+der Hyper-V-Hosts. So tauchen auch die VLANs von Servern außerhalb der Domäne auf, sofern die VMware Tools oder die
+Hyper-V-Integrationsdienste ihre Adressen melden. XCP-ng und
 Xen Orchestra melden die Adressen der Gäste ohne Präfix: Sie gelten als belegt, schlagen aber keine Netze vor. Jedes Subnetz wird regelmäßig geprüft (standardmäßig alle 12 Stunden, oder mit *Jetzt
 scannen*): Ping, die ARP-Tabelle des Servers und die A- und PTR-Einträge der DNS-Zonen im Active Directory, per LDAP
 gelesen mit Domänencontroller und Zugangsdaten des [AD-Abgleichs](#active-directory) – nur lesend. Ist das Verzeichnis
 nicht lesbar, liefert der Resolver des Servers die Reverse-Namen. Dazu kommt alles, was das Inventar weiß: alle
 Adressen der Netzwerkkarten der Rechner, die Netzwerkgeräte, die Schnittstellen der Router und die Adressen, die
-virtuelle Maschinen in vCenter und XCP-ng über ihre Gastwerkzeuge melden – auch für Server, die nicht inventarisiert sind.
+virtuelle Maschinen in vCenter, XCP-ng und auf Hyper-V-Hosts über ihre Gastwerkzeuge melden – auch für Server, die nicht
+inventarisiert sind.
 
 Jede Adresse bekommt einen Zustand, die Hinweise dahinter stehen daneben:
 
@@ -285,7 +290,8 @@ Skripte bekommen dasselbe über die API: `GET /api/subnets/<id>/free?count=3&con
 ### Virtualisierung und vCenter
 
 Die Seite *Virtualisierung* listet die physischen Hosts mit ihren virtuellen Maschinen, nach Cluster sortiert:
-Hyper-V-Hosts aus dem Inventar-Scan und ESXi-Hosts aus einem VMware-**vCenter**. Unter *Einstellungen → Virtualisierung* lassen sich beliebig viele Systeme einrichten – mehrere vCenter, Pool-Master oder
+Hyper-V-Hosts aus dem Inventar-Scan (mit Gast-Betriebssystem und IPv4-Adressen aus den Integrationsdiensten) und
+ESXi-Hosts aus einem VMware-**vCenter**. Unter *Einstellungen → Virtualisierung* lassen sich beliebig viele Systeme einrichten – mehrere vCenter, Pool-Master oder
 Xen-Orchestra-Instanzen, jedes mit einem kurzen Namen wie vcenter1 –, und die Seite gruppiert die Hosts nach Plattform,
 System und Cluster. Für ein vCenter trägt man dessen Adresse und ein Konto mit Leserechten ein; der Server liest Hosts (Sockel, physische Kerne,
 Modell, Cluster) und virtuelle Maschinen (BIOS-UUID, vCPUs, Betriebszustand, Gastname, IPv4-Adressen aus den VMware Tools) über die vSphere-Schnittstelle
@@ -528,8 +534,10 @@ ein Audit.
   [Virtualisierung](#virtualisierung-und-vcenter)) und physische Windows-Server: physische Kerne mit den Mindestmengen
   (8 je Prozessor, 16 je Server, 2-Kern-Pakete), dann *Standard* (alle Kerne erneut je zwei Windows-Server-VMs),
   *Datacenter* (beliebig viele VMs) und mit aktiver Software Assurance oder Abonnement *je VM* (mindestens 8 Kerne je
-  VM). Gewählt wird die günstigste zulässige Variante, mit Ihren Preisen je Paket oder dem Listenpreis der Regeldatei;
-  die übrigen bleiben je Host sichtbar.
+  VM). Eine laufende VM zählt als Windows-Server-VM, solange nicht bekannt ist, dass ein anderes Betriebssystem darauf
+  läuft – aus ihrem eigenen Inventar, sonst aus den VMware Tools, dem Xen-Gastagenten oder den
+  Hyper-V-Integrationsdiensten. Gewählt wird die günstigste zulässige Variante, mit Ihren Preisen je Paket oder dem
+  Listenpreis der Regeldatei; die übrigen bleiben je Host sichtbar.
 - **Cluster**: Kernlizenzen dürfen nur alle 90 Tage auf einen anderen Host umziehen, VMs jederzeit. Wandern die VMs
   eines Clusters (Live-Migration, vMotion, DRS, HA), wird jeder Host für alle VMs des Clusters lizenziert oder – mit
   SA – jede VM einzeln, deren Lizenz mit ihr wandert; der ganze Cluster wird auf eine Art lizenziert, denn gemischt wäre
