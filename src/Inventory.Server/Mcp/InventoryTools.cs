@@ -17,15 +17,20 @@ namespace Inventory.Server.Mcp;
 public sealed class InventoryTools(McpCaller caller, IDbContextFactory<InventoryDbContext> dbFactory, CustomValueService customValues, ComputerService computerService, CollectionService collections, ReportService reports, PackageService packages,
     DeploymentService deployments, VirtualizationService virtualization)
 {
+    /// <param name="LastScanFailure">Warum der letzte Scan scheiterte; <paramref name="ScanProblem"/> = false heißt: kein Fehler, nur gerade nicht erreichbar.</param>
+    /// <param name="LastScanFailureName">Der Rechner, der unter der Adresse des DNS-Eintrags stattdessen antwortet.</param>
     public sealed record ComputerSummary(int Id, string Name, bool IsOnline, string? OsName, string? OsVersion, string? IpAddress, string? LoggedOnUser,
-        string? Model, DateTime? LastSeenUtc, DateTime? LastScanUtc, string? LastScanError, int? PendingUpdates, int? PendingSecurityUpdates, bool? RebootRequired);
+        string? Model, DateTime? LastSeenUtc, DateTime? LastScanUtc, string? LastScanError, int? PendingUpdates, int? PendingSecurityUpdates, bool? RebootRequired,
+        ScanFailure? LastScanFailure = null, string? LastScanFailureName = null, bool? ScanProblem = null);
 
     private static ComputerSummary Summary(Computer c) => new(c.Id, c.Name, c.IsOnline, c.OsName, c.OsVersion, c.IpAddress, c.LoggedOnUser, c.Model,
-        c.LastSeenUtc, c.LastScanUtc, c.LastScanError, c.UpdatePendingCount, c.UpdatePendingSecurityCount, c.UpdateRebootRequired);
+        c.LastSeenUtc, c.LastScanUtc, c.LastScanError, c.UpdatePendingCount, c.UpdatePendingSecurityCount, c.UpdateRebootRequired,
+        ScanFailures.Of(c), c.LastScanFailureName, c.LastScanError is null ? null : c.ScanProblem);
 
     [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "search_computers", Title = "Search computers", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Lists inventoried computers with status, operating system, IP, logged-on user, model, last scan and pending updates. "
+    [Description("Lists inventoried computers with status, operating system, IP, logged-on user, model, last scan (for a failed one its cause: lastScanFailure, "
+        + "scanProblem = false means expected, e.g. offline, stale DNS entry, VPN) and pending updates. "
         + "query matches name, DNS name, IP, logged-on or primary user, AD organizational unit, description, operating system, model, serial number, "
         + "owner, location, tags, notes or the values of plugin inventory fields (case-insensitive). Several words must all match; * is a wildcard for the whole value (\"10.0.1.*\").")]
     public async Task<object> SearchComputers(

@@ -54,6 +54,18 @@ public class Computer
     public DateTime? LastScanUtc { get; set; }
     /// <summary>Fehler des letzten Scan-Versuchs; null, wenn er erfolgreich war.</summary>
     public string? LastScanError { get; set; }
+    /// <summary>Warum der letzte Scan nicht geklappt hat; null bei Erfolg oder bei Fehlern aus älteren Versionen (siehe <see cref="ScanFailures.Of"/>).</summary>
+    public ScanFailure? LastScanFailure { get; set; }
+    /// <summary>Die Adresse, an der der letzte Scan scheiterte (aus dem DNS oder die zuletzt bekannte).</summary>
+    public string? LastScanFailureAddress { get; set; }
+    /// <summary>Der Rechner, der unter dieser Adresse stattdessen antwortete.</summary>
+    public string? LastScanFailureName { get; set; }
+    /// <summary>Wann zuletzt ein Scan versucht wurde, erfolgreich oder nicht (<see cref="LastScanUtc"/> zählt nur erfolgreiche).</summary>
+    public DateTime? LastScanAttemptUtc { get; set; }
+    /// <summary>Der letzte Scan ist an etwas gescheitert, um das sich jemand kümmern muss (siehe <see cref="ScanFailures.HasProblem"/>).</summary>
+    public bool ScanProblem => LastScanError is not null && !ScanFailures.IsExpected(LastScanFailure);
+    /// <summary>Der letzte Scan war aus einem erwarteten Grund nicht möglich: offline, veralteter DNS-Eintrag, VPN, Agent getrennt.</summary>
+    public bool ScanNotPossible => LastScanError is not null && ScanFailures.IsExpected(LastScanFailure);
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 
     /// <summary>Überschreibt den globalen Standard-Transport; null = Standard verwenden.</summary>

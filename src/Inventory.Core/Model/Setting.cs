@@ -13,6 +13,8 @@ public static class SettingKeys
     /// <summary><see cref="AgentlessPolicy"/>; leer = immer erlaubt.</summary>
     public const string AgentlessPolicy = "Transport.AgentlessPolicy";
     public const string SkipTargetNameCheck = "SkipTargetNameCheck";
+    /// <summary>Adressbereiche des VPN in CIDR-Schreibweise, durch Komma getrennt (<see cref="Inventory.Core.VpnRanges"/>); leer = keine.</summary>
+    public const string VpnRanges = "Network.VpnRanges";
     /// <summary>So viele Minuten darf ein Rechner nach einem Neustart-Schritt brauchen, bis er wieder erreichbar ist.</summary>
     public const string RebootWaitMinutes = "Deployment.RebootWaitMinutes";
     /// <summary>Wartungsfenster (JSON) für Rechner, die in keiner Sammlung mit eigenem Fenster sind; leer = keine Einschränkung.</summary>

@@ -55,7 +55,11 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
         db.InventoryChanges.AddRange(InventoryDiff.Compare(computer, data, now));
         db.ChangeTracker.Entries().Where(e => e.Entity is not Computer and not InventoryChange).ToList().ForEach(e => e.State = EntityState.Detached);
         computer.LastScanUtc = now;
+        computer.LastScanAttemptUtc = now;
         computer.LastScanError = null;
+        computer.LastScanFailure = null;
+        computer.LastScanFailureAddress = null;
+        computer.LastScanFailureName = null;
         computer.ReportedName = data.ComputerName;
         // Hat ein anderer Rechner geantwortet, ist der eingetragene damit nicht als erreichbar belegt.
         if (!(computer.NameMismatch && await SettingsService.VerifyTargetNameAsync(db, ct)))
@@ -518,9 +522,24 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
         return await db.InventoryChanges.Where(c => c.TimeUtc < limit).ExecuteDeleteAsync(ct);
     }
 
-    public async Task SaveErrorAsync(int computerId, string error, CancellationToken ct = default)
+    /// <summary>
+    /// Hält einen gescheiterten Scan fest: die Meldung und, soweit bekannt, die Ursache. Mit <paramref name="startedUtc"/>
+    /// nur, wenn seit dem Start kein anderer Scan des Rechners ein Ergebnis gespeichert hat: ein langsamer Fehlschlag
+    /// überschreibt so keinen späteren Erfolg.
+    /// </summary>
+    public async Task SaveErrorAsync(int computerId, string error, ScanFailureInfo? failure = null, DateTime? startedUtc = null, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        await db.Computers.Where(c => c.Id == computerId).ExecuteUpdateAsync(s => s.SetProperty(c => c.LastScanError, error), ct);
+        DateTime? now = DateTime.UtcNow;
+        var kind = failure?.Kind;
+        var address = failure?.Address;
+        var name = failure?.AnsweringName;
+        await db.Computers.Where(c => c.Id == computerId && (startedUtc == null || c.LastScanAttemptUtc == null || c.LastScanAttemptUtc < startedUtc))
+            .ExecuteUpdateAsync(s => s
+            .SetProperty(c => c.LastScanError, error)
+            .SetProperty(c => c.LastScanFailure, kind)
+            .SetProperty(c => c.LastScanFailureAddress, address)
+            .SetProperty(c => c.LastScanFailureName, name)
+            .SetProperty(c => c.LastScanAttemptUtc, now), ct);
     }
 }

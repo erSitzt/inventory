@@ -505,7 +505,19 @@ namespace Inventory.Data.Migrations
                     b.Property<DateTime?>("LastProbeUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("LastScanAttemptUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("LastScanError")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("LastScanFailure")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LastScanFailureAddress")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastScanFailureName")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("LastScanUtc")

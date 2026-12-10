@@ -142,7 +142,8 @@ public sealed partial class ReportService(IDbContextFactory<InventoryDbContext> 
             Computers = computers.Count,
             Online = computers.Count(c => c.IsOnline),
             Scanned = computers.Count(c => c.LastScanUtc is not null),
-            ScanErrors = computers.Count(c => c.LastScanError is not null),
+            // Nur, was jemand ansehen muss: offline oder ein veralteter DNS-Eintrag ist kein Scan-Fehler.
+            ScanErrors = computers.Count(c => c.ScanProblem),
             Unscanned = computers.Count(c => c.LastScanUtc is null),
             StaleScans = computers.Count(c => c.LastScanUtc is { } scan && now - scan > TimeSpan.FromDays(DashboardStats.StaleDays)),
             Packages = await db.Packages.CountAsync(ct),

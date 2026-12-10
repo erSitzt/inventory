@@ -30,6 +30,27 @@ namespace Inventory.Contracts
         public DateTime TimeUtc { get; set; } = DateTime.UtcNow;
     }
 
+    /// <summary>Woran die Zustellung eines Jobs gescheitert ist, soweit der Transport es weiß.</summary>
+    public enum DeliveryFailure
+    {
+        /// <summary>Ohne eigene Kategorie; was dahintersteckt, zeigt erst eine Prüfung des Rechners.</summary>
+        Other,
+        /// <summary>Rechner oder Freigabe antworten nicht (Netzwerkpfad nicht gefunden, Zeitüberschreitung).</summary>
+        Unreachable,
+        /// <summary>Der DNS kennt den Namen nicht, und unter der zuletzt bekannten Adresse meldet sich der Rechner nicht.</summary>
+        NameNotInDns,
+        /// <summary>Kerberos: unter der Adresse antwortet ein anderer Rechner als der des Namens (ERROR_WRONG_TARGET_NAME).</summary>
+        WrongTarget,
+        /// <summary>Zugriff verweigert oder Anmeldung fehlgeschlagen.</summary>
+        AccessDenied,
+        /// <summary>Der Rechner antwortet, die Dienststeuerung (RPC) aber nicht.</summary>
+        Blocked,
+        /// <summary>Der Agent hat den Job nicht abgeholt.</summary>
+        AgentNotConnected,
+        /// <summary>Agentenloser Zugriff ist in den Einstellungen abgeschaltet.</summary>
+        AgentlessDisabled,
+    }
+
     public sealed class JobResult
     {
         public string JobId { get; set; } = "";
@@ -60,6 +81,12 @@ namespace Inventory.Contracts
         /// liefert sein Ergebnis nach; bis dahin gilt der Job als fehlgeschlagen.
         /// </summary>
         public bool ResultMayFollow { get; set; }
+        /// <summary>
+        /// Nur auf dem Server gesetzt: der Job hat den Rechner nicht erreicht, und das ist der Grund. null = zugestellt (dann
+        /// ist er auf dem Rechner gescheitert) oder aus einem anderen Grund nicht gestartet.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public DeliveryFailure? DeliveryFailure { get; set; }
         /// <summary>true, wenn <see cref="JobManifest.Detection"/> schon vor dem ersten Schritt zutraf und deshalb nichts ausgeführt wurde.</summary>
         public bool AlreadyInstalled { get; set; }
         /// <summary>Gefüllt, wenn der Job einen Inventar-Scan enthielt.</summary>

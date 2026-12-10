@@ -203,6 +203,8 @@ public sealed partial class ReportService
         new("user", L["User"], c => c.LoggedOnUser),
         new("lastBoot", L["Last boot"], c => Stamp(c.LastBootUtc, zone)),
         new("lastScan", L["Last scan"], c => Stamp(c.LastScanUtc, zone)),
+        new("scanFailure", L["Why the last scan failed"], c => ScanFailures.Label(c, L)),
+        new("scanError", L["Scan error message"], c => c.LastScanError),
         new("description", L["Description"], c => c.Description),
         new("firewallDomain", L["Firewall domain"], c => YesNo(c.FirewallDomain)),
         new("firewallPrivate", L["Firewall private"], c => YesNo(c.FirewallPrivate)),

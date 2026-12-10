@@ -239,11 +239,12 @@ public sealed class AlertService(IDbContextFactory<InventoryDbContext> dbFactory
             }
             case AlertKind.ScanErrors:
             {
-                var count = await db.Computers.CountAsync(c => c.LastScanError != null, ct);
+                // Nur echte Fehler: offline, im VPN oder ein veralteter DNS-Eintrag sind der Normalfall und zählen nicht.
+                var count = await db.Computers.CountAsync(ScanFailures.HasProblem, ct);
                 var above = count >= rule.Threshold;
                 if (above && rule.State == bool.FalseString)
                 {
-                    var failed = await db.Computers.AsNoTracking().Where(c => c.LastScanError != null).OrderBy(c => c.Name)
+                    var failed = await db.Computers.AsNoTracking().Where(ScanFailures.HasProblem).OrderBy(c => c.Name)
                         .Select(c => new { c.Id, c.Name, c.LastScanError }).Take(MaxNames).ToListAsync(ct);
                     messages.Add(new Notification(L["{0} computers with scan errors", count],
                         L["{0} computers failed their last scan (threshold {1}).", count, rule.Threshold!], NotificationSeverity.Warning, Link(baseUrl, "computers"))

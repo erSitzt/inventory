@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Inventory.Core;
 using Inventory.Core.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
@@ -280,8 +281,13 @@ public static class AlertChecks
             case AlertKind.ScanOutdated:
             {
                 var old = await computers.Where(c => c.LastScanUtc < cutoff || c.LastScanUtc == null && c.CreatedUtc < cutoff)
-                    .Select(c => new { c.Id, c.Name, c.LastScanUtc, c.LastScanError }).ToListAsync(ct);
-                findings.AddRange(old.Select(c => new AlertFinding($"c{c.Id}", c.Id, c.Name, c.LastScanError is { } error ? Shorten(error) : null,
+                    .Select(c => new Computer
+                    {
+                        Id = c.Id, Name = c.Name, LastScanUtc = c.LastScanUtc, LastScanError = c.LastScanError, LastScanFailure = c.LastScanFailure,
+                        LastScanFailureName = c.LastScanFailureName,
+                    }).ToListAsync(ct);
+                // Warum: „offline“ oder „Adresse hat jetzt PC-02“ statt der rohen Meldung des Transports.
+                findings.AddRange(old.Select(c => new AlertFinding($"c{c.Id}", c.Id, c.Name, ScanFailures.Label(c, L),
                     c.LastScanUtc is { } scanned ? Ago(now - scanned, L) : L["never"], NotificationSeverity.Warning, Path: $"computers/{c.Id}")));
                 break;
             }
@@ -428,10 +434,4 @@ public static class AlertChecks
         >= 1L << 30 => string.Create(CultureInfo.CurrentCulture, $"{bytes / (double)(1L << 30):0.#} GB"),
         _ => string.Create(CultureInfo.CurrentCulture, $"{bytes / (double)(1L << 20):N0} MB"),
     };
-
-    private static string Shorten(string text)
-    {
-        var line = NotificationFormat.OneLine(text);
-        return line.Length <= 120 ? line : line[..119] + "…";
-    }
 }

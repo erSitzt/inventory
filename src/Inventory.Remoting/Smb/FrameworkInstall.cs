@@ -56,7 +56,7 @@ public sealed partial class SmbServiceTransport
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new RemoteException(L["Copying to \\\\{0}\\ADMIN$ failed: {1}", host, DescribeIo(ex)], ex);
+            throw new RemoteException(L["Copying to \\\\{0}\\ADMIN$ failed: {1}", host, DescribeIo(ex)], ex, failure: Failure(IoError(ex)));
         }
 
         StartDetached(host, $@"%SystemRoot%\System32\cmd.exe /c start """" /b %SystemRoot%\System32\cmd.exe /c %SystemRoot%\{JobFiles.RemoteRoot}\{FrameworkFolder}\{FrameworkScript}");
@@ -97,8 +97,8 @@ public sealed partial class SmbServiceTransport
     private void StartDetached(string host, string commandLine)
     {
         using var scm = OpenSCManagerW(host, null, SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE);
-        if (scm.IsInvalid)
-            throw new RemoteException(L["Service control on {0} unreachable: {1}", host, L[Describe(Marshal.GetLastWin32Error())]]);
+        if (scm.IsInvalid && Marshal.GetLastWin32Error() is var scmError)
+            throw new RemoteException(L["Service control on {0} unreachable: {1}", host, L[Describe(scmError)]], failure: Failure(scmError));
         var service = OpenServiceW(scm, FrameworkServiceName, SERVICE_ALL_ACCESS);
         if (service.IsInvalid)
         {
@@ -110,7 +110,7 @@ public sealed partial class SmbServiceTransport
         {
             var error = Marshal.GetLastWin32Error();
             service.Dispose();
-            throw new RemoteException(L["Service on {0} could not be updated: {1}", host, L[Describe(error)]]);
+            throw new RemoteException(L["Service on {0} could not be updated: {1}", host, L[Describe(error)]], failure: Failure(error));
         }
         using (service)
         {
@@ -120,7 +120,7 @@ public sealed partial class SmbServiceTransport
             {
                 // cmd.exe meldet sich nie als Dienst: ein Fehler wie 1053 (keine Antwort) ist hier der Normalfall.
                 if (!StartServiceW(service, 0, null) && Marshal.GetLastWin32Error() is var error && error is 5 or 2 or 3 or 193 or 1058)
-                    throw new RemoteException(L["Service on {0} could not be started: {1}", host, L[Describe(error)]]);
+                    throw new RemoteException(L["Service on {0} could not be started: {1}", host, L[Describe(error)]], failure: Failure(error));
             }
             finally
             {

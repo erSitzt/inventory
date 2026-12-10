@@ -10346,4 +10346,109 @@
   <data name="A collection cannot be placed below itself." xml:space="preserve">
     <value>Eine Sammlung kann nicht unter sich selbst eingeordnet werden.</value>
   </data>
+  <data name="&quot;{0}&quot; is not an address range (example: 192.0.2.0/24)." xml:space="preserve">
+    <value>„{0}“ ist kein Adressbereich (Beispiel: 192.0.2.0/24).</value>
+  </data>
+  <data name="access blocked" xml:space="preserve">
+    <value>Zugriff blockiert</value>
+  </data>
+  <data name="access denied" xml:space="preserve">
+    <value>Zugriff verweigert</value>
+  </data>
+  <data name="address now with {0}" xml:space="preserve">
+    <value>Adresse hat jetzt {0}</value>
+  </data>
+  <data name="address now with another computer" xml:space="preserve">
+    <value>Adresse hat jetzt ein anderer Rechner</value>
+  </data>
+  <data name="agent not connected" xml:space="preserve">
+    <value>Agent nicht verbunden</value>
+  </data>
+  <data name="agent only" xml:space="preserve">
+    <value>nur über Agent</value>
+  </data>
+  <data name="Agentless access is switched off in the settings, and this computer has no agent. Install the agent, or allow agentless access in the settings." xml:space="preserve">
+    <value>Agentenloser Zugriff ist in den Einstellungen abgeschaltet, und dieser Rechner hat keinen Agenten. Den Agenten installieren oder agentenlosen Zugriff in den Einstellungen erlauben.</value>
+  </data>
+  <data name="Last scan not possible: {0}" xml:space="preserve">
+    <value>Letzter Scan nicht möglich: {0}</value>
+  </data>
+  <data name="Message: {0}" xml:space="preserve">
+    <value>Meldung: {0}</value>
+  </data>
+  <data name="not in DNS" xml:space="preserve">
+    <value>nicht im DNS</value>
+  </data>
+  <data name="Scan error message" xml:space="preserve">
+    <value>Meldung des Scans</value>
+  </data>
+  <data name="The addresses the VPN gives to its clients, separated by commas. A scan that fails at such an address names the VPN as the cause: there mobile computers can usually only be scanned with the agent." xml:space="preserve">
+    <value>Die Adressen, die das VPN seinen Clients gibt, durch Komma getrennt. Scheitert ein Scan an einer solchen Adresse, nennt er das VPN als Ursache: Dort lassen sich mobile Rechner meist nur mit dem Agenten scannen.</value>
+  </data>
+  <data name="The agent did not pick up the scan: the computer is off or the agent is not running. Nothing to do – the next scan catches up once the agent reports again." xml:space="preserve">
+    <value>Der Agent hat den Scan nicht abgeholt: Der Rechner ist aus oder der Agent läuft nicht. Nichts zu tun – der nächste Scan holt es nach, sobald sich der Agent wieder meldet.</value>
+  </data>
+  <data name="The computer answers at {0}, but the share ADMIN$, the service control or WinRM is blocked (firewall, file and printer sharing, endpoint protection)." xml:space="preserve">
+    <value>Der Rechner antwortet unter {0}, aber die Freigabe ADMIN$, die Dienststeuerung oder WinRM ist gesperrt (Firewall, Datei- und Druckerfreigabe, Endpunktschutz).</value>
+  </data>
+  <data name="The computer answers but refuses access: the stored credentials are wrong, locked, or lack local administrator rights on it." xml:space="preserve">
+    <value>Der Rechner antwortet, verweigert aber den Zugriff: Die hinterlegten Zugangsdaten sind falsch, gesperrt oder haben auf ihm keine lokalen Administratorrechte.</value>
+  </data>
+  <data name="The computer answers, but the share ADMIN$, the service control or WinRM is blocked (firewall, file and printer sharing, endpoint protection)." xml:space="preserve">
+    <value>Der Rechner antwortet, aber die Freigabe ADMIN$, die Dienststeuerung oder WinRM ist gesperrt (Firewall, Datei- und Druckerfreigabe, Endpunktschutz).</value>
+  </data>
+  <data name="The computer did not answer at {0}: it is off, away or not on the network. Nothing to do – the next scan catches up once it is back." xml:space="preserve">
+    <value>Der Rechner hat unter {0} nicht geantwortet: Er ist aus, unterwegs oder nicht im Netz. Nichts zu tun – der nächste Scan holt es nach, sobald er wieder da ist.</value>
+  </data>
+  <data name="The computer did not answer: it is off, away or not on the network. Nothing to do – the next scan catches up once it is back." xml:space="preserve">
+    <value>Der Rechner hat nicht geantwortet: Er ist aus, unterwegs oder nicht im Netz. Nichts zu tun – der nächste Scan holt es nach, sobald er wieder da ist.</value>
+  </data>
+  <data name="The DNS does not know the name, and at the last known address {0} the computer {1} answers now. Usually the computer has been off for a while or has left the network; once it is back, it registers itself in the DNS again." xml:space="preserve">
+    <value>Der DNS kennt den Namen nicht, und unter der zuletzt bekannten Adresse {0} antwortet jetzt der Rechner {1}. Meist war der Rechner länger aus oder ist nicht mehr im Netz; sobald er zurück ist, trägt er sich wieder im DNS ein.</value>
+  </data>
+  <data name="The DNS does not know the name, and at the last known address {0} the computer did not answer. Usually it has been off for a while or has left the network; once it is back, it registers itself in the DNS again." xml:space="preserve">
+    <value>Der DNS kennt den Namen nicht, und unter der zuletzt bekannten Adresse {0} hat der Rechner nicht geantwortet. Meist war er länger aus oder ist nicht mehr im Netz; sobald er zurück ist, trägt er sich wieder im DNS ein.</value>
+  </data>
+  <data name="The DNS does not know the name, and no address of the computer is known. Usually it has been off for a while or has left the network; once it is back, it registers itself in the DNS again." xml:space="preserve">
+    <value>Der DNS kennt den Namen nicht, und eine Adresse des Rechners ist nicht bekannt. Meist war er länger aus oder ist nicht mehr im Netz; sobald er zurück ist, trägt er sich wieder im DNS ein.</value>
+  </data>
+  <data name="The DNS entry of the name points to {0}, but a different computer answers there (it rejected the name). The entry is stale: the address was given to another computer. Nothing to do – the computer registers its current address once it is back on the network." xml:space="preserve">
+    <value>Der DNS-Eintrag des Namens zeigt auf {0}, dort antwortet aber ein anderer Rechner (er hat den Namen abgewiesen). Der Eintrag ist veraltet: Die Adresse hat inzwischen ein anderer Rechner. Nichts zu tun – der Rechner trägt seine aktuelle Adresse ein, sobald er wieder im Netz ist.</value>
+  </data>
+  <data name="The DNS entry of the name points to {0}, but the computer {1} answers there. The entry is stale: the address was given to another computer. Nothing to do – the computer registers its current address once it is back on the network." xml:space="preserve">
+    <value>Der DNS-Eintrag des Namens zeigt auf {0}, dort antwortet aber der Rechner {1}. Der Eintrag ist veraltet: Die Adresse hat inzwischen ein anderer Rechner. Nichts zu tun – der Rechner trägt seine aktuelle Adresse ein, sobald er wieder im Netz ist.</value>
+  </data>
+  <data name="The DNS entry points to {0}, an address of the VPN. Over the VPN the computer cannot be reached without the agent, or it has disconnected meanwhile. Install the agent on mobile computers: it connects outbound and needs neither the DNS nor open ports." xml:space="preserve">
+    <value>Der DNS-Eintrag zeigt auf {0}, eine Adresse des VPN. Über das VPN ist der Rechner ohne Agent nicht erreichbar, oder er hat sich inzwischen getrennt. Auf mobilen Rechnern den Agenten installieren: Er verbindet sich von sich aus und braucht weder den DNS noch offene Ports.</value>
+  </data>
+  <data name="The DNS entry points to the VPN address {0}, which another computer has meanwhile. VPN addresses change owners within hours, and the old DNS entry stays behind. Install the agent on mobile computers: it needs no DNS." xml:space="preserve">
+    <value>Der DNS-Eintrag zeigt auf die VPN-Adresse {0}, die inzwischen ein anderer Rechner hat. VPN-Adressen wechseln innerhalb von Stunden den Besitzer, und der alte DNS-Eintrag bleibt stehen. Auf mobilen Rechnern den Agenten installieren: Er braucht keinen DNS.</value>
+  </data>
+  <data name="The DNS entry points to the VPN address {0}, which the computer {1} has meanwhile. VPN addresses change owners within hours, and the old DNS entry stays behind. Install the agent on mobile computers: it needs no DNS." xml:space="preserve">
+    <value>Der DNS-Eintrag zeigt auf die VPN-Adresse {0}, die inzwischen der Rechner {1} hat. VPN-Adressen wechseln innerhalb von Stunden den Besitzer, und der alte DNS-Eintrag bleibt stehen. Auf mobilen Rechnern den Agenten installieren: Er braucht keinen DNS.</value>
+  </data>
+  <data name="The scan failed; the message below says why." xml:space="preserve">
+    <value>Der Scan ist fehlgeschlagen; die Meldung nennt den Grund.</value>
+  </data>
+  <data name="VPN address now with {0}" xml:space="preserve">
+    <value>VPN-Adresse hat jetzt {0}</value>
+  </data>
+  <data name="VPN address ranges" xml:space="preserve">
+    <value>VPN-Adressbereiche</value>
+  </data>
+  <data name="VPN address reassigned" xml:space="preserve">
+    <value>VPN-Adresse neu vergeben</value>
+  </data>
+  <data name="VPN, not reachable" xml:space="preserve">
+    <value>VPN, nicht erreichbar</value>
+  </data>
+  <data name="Why the last scan failed" xml:space="preserve">
+    <value>Grund für gescheiterten Scan</value>
+  </data>
+  <data name="Last successful scan: {0}." xml:space="preserve">
+    <value>Letzter erfolgreicher Scan: {0}.</value>
+  </data>
+  <data name="Scan not possible (offline, DNS, VPN)" xml:space="preserve">
+    <value>Scan nicht möglich (offline, DNS, VPN)</value>
+  </data>
 </root>

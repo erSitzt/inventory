@@ -55,8 +55,9 @@ public sealed partial class SmbServiceTransport(RunnerPackage runner, IStringLoc
         var (user, domain) = SplitUsername(target.Credential, target.Host);
         // NEW_CREDENTIALS: lokal bleibt die Identität des Servers, nur Netzwerkzugriffe (SMB, RPC) nutzen das angegebene Konto.
         // Die Anmeldung wird dabei erst beim ersten Zugriff auf den Zielrechner geprüft.
-        if (!LogonUserW(user, domain, target.Credential.Password, LOGON32_LOGON_NEW_CREDENTIALS, LOGON32_PROVIDER_WINNT50, out var token))
-            throw new RemoteException(L["Logon as {0} not possible: {1}", target.Credential.UserName, L[Describe(Marshal.GetLastWin32Error())]]);
+        if (!LogonUserW(user, domain, target.Credential.Password, LOGON32_LOGON_NEW_CREDENTIALS, LOGON32_PROVIDER_WINNT50, out var token)
+            && Marshal.GetLastWin32Error() is var logonError)
+            throw new RemoteException(L["Logon as {0} not possible: {1}", target.Credential.UserName, L[Describe(logonError)]], failure: Failure(logonError));
         using (token)
             return WindowsIdentity.RunImpersonated(token, action);
     }
@@ -107,7 +108,7 @@ public sealed partial class SmbServiceTransport(RunnerPackage runner, IStringLoc
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             TryDeleteDirectory(jobDir);
-            throw new RemoteException(L["Copying to \\\\{0}\\ADMIN$ failed: {1}", host, DescribeIo(ex)], ex);
+            throw new RemoteException(L["Copying to \\\\{0}\\ADMIN$ failed: {1}", host, DescribeIo(ex)], ex, failure: Failure(IoError(ex)));
         }
 
         ServiceHandle? service = null;
@@ -122,7 +123,7 @@ public sealed partial class SmbServiceTransport(RunnerPackage runner, IStringLoc
                 var error = Marshal.GetLastWin32Error();
                 throw new RemoteException(error == 5 && IsLocalMachine(host)
                     ? L["Service control on {0} denies access. {0} is this server itself: local access always runs with the account of the server process, not with the stored credentials. Run the server as a service or with administrator rights, or choose another computer as target.", host]
-                    : L["Service control on {0} unreachable: {1}", host, L[Describe(error)]]);
+                    : L["Service control on {0} unreachable: {1}", host, L[Describe(error)]], failure: Failure(error));
             }
 
             service = OpenRunnerService(scm, host, package);
@@ -151,7 +152,7 @@ public sealed partial class SmbServiceTransport(RunnerPackage runner, IStringLoc
             var error = Marshal.GetLastWin32Error();
             service.Dispose();
             if (error != ERROR_SERVICE_DOES_NOT_EXIST)
-                throw new RemoteException(L["Service on {0} could not be opened: {1}", host, L[Describe(error)]]);
+                throw new RemoteException(L["Service on {0} could not be opened: {1}", host, L[Describe(error)]], failure: Failure(error));
 
             service = CreateServiceW(scm, JobFiles.RunnerServiceName, "Inventory Runner", SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS,
                 SERVICE_DEMAND_START, SERVICE_ERROR_IGNORE, binPath, null, IntPtr.Zero, null, null, null);
@@ -163,7 +164,7 @@ public sealed partial class SmbServiceTransport(RunnerPackage runner, IStringLoc
                 if (error == ERROR_SERVICE_EXISTS)
                     service = OpenServiceW(scm, JobFiles.RunnerServiceName, SERVICE_ALL_ACCESS);
                 if (service.IsInvalid)
-                    throw new RemoteException(L["Service on {0} could not be created: {1}", host, L[Describe(error)]]);
+                    throw new RemoteException(L["Service on {0} could not be created: {1}", host, L[Describe(error)]], failure: Failure(error));
             }
             return service;
         }
@@ -173,7 +174,7 @@ public sealed partial class SmbServiceTransport(RunnerPackage runner, IStringLoc
         {
             var error = Marshal.GetLastWin32Error();
             service.Dispose();
-            throw new RemoteException(L["Service on {0} could not be updated: {1}", host, L[Describe(error)]]);
+            throw new RemoteException(L["Service on {0} could not be updated: {1}", host, L[Describe(error)]], failure: Failure(error));
         }
         return service;
     }
@@ -203,7 +204,7 @@ public sealed partial class SmbServiceTransport(RunnerPackage runner, IStringLoc
         {
             var error = Marshal.GetLastWin32Error();
             if (error is not (ERROR_SERVICE_ALREADY_RUNNING or ERROR_SERVICE_CANNOT_ACCEPT_CTRL))
-                throw new RemoteException(L["Service on {0} could not be started: {1}", host, L[Describe(error)]]);
+                throw new RemoteException(L["Service on {0} could not be started: {1}", host, L[Describe(error)]], failure: Failure(error));
             ct.ThrowIfCancellationRequested();
             // Der Job lief schon: kein Ausweichen auf einen anderen Transport, der die Installation ein zweites Mal startete.
             if (DateTime.UtcNow > deadline)
@@ -388,7 +389,5 @@ public sealed partial class SmbServiceTransport(RunnerPackage runner, IStringLoc
         }
     }
 
-    private static string DescribeIo(Exception ex) =>
-        // HResult von IOExceptions trägt den Win32-Fehlercode in den unteren 16 Bit.
-        ex is UnauthorizedAccessException ? Describe(5) : Describe(ex.HResult & 0xFFFF);
+    private static string DescribeIo(Exception ex) => Describe(IoError(ex));
 }

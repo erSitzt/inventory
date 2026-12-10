@@ -1,24 +1,29 @@
 using Inventory.Contracts;
 
 using Inventory.Core;
+using Inventory.Core.Abstractions;
 using Microsoft.Extensions.Localization;
 
 namespace Inventory.Data.Services;
 
-/// <param name="ReportedName">Gesetzt, wenn der Rechner sich mit einem anderen Namen gemeldet hat als eingetragen.</param>
-public sealed record ScanOutcome(int ComputerId, bool Success, string? Error, string? MismatchedName = null);
+/// <param name="MismatchedName">Gesetzt, wenn der Rechner sich mit einem anderen Namen gemeldet hat als eingetragen.</param>
+/// <param name="Failure">Warum der Scan nicht geklappt hat; null bei Erfolg oder wenn er abgebrochen wurde.</param>
+public sealed record ScanOutcome(int ComputerId, bool Success, string? Error, string? MismatchedName = null, ScanFailureInfo? Failure = null);
 
 /// <summary>Führt Inventar-Scans aus und speichert die Ergebnisse.</summary>
 /// <param name="custom">Eigene Inventarfelder der Plugins; ihre Skripte laufen nach einem erfolgreichen Scan.</param>
-public sealed class ScanService(RemoteJobService jobs, InventoryStore store, IStringLocalizer<SharedResource>? localizer = null, CustomValueService? custom = null)
-{    private readonly IStringLocalizer<SharedResource> L = localizer ?? PassthroughLocalizer.Instance;
-
+/// <param name="probe">Prüft nach einem Fehlschlag, wer unter der Adresse des Rechners antwortet; ohne (in Tests) zählt nur, was der Transport meldet.</param>
+public sealed class ScanService(RemoteJobService jobs, InventoryStore store, IStringLocalizer<SharedResource>? localizer = null, CustomValueService? custom = null,
+    IHostProbe? probe = null, ComputerService? computers = null, SettingsService? settings = null)
+{
+    private readonly IStringLocalizer<SharedResource> L = localizer ?? PassthroughLocalizer.Instance;
 
     private const int MaxParallelScans = 16;
 
     public async Task<ScanOutcome> ScanAsync(int computerId, CancellationToken ct = default)
     {
         var job = new JobManifest { Steps = [new JobStep { Name = "Inventar-Scan", Type = StepType.InventoryScan, TimeoutSeconds = 300 }] };
+        var started = DateTime.UtcNow;
         var result = await jobs.RunAsync(computerId, job, null, ct);
 
         if (result is { Success: true, Inventory: not null })
@@ -32,8 +37,37 @@ public sealed class ScanService(RemoteJobService jobs, InventoryStore store, ISt
         }
 
         var error = result.Error ?? result.Steps.FirstOrDefault(s => s.Error is not null)?.Error ?? L["The scan returned no data"];
-        await store.SaveErrorAsync(computerId, error, CancellationToken.None);
-        return new ScanOutcome(computerId, false, error);
+        // Ein abgebrochener Lauf (Server fährt herunter, Zeitplan beendet) sagt nichts über den Rechner: nichts festhalten.
+        if (ct.IsCancellationRequested)
+            return new ScanOutcome(computerId, false, error);
+        var failure = await ClassifyAsync(computerId, result.DeliveryFailure, ct);
+        await store.SaveErrorAsync(computerId, error, failure, started, CancellationToken.None);
+        return new ScanOutcome(computerId, false, error, Failure: failure);
+    }
+
+    /// <summary>
+    /// Die Ursache eines gescheiterten Scans. Hat der Job den Rechner nicht erreicht, zeigt eine kurze Prüfung, ob er
+    /// schlicht aus ist oder unter seiner Adresse inzwischen ein anderer Rechner sitzt (veralteter DNS-Eintrag, VPN).
+    /// </summary>
+    private async Task<ScanFailureInfo> ClassifyAsync(int computerId, DeliveryFailure? delivery, CancellationToken ct)
+    {
+        var computer = computers is null ? null : await computers.GetAsync(computerId, ct);
+        if (computer is null)
+            return ScanFailures.Classify(null, delivery, null, VpnRanges.None);
+        var vpn = settings is null ? VpnRanges.None : await settings.GetVpnRangesAsync(ct);
+        ComputerProbeResult? checkedAddress = null;
+        if (probe is not null && !computer.IsMac && delivery is not (null or DeliveryFailure.AgentNotConnected or DeliveryFailure.AgentlessDisabled))
+        {
+            try
+            {
+                checkedAddress = await probe.ProbeComputerAsync(computer, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Ohne Prüfung bleibt es bei dem, was der Transport gemeldet hat.
+            }
+        }
+        return ScanFailures.Classify(computer, delivery, checkedAddress, vpn);
     }
 
     /// <summary>
