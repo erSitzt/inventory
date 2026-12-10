@@ -441,7 +441,7 @@ public class ScheduleTests
         Assert.False(await heartbeat.RunIfDueAsync());
         Assert.Empty(probed);
 
-        await heartbeat.SaveSettingsAsync(true, 5);
+        await heartbeat.SaveSettingsAsync(true, 5, false, HeartbeatService.DefaultScanStaleHours);
         Assert.True(await heartbeat.RunIfDueAsync());
         // Beim ersten Lauf ist noch keine Auffälligkeit bekannt; sie wird dabei entdeckt.
         Assert.Equal(["alt", "pc-01", "pc-03"], probed.Order());
@@ -456,6 +456,76 @@ public class ScheduleTests
         Assert.True(await heartbeat.RunIfDueAsync());
         Assert.Equal(["pc-01", "pc-03"], probed.Order());
         Assert.Equal("2 computers checked, 2 online, 1 skipped due to name anomaly", (await heartbeat.GetSettingsAsync()).LastResult);
+    }
+
+    [Fact]
+    public async Task Heartbeat_scans_online_computers_whose_last_successful_scan_is_too_old()
+    {
+        using var db = new TestDb();
+        var now = DateTime.UtcNow;
+        string[] names = ["pc-new", "pc-fresh", "pc-stale", "pc-off", "pc-denied", "pc-was-off"];
+        var computers = new ComputerService(db, new FixedProbe(host =>
+            new ProbeResult(host != "pc-off", $"192.0.2.{Array.IndexOf(names, host) + 10}", MachineName: host.ToUpperInvariant())));
+        var settings = new SettingsService(db);
+        var transport = new GatedTransport();
+        var jobs = new RemoteJobService([transport], computers, new CredentialService(db, new ReversingProtector()), settings);
+        var heartbeat = new HeartbeatService(computers, settings, new FakeClock(now), scans: new ScanService(jobs, new InventoryStore(db), computers: computers));
+        await computers.ImportAsync(string.Join(' ', names));
+        using (var ctx = db.CreateDbContext())
+        {
+            void Set(string name, Action<Computer> change) => change(ctx.Computers.Single(c => c.Name == name));
+            Set("pc-fresh", c => (c.LastScanUtc, c.LastScanAttemptUtc) = (now.AddHours(-2), now.AddHours(-2)));
+            Set("pc-stale", c => (c.LastScanUtc, c.LastScanAttemptUtc) = (now.AddDays(-2), now.AddDays(-2)));
+            Set("pc-off", c => (c.LastScanUtc, c.LastScanAttemptUtc) = (now.AddDays(-2), now.AddDays(-2)));
+            // Vor einer Stunde Zugriff verweigert: das gibt sich nicht von selbst, also erst nach der eingestellten Zeit wieder.
+            Set("pc-denied", c => (c.LastScanUtc, c.LastScanAttemptUtc, c.LastScanError, c.LastScanFailure) = (now.AddDays(-2), now.AddHours(-1), "denied", ScanFailure.AccessDenied));
+            // Beim Scan vor einer Stunde war er aus; jetzt ist er da.
+            Set("pc-was-off", c => (c.LastScanUtc, c.LastScanAttemptUtc, c.LastScanError, c.LastScanFailure) = (now.AddDays(-2), now.AddHours(-1), "offline", ScanFailure.Offline));
+            await ctx.SaveChangesAsync();
+        }
+
+        // Ohne die Einstellung prüft der Heartbeat nur.
+        await heartbeat.SaveSettingsAsync(true, 5, false, 24);
+        Assert.False((await heartbeat.GetSettingsAsync()).ScanStale);
+        Assert.Equal("6 computers checked, 5 online", await heartbeat.RunAsync());
+        Assert.Empty(transport.Hosts);
+
+        await heartbeat.SaveSettingsAsync(true, 5, true, 24);
+        transport.Gate = new TaskCompletionSource();
+        Assert.Equal("6 computers checked, 5 online, 3 scans started", await heartbeat.RunAsync());
+        // Die Scans laufen neben der Prüfung; solange sie laufen, kommen keine weiteren dazu.
+        Assert.Equal("6 computers checked, 5 online, scans of the previous check still running", await heartbeat.RunAsync());
+        transport.Gate.SetResult();
+        await heartbeat.Scanning;
+        Assert.Equal(["pc-new", "pc-stale", "pc-was-off"], transport.Hosts.Order());
+        Assert.All((await computers.ListAsync()).Where(c => transport.Hosts.Contains(c.Name)), c => Assert.True(c.LastScanUtc >= now));
+        Assert.Equal("6 computers checked, 5 online", await heartbeat.RunAsync());
+    }
+
+    [Fact]
+    public void Heartbeat_scan_waits_after_a_failure_unless_the_computer_was_only_unreachable()
+    {
+        var now = new DateTime(2026, 12, 10, 8, 0, 0, DateTimeKind.Utc);
+        var day = TimeSpan.FromHours(24);
+        Computer Failed(ScanFailure? failure, int minutesAgo) => new()
+        {
+            Name = "pc-01", IsOnline = true, LastScanUtc = now.AddDays(-2), LastScanAttemptUtc = now.AddMinutes(-minutesAgo), LastScanError = "error", LastScanFailure = failure,
+        };
+
+        Assert.True(HeartbeatService.ScanDue(new Computer { Name = "pc-01", IsOnline = true }, now, day));
+        Assert.False(HeartbeatService.ScanDue(new Computer { Name = "pc-01", IsOnline = true, LastScanUtc = now.AddHours(-23) }, now, day));
+        Assert.True(HeartbeatService.ScanDue(new Computer { Name = "pc-01", IsOnline = true, LastScanUtc = now.AddHours(-25) }, now, day));
+        // Offline oder mit Namensauffälligkeit: nie.
+        Assert.False(HeartbeatService.ScanDue(new Computer { Name = "pc-01" }, now, day));
+        Assert.False(HeartbeatService.ScanDue(new Computer { Name = "pc-01", IsOnline = true, ReportedName = "PC-02" }, now, day));
+        // Nur nicht erreichbar: nach einer kurzen Pause wieder.
+        Assert.False(HeartbeatService.ScanDue(Failed(ScanFailure.Offline, 10), now, day));
+        Assert.True(HeartbeatService.ScanDue(Failed(ScanFailure.Offline, 30), now, day));
+        Assert.True(HeartbeatService.ScanDue(Failed(ScanFailure.AddressTaken, 45), now, day));
+        // Jeder andere Fehler, auch ein alter ohne Ursache: erst nach der eingestellten Zeit.
+        Assert.False(HeartbeatService.ScanDue(Failed(ScanFailure.AccessDenied, 60), now, day));
+        Assert.False(HeartbeatService.ScanDue(Failed(null, 60), now, day));
+        Assert.True(HeartbeatService.ScanDue(Failed(ScanFailure.AccessDenied, 24 * 60), now, day));
     }
 
     [Fact]
@@ -494,6 +564,29 @@ public class ScheduleTests
         ReportExport.Row(csv, "PC;01", "sagt \"hallo\"", null, "=SUMME(A1)", "normal");
 
         Assert.Equal("\"PC;01\";\"sagt \"\"hallo\"\"\";;'=SUMME(A1);normal\r\n", csv.ToString());
+    }
+
+    /// <summary>Liefert ein Inventar unter dem Namen, mit dem es angesprochen wurde; hält jeden Lauf an, bis <see cref="Gate"/> offen ist.</summary>
+    private sealed class GatedTransport : IRemoteTransport
+    {
+        private readonly System.Collections.Concurrent.ConcurrentBag<string> _hosts = [];
+        public TaskCompletionSource Gate { get; set; } = CompletedGate();
+        public IEnumerable<string> Hosts => _hosts;
+        public TransportKind Kind => TransportKind.SmbService;
+
+        private static TaskCompletionSource CompletedGate()
+        {
+            var gate = new TaskCompletionSource();
+            gate.SetResult();
+            return gate;
+        }
+
+        public async Task<JobResult> RunAsync(RemoteTarget target, JobManifest job, IReadOnlyList<JobFile> files, IProgress<ProgressEvent>? progress, CancellationToken ct)
+        {
+            await Gate.Task.WaitAsync(ct);
+            _hosts.Add(target.Host);
+            return new JobResult { JobId = job.JobId, Success = true, Inventory = new InventoryData { ComputerName = target.Host.ToUpperInvariant() } };
+        }
     }
 
     private sealed class FakeClock(DateTimeOffset now) : TimeProvider

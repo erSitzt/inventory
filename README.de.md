@@ -47,7 +47,9 @@ zeigt die Übersicht auch 30-Tage-Verläufe, Verteilungen je Woche und das Alter
 Rechner werden von Hand angelegt, aus dem Active Directory importiert oder melden sich über den [Agent](#agent) selbst
 an. Die Liste zeigt Erreichbarkeit, letzten Scan und Sicherheitsampel und bietet Aktionen für die Auswahl: scannen, bereitstellen, Befehl ausführen, wecken, Agent
 installieren. Die Erreichbarkeit lässt sich regelmäßig per Heartbeat prüfen (Rechner mit Namensauffälligkeiten
-ausgenommen).
+ausgenommen). Auf Wunsch scannt der Heartbeat danach jeden Rechner, der online ist und dessen letzter erfolgreicher Scan
+älter als eine einstellbare Zahl von Stunden ist (Standard 24): wer beim geplanten Scan aus oder unterwegs war, wird
+nachgeholt, sobald er wieder erreichbar ist.
 
 Kommt ein Scan nicht durch, nennt die Liste die Ursache statt nur *fehlgeschlagen*: Der Rechner ist offline, der DNS
 kennt den Namen nicht, die Adresse aus dem DNS hat jetzt ein anderer Rechner (welcher, wenn er es sagt), eine VPN-Adresse

@@ -47,7 +47,9 @@ trends, deployments per week and the age of the last scans.
 Computers are added by hand, imported from Active Directory or enrol themselves through the [agent](#agent). The list
 shows reachability, the last scan and security indicators, and offers
 actions for the selection: scan, deploy, run a command, wake, install the agent. Reachability can be checked on a
-regular heartbeat (computers with name anomalies are skipped).
+regular heartbeat (computers with name anomalies are skipped). Optionally the heartbeat then scans every computer that
+is online and whose last successful scan is older than a configurable number of hours (default 24): a computer that was
+switched off or on the road at the scheduled scan is caught up as soon as it is reachable again.
 
 When a scan does not get through, the list names the cause instead of just *failed*: the computer is offline, the DNS
 does not know the name, the address from the DNS now belongs to another computer (which one, if it says), a VPN address
