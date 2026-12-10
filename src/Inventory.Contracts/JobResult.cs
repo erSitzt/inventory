@@ -87,6 +87,12 @@ namespace Inventory.Contracts
         /// </summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public DeliveryFailure? DeliveryFailure { get; set; }
+        /// <summary>
+        /// Nur auf dem Server gesetzt: statt des eingetragenen Rechners hat ein anderer den Scan ausgeführt und sich mit diesem
+        /// Namen gemeldet. Sein Inventar ist verworfen, <see cref="Inventory"/> ist dann leer.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? AnsweredBy { get; set; }
         /// <summary>true, wenn <see cref="JobManifest.Detection"/> schon vor dem ersten Schritt zutraf und deshalb nichts ausgeführt wurde.</summary>
         public bool AlreadyInstalled { get; set; }
         /// <summary>Gefüllt, wenn der Job einen Inventar-Scan enthielt.</summary>

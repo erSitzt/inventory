@@ -555,14 +555,18 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
     /// nur, wenn seit dem Start kein anderer Scan des Rechners ein Ergebnis gespeichert hat: ein langsamer Fehlschlag
     /// überschreibt so keinen späteren Erfolg.
     /// </summary>
+    /// <param name="reportedName">
+    /// Der Name, mit dem sich der Rechner gemeldet hat, der den Scan statt dieses Rechners ausgeführt hat. Er wird festgehalten
+    /// (Namensauffälligkeit), und der eingetragene Rechner gilt damit nicht als erreichbar.
+    /// </param>
     public async Task SaveErrorAsync(int computerId, string error, ScanFailureInfo? failure = null, DateTime? startedUtc = null, string? jobId = null,
-        CancellationToken ct = default)
+        string? reportedName = null, CancellationToken ct = default)
     {
         // Wie beim Erfolg: SQLite schreibt nur einer, und Verlauf und Stand des Rechners gehören zusammen.
         await _writeLock.WaitAsync(ct);
         try
         {
-            await SaveErrorCoreAsync(computerId, error, failure, startedUtc, jobId, ct);
+            await SaveErrorCoreAsync(computerId, error, failure, startedUtc, jobId, reportedName, ct);
         }
         finally
         {
@@ -570,7 +574,8 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
         }
     }
 
-    private async Task SaveErrorCoreAsync(int computerId, string error, ScanFailureInfo? failure, DateTime? startedUtc, string? jobId, CancellationToken ct)
+    private async Task SaveErrorCoreAsync(int computerId, string error, ScanFailureInfo? failure, DateTime? startedUtc, string? jobId, string? reportedName,
+        CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -592,6 +597,8 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
             .SetProperty(c => c.LastScanFailure, kind)
             .SetProperty(c => c.LastScanFailureAddress, address)
             .SetProperty(c => c.LastScanFailureName, name)
+            .SetProperty(c => c.ReportedName, c => reportedName ?? c.ReportedName)
+            .SetProperty(c => c.IsOnline, c => reportedName == null && c.IsOnline)
             .SetProperty(c => c.LastScanAttemptUtc, now), ct);
         await transaction.CommitAsync(ct);
     }

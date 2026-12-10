@@ -10499,4 +10499,7 @@
   <data name="scans computers whose last scan is older than {0} h" xml:space="preserve">
     <value>scannt Rechner, deren letzter Scan älter als {0} h ist</value>
   </data>
+  <data name="Under the name {0} the computer {1} answered; its inventory was not stored." xml:space="preserve">
+    <value>Unter dem Namen {0} hat der Rechner {1} geantwortet; sein Inventar wurde nicht gespeichert.</value>
+  </data>
 </root>
