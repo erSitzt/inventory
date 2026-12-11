@@ -131,7 +131,7 @@ public sealed class AdSyncService(IDirectorySource directory, SettingsService se
         catch (RemoteException ex)
         {
             result = L["Error"] + $": {ex.Message}";
-            alerts?.Raise(new(AlertKind.AdSyncFailed, L["Active Directory synchronization failed"], ex.Message, "settings"));
+            alerts?.Raise(new(AlertKind.AdSyncFailed, L["Active Directory synchronization failed"], ex.Message, "settings/active-directory"));
         }
         await settings.SetAsync(SettingKeys.AdSyncLastRunUtc, time.GetUtcNow().UtcDateTime.ToString("O", CultureInfo.InvariantCulture), ct);
         await settings.SetAsync(SettingKeys.AdSyncLastResult, result, ct);

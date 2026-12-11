@@ -1,0 +1,111 @@
+@inherits SettingsArea
+@inject SettingsService SettingsService
+@inject MaintenanceService Maintenance
+@inject Auditor Audit
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+<SettingsCard Title="@L["Deployments"]">
+    <SettingRow Label="@L["Computers served at once"]" For="set-parallel" Changed="@(_maxParallel != _saved.MaxParallel)"
+                Help="@L["Across all deployments. A deployment can set a lower limit of its own."]">
+        <MudNumericField T="int" InputId="set-parallel" @bind-Value="_maxParallel" @bind-Value:after="Edited" Immediate="true" Min="1" Max="128" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </SettingRow>
+    <SettingRow Label="@L["Wait for restart (minutes)"]" For="set-reboot-wait" Changed="@(_rebootWait != _saved.RebootWait)"
+                Help="@L["How long a computer may take to come back after a restart step. After that the deployment counts as failed for this computer."]">
+        <MudNumericField T="int" InputId="set-reboot-wait" @bind-Value="_rebootWait" @bind-Value:after="Edited" Immediate="true" Min="5" Max="1440" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </SettingRow>
+    <SettingRow Label="@L["Keep the approval when library packages update automatically"]" Changed="@(_autoApprove != _saved.AutoApprove)"
+                Help="@L["Operators and schedules only deploy approved packages. If this is off, an automatically updated library package has to be approved again by an administrator before schedules deploy the new version."]">
+        <MudSwitch T="bool" @bind-Value="_autoApprove" @bind-Value:after="Edited" Color="Color.Primary" AriaLabel="@L["Keep the approval when library packages update automatically"]" />
+    </SettingRow>
+</SettingsCard>
+
+<SettingsCard Title="@L["Maintenance window"]"
+              Note="@L["Deployments and schedules with the option \"Only within the maintenance window\" run on a computer only while its window is open; otherwise the computer waits (at most 8 days). Collections can have windows of their own. The default window below applies to all computers that are in no such collection. Remote commands and scans are never held back."]">
+    <SettingRow Label="@L["Default maintenance window"]" Changed="@(!SameWindow(_defaultWindow, _saved.Window))">
+        <HelpContent>
+            <div class="mt-2">
+                <MaintenanceWindowEditor Value="_defaultWindow" ValueChanged="SetWindow" Label="@L["Restrict to a maintenance window"]" />
+            </div>
+        </HelpContent>
+    </SettingRow>
+</SettingsCard>
+
+@code {
+    public override string Id => SettingsAreas.Deployment;
+
+    private sealed record Values(int MaxParallel, int RebootWait, bool AutoApprove, MaintenanceWindow? Window);
+
+    private Values _saved = new(Inventory.Data.Services.SettingsService.DefaultMaxParallelTargets, Inventory.Data.Services.SettingsService.DefaultRebootWaitMinutes, false, null);
+    private int _maxParallel = Inventory.Data.Services.SettingsService.DefaultMaxParallelTargets;
+    private int _rebootWait = Inventory.Data.Services.SettingsService.DefaultRebootWaitMinutes;
+    private bool _autoApprove;
+    private MaintenanceWindow? _defaultWindow;
+
+    public override int Changes => Count(_maxParallel != _saved.MaxParallel, _rebootWait != _saved.RebootWait, _autoApprove != _saved.AutoApprove,
+        !SameWindow(_defaultWindow, _saved.Window));
+
+    public override string? Status => L["{0} computers at once", _saved.MaxParallel];
+
+    public override IEnumerable<string> SearchTerms =>
+    [
+        L["Computers served at once"], L["Wait for restart (minutes)"], L["Keep the approval when library packages update automatically"],
+        L["Maintenance window"], L["Default maintenance window"],
+    ];
+
+    private static bool SameWindow(MaintenanceWindow? a, MaintenanceWindow? b) =>
+        a is null ? b is null : b is not null && a.DaysOfWeek == b.DaysOfWeek && a.From == b.From && a.To == b.To;
+
+    private static MaintenanceWindow? Copy(MaintenanceWindow? w) => w is null ? null : new MaintenanceWindow { DaysOfWeek = w.DaysOfWeek, From = w.From, To = w.To };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _maxParallel = await SettingsService.GetMaxParallelTargetsAsync();
+        _rebootWait = await SettingsService.GetRebootWaitMinutesAsync();
+        _autoApprove = await SettingsService.GetAutoApproveLibraryUpdatesAsync();
+        _defaultWindow = await Maintenance.GetDefaultAsync();
+        _saved = new(_maxParallel, _rebootWait, _autoApprove, Copy(_defaultWindow));
+        Edited();
+    }
+
+    private void SetWindow(MaintenanceWindow? window)
+    {
+        _defaultWindow = window;
+        Edited();
+    }
+
+    public override async Task<bool> SaveAsync()
+    {
+        if (_maxParallel != _saved.MaxParallel)
+        {
+            await SettingsService.SetMaxParallelTargetsAsync(_maxParallel);
+            _maxParallel = await SettingsService.GetMaxParallelTargetsAsync();
+            await Audit.LogAsync(L["Setting changed"], $"{L["Computers served at once"]}: {_maxParallel}");
+        }
+        if (_rebootWait != _saved.RebootWait)
+        {
+            await SettingsService.SetRebootWaitMinutesAsync(_rebootWait);
+            _rebootWait = await SettingsService.GetRebootWaitMinutesAsync();
+            await Audit.LogAsync(L["Setting changed"], $"{L["Wait for restart (minutes)"]}: {_rebootWait}");
+        }
+        if (_autoApprove != _saved.AutoApprove)
+        {
+            await SettingsService.SetAutoApproveLibraryUpdatesAsync(_autoApprove);
+            await Audit.LogAsync(L["Setting changed"], $"{L["Keep the approval when library packages update automatically"]}: {Display.OnOff(_autoApprove)}");
+        }
+        if (!SameWindow(_defaultWindow, _saved.Window))
+        {
+            await Maintenance.SetDefaultAsync(_defaultWindow);
+            await Audit.LogAsync(L["Setting changed"], $"{L["Default maintenance window"]}: {Display.Window(_defaultWindow)}");
+        }
+        _saved = new(_maxParallel, _rebootWait, _autoApprove, Copy(_defaultWindow));
+        StateHasChanged();
+        return true;
+    }
+
+    public override void Discard()
+    {
+        (_maxParallel, _rebootWait, _autoApprove, _defaultWindow) = (_saved.MaxParallel, _saved.RebootWait, _saved.AutoApprove, Copy(_saved.Window));
+        StateHasChanged();
+    }
+}

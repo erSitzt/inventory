@@ -1,0 +1,75 @@
+@inherits SettingsArea
+@using Microsoft.Extensions.Options
+@inject SettingsService SettingsService
+@inject IOptions<InventoryOptions> Options
+@inject Auditor Audit
+@inject IStringLocalizer<SharedResource> L
+
+<SettingsCard Title="@L["Retention"]" Note="@L["Older entries are removed once a day."]">
+    <SettingRow Label="@L["Keep audit log entries (days)"]" For="set-audit-days" Changed="@(_auditDays != _saved.AuditDays)" Help="@L["0 keeps everything."]">
+        <MudNumericField T="int" InputId="set-audit-days" @bind-Value="_auditDays" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                         Min="0" Max="@Inventory.Data.Services.SettingsService.MaxAuditRetentionDays" />
+    </SettingRow>
+    <SettingRow Label="@L["Keep finished deployments (days)"]" For="set-deployment-days" Changed="@(_deploymentDays != _saved.DeploymentDays)"
+                Help="@L["Older deployments are removed once a day, with their output. 0 keeps everything; otherwise at least 30 days. Deployments of required schedules stay."]">
+        <MudNumericField T="int" InputId="set-deployment-days" @bind-Value="_deploymentDays" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                         Min="0" Max="@Inventory.Data.Services.SettingsService.MaxAuditRetentionDays" />
+    </SettingRow>
+</SettingsCard>
+
+<SettingsCard Title="@L["Data directory"]">
+    <SettingRow Label="@L["Data directory"]" For="set-data-dir"
+                Help="@L["Database, keys, package files and daily backups (subfolder backups, 14 copies of database and keys). Package files are not part of the backup – include the folder in the backup of the server if you need them. Configurable via Inventory:DataDirectory."]">
+        <MudTextField T="string" InputId="set-data-dir" Value="@Options.Value.ResolveDataDirectory()" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="setting-mono" />
+    </SettingRow>
+</SettingsCard>
+
+@code {
+    public override string Id => SettingsAreas.Data;
+
+    private sealed record Values(int AuditDays, int DeploymentDays);
+
+    private Values _saved = new(Inventory.Data.Services.SettingsService.DefaultAuditRetentionDays, Inventory.Data.Services.SettingsService.DefaultDeploymentRetentionDays);
+    private int _auditDays = Inventory.Data.Services.SettingsService.DefaultAuditRetentionDays;
+    private int _deploymentDays = Inventory.Data.Services.SettingsService.DefaultDeploymentRetentionDays;
+
+    public override int Changes => Count(_auditDays != _saved.AuditDays, _deploymentDays != _saved.DeploymentDays);
+
+    public override string? Status => _saved.AuditDays == 0 ? L["Audit log kept without limit"] : L["Audit log kept {0} days", _saved.AuditDays];
+
+    public override IEnumerable<string> SearchTerms =>
+        [L["Keep audit log entries (days)"], L["Keep finished deployments (days)"], L["Data directory"], L["Backup"]];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _auditDays = await SettingsService.GetAuditRetentionDaysAsync();
+        _deploymentDays = await SettingsService.GetDeploymentRetentionDaysAsync();
+        _saved = new(_auditDays, _deploymentDays);
+        Edited();
+    }
+
+    public override async Task<bool> SaveAsync()
+    {
+        if (_auditDays != _saved.AuditDays)
+        {
+            await SettingsService.SetAuditRetentionDaysAsync(_auditDays);
+            _auditDays = await SettingsService.GetAuditRetentionDaysAsync();
+            await Audit.LogAsync(L["Setting changed"], $"{L["Keep audit log entries (days)"]}: {(_auditDays == 0 ? L["unlimited"] : _auditDays)}");
+        }
+        if (_deploymentDays != _saved.DeploymentDays)
+        {
+            await SettingsService.SetDeploymentRetentionDaysAsync(_deploymentDays);
+            _deploymentDays = await SettingsService.GetDeploymentRetentionDaysAsync();
+            await Audit.LogAsync(L["Setting changed"], $"{L["Keep finished deployments (days)"]}: {(_deploymentDays == 0 ? L["unlimited"] : _deploymentDays)}");
+        }
+        _saved = new(_auditDays, _deploymentDays);
+        StateHasChanged();
+        return true;
+    }
+
+    public override void Discard()
+    {
+        (_auditDays, _deploymentDays) = (_saved.AuditDays, _saved.DeploymentDays);
+        StateHasChanged();
+    }
+}

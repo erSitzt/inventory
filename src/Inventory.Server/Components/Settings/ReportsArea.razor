@@ -1,0 +1,127 @@
+@inherits SettingsArea
+@inject SettingsService SettingsService
+@inject Auditor Audit
+@inject Access Access
+@inject Display Display
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<SharedResource> L
+
+<SettingsCard Title="@L["Header and footer"]" Note="@L["Name and logo appear in the header of PDF reports, the name also in the footer."]">
+    <SettingRow Label="@L["Organization name"]" For="set-report-org" Changed="@(Text(_organization) != _saved)">
+        <MudTextField T="string" InputId="set-report-org" @bind-Value="_organization" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      MaxLength="@Inventory.Data.Services.SettingsService.MaxReportOrganizationLength" />
+    </SettingRow>
+    <SettingRow Label="@L["Logo"]" Help="@L["PNG or JPEG, at most {0} KB and {1} pixels. A PNG with a transparent background looks best.", ReportImage.MaxBytes / 1024, ReportImage.MaxPixels.ToString("N0")]">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+            @if (_logoPreview is not null)
+            {
+                <img src="@_logoPreview" alt="@L["Logo"]" style="max-height: 40px; max-width: 160px; border: 1px solid var(--mud-palette-lines-default); padding: 4px; border-radius: 4px" />
+            }
+            <MudButton HtmlTag="label" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.UploadFile" for="report-logo">@(_logoPreview is null ? L["Upload logo"] : L["Replace logo"])</MudButton>
+            <InputFile id="report-logo" OnChange="UploadLogoAsync" accept=".png,.jpg,.jpeg" hidden />
+            @if (_logoPreview is not null)
+            {
+                <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="RemoveLogoAsync">@L["Remove logo"]</MudButton>
+            }
+        </MudStack>
+    </SettingRow>
+</SettingsCard>
+
+@code {
+    public override string Id => SettingsAreas.Reports;
+
+    private string? _organization;
+    private string _saved = "";
+    private string? _logoPreview;
+
+    public override int Changes => Count(Text(_organization) != _saved);
+
+    public override string? Status => (_saved.Length > 0, _logoPreview is not null) switch
+    {
+        (true, true) => L["{0}, with logo", _saved],
+        (true, false) => _saved,
+        (false, true) => L["Logo only"],
+        _ => L["No name or logo"],
+    };
+
+    public override IEnumerable<string> SearchTerms => [L["Reports"], L["Organization name"], L["Logo"]];
+
+    private static string Text(string? value) => (value ?? "").Trim();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        Edited();
+    }
+
+    private async Task LoadAsync()
+    {
+        _organization = await SettingsService.GetAsync(SettingKeys.ReportOrganization);
+        _saved = Text(_organization);
+        var logo = await SettingsService.GetReportLogoAsync();
+        _logoPreview = logo is null ? null : $"data:{ReportImage.ContentType(logo)};base64,{Convert.ToBase64String(logo)}";
+    }
+
+    public override async Task<bool> SaveAsync()
+    {
+        if (Text(_organization) != _saved)
+        {
+            await SettingsService.SetReportOrganizationAsync(_organization);
+            await LoadAsync();
+            await Audit.LogAsync(L["Setting changed"], $"{L["Organization name"]}: {(_saved.Length == 0 ? "–" : _saved)}");
+        }
+        StateHasChanged();
+        return true;
+    }
+
+    public override void Discard()
+    {
+        _organization = _saved;
+        StateHasChanged();
+    }
+
+    /// <summary>Logo hochladen und entfernen wirken sofort, wie ein Dateiupload es erwarten lässt.</summary>
+    private async Task UploadLogoAsync(InputFileChangeEventArgs e)
+    {
+        if (!await Access.DemandAdminAsync())
+            return;
+        if (e.File.Size > ReportImage.MaxBytes)
+        {
+            Snackbar.Add(L["The logo is larger than {0} KB.", ReportImage.MaxBytes / 1024], Severity.Error);
+            return;
+        }
+        try
+        {
+            using var buffer = new MemoryStream();
+            await using (var stream = e.File.OpenReadStream(ReportImage.MaxBytes))
+                await stream.CopyToAsync(buffer);
+            await SettingsService.SetReportLogoAsync(buffer.ToArray());
+        }
+        catch (InvalidDataException)
+        {
+            Snackbar.Add(L["The image could not be read. Please use a PNG (8 bit per channel, not interlaced) or a JPEG with at most {0} pixels.", ReportImage.MaxPixels.ToString("N0")], Severity.Error);
+            return;
+        }
+        await ReloadLogoAsync();
+        await Audit.LogAsync(L["Setting changed"], $"{L["Report logo"]}: {e.File.Name} ({Display.FileSize(e.File.Size)})");
+        Snackbar.Add(L["Saved."], Severity.Success);
+    }
+
+    private async Task RemoveLogoAsync()
+    {
+        if (!await Access.DemandAdminAsync())
+            return;
+        await SettingsService.SetReportLogoAsync(null);
+        await ReloadLogoAsync();
+        await Audit.LogAsync(L["Setting changed"], $"{L["Report logo"]}: {L["removed"]}");
+        Snackbar.Add(L["Saved."], Severity.Success);
+    }
+
+    /// <summary>Nur das Logo neu laden: ein gerade getippter, noch nicht gespeicherter Name bleibt stehen.</summary>
+    private async Task ReloadLogoAsync()
+    {
+        var logo = await SettingsService.GetReportLogoAsync();
+        _logoPreview = logo is null ? null : $"data:{ReportImage.ContentType(logo)};base64,{Convert.ToBase64String(logo)}";
+        Edited();
+    }
+}

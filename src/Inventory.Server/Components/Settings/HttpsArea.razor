@@ -1,0 +1,12 @@
+@inherits SettingsArea
+@inject IStringLocalizer<SharedResource> L
+
+<HttpsSection />
+
+@code {
+    public override string Id => SettingsAreas.Https;
+
+    public override string? Status => L["Certificate and port"];
+
+    public override IEnumerable<string> SearchTerms => ["HTTPS", L["HTTPS port"], L["HTTPS address"], L["Certificate"]];
+}

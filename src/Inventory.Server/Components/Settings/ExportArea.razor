@@ -1,0 +1,12 @@
+@inherits SettingsArea
+@inject IStringLocalizer<SharedResource> L
+
+<DataTransferSection />
+
+@code {
+    public override string Id => SettingsAreas.Export;
+
+    public override string? Status => L["Move to another server"];
+
+    public override IEnumerable<string> SearchTerms => [L["Export and import"], L["Move to another server"], L["Passphrase"]];
+}

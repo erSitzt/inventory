@@ -456,7 +456,7 @@ public sealed class ServerCertificateService
         if (_alerts is null || now - _lastAlertUtc < AlertInterval)
             return;
         _lastAlertUtc = now;
-        _alerts.Raise(new AlertEvent(AlertKind.ServerCertificate, title, text, "settings"));
+        _alerts.Raise(new AlertEvent(AlertKind.ServerCertificate, title, text, "settings/https"));
     }
 
     private byte[]? ReadProtected(string name)

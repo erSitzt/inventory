@@ -195,7 +195,7 @@ public sealed class AcmeService
             if (_alerts is not null && now - _lastAlertUtc >= AlertInterval)
             {
                 _lastAlertUtc = now;
-                _alerts.Raise(new AlertEvent(AlertKind.ServerCertificate, L["Let's Encrypt certificate could not be renewed"], error, "settings"));
+                _alerts.Raise(new AlertEvent(AlertKind.ServerCertificate, L["Let's Encrypt certificate could not be renewed"], error, "settings/https"));
             }
         }
     }

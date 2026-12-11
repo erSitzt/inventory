@@ -13,9 +13,8 @@
 @implements IDisposable
 
 @* HTTPS des Servers: Port, Adresse, Umleitung und das Zertifikat; ein Zertifikatswechsel wirkt sofort, ein neuer Port nach einem Neustart. *@
-<MudPaper id="https" Class="pa-4 mt-4" Style="max-width: 640px" Outlined="true">
+<MudPaper id="https" Class="pa-4" Outlined="true">
     <MudStack Spacing="3">
-        <MudText Typo="Typo.h6">HTTPS</MudText>
         @if (Https.Disabled)
         {
             <MudAlert Severity="Severity.Info" Dense="true">

@@ -1,0 +1,163 @@
+@inherits SettingsArea
+@inject AgentService Agents
+@inject Auditor Audit
+@inject Access Access
+@inject Display Display
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<SharedResource> L
+
+<SettingsCard Title="@L["Connection"]"
+              Note="@L["Optional: a permanently installed agent fetches jobs over an outbound connection – useful for computers the server cannot reach directly (notebooks on the road, other networks). It is installed via \"Computers → Actions → Install agent\". After a server update the agents update themselves on their next request."]">
+    <SettingRow Label="@L["Address of this server as seen by the agents"]" For="set-agent-url" Changed="@(Trimmed(_agentUrl) != _savedUrl)"
+                Help="@L["The address agents are installed with. If the server offers HTTPS (Security → HTTPS), they switch to it by themselves and keep this one as a fallback."]">
+        <MudTextField T="string" InputId="set-agent-url" @bind-Value="_agentUrl" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Placeholder="https://inventory.example.local:5100" />
+    </SettingRow>
+    <SettingRow Label="@L["Enrollment secret"]" For="set-agent-token"
+                Help="@L["Passed along at installation. Renewing only blocks new enrollments; existing agents stay connected."]">
+        <MudStack Spacing="1" Class="flex-grow-1">
+            <MudTextField T="string" InputId="set-agent-token" Value="_agentToken" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <div><MudButton Variant="Variant.Outlined" OnClick="RenewAgentTokenAsync">@L["Renew secret"]</MudButton></div>
+        </MudStack>
+    </SettingRow>
+</SettingsCard>
+
+<SettingsCard Title="@L["Distribute the agent yourself"]">
+    <SettingRow Label="@L["Download agent setup"]"
+                Help="@L["To install the agent without the server reaching the computers (no ADMIN$, no remote service), distribute the agent setup yourself: unpack it to a share and run Install-Agent.cmd as a computer startup script of a group policy or through your software distribution. Save the server address first. The setup contains the enrollment secret – make the share readable only for the computers that need it."]">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" Href="/download/agent-setup" Target="_blank">@L["Download"]</MudButton>
+    </SettingRow>
+</SettingsCard>
+
+<SettingsCard Title="@L["Macs"]">
+    <SettingRow Label="@L["Download macOS install script"]"
+                Help="@L["On a Mac the agent collects the inventory (hardware, macOS, programs, network, users, FileVault, firewall, Gatekeeper); commands and packages are not available for Macs yet. The install script fetches the agent from this server and sets it up as a LaunchDaemon. Run it as root – in Terminal with sudo, or as a shell script in Intune or Jamf. With --uninstall it removes the agent again. It contains the enrollment secret."]">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Custom.Brands.Apple" Href="/download/agent-macos" Target="_blank">@L["Download"]</MudButton>
+    </SettingRow>
+    <SettingRow Label="@L["Download macOS package (.pkg)"]"
+                Help="@L["For Intune or Jamf the package is the better choice when Macs are not always in the office: it brings the agent for Apple Silicon and Intel along, so the Mac does not need to reach this server during installation. The agent enrolls as soon as it does (office, VPN). In Intune add it as \"macOS app (PKG)\" and set \"Ignore app version\" to Yes – the agent updates itself. The package is unsigned and meant for MDM, not for double-clicking. It contains the enrollment secret."]">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Custom.Brands.Apple" Href="/download/agent-macos-pkg" Target="_blank">@L["Download"]</MudButton>
+    </SettingRow>
+</SettingsCard>
+
+<SettingsCard Title="@L["Download page without sign-in"]"
+              Note="@L["To set up a new computer, open this page in its browser: it offers the agent setup, already configured for this server, and a one-line command for PowerShell. Nobody has to sign in."]">
+    <MudAlert Severity="Severity.Warning" Dense="true" Class="my-2">
+        @L["While the page is open, everyone who can reach this server can download the setup with the enrollment secret and register a computer – also under the name of an existing one, which would then receive that computer's jobs. Open it only as long as you need it, keep an eye on \"Agent enrolled\" in the audit log, and renew the secret afterwards if in doubt."]
+    </MudAlert>
+    <SettingRow Label="@L["Download page"]" For="set-public-download" Help="@L["Takes effect immediately."]">
+        <MudSelect T="string" InputId="set-public-download" Value="_publicDownload" ValueChanged="SetPublicDownloadAsync" Variant="Variant.Outlined" Margin="Margin.Dense">
+            <MudSelectItem T="string" Value="@("off")">@L["closed"]</MudSelectItem>
+            <MudSelectItem T="string" Value="@("1h")">@L["open for one hour"]</MudSelectItem>
+            <MudSelectItem T="string" Value="@("1d")">@L["open for one day"]</MudSelectItem>
+            <MudSelectItem T="string" Value="@("7d")">@L["open for one week"]</MudSelectItem>
+            <MudSelectItem T="string" Value="@("forever")">@L["open permanently"]</MudSelectItem>
+            @if (_publicDownload == "open")
+            {
+                <MudSelectItem T="string" Value="@("open")">@L["open until {0}", Display.LocalTime(_publicDownloadUntil)]</MudSelectItem>
+            }
+        </MudSelect>
+    </SettingRow>
+    @if (_publicDownloadUntil is not null)
+    {
+        var link = string.IsNullOrWhiteSpace(_savedUrl) ? $"/{AgentService.PublicPagePath}" : $"{_savedUrl.TrimEnd('/')}/{AgentService.PublicPagePath}";
+        <MudText Typo="Typo.body2" Class="mt-2">@L["Address for the new computer:"] <MudLink Href="@link" Target="_blank"><b>@link</b></MudLink></MudText>
+    }
+</SettingsCard>
+
+@code {
+    public override string Id => SettingsAreas.Agents;
+
+    private string? _agentUrl;
+    private string _savedUrl = "";
+    private string _agentToken = "";
+    private string _publicDownload = "off";
+    private DateTime? _publicDownloadUntil;
+
+    public override int Changes => Count(Trimmed(_agentUrl) != _savedUrl);
+
+    public override string? Status => _publicDownload switch
+    {
+        "off" => L["Download page closed"],
+        "forever" => L["Download page open permanently"],
+        _ => L["Download page open until {0}", Display.LocalTime(_publicDownloadUntil)],
+    };
+
+    public override IEnumerable<string> SearchTerms =>
+    [
+        L["Address of this server as seen by the agents"], L["Enrollment secret"], L["Download agent setup"], L["Macs"],
+        L["Download macOS install script"], L["Download macOS package (.pkg)"], L["Download page without sign-in"],
+    ];
+
+    private static string Trimmed(string? text) => (text ?? "").Trim();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _agentUrl = await Agents.GetServerUrlAsync();
+        _savedUrl = Trimmed(_agentUrl);
+        _agentToken = await Agents.GetEnrollmentTokenAsync();
+        await LoadPublicDownloadAsync();
+        Edited();
+    }
+
+    public override async Task<bool> SaveAsync()
+    {
+        if (Trimmed(_agentUrl) != _savedUrl)
+        {
+            await Agents.SetServerUrlAsync(_agentUrl);
+            _agentUrl = await Agents.GetServerUrlAsync();
+            _savedUrl = Trimmed(_agentUrl);
+            await Audit.LogAsync(L["Setting changed"], L["Server address for agents: {0}", _agentUrl ?? ""]);
+        }
+        StateHasChanged();
+        return true;
+    }
+
+    public override void Discard()
+    {
+        _agentUrl = _savedUrl;
+        StateHasChanged();
+    }
+
+    private async Task RenewAgentTokenAsync()
+    {
+        if (!await Access.DemandAdminAsync())
+            return;
+        _agentToken = await Agents.RenewEnrollmentTokenAsync();
+        await Audit.LogAsync(L["Setting changed"], L["Enrollment secret for agents renewed"]);
+        Snackbar.Add(L["Saved."], Severity.Success);
+    }
+
+    private async Task LoadPublicDownloadAsync()
+    {
+        _publicDownloadUntil = await Agents.GetPublicDownloadUntilAsync();
+        _publicDownload = _publicDownloadUntil is null ? "off" : _publicDownloadUntil == AgentService.PublicDownloadForever ? "forever" : "open";
+    }
+
+    /// <summary>Wirkt sofort und nicht erst mit „Speichern“: die Seite gibt das Anmeldegeheimnis frei, die Dauer zählt ab jetzt.</summary>
+    private async Task SetPublicDownloadAsync(string choice)
+    {
+        // Die Rolle wird beim Klick erneut geprüft, nicht nur beim Öffnen der Einstellungen.
+        if (choice == "open" || !await Access.DemandAdminAsync())
+            return;
+        TimeSpan? duration = choice switch
+        {
+            "1h" => TimeSpan.FromHours(1),
+            "1d" => TimeSpan.FromDays(1),
+            "7d" => TimeSpan.FromDays(7),
+            "forever" => Timeout.InfiniteTimeSpan,
+            _ => null,
+        };
+        await Agents.SetPublicDownloadAsync(duration);
+        await LoadPublicDownloadAsync();
+        var state = _publicDownload switch
+        {
+            "off" => L["closed"].Value,
+            "forever" => L["open permanently"].Value,
+            _ => L["open until {0}", Display.LocalTime(_publicDownloadUntil)].Value,
+        };
+        await Audit.LogAsync(L["Setting changed"], $"{L["Download page without sign-in"]}: {state}");
+        Snackbar.Add(L["Saved."], Severity.Success);
+        Edited();
+    }
+}

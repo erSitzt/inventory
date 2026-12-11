@@ -1,0 +1,20 @@
+@* Eine Gruppe von Einstellungen innerhalb eines Bereichs. *@
+<MudPaper Outlined="true" Class="settings-card">
+    @if (Title is not null)
+    {
+        <MudText Typo="Typo.h6">@Title</MudText>
+    }
+    @if (Note is not null)
+    {
+        <MudText Typo="Typo.body2" Class="settings-note">@Note</MudText>
+    }
+    @ChildContent
+</MudPaper>
+
+@code {
+    [Parameter] public string? Title { get; set; }
+
+    [Parameter] public string? Note { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

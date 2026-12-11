@@ -56,7 +56,7 @@ does not know the name, the address from the DNS now belongs to another computer
 that is unreachable or reassigned, the agent did not pick up the job, access denied or blocked. The first ones are no
 error: they are shown grey, explained on the computer's page, and the next scan catches up. Only access denied, blocked
 and unknown errors count as *Scan failed* on the overview, in the filter and in the alerts; the filter *Scan not possible*
-lists the rest. The address ranges of the VPN are set under *Settings*; Inventory finds out the cause right after the
+lists the rest. The address ranges of the VPN are set under *Settings → Scanning and reachability*; Inventory finds out the cause right after the
 failed scan by checking who answers at the address. If another computer runs an agentless scan (stale DNS entry,
 renamed computer), its inventory is not stored with the listed computer, unless the target name check is switched off.
 What the agent delivers always comes from its own computer and is stored, even under another name (the computer was
@@ -701,7 +701,7 @@ the security console quiet without hiding real attacks:
 
 1. **Prefer the agent** where alerts matter. It connects outbound and needs neither `ADMIN$` nor remote service
    control. Select the computers and choose *Install agent*; only this one installation still uses the agentless way.
-   Under *Settings → Agentless access* you can enforce that: restricted to installing the agent, or switched off
+   Under *Settings → Scanning and reachability → Agentless access* you can enforce that: restricted to installing the agent, or switched off
    entirely, scans, deployments and schedules no longer reach computers without an agent.
 2. **A stable footprint.** The service name (`InventoryRunner`), the path (`%SystemRoot%\Inventory\Runner\`) and the
    file name (`InventoryRunner.exe`) never change, and the service is created once per computer instead of once per
@@ -1184,6 +1184,21 @@ secrets `SIGNING_CERT_PFX` (Base64 of the PFX file) and `SIGNING_CERT_PASSWORD` 
 `installer/signing/`, which is committed. The pipeline then signs server, runner, launcher and setup, and refuses to
 build a release whose signing certificate is not among the committed ones – servers could not install it. To change
 the certificate, add the new one and keep the old one for one more release (see `installer/signing/README.md`).
+
+### Settings page
+
+*Settings* is split into areas in four groups: *Operation* (scanning and reachability, software deployment, agents),
+*Security* (endpoint protection, sign-in and roles, HTTPS), *Integrations* (Active Directory, virtualization, AI
+assistants, plugins) and *Server and data* (updates, reports, data and retention, export and import). The list on the
+left shows the current state of each area in one line, e.g. how often the heartbeat runs; every area has its own
+address (`/settings/agents`), so links and alerts lead straight to it. The search field above the list finds a single
+setting by its name, its help text or a term such as *VPN* or *Passphrase*.
+
+Changes are collected instead of being saved field by field: a bar at the bottom counts them, names the areas they are
+in and saves or discards them all at once, and a changed row is marked *changed*. A setting that only matters when
+another one is switched on sits indented below it and is greyed out until then. Leaving the page with unsaved changes
+asks first. Buttons that do something at once – *Check now*, *Synchronize now*, *Renew secret*, the logo upload, the
+download page and *Update now* – still take effect immediately.
 
 ### Configuration (`C:\ProgramData\Inventory\appsettings.json`)
 

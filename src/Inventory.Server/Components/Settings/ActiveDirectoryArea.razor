@@ -1,0 +1,222 @@
+@inherits SettingsArea
+@inject AdSyncService AdSync
+@inject CredentialService CredentialService
+@inject Auditor Audit
+@inject Access Access
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+<SettingsCard Title="@L["Synchronization"]"
+              Note="@L["Creates computers from the directory's computer accounts and marks computers whose account is no longer found there. Manually added computers the directory never knew remain untouched."]">
+    <SettingRow Label="@L["Synchronize regularly"]" Changed="@(_enabled != _saved.Enabled)">
+        <MudSwitch T="bool" @bind-Value="_enabled" @bind-Value:after="Edited" Color="Color.Primary" AriaLabel="@L["Synchronize regularly"]" />
+    </SettingRow>
+    <SettingRow Label="@L["Interval (hours)"]" For="set-ad-interval" Depth="1" Disabled="@(!_enabled)" Changed="@(_intervalHours != _saved.IntervalHours)">
+        <MudNumericField T="int" InputId="set-ad-interval" @bind-Value="_intervalHours" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1" Max="720" Disabled="@(!_enabled)" />
+    </SettingRow>
+    <SettingRow Label="@L["Domain controller or domain"]" For="set-ad-server" Changed="@(Text(_server) != _saved.Server)" Help="@L["Empty = the domain this server belongs to"]">
+        <MudTextField T="string" InputId="set-ad-server" @bind-Value="_server" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </SettingRow>
+    <SettingRow Label="@L["Search roots (OUs)"]" For="set-ad-base" Changed="@(Text(_baseDns) != _saved.BaseDns)" Help="@L["One per line; empty = whole domain"]">
+        <MudTextField T="string" InputId="set-ad-base" @bind-Value="_baseDns" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Lines="3" Sizing="InputSizing.Auto" MaxLines="12" Placeholder="OU=Clients,DC=example,DC=local" />
+    </SettingRow>
+    <SettingRow Label="@L["Exclusions"]" For="set-ad-exclusions" Changed="@(Text(_exclusions) != _saved.Exclusions)" Help="@ExclusionsHint">
+        <MudTextField T="string" InputId="set-ad-exclusions" @bind-Value="_exclusions" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Lines="3" Sizing="InputSizing.Auto" MaxLines="12" Placeholder="@("OU=Test,OU=Clients,DC=example,DC=local\nKIOSK-*")" />
+    </SettingRow>
+    <SettingRow Label="@L["Credentials"]" For="set-ad-credential" Changed="@(_credentialId != _saved.CredentialId)">
+        <MudSelect T="int?" InputId="set-ad-credential" @bind-Value="_credentialId" @bind-Value:after="Edited" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
+                   Placeholder="@L["Account of the server service"]">
+            @foreach (var credential in _credentials)
+            {
+                <MudSelectItem T="int?" Value="@credential.Id">@credential.Name (@credential.Username)</MudSelectItem>
+            }
+        </MudSelect>
+    </SettingRow>
+    <SettingRow Label="@L["Exclude disabled computer accounts"]" Changed="@(_excludeDisabled != _saved.ExcludeDisabled)"
+                Help="@L["Disabled accounts are not created; if an existing computer is disabled in the directory, it counts as no longer found."]">
+        <MudSwitch T="bool" @bind-Value="_excludeDisabled" @bind-Value:after="Edited" Color="Color.Primary" AriaLabel="@L["Exclude disabled computer accounts"]" />
+    </SettingRow>
+    <SettingRow Label="@L["Preview and run"]" Help="@(_lastResult is null ? null : L["Last run {0}: {1}", Display.LocalTime(_lastRunUtc), _lastResult].Value)">
+        <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Justify="Justify.FlexEnd">
+            <MudButton Variant="Variant.Outlined" Disabled="_busy" OnClick="PreviewAsync">@L["Preview"]</MudButton>
+            <MudButton Variant="Variant.Outlined" Disabled="_busy" OnClick="SyncAsync">@L["Synchronize now"]</MudButton>
+        </MudStack>
+    </SettingRow>
+    @if (_message is not null)
+    {
+        <MudAlert Severity="@_severity" Dense="true" Class="mt-2">@_message</MudAlert>
+    }
+</SettingsCard>
+
+<SettingsCard Title="@L["Computers no longer in the directory"]"
+              Note="@L["Marked computers appear in the computer list under the filter \"Not (anymore) in AD\" and can be used in dynamic collections via the rule field \"Not (anymore) in Active Directory\", e.g. to exclude them from schedules."]">
+    <SettingRow Label="@L["Mark as presumably decommissioned after (days)"]" For="set-ad-inactive" Changed="@(_inactiveDays != _saved.InactiveDays)"
+                Help="@L["No AD logon and no sign of life in the inventory for this long; 0 = off, at least {0}. Nothing is deleted.", AdSyncService.MinInactiveDays]">
+        <MudNumericField T="int" InputId="set-ad-inactive" @bind-Value="_inactiveDays" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Max="3650" />
+    </SettingRow>
+    <SettingRow Label="@L["Computers no longer found in the directory"]" For="set-ad-missing" Changed="@(_missingAction != _saved.MissingAction)">
+        <MudSelect T="AdMissingAction" InputId="set-ad-missing" @bind-Value="_missingAction" @bind-Value:after="Edited" Variant="Variant.Outlined" Margin="Margin.Dense">
+            <MudSelectItem Value="AdMissingAction.Keep">@L["Keep and mark as \"not in AD\""]</MudSelectItem>
+            <MudSelectItem Value="AdMissingAction.Delete">@L["Mark and delete after a grace period"]</MudSelectItem>
+        </MudSelect>
+    </SettingRow>
+    @if (_missingAction == AdMissingAction.Delete)
+    {
+        <SettingRow Label="@L["Grace period (days)"]" For="set-ad-grace" Depth="1" Changed="@(_missingDays != _saved.MissingDays)"
+                    Help="@L["A computer must be missing continuously for this long before it is deleted"]">
+            <MudNumericField T="int" InputId="set-ad-grace" @bind-Value="_missingDays" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1" Max="3650" />
+        </SettingRow>
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
+            @L["Along with the computer, its inventory data and history are deleted. Narrowing the search roots makes all computers outside them count as missing. If conspicuously many computers were to be deleted at once, the run deletes nothing and reports it."]
+        </MudAlert>
+    }
+</SettingsCard>
+
+@code {
+    public override string Id => SettingsAreas.ActiveDirectory;
+
+    private sealed record Values(bool Enabled, string Server, string BaseDns, string Exclusions, int? CredentialId, int IntervalHours,
+        bool ExcludeDisabled, AdMissingAction MissingAction, int MissingDays, int InactiveDays);
+
+    private Values _saved = new(false, "", "", "", null, 24, true, AdMissingAction.Keep, 30, AdSyncService.DefaultInactiveDays);
+
+    private bool _enabled;
+    private string? _server;
+    private string? _baseDns;
+    private string? _exclusions;
+    private int? _credentialId;
+    private int _intervalHours = 24;
+    private bool _excludeDisabled = true;
+    private AdMissingAction _missingAction;
+    private int _missingDays = 30;
+    private int _inactiveDays = AdSyncService.DefaultInactiveDays;
+    private DateTime? _lastRunUtc;
+    private string? _lastResult;
+    private string? _message;
+    private Severity _severity;
+    private bool _busy;
+    private List<Credential> _credentials = [];
+
+    private Values Current => new(_enabled, Text(_server), Text(_baseDns), Text(_exclusions), _credentialId, _intervalHours,
+        _excludeDisabled, _missingAction, _missingDays, _inactiveDays);
+
+    public override int Changes
+    {
+        get
+        {
+            var (now, saved) = (Current, _saved);
+            return Count(now.Enabled != saved.Enabled, now.Server != saved.Server, now.BaseDns != saved.BaseDns, now.Exclusions != saved.Exclusions,
+                now.CredentialId != saved.CredentialId, now.IntervalHours != saved.IntervalHours, now.ExcludeDisabled != saved.ExcludeDisabled,
+                now.MissingAction != saved.MissingAction, now.MissingDays != saved.MissingDays && now.MissingAction == AdMissingAction.Delete,
+                now.InactiveDays != saved.InactiveDays);
+        }
+    }
+
+    public override string? Status => _saved.Enabled ? L["Synchronization every {0} h", _saved.IntervalHours] : L["Synchronization off"];
+
+    public override IEnumerable<string> SearchTerms =>
+    [
+        L["Synchronize regularly"], L["Domain controller or domain"], L["Search roots (OUs)"], L["Exclusions"], L["Credentials"],
+        L["Exclude disabled computer accounts"], L["Mark as presumably decommissioned after (days)"], L["Computers no longer found in the directory"],
+        L["Grace period (days)"],
+    ];
+
+    private static string Text(string? value) => (value ?? "").Trim();
+
+    /// <summary>Hilfetext des Ausschlussfelds; nennt Container ohne DC=, weil die meist falsch abgeschrieben sind.</summary>
+    private string ExclusionsHint => DirectoryExclusions.Parse(_exclusions).Suspicious.FirstOrDefault() is { } suspicious
+        ? L["\"{0}\" has no DC= part and will hardly ever match.", suspicious]
+        : L["One per line: an OU (including all OUs below it) or a name pattern with * and ?. Matching accounts are treated like disabled ones."];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _credentials = await CredentialService.ListAsync();
+        await LoadAsync();
+        Edited();
+    }
+
+    private async Task LoadAsync()
+    {
+        var ad = await AdSync.GetSettingsAsync();
+        (_enabled, _server, _baseDns, _credentialId, _intervalHours, _lastRunUtc, _lastResult) =
+            (ad.Enabled, ad.Server, ad.BaseDns?.Replace(";", "\n"), ad.CredentialId, ad.IntervalHours, ad.LastRunUtc, ad.LastResult);
+        (_excludeDisabled, _missingAction, _missingDays, _exclusions, _inactiveDays) = (ad.ExcludeDisabled, ad.MissingAction, ad.MissingDays, ad.Exclusions, ad.InactiveDays);
+        _saved = Current;
+    }
+
+    public override async Task<bool> SaveAsync()
+    {
+        await SaveCoreAsync();
+        StateHasChanged();
+        return true;
+    }
+
+    /// <summary>Speichert alle Werte auf einmal, wie der Dienst sie erwartet, und liest zurück, was er übernommen hat.</summary>
+    private async Task SaveCoreAsync()
+    {
+        await AdSync.SaveSettingsAsync(_enabled, _server, _baseDns, _credentialId, _intervalHours, _excludeDisabled, _missingAction, _missingDays, _exclusions, _inactiveDays);
+        await Audit.LogAsync(L["Setting changed"], L["AD synchronization: {0}, server {1}, every {2} h, disabled accounts {3}, missing computers: {4}",
+            Display.OnOff(_enabled), string.IsNullOrWhiteSpace(_server) ? L["(domain)"] : _server, _intervalHours, _excludeDisabled ? L["excluded"] : L["included"],
+            _missingAction == AdMissingAction.Delete ? L["delete after {0} days", _missingDays] : L["keep"]]);
+        await LoadAsync();
+    }
+
+    public override void Discard()
+    {
+        (_enabled, _server, _baseDns, _exclusions, _credentialId, _intervalHours) = (_saved.Enabled, _saved.Server, _saved.BaseDns, _saved.Exclusions, _saved.CredentialId, _saved.IntervalHours);
+        (_excludeDisabled, _missingAction, _missingDays, _inactiveDays) = (_saved.ExcludeDisabled, _saved.MissingAction, _saved.MissingDays, _saved.InactiveDays);
+        StateHasChanged();
+    }
+
+    private async Task PreviewAsync()
+    {
+        await RunAsync(async () =>
+        {
+            var preview = await AdSync.PreviewAsync();
+            static string Names(List<string> names) => names.Count == 0 ? "" : ": " + string.Join(", ", names.Take(15)) + (names.Count > 15 ? " …" : "");
+            var text = L["{0} computer accounts found ({1} disabled). To be created: {2}{3}. Not in AD: {4}{5}.",
+                preview.Total, preview.Disabled, preview.NewNames.Count, Names(preview.NewNames), preview.MissingNames!.Count, Names(preview.MissingNames)].Value;
+            if (preview.Excluded > 0)
+                text += " " + L["{0} accounts are excluded by the rules.", preview.Excluded];
+            if (preview.Inactive > 0)
+                text += " " + L["{0} computers count as presumably decommissioned.", preview.Inactive];
+            if (preview.DeleteNames!.Count > 0)
+                text += " " + (preview.DeleteBlocked
+                    ? L["{0} would be deleted – conspicuously many at once, so the run would delete nothing.", preview.DeleteNames.Count]
+                    : L["The next run deletes {0}{1}.", preview.DeleteNames.Count, Names(preview.DeleteNames)]);
+            return text;
+        });
+    }
+
+    private Task SyncAsync() => RunAsync(() => AdSync.SyncAsync());
+
+    /// <summary>Speichert geänderte Werte zuerst, damit Vorschau und Sync mit den gerade angezeigten Werten laufen.</summary>
+    private async Task RunAsync(Func<Task<string>> action)
+    {
+        if (!await Access.DemandAdminAsync())
+            return;
+        _busy = true;
+        _message = null;
+        try
+        {
+            if (Changes > 0)
+                await SaveCoreAsync();
+            _message = await action();
+            _severity = _message.StartsWith(L["Error"]) ? Severity.Error : Severity.Success;
+        }
+        catch (Inventory.Core.Abstractions.RemoteException ex)
+        {
+            _message = ex.Message;
+            _severity = Severity.Error;
+        }
+        finally
+        {
+            _busy = false;
+            var ad = await AdSync.GetSettingsAsync();
+            (_lastRunUtc, _lastResult) = (ad.LastRunUtc, ad.LastResult);
+            Edited();
+        }
+    }
+}

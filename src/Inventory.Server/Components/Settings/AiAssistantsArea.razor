@@ -1,0 +1,12 @@
+@inherits SettingsArea
+@inject IStringLocalizer<SharedResource> L
+
+<McpSection />
+
+@code {
+    public override string Id => SettingsAreas.AiAssistants;
+
+    public override string? Status => L["Access for AI assistants"];
+
+    public override IEnumerable<string> SearchTerms => ["MCP", L["AI assistants (MCP)"], L["Access for AI assistants"]];
+}

@@ -1,0 +1,17 @@
+@inherits SettingsArea
+@inject CredentialService CredentialService
+@inject IStringLocalizer<SharedResource> L
+
+<HypervisorManagersSection Credentials="_credentials" />
+
+@code {
+    public override string Id => SettingsAreas.Virtualization;
+
+    private List<Credential> _credentials = [];
+
+    public override string? Status => L["Hosts and virtual machines"];
+
+    public override IEnumerable<string> SearchTerms => [L["Virtualization"], L["Hosts and virtual machines"]];
+
+    protected override async Task OnInitializedAsync() => _credentials = await CredentialService.ListAsync();
+}

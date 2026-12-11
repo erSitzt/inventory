@@ -10,9 +10,8 @@
 @implements IDisposable
 
 @* Export und Import des ganzen Stands: zum Umzug auf einen anderen Server und als Sicherung, die nicht an den Rechner gebunden ist. *@
-<MudPaper id="transfer" Class="pa-4 mt-4" Style="max-width: 640px" Outlined="true">
+<MudPaper id="transfer" Class="pa-4" Outlined="true">
     <MudStack Spacing="3">
-        <MudText Typo="Typo.h6">@L["Export and import"]</MudText>
         <MudText Typo="Typo.body2">
             @L["The export contains the complete state of this installation: computers with inventory and history, packages, collections, schedules, deployments, reports, credentials, settings and the audit log. Use it to move to another server or as a backup that, unlike the daily backup, can be restored on a different computer."]
         </MudText>

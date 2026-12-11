@@ -1,915 +1,248 @@
 @page "/settings"
+@page "/settings/{Area}"
 @attribute [Authorize(Policy = AccessControl.AdminPolicy)]
-@using Microsoft.Extensions.Options
+@using Inventory.Server.Components.Settings
+@implements ISettingsHost
 @inject IEnumerable<Inventory.Plugins.PluginSettingsSection> PluginSections
-@inject SettingsService SettingsService
-@inject AdSyncService AdSync
-@inject HeartbeatService Heartbeat
-@inject MaintenanceService Maintenance
-@inject AgentService Agents
-@inject UpdateService Updates
-@inject Inventory.Remoting.RunnerPackage Runner
-@inject Inventory.Remoting.DefenderClient Defender
-@implements IDisposable
-@inject CredentialService CredentialService
-@inject IOptions<InventoryOptions> Options
+@inject NavigationManager Nav
+@inject IDialogService Dialogs
 @inject ISnackbar Snackbar
-@inject Auditor Audit
 @inject Access Access
-@inject Display Display
 @inject IStringLocalizer<SharedResource> L
 
-<PageTitle>@L["Settings"] – Inventory</PageTitle>
+<PageTitle>@L[_current.Title] – @L["Settings"] – Inventory</PageTitle>
 
-<MudText Typo="Typo.h5" Class="mb-4">@L["Settings"]</MudText>
+<NavigationLock OnBeforeInternalNavigation="ConfirmLeaveAsync" ConfirmExternalNavigation="@(_changes > 0)" />
 
-<MudPaper Class="pa-4" Style="max-width: 640px" Outlined="true">
-    <MudStack Spacing="4">
-        <MudSelect T="TransportKind" Value="_transport" ValueChanged="SetTransportAsync" Label="@L["Default transport"]" Variant="Variant.Outlined"
-                   HelperText="@L["Applies to all computers without a transport of their own."]">
-            <MudSelectItem T="TransportKind" Value="TransportKind.SmbService">@Display.Transport(TransportKind.SmbService)</MudSelectItem>
-            <MudSelectItem T="TransportKind" Value="TransportKind.WinRm">@Display.Transport(TransportKind.WinRm)</MudSelectItem>
-        </MudSelect>
-        <MudText Typo="Typo.body2">
-            @L["Endpoint protection often rates agentless access (a service started remotely, files copied to ADMIN$) as suspicious. Computers with the agent need neither; the README describes how to allow the rest narrowly."]
-        </MudText>
-        <MudSelect T="AgentlessPolicy" Value="_agentless" ValueChanged="SetAgentlessAsync" Label="@L["Agentless access"]" Variant="Variant.Outlined"
-                   HelperText="@L["Restricting it keeps scans, deployments and schedules from reaching computers without an agent; they fail there with a clear message."]">
-            @foreach (var policy in Enum.GetValues<AgentlessPolicy>())
-            {
-                <MudSelectItem T="AgentlessPolicy" Value="policy">@Display.Agentless(policy)</MudSelectItem>
-            }
-        </MudSelect>
-        <MudTextField T="string" Value="@Runner.ExeSha256" ReadOnly="true" Label="@L["SHA-256 of InventoryRunner.exe"]" Variant="Variant.Outlined" Margin="Margin.Dense"
-                      HelperText="@L["The value for an allow rule by file hash in your endpoint protection. It changes with every server update."]" />
-        @if (Runner.SelfContained is { } selfContained)
-        {
-            <MudTextField T="string" Value="@selfContained.ExeSha256" ReadOnly="true" Label="@L["SHA-256 of InventoryRunner.exe (self-contained .NET 10)"]" Variant="Variant.Outlined" Margin="Margin.Dense"
-                          HelperText="@L["Only copied to computers without .NET Framework 4.8 (Windows Server 2012 to 2016, early Windows 10 releases)."]" />
-        }
-        <MudSwitch T="bool" Value="_fallback" ValueChanged="SetFallbackAsync" Color="Color.Primary"
-                   Label="@L["Try the other transport on delivery errors"]" />
-        <MudSwitch T="bool" Value="_verifyName" ValueChanged="SetVerifyNameAsync" Color="Color.Primary"
-                   Label="@L["Verify computer name before execution"]" />
-        <MudText Typo="Typo.body2">
-            @L["Commands and deployments only run if the reached computer has the listed name. This prevents a stale DNS entry from steering an installation to a foreign computer. Scans are exempt: they still run and thus show which computer actually responds. The captured data then belongs to that computer, and the entry does not count as online."]
-        </MudText>
-        <MudTextField T="string" @bind-Value="_vpnRanges" Label="@L["VPN address ranges"]" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="192.0.2.0/24"
-                      Error="@(_vpnError is not null)" ErrorText="@_vpnError" OnBlur="SaveVpnRangesAsync"
-                      HelperText="@L["The addresses the VPN gives to its clients, separated by commas. A scan that fails at such an address names the VPN as the cause: there mobile computers can usually only be scanned with the agent."]" />
-        <MudText Typo="Typo.body2">
-            @L["SMB + service needs the ADMIN$ share and the Service Control Manager (port 445); the job runs as Local System. WinRM needs PowerShell remoting enabled (port 5985); the job runs with the stored account."]
-        </MudText>
-        <MudSwitch T="bool" Value="_autoApprove" ValueChanged="SetAutoApproveAsync" Color="Color.Primary"
-                   Label="@L["Keep the approval when library packages update automatically"]" />
-        <MudText Typo="Typo.body2">
-            @L["Operators and schedules only deploy approved packages. If this is off, an automatically updated library package has to be approved again by an administrator before schedules deploy the new version."]
-        </MudText>
-        <MudNumericField T="int" Value="_maxParallel" ValueChanged="SetMaxParallelAsync" Min="1" Max="128" Label="@L["Computers served at once"]" Variant="Variant.Outlined"
-                         HelperText="@L["Across all deployments. A deployment can set a lower limit of its own."]" />
-        <MudNumericField T="int" Value="_rebootWait" ValueChanged="SetRebootWaitAsync" Min="5" Max="1440" Label="@L["Wait for restart (minutes)"]" Variant="Variant.Outlined"
-                         HelperText="@L["How long a computer may take to come back after a restart step. After that the deployment counts as failed for this computer."]" />
-        <MudNumericField T="int" Value="_auditDays" ValueChanged="SetAuditDaysAsync" Min="0" Max="@Inventory.Data.Services.SettingsService.MaxAuditRetentionDays" Label="@L["Keep audit log entries (days)"]" Variant="Variant.Outlined"
-                         HelperText="@L["Older entries are removed once a day. 0 keeps everything."]" />
-        <MudNumericField T="int" Value="_deploymentDays" ValueChanged="SetDeploymentDaysAsync" Min="0" Max="@Inventory.Data.Services.SettingsService.MaxAuditRetentionDays" Label="@L["Keep finished deployments (days)"]" Variant="Variant.Outlined"
-                         HelperText="@L["Older deployments are removed once a day, with their output. 0 keeps everything; otherwise at least 30 days. Deployments of required schedules stay."]" />
-        <MudTextField Value="@Options.Value.ResolveDataDirectory()" Label="@L["Data directory"]" Variant="Variant.Outlined" ReadOnly="true"
-                      HelperText="@L["Database, keys, package files and daily backups (subfolder backups, 14 copies of database and keys). Package files are not part of the backup – include the folder in the backup of the server if you need them. Configurable via Inventory:DataDirectory."]" />
-        <MudText Typo="Typo.body2">
-            @L["Sign-in:"]
-            @if (!Options.Value.AuthenticationEnabled)
-            {
-                <span>@L["disabled"]</span>
-            }
-            @if (Options.Value.ResolveWindowsAuthentication())
-            {
-                <span>@L["Windows sign-in, allowed for {0}.", RoleLine(Options.Value.DescribeAllowedGroups(), InventoryOptions.Describe(Options.Value.Roles.Operator), InventoryOptions.Describe(Options.Value.Roles.Viewer))] </span>
-            }
-            @if (Options.Value.OidcEnabled)
-            {
-                <span>@L["{0} ({1}), allowed for {2}.", Options.Value.Oidc.DisplayName, Options.Value.Oidc.ResolveAuthority(), RoleLine(Options.Value.Oidc.AllowedGroups.Concat(Options.Value.Oidc.Roles.Admin), Options.Value.Oidc.Roles.Operator, Options.Value.Oidc.Roles.Viewer)]</span>
-            }
-        </MudText>
-        @if (Options.Value.OperatorScopes.Length > 0)
-        {
-            <MudText Typo="Typo.body2">
-                @L["Operator areas – these operators act only on computers of these collections:"]
-                @foreach (var scope in Options.Value.OperatorScopes)
-                {
-                    <br /><span>@string.Join(", ", InventoryOptions.Describe(scope.Groups)) → @(scope.Collections.Length > 0 ? string.Join(", ", scope.Collections) : L["no collection (no computers)"])</span>
-                }
-            </MudText>
-        }
-        @if (!Options.Value.AuthenticationEnabled && !Options.Value.ResolveSimulate())
-        {
-            <MudAlert Severity="Severity.Error">@L["Sign-in is disabled: anyone who can reach this address can run commands on the target computers with the stored credentials."]</MudAlert>
-        }
-        @if (Options.Value.ResolveSimulate())
-        {
-            <MudAlert Severity="Severity.Warning">@L["Simulation mode: no real access to target computers takes place."]</MudAlert>
-        }
-    </MudStack>
-</MudPaper>
-
-<MudPaper Class="pa-4 mt-4" Style="max-width: 640px" Outlined="true">
-    <MudStack Spacing="3">
-        <MudText Typo="Typo.h6">@L["Maintenance window"]</MudText>
-        <MudText Typo="Typo.body2">
-            @L["Deployments and schedules with the option \"Only within the maintenance window\" run on a computer only while its window is open; otherwise the computer waits (at most 8 days). Collections can have windows of their own. The default window below applies to all computers that are in no such collection. Remote commands and scans are never held back."]
-        </MudText>
-        <MaintenanceWindowEditor Value="_defaultWindow" ValueChanged="SetDefaultWindowAsync" Label="@L["Default maintenance window"]" />
-    </MudStack>
-</MudPaper>
-
-<MudPaper Class="pa-4 mt-4" Style="max-width: 640px" Outlined="true">
-    <MudStack Spacing="3">
-        <MudText Typo="Typo.h6">Heartbeat</MudText>
-        <MudText Typo="Typo.body2">
-            @L["Checks the reachability of all computers at fixed intervals so the online status in the computer list and on the overview stays current. Computers with name anomalies – a different computer responds under the name, or reverse DNS names another – are skipped until the discrepancy is resolved."]
-        </MudText>
-        <MudSwitch T="bool" @bind-Value="_hbEnabled" Color="Color.Primary" Label="@L["Check reachability regularly"]" />
-        <MudNumericField T="int" @bind-Value="_hbIntervalMinutes" Label="@L["Interval (minutes)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1" Max="1440"
-                         HelperText="@L["The check is lightweight (port 445, a few packets per computer); 5 minutes is a good value"]" />
-        <MudSwitch T="bool" @bind-Value="_hbScanStale" Color="Color.Primary" Disabled="!_hbEnabled"
-                   Label="@L["Scan computers that are online but whose last successful scan is too old"]" />
-        <MudNumericField T="int" @bind-Value="_hbScanStaleHours" Label="@L["Last successful scan older than (hours)"]" Variant="Variant.Outlined" Margin="Margin.Dense"
-                         Min="1" Max="HeartbeatService.MaxScanStaleHours" Disabled="!_hbEnabled || !_hbScanStale"
-                         HelperText="@L["Catches up on computers that were switched off or on the road at the scheduled scan as soon as they are back. After a failed attempt the computer waits this long again; if it was only unreachable, 30 minutes."]" />
-        <MudStack Row="true" Wrap="Wrap.Wrap">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveHeartbeatAsync">@L["Save"]</MudButton>
-            <MudButton Variant="Variant.Outlined" Disabled="_hbBusy" OnClick="RunHeartbeatAsync">@L["Check now"]</MudButton>
-        </MudStack>
-        @if (_hbMessage is not null)
-        {
-            <MudAlert Severity="Severity.Success" Dense="true">@_hbMessage</MudAlert>
-        }
-        @if (_hbLastResult is not null)
-        {
-            <MudText Typo="Typo.caption">@L["Last run {0}: {1}", Display.LocalTime(_hbLastRunUtc), _hbLastResult]</MudText>
-        }
-    </MudStack>
-</MudPaper>
-
-<MudPaper Class="pa-4 mt-4" Style="max-width: 640px" Outlined="true">
-    <MudStack Spacing="3">
-        <MudText Typo="Typo.h6">Active Directory</MudText>
-        <MudText Typo="Typo.body2">
-            @L["Creates computers from the directory's computer accounts and marks computers whose account is no longer found there. Manually added computers the directory never knew remain untouched."]
-        </MudText>
-        <MudSwitch T="bool" @bind-Value="_adEnabled" Color="Color.Primary" Label="@L["Synchronize regularly"]" />
-        <MudTextField @bind-Value="_adServer" Label="@L["Domain controller or domain"]" Variant="Variant.Outlined" Margin="Margin.Dense"
-                      HelperText="@L["Empty = the domain this server belongs to"]" />
-        <MudTextField @bind-Value="_adBaseDns" Label="@L["Search roots (OUs)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" Sizing="InputSizing.Auto" MaxLines="12"
-                      Placeholder="OU=Clients,DC=example,DC=local" HelperText="@L["One per line; empty = whole domain"]" />
-        <MudTextField @bind-Value="_adExclusions" Label="@L["Exclusions"]" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" Sizing="InputSizing.Auto" MaxLines="12"
-                      Immediate="true" Placeholder="@("OU=Test,OU=Clients,DC=example,DC=local\nKIOSK-*")" HelperText="@ExclusionsHint" />
-        <MudSelect T="int?" @bind-Value="_adCredentialId" Label="@L["Credentials"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
-                   Placeholder="@L["Account of the server service"]">
-            @foreach (var credential in _credentials)
-            {
-                <MudSelectItem T="int?" Value="@credential.Id">@credential.Name (@credential.Username)</MudSelectItem>
-            }
-        </MudSelect>
-        <MudNumericField T="int" @bind-Value="_adIntervalHours" Label="@L["Interval (hours)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1" Max="720" />
-        <MudSwitch T="bool" @bind-Value="_adExcludeDisabled" Color="Color.Primary" Label="@L["Exclude disabled computer accounts"]" />
-        <MudText Typo="Typo.caption">
-            @L["Disabled accounts are not created; if an existing computer is disabled in the directory, it counts as no longer found."]
-        </MudText>
-        <MudNumericField T="int" @bind-Value="_adInactiveDays" Label="@L["Mark as presumably decommissioned after (days)"]" Variant="Variant.Outlined" Margin="Margin.Dense"
-                         Min="0" Max="3650" HelperText="@L["No AD logon and no sign of life in the inventory for this long; 0 = off, at least {0}. Nothing is deleted.", AdSyncService.MinInactiveDays]" />
-        <MudSelect T="AdMissingAction" @bind-Value="_adMissingAction" Label="@L["Computers no longer found in the directory"]" Variant="Variant.Outlined" Margin="Margin.Dense">
-            <MudSelectItem Value="AdMissingAction.Keep">@L["Keep and mark as \"not in AD\""]</MudSelectItem>
-            <MudSelectItem Value="AdMissingAction.Delete">@L["Mark and delete after a grace period"]</MudSelectItem>
-        </MudSelect>
-        @if (_adMissingAction == AdMissingAction.Delete)
-        {
-            <MudNumericField T="int" @bind-Value="_adMissingDays" Label="@L["Grace period (days)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1" Max="3650"
-                             HelperText="@L["A computer must be missing continuously for this long before it is deleted"]" />
-            <MudAlert Severity="Severity.Warning" Dense="true">
-                @L["Along with the computer, its inventory data and history are deleted. Narrowing the search roots makes all computers outside them count as missing. If conspicuously many computers were to be deleted at once, the run deletes nothing and reports it."]
-            </MudAlert>
-        }
-        <MudText Typo="Typo.caption">
-            @L["Marked computers appear in the computer list under the filter \"Not (anymore) in AD\" and can be used in dynamic collections via the rule field \"Not (anymore) in Active Directory\", e.g. to exclude them from schedules."]
-        </MudText>
-        <MudStack Row="true" Wrap="Wrap.Wrap">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAdAsync">@L["Save"]</MudButton>
-            <MudButton Variant="Variant.Outlined" Disabled="_adBusy" OnClick="PreviewAdAsync">@L["Preview"]</MudButton>
-            <MudButton Variant="Variant.Outlined" Disabled="_adBusy" OnClick="SyncAdAsync">@L["Synchronize now"]</MudButton>
-        </MudStack>
-        @if (_adMessage is not null)
-        {
-            <MudAlert Severity="@_adSeverity" Dense="true">@_adMessage</MudAlert>
-        }
-        @if (_adLastResult is not null)
-        {
-            <MudText Typo="Typo.caption">@L["Last run {0}: {1}", Display.LocalTime(_adLastRunUtc), _adLastResult]</MudText>
-        }
-    </MudStack>
-</MudPaper>
-
-<HypervisorManagersSection Credentials="_credentials" />
-
-<MudPaper id="defender" Class="pa-4 mt-4" Style="max-width: 640px" Outlined="true">
-    <MudStack Spacing="3">
-        <MudText Typo="Typo.h6">Microsoft Defender</MudText>
-        <MudText Typo="Typo.body2">
-            @L["Optional: allows the runner file in Microsoft Defender for Endpoint by its hash, so that it is no longer rated as malware. You sign in at Microsoft with your own account; the server stores neither password nor token. This needs an application registration in your tenant (see docs/defender.md) and has to be repeated after every server update. Alerts about the agentless way itself are tuned in the Defender portal."]
-        </MudText>
-        <MudTextField @bind-Value="_defenderTenant" Label="@L["Tenant ID"]" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
-        <MudTextField @bind-Value="_defenderClient" Label="@L["Application (client) ID"]" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
-        <MudSwitch T="bool" @bind-Value="_defenderRemoveOld" Color="Color.Primary" Label="@L["Remove the indicators of earlier runners"]" />
-        @if (_defenderAllowed is not null)
-        {
-            @if (string.Equals(_defenderAllowed, string.Join(",", Runner.AllExeSha256), StringComparison.OrdinalIgnoreCase))
-            {
-                <MudAlert Severity="Severity.Success" Dense="true">@L["The current runner has been allowed in Defender."]</MudAlert>
-            }
-            else
-            {
-                <MudAlert Severity="Severity.Warning" Dense="true">@L["The runner has changed since the last allowance (server update). Allow it again."]</MudAlert>
-            }
-        }
-        @if (_defenderCode is not null)
-        {
-            <MudAlert Severity="Severity.Info">
-                @L["Open"] <MudLink Href="@_defenderCode.VerificationUri" Target="_blank" rel="noopener">@_defenderCode.VerificationUri</MudLink>
-                @L["and enter this code:"] <b style="font-family: monospace; font-size: 1.2em">@_defenderCode.UserCode</b>
-                <MudProgressLinear Indeterminate="true" Class="mt-2" />
-            </MudAlert>
-        }
-        @if (_defenderError is not null)
-        {
-            <MudAlert Severity="Severity.Error" Dense="true">@_defenderError</MudAlert>
-        }
-        <MudStack Row="true">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_defenderBusy || !Inventory.Remoting.DefenderClient.IsValid(_defenderTenant?.Trim(), _defenderClient?.Trim()))" OnClick="AllowInDefenderAsync">@L["Sign in and allow the runner"]</MudButton>
-            @if (_defenderBusy)
-            {
-                <MudButton Variant="Variant.Outlined" OnClick="@(() => _defenderCancel?.Cancel())">@L["Cancel"]</MudButton>
-            }
-        </MudStack>
-    </MudStack>
-</MudPaper>
-
-<HttpsSection />
-
-<MudPaper Class="pa-4 mt-4" Style="max-width: 640px" Outlined="true">
-    <MudStack Spacing="3">
-        <MudText Typo="Typo.h6">@L["Agents"]</MudText>
-        <MudText Typo="Typo.body2">
-            @L["Optional: a permanently installed agent fetches jobs over an outbound connection – useful for computers the server cannot reach directly (notebooks on the road, other networks). It is installed via \"Computers → Actions → Install agent\". After a server update the agents update themselves on their next request."]
-        </MudText>
-        <MudTextField @bind-Value="_agentUrl" Label="@L["Address of this server as seen by the agents"]" Variant="Variant.Outlined" Margin="Margin.Dense"
-                      Placeholder="https://inventory.example.local:5100" HelperText="@L["The address agents are installed with. If the server offers HTTPS (see above), they switch to it by themselves and keep this one as a fallback."]" />
-        <MudTextField Value="_agentToken" Label="@L["Enrollment secret"]" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true"
-                      HelperText="@L["Passed along at installation. Renewing only blocks new enrollments; existing agents stay connected."]" />
-        <MudStack Row="true">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAgentAsync">@L["Save"]</MudButton>
-            <MudButton Variant="Variant.Outlined" OnClick="RenewAgentTokenAsync">@L["Renew secret"]</MudButton>
-        </MudStack>
-        <MudDivider />
-        <MudText Typo="Typo.body2">
-            @L["To install the agent without the server reaching the computers (no ADMIN$, no remote service), distribute the agent setup yourself: unpack it to a share and run Install-Agent.cmd as a computer startup script of a group policy or through your software distribution. Save the server address first. The setup contains the enrollment secret – make the share readable only for the computers that need it."]
-        </MudText>
-        <div>
-            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" Href="/download/agent-setup" Target="_blank">@L["Download agent setup"]</MudButton>
-        </div>
-        <MudDivider />
-        <MudText Typo="Typo.subtitle2">@L["Macs"]</MudText>
-        <MudText Typo="Typo.body2">
-            @L["On a Mac the agent collects the inventory (hardware, macOS, programs, network, users, FileVault, firewall, Gatekeeper); commands and packages are not available for Macs yet. The install script fetches the agent from this server and sets it up as a LaunchDaemon. Run it as root – in Terminal with sudo, or as a shell script in Intune or Jamf. With --uninstall it removes the agent again. It contains the enrollment secret."]
-        </MudText>
-        <div>
-            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Custom.Brands.Apple" Href="/download/agent-macos" Target="_blank">@L["Download macOS install script"]</MudButton>
-        </div>
-        <MudText Typo="Typo.body2">
-            @L["For Intune or Jamf the package is the better choice when Macs are not always in the office: it brings the agent for Apple Silicon and Intel along, so the Mac does not need to reach this server during installation. The agent enrolls as soon as it does (office, VPN). In Intune add it as \"macOS app (PKG)\" and set \"Ignore app version\" to Yes – the agent updates itself. The package is unsigned and meant for MDM, not for double-clicking. It contains the enrollment secret."]
-        </MudText>
-        <div>
-            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Custom.Brands.Apple" Href="/download/agent-macos-pkg" Target="_blank">@L["Download macOS package (.pkg)"]</MudButton>
-        </div>
-        <MudDivider />
-        <MudText Typo="Typo.subtitle2">@L["Download page without sign-in"]</MudText>
-        <MudText Typo="Typo.body2">
-            @L["To set up a new computer, open this page in its browser: it offers the agent setup, already configured for this server, and a one-line command for PowerShell. Nobody has to sign in."]
-        </MudText>
-        <MudAlert Severity="Severity.Warning" Dense="true">
-            @L["While the page is open, everyone who can reach this server can download the setup with the enrollment secret and register a computer – also under the name of an existing one, which would then receive that computer's jobs. Open it only as long as you need it, keep an eye on \"Agent enrolled\" in the audit log, and renew the secret afterwards if in doubt."]
-        </MudAlert>
-        <MudSelect T="string" Value="_publicDownload" ValueChanged="SetPublicDownloadAsync" Label="@L["Download page"]" Variant="Variant.Outlined" Margin="Margin.Dense">
-            <MudSelectItem T="string" Value="@("off")">@L["closed"]</MudSelectItem>
-            <MudSelectItem T="string" Value="@("1h")">@L["open for one hour"]</MudSelectItem>
-            <MudSelectItem T="string" Value="@("1d")">@L["open for one day"]</MudSelectItem>
-            <MudSelectItem T="string" Value="@("7d")">@L["open for one week"]</MudSelectItem>
-            <MudSelectItem T="string" Value="@("forever")">@L["open permanently"]</MudSelectItem>
-            @if (_publicDownload == "open")
-            {
-                <MudSelectItem T="string" Value="@("open")">@L["open until {0}", Display.LocalTime(_publicDownloadUntil)]</MudSelectItem>
-            }
-        </MudSelect>
-        @if (_publicDownloadUntil is not null)
-        {
-            var link = string.IsNullOrWhiteSpace(_agentUrl) ? $"/{AgentService.PublicPagePath}" : $"{_agentUrl!.TrimEnd('/')}/{AgentService.PublicPagePath}";
-            <MudText Typo="Typo.body2">@L["Address for the new computer:"] <MudLink Href="@link" Target="_blank"><b>@link</b></MudLink></MudText>
-        }
-    </MudStack>
-</MudPaper>
-
-<MudPaper id="reports" Class="pa-4 mt-4" Style="max-width: 640px" Outlined="true">
-    <MudStack Spacing="3">
-        <MudText Typo="Typo.h6">@L["Reports"]</MudText>
-        <MudText Typo="Typo.body2">@L["Name and logo appear in the header of PDF reports, the name also in the footer."]</MudText>
-        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-            <MudTextField @bind-Value="_reportOrganization" Label="@L["Organization name"]" Variant="Variant.Outlined" MaxLength="@SettingsService.MaxReportOrganizationLength" Immediate="true" />
-            <MudButton Variant="Variant.Outlined" Disabled="@(_reportOrganization?.Trim() == _savedOrganization)" OnClick="SaveReportOrganizationAsync">@L["Save"]</MudButton>
-        </MudStack>
-        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
-            @if (_logoPreview is not null)
-            {
-                <img src="@_logoPreview" alt="@L["Logo"]" style="max-height: 40px; max-width: 160px; border: 1px solid var(--mud-palette-lines-default); padding: 4px; border-radius: 4px" />
-            }
-            <MudButton HtmlTag="label" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.UploadFile" for="report-logo">@(_logoPreview is null ? L["Upload logo"] : L["Replace logo"])</MudButton>
-            <InputFile id="report-logo" OnChange="UploadLogoAsync" accept=".png,.jpg,.jpeg" hidden />
-            @if (_logoPreview is not null)
-            {
-                <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="RemoveLogoAsync">@L["Remove logo"]</MudButton>
-            }
-        </MudStack>
-        <MudText Typo="Typo.caption">@L["PNG or JPEG, at most {0} KB and {1} pixels. A PNG with a transparent background looks best.", ReportImage.MaxBytes / 1024, ReportImage.MaxPixels.ToString("N0")]</MudText>
-    </MudStack>
-</MudPaper>
-
-<DataTransferSection />
-
-<McpSection />
-
-@foreach (var section in PluginSections)
-{
-    <MudPaper Class="pa-4 mt-4" Style="max-width: 640px" Outlined="true">
-        <MudText Typo="Typo.h6" Class="mb-2">@section.Title</MudText>
-        <PluginContent Component="section.Component" />
-    </MudPaper>
-}
-
-<MudPaper id="updates" Class="pa-4 mt-4" Style="max-width: 640px" Outlined="true">
-    <MudStack Spacing="3">
-        <MudText Typo="Typo.h6">@L["Updates"]</MudText>
-        <MudText Typo="Typo.body2">@L["Installed version:"] <b>@Updates.CurrentVersion</b></MudText>
-        <MudText Typo="Typo.caption">
-            @(Updates.VerifiesSignature
-                ? L["Updates are only installed if the setup carries a valid signature of an accepted certificate: a release certificate shipped with this version, or one allowed in the configuration."]
-                : L["Updates are not signature-checked; only the checksum secures the download."])
-        </MudText>
-        @if (Updates.IsDevelopmentBuild)
-        {
-            <MudAlert Severity="Severity.Info" Dense="true">@L["Locally built development version – no update check."]</MudAlert>
-        }
-        else if (!Updates.Enabled)
-        {
-            <MudAlert Severity="Severity.Info" Dense="true">@L["The update check is disabled in the configuration (Inventory:Update:Enabled)."]</MudAlert>
-        }
-        else
-        {
-            @if (Updates.UpdateAvailable)
-            {
-                <MudAlert Severity="Severity.Success" Dense="true">
-                    <b>@L["Version {0} is available", Updates.Latest!.Version]</b>
-                    @if (Updates.Latest.PublishedUtc is not null)
+<CascadingValue Value="(ISettingsHost)this" IsFixed="true">
+    <div class="settings-layout">
+        <nav class="settings-nav" aria-label="@L["Areas of the settings"]">
+            <label for="settings-search" class="settings-sr-only">@L["Search settings …"]</label>
+            <MudTextField T="string" @bind-Value="_query" Immediate="true" DebounceInterval="150" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Placeholder="@L["Search settings …"]" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" InputId="settings-search" />
+            <div class="settings-nav-compact">
+                <MudSelect T="string" Value="@(Searching ? null : _current.Id)" ValueChanged="GoTo" Label="@L["Area"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach (var area in Visible)
                     {
-                        <span> (@L["published {0}", Display.LocalTime(Updates.Latest.PublishedUtc)])</span>
+                        <MudSelectItem T="string" Value="@area.Id">@L[area.Title]</MudSelectItem>
                     }
-                    <span>. </span><MudLink Href="@Updates.Latest.PageUrl" Target="_blank">@L["Changes and download"]</MudLink>
-                </MudAlert>
-                @if (!string.IsNullOrWhiteSpace(Updates.Latest!.Notes))
+                </MudSelect>
+            </div>
+            <div class="settings-nav-links">
+            @foreach (var group in Visible.GroupBy(a => a.Group))
+            {
+                <div class="settings-nav-group">@L[group.Key]</div>
+                @foreach (var area in group)
                 {
-                    <pre class="release-notes">@Updates.Latest!.Notes</pre>
+                    var active = !Searching && area.Id == _current.Id;
+                    var changes = _areas.GetValueOrDefault(area.Id)?.Changes ?? 0;
+                    <a href="@SettingsAreas.Link(area.Id)" class="@(active ? "settings-nav-item active" : "settings-nav-item")" aria-current="@(active ? "page" : null)" @onclick="ClearSearch">
+                        <span class="settings-nav-title">
+                            @L[area.Title]
+                            @if (changes > 0)
+                            {
+                                <span class="settings-nav-dirty" title="@L["{0} unsaved changes", changes]"></span>
+                            }
+                        </span>
+                        @if (_areas.GetValueOrDefault(area.Id)?.Status is { } status)
+                        {
+                            <span class="settings-nav-status">@status</span>
+                        }
+                    </a>
                 }
-                @if (Updates.CannotInstallReason is not null)
-                {
-                    <MudAlert Severity="Severity.Warning" Dense="true">@L[Updates.CannotInstallReason]</MudAlert>
-                }
             }
-            else if (Updates.LastCheckUtc is not null && Updates.LastError is null)
+            </div>
+        </nav>
+
+        <div class="settings-content">
+            @if (Searching)
             {
-                <MudText Typo="Typo.body2">@L["Inventory is up to date (checked {0}, source: github.com/{1}).", Display.LocalTime(Updates.LastCheckUtc), Updates.Repository]</MudText>
+                <div>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["Settings"] › @L["Search"]</MudText>
+                    <MudText Typo="Typo.h5">@L["Results for \"{0}\"", _query!.Trim()]</MudText>
+                </div>
+                <MudPaper Outlined="true" Class="settings-card">
+                    @foreach (var hit in Hits)
+                    {
+                        <a href="@SettingsAreas.Link(hit.Area.Id)" class="settings-hit" @onclick="ClearSearch">
+                            <span>
+                                <span class="setting-label">@hit.Label</span>
+                                <span class="setting-help settings-hit-path">@L[hit.Area.Group] › @L[hit.Area.Title]</span>
+                            </span>
+                            <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" />
+                        </a>
+                    }
+                    @if (!Hits.Any())
+                    {
+                        <MudText Typo="Typo.body2" Class="my-3">@L["No setting found."]</MudText>
+                    }
+                </MudPaper>
             }
-            @if (Updates.LastError is not null)
+            <div class="@(Searching ? "settings-hidden" : "settings-heading")">
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["Settings"] › @L[_current.Group]</MudText>
+                <MudText Typo="Typo.h5">@L[_current.Title]</MudText>
+            </div>
+            <div class="@AreaClass(SettingsAreas.Scanning)"><ScanningArea /></div>
+            <div class="@AreaClass(SettingsAreas.Deployment)"><DeploymentArea /></div>
+            <div class="@AreaClass(SettingsAreas.Agents)"><AgentsArea /></div>
+            <div class="@AreaClass(SettingsAreas.EndpointProtection)"><EndpointProtectionArea /></div>
+            <div class="@AreaClass(SettingsAreas.SignIn)"><SignInArea /></div>
+            <div class="@AreaClass(SettingsAreas.Https)"><HttpsArea /></div>
+            <div class="@AreaClass(SettingsAreas.ActiveDirectory)"><ActiveDirectoryArea /></div>
+            <div class="@AreaClass(SettingsAreas.Virtualization)"><VirtualizationArea /></div>
+            <div class="@AreaClass(SettingsAreas.AiAssistants)"><AiAssistantsArea /></div>
+            @if (PluginSections.Any())
             {
-                <MudAlert Severity="Severity.Warning" Dense="true">@Updates.LastError</MudAlert>
+                <div class="@AreaClass(SettingsAreas.Plugins)"><PluginsArea /></div>
             }
-            @if (_updateMessage is not null)
+            <div class="@AreaClass(SettingsAreas.Updates)"><UpdatesArea /></div>
+            <div class="@AreaClass(SettingsAreas.Reports)"><ReportsArea /></div>
+            <div class="@AreaClass(SettingsAreas.Data)"><DataArea /></div>
+            <div class="@AreaClass(SettingsAreas.Export)"><ExportArea /></div>
+
+            @if (_changes > 0)
             {
-                <MudAlert Severity="@_updateSeverity" Dense="true">@_updateMessage</MudAlert>
+                <div class="settings-savebar" role="region" aria-label="@L["Unsaved changes"]">
+                    <span>
+                        @(_changes == 1 ? L["1 unsaved change"] : L["{0} unsaved changes", _changes])
+                        @if (ChangedAreas.Count > 1 || ChangedAreas.FirstOrDefault()?.Id != _current.Id)
+                        {
+                            <span class="settings-savebar-areas">@L["in {0}", string.Join(", ", ChangedAreas.Select(a => L[a.Title].Value))]</span>
+                        }
+                        @if (_saveError is not null)
+                        {
+                            <span class="settings-savebar-error" role="alert">@_saveError</span>
+                        }
+                    </span>
+                    <span class="settings-savebar-actions">
+                        <MudButton Variant="Variant.Outlined" Class="settings-savebar-discard" Disabled="_saving" OnClick="Discard">@L["Discard"]</MudButton>
+                        <MudButton Variant="Variant.Filled" Class="settings-savebar-save" Disabled="_saving" OnClick="SaveAsync">@L["Save"]</MudButton>
+                    </span>
+                </div>
             }
-            <MudStack Row="true" Wrap="Wrap.Wrap">
-                <MudButton Variant="Variant.Outlined" Disabled="_updateBusy" OnClick="CheckUpdateAsync">@L["Check now"]</MudButton>
-                @if (Updates.UpdateAvailable && Updates.CannotInstallReason is null)
-                {
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_updateBusy || Updates.Installing)" OnClick="ApplyUpdateAsync">
-                        @(Updates.Installing ? L["Installing …"] : L["Update now"])
-                    </MudButton>
-                }
-            </MudStack>
-            @if (Updates.CannotInstallReason is null)
-            {
-                <MudSwitch T="bool" @bind-Value="_updateAuto" Color="Color.Primary" Label="@L["Update automatically in the maintenance window"]" />
-                <MudTimePicker @bind-Time="_updateWindow" Label="@L["Start of the maintenance window (2 hours)"]" Variant="Variant.Outlined" Margin="Margin.Dense" Editable="true" Disabled="@(!_updateAuto)" />
-                <div><MudButton Variant="Variant.Outlined" OnClick="SaveUpdateSettingsAsync">@L["Save"]</MudButton></div>
-            }
-            <MudText Typo="Typo.caption">
-                @L["The database is backed up before every update; running deployments are awaited. The interface is briefly unavailable meanwhile; agents update themselves afterwards. Note: this path brings new program code onto the server and, via the agents, onto all computers. As long as releases are unsigned, the checksum only secures the transfer, not the origin – which is why automatic updates are off by default."]
-            </MudText>
-        }
-    </MudStack>
-</MudPaper>
+        </div>
+    </div>
+</CascadingValue>
 
 @code {
-    private string? _reportOrganization;
-    private string? _savedOrganization;
-    private string? _logoPreview;
+    /// <summary>Kennung des Bereichs aus der Adresse (/settings/agents); ohne zeigt die Seite den ersten.</summary>
+    [Parameter] public string? Area { get; set; }
 
-    private async Task LoadReportBrandingAsync()
-    {
-        _reportOrganization = _savedOrganization = await SettingsService.GetAsync(SettingKeys.ReportOrganization);
-        var logo = await SettingsService.GetReportLogoAsync();
-        _logoPreview = logo is null ? null : $"data:{ReportImage.ContentType(logo)};base64,{Convert.ToBase64String(logo)}";
-    }
+    private readonly Dictionary<string, SettingsArea> _areas = new(StringComparer.OrdinalIgnoreCase);
+    private SettingsAreas.Area _current = SettingsAreas.All[0];
+    private string? _query;
+    private int _changes;
+    private bool _saving;
+    private string? _saveError;
 
-    private async Task SaveReportOrganizationAsync()
-    {
-        if (!await Access.DemandAdminAsync())
-            return;
-        await SettingsService.SetReportOrganizationAsync(_reportOrganization);
-        await LoadReportBrandingAsync();
-        await Audit.LogAsync(L["Setting changed"], $"{L["Organization name"]}: {_savedOrganization ?? "–"}");
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
+    private IEnumerable<SettingsAreas.Area> Visible => SettingsAreas.All.Where(a => a.Id != SettingsAreas.Plugins || PluginSections.Any());
 
-    private async Task UploadLogoAsync(InputFileChangeEventArgs e)
+    private bool Searching => _query?.Trim().Length >= 2;
+
+    private List<SettingsAreas.Area> ChangedAreas => Visible.Where(a => _areas.GetValueOrDefault(a.Id)?.Changes > 0).ToList();
+
+    private sealed record Hit(SettingsAreas.Area Area, string Label);
+
+    /// <summary>Treffer in Beschriftungen und Bereichsnamen, in der Reihenfolge der Bereiche.</summary>
+    private IEnumerable<Hit> Hits
     {
-        if (!await Access.DemandAdminAsync())
-            return;
-        if (e.File.Size > ReportImage.MaxBytes)
+        get
         {
-            Snackbar.Add(L["The logo is larger than {0} KB.", ReportImage.MaxBytes / 1024], Severity.Error);
+            var query = _query!.Trim();
+            bool Matches(string text) => text.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+            foreach (var area in Visible)
+            {
+                var title = L[area.Title].Value;
+                var terms = _areas.GetValueOrDefault(area.Id)?.SearchTerms ?? [];
+                foreach (var label in terms.Prepend(title).Distinct().Where(Matches))
+                    yield return new Hit(area, label);
+            }
+        }
+    }
+
+    private string AreaClass(string id) => !Searching && id == _current.Id ? "settings-area" : "settings-area settings-hidden";
+
+    protected override void OnParametersSet()
+    {
+        if (Area is null && SettingsAreas.FromFragment(new Uri(Nav.Uri).Fragment) is { } legacy)
+        {
+            // Frühere Sprungmarke der langen Seite (settings#updates): auf den Bereich umleiten.
+            Nav.NavigateTo(SettingsAreas.Link(legacy), replace: true);
             return;
         }
+        _current = SettingsAreas.Find(Area) is { } area && Visible.Contains(area) ? area : SettingsAreas.All[0];
+    }
+
+    public void Register(SettingsArea area) => _areas[area.Id] = area;
+
+    /// <summary>Nach einer Eingabe: neu zählen; ein Hinweis vom letzten Speichern gilt dann nicht mehr.</summary>
+    public void Refresh()
+    {
+        _saveError = null;
+        Recount();
+    }
+
+    private void Recount()
+    {
+        _changes = _areas.Values.Sum(a => a.Changes);
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void ClearSearch() => _query = null;
+
+    private void GoTo(string id)
+    {
+        ClearSearch();
+        Nav.NavigateTo(SettingsAreas.Link(id));
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || !await Access.DemandAdminAsync())
+            return;
+        _saving = true;
+        _saveError = null;
         try
         {
-            using var buffer = new MemoryStream();
-            await using (var stream = e.File.OpenReadStream(ReportImage.MaxBytes))
-                await stream.CopyToAsync(buffer);
-            await SettingsService.SetReportLogoAsync(buffer.ToArray());
-        }
-        catch (InvalidDataException)
-        {
-            Snackbar.Add(L["The image could not be read. Please use a PNG (8 bit per channel, not interlaced) or a JPEG with at most {0} pixels.", ReportImage.MaxPixels.ToString("N0")], Severity.Error);
-            return;
-        }
-        await LoadReportBrandingAsync();
-        await Audit.LogAsync(L["Setting changed"], $"{L["Report logo"]}: {e.File.Name} ({Display.FileSize(e.File.Size)})");
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    private async Task RemoveLogoAsync()
-    {
-        if (!await Access.DemandAdminAsync())
-            return;
-        await SettingsService.SetReportLogoAsync(null);
-        await LoadReportBrandingAsync();
-        await Audit.LogAsync(L["Setting changed"], $"{L["Report logo"]}: {L["removed"]}");
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    private bool _updateBusy;
-    private bool _updateAuto;
-    private TimeSpan? _updateWindow = new TimeSpan(3, 0, 0);
-    private string? _updateMessage;
-    private Severity _updateSeverity;
-
-    private async Task LoadUpdateAsync()
-    {
-        var current = await Updates.GetSettingsAsync();
-        (_updateAuto, _updateWindow) = (current.Automatic, current.WindowStart);
-    }
-
-    private async Task CheckUpdateAsync()
-    {
-        _updateBusy = true;
-        _updateMessage = null;
-        try
-        {
-            await Updates.CheckAsync(force: true);
+            foreach (var area in ChangedAreas)
+            {
+                if (!await _areas[area.Id].SaveAsync())
+                {
+                    // In der Leiste statt als Snackbar: die läge unten rechts genau über „Speichern“.
+                    _saveError = L["Please correct the marked entry in \"{0}\".", L[area.Title]];
+                    if (area.Id != _current.Id)
+                        Nav.NavigateTo(SettingsAreas.Link(area.Id));
+                    return;
+                }
+            }
+            Snackbar.Add(L["Saved."], Severity.Success);
         }
         finally
         {
-            _updateBusy = false;
+            _saving = false;
+            Recount();
         }
     }
 
-    private async Task ApplyUpdateAsync()
+    private void Discard()
     {
-        _updateBusy = true;
-        try
-        {
-            var error = await Updates.ApplyAsync(await Audit.ActorAsync());
-            _updateMessage = error ?? L["The update to {0} is running. The service restarts shortly; reload this page afterwards.", Updates.Latest?.Version];
-            _updateSeverity = error is null ? Severity.Info : Severity.Error;
-        }
-        finally
-        {
-            _updateBusy = false;
-        }
+        foreach (var area in _areas.Values)
+            area.Discard();
+        Refresh();
     }
 
-    private async Task SaveUpdateSettingsAsync()
+    /// <summary>Wechsel zwischen den Bereichen behalten die Änderungen; wer die Einstellungen verlässt, wird gefragt.</summary>
+    private async Task ConfirmLeaveAsync(LocationChangingContext context)
     {
-        await Updates.SaveSettingsAsync(_updateAuto, _updateWindow ?? new TimeSpan(3, 0, 0));
-        await Audit.LogAsync(L["Setting changed"], L["Automatic update: {0}", _updateAuto ? L["on, from {0}", $"{_updateWindow:hh\\:mm}"] : Display.OnOff(false)]);
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    private string? _defenderTenant;
-    private string? _defenderClient;
-    private string? _defenderAllowed;
-    private string? _defenderError;
-    private bool _defenderRemoveOld = true;
-    private bool _defenderBusy;
-    private Inventory.Remoting.DefenderClient.DeviceCode? _defenderCode;
-    private CancellationTokenSource? _defenderCancel;
-
-    private async Task AllowInDefenderAsync()
-    {
-        var (tenant, client) = (_defenderTenant!.Trim(), _defenderClient!.Trim());
-        (_defenderBusy, _defenderError) = (true, null);
-        _defenderCancel?.Dispose();
-        _defenderCancel = new CancellationTokenSource();
-        var ct = _defenderCancel.Token;
-        try
-        {
-            await SettingsService.SetAsync(SettingKeys.DefenderTenant, tenant, ct);
-            await SettingsService.SetAsync(SettingKeys.DefenderClientId, client, ct);
-            _defenderCode = await Defender.BeginSignInAsync(tenant, client, ct);
-            StateHasChanged();
-            var token = await Defender.WaitForTokenAsync(tenant, client, _defenderCode, ct);
-            _defenderCode = null;
-            StateHasChanged();
-            var result = await Defender.AllowRunnerAsync(token, Runner.AllExeSha256,
-                $"InventoryRunner.exe of the Inventory server, version {Updates.CurrentVersion} (scans and software deployment)", _defenderRemoveOld, ct);
-            var hashes = string.Join(",", Runner.AllExeSha256);
-            await SettingsService.SetAsync(SettingKeys.DefenderAllowedHash, hashes, ct);
-            _defenderAllowed = hashes;
-            await Audit.LogAsync(L["Runner allowed in Microsoft Defender"], L["SHA-256 {0}, {1} earlier indicators removed", string.Join(", ", Runner.AllExeSha256), result.Removed]);
-            Snackbar.Add(L["The runner is allowed in Defender; {0} earlier indicators removed.", result.Removed], Severity.Success);
-        }
-        catch (Inventory.Core.Abstractions.RemoteException ex)
-        {
-            _defenderError = ex.Message;
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            (_defenderBusy, _defenderCode) = (false, null);
-        }
-    }
-
-    public void Dispose()
-    {
-        // Verlässt man die Seite, endet auch das Warten auf die Anmeldung.
-        _defenderCancel?.Cancel();
-        _defenderCancel?.Dispose();
-    }
-
-    private string? _agentUrl;
-    private string _publicDownload = "off";
-    private DateTime? _publicDownloadUntil;
-
-    private async Task LoadPublicDownloadAsync()
-    {
-        _publicDownloadUntil = await Agents.GetPublicDownloadUntilAsync();
-        _publicDownload = _publicDownloadUntil is null ? "off" : _publicDownloadUntil == AgentService.PublicDownloadForever ? "forever" : "open";
-    }
-
-    private async Task SetPublicDownloadAsync(string choice)
-    {
-        // Die Seite gibt das Anmeldegeheimnis frei: die Rolle wird beim Klick erneut geprüft, nicht nur beim Öffnen der Einstellungen.
-        if (choice == "open" || !await Access.DemandAdminAsync())
+        if (_changes == 0)
             return;
-        TimeSpan? duration = choice switch
-        {
-            "1h" => TimeSpan.FromHours(1),
-            "1d" => TimeSpan.FromDays(1),
-            "7d" => TimeSpan.FromDays(7),
-            "forever" => Timeout.InfiniteTimeSpan,
-            _ => null,
-        };
-        await Agents.SetPublicDownloadAsync(duration);
-        await LoadPublicDownloadAsync();
-        var state = _publicDownload switch
-        {
-            "off" => L["closed"].Value,
-            "forever" => L["open permanently"].Value,
-            _ => L["open until {0}", Display.LocalTime(_publicDownloadUntil)].Value,
-        };
-        await Audit.LogAsync(L["Setting changed"], $"{L["Download page without sign-in"]}: {state}");
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-    private string _agentToken = "";
-
-    private async Task SaveAgentAsync()
-    {
-        await Agents.SetServerUrlAsync(_agentUrl);
-        await Audit.LogAsync(L["Setting changed"], L["Server address for agents: {0}", _agentUrl]);
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    private async Task RenewAgentTokenAsync()
-    {
-        _agentToken = await Agents.RenewEnrollmentTokenAsync();
-        await Audit.LogAsync(L["Setting changed"], L["Enrollment secret for agents renewed"]);
-    }
-
-    private bool _adEnabled;
-    private string? _adServer;
-    private string? _adBaseDns;
-    private string? _adExclusions;
-    private int? _adCredentialId;
-    private int _adIntervalHours = 24;
-    private bool _adExcludeDisabled = true;
-    private AdMissingAction _adMissingAction;
-    private int _adMissingDays = 30;
-    private int _adInactiveDays = AdSyncService.DefaultInactiveDays;
-    private DateTime? _adLastRunUtc;
-    private string? _adLastResult;
-    private string? _adMessage;
-    private Severity _adSeverity;
-    private bool _adBusy;
-    private List<Credential> _credentials = [];
-
-    private bool _hbEnabled;
-    private int _hbIntervalMinutes = HeartbeatService.DefaultIntervalMinutes;
-    private bool _hbScanStale;
-    private int _hbScanStaleHours = HeartbeatService.DefaultScanStaleHours;
-    private DateTime? _hbLastRunUtc;
-    private string? _hbLastResult;
-    private string? _hbMessage;
-    private bool _hbBusy;
-
-    private async Task LoadHeartbeatAsync()
-    {
-        var hb = await Heartbeat.GetSettingsAsync();
-        (_hbEnabled, _hbIntervalMinutes, _hbLastRunUtc, _hbLastResult) = (hb.Enabled, hb.IntervalMinutes, hb.LastRunUtc, hb.LastResult);
-        (_hbScanStale, _hbScanStaleHours) = (hb.ScanStale, hb.ScanStaleHours);
-    }
-
-    private async Task SaveHeartbeatAsync()
-    {
-        if (!await Access.DemandAdminAsync())
+        var path = Nav.ToBaseRelativePath(context.TargetLocation).Split('?', '#')[0];
+        if (path.Equals("settings", StringComparison.OrdinalIgnoreCase) || path.StartsWith("settings/", StringComparison.OrdinalIgnoreCase))
             return;
-        await Heartbeat.SaveSettingsAsync(_hbEnabled, _hbIntervalMinutes, _hbScanStale, _hbScanStaleHours);
-        await Audit.LogAsync(L["Setting changed"], $"Heartbeat: {(_hbEnabled ? L["on, every {0} min", _hbIntervalMinutes] + (_hbScanStale ? ", " + L["scans computers whose last scan is older than {0} h", _hbScanStaleHours] : "") : Display.OnOff(false))}");
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    private async Task RunHeartbeatAsync()
-    {
-        if (!await Access.DemandAdminAsync())
-            return;
-        _hbBusy = true;
-        _hbMessage = null;
-        try
-        {
-            await Heartbeat.SaveSettingsAsync(_hbEnabled, _hbIntervalMinutes, _hbScanStale, _hbScanStaleHours);
-            _hbMessage = await Heartbeat.RunAsync();
-        }
-        finally
-        {
-            _hbBusy = false;
-            var hb = await Heartbeat.GetSettingsAsync();
-            (_hbLastRunUtc, _hbLastResult) = (hb.LastRunUtc, hb.LastResult);
-        }
-    }
-
-    private async Task LoadAdAsync()
-    {
-        _credentials = await CredentialService.ListAsync();
-        var ad = await AdSync.GetSettingsAsync();
-        (_adEnabled, _adServer, _adBaseDns, _adCredentialId, _adIntervalHours, _adLastRunUtc, _adLastResult) =
-            (ad.Enabled, ad.Server, ad.BaseDns?.Replace(";", "\n"), ad.CredentialId, ad.IntervalHours, ad.LastRunUtc, ad.LastResult);
-        (_adExcludeDisabled, _adMissingAction, _adMissingDays, _adExclusions, _adInactiveDays) = (ad.ExcludeDisabled, ad.MissingAction, ad.MissingDays, ad.Exclusions, ad.InactiveDays);
-    }
-
-    /// <summary>Hilfetext des Ausschlussfelds; nennt Container ohne DC=, weil die meist falsch abgeschrieben sind.</summary>
-    private string ExclusionsHint => DirectoryExclusions.Parse(_adExclusions).Suspicious.FirstOrDefault() is { } suspicious
-        ? L["\"{0}\" has no DC= part and will hardly ever match.", suspicious]
-        : L["One per line: an OU (including all OUs below it) or a name pattern with * and ?. Matching accounts are treated like disabled ones."];
-
-    private async Task SaveAdAsync()
-    {
-        await AdSync.SaveSettingsAsync(_adEnabled, _adServer, _adBaseDns, _adCredentialId, _adIntervalHours, _adExcludeDisabled, _adMissingAction, _adMissingDays, _adExclusions, _adInactiveDays);
-        await Audit.LogAsync(L["Setting changed"], L["AD synchronization: {0}, server {1}, every {2} h, disabled accounts {3}, missing computers: {4}",
-            Display.OnOff(_adEnabled), _adServer ?? L["(domain)"], _adIntervalHours, _adExcludeDisabled ? L["excluded"] : L["included"],
-            _adMissingAction == AdMissingAction.Delete ? L["delete after {0} days", _adMissingDays] : L["keep"]]);
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    private async Task PreviewAdAsync()
-    {
-        await RunAdAsync(async () =>
-        {
-            var preview = await AdSync.PreviewAsync();
-            static string Names(List<string> names) => names.Count == 0 ? "" : ": " + string.Join(", ", names.Take(15)) + (names.Count > 15 ? " …" : "");
-            var text = L["{0} computer accounts found ({1} disabled). To be created: {2}{3}. Not in AD: {4}{5}.",
-                preview.Total, preview.Disabled, preview.NewNames.Count, Names(preview.NewNames), preview.MissingNames!.Count, Names(preview.MissingNames)].Value;
-            if (preview.Excluded > 0)
-                text += " " + L["{0} accounts are excluded by the rules.", preview.Excluded];
-            if (preview.Inactive > 0)
-                text += " " + L["{0} computers count as presumably decommissioned.", preview.Inactive];
-            if (preview.DeleteNames!.Count > 0)
-                text += " " + (preview.DeleteBlocked
-                    ? L["{0} would be deleted – conspicuously many at once, so the run would delete nothing.", preview.DeleteNames.Count]
-                    : L["The next run deletes {0}{1}.", preview.DeleteNames.Count, Names(preview.DeleteNames)]);
-            return text;
-        });
-    }
-
-    private Task SyncAdAsync() => RunAdAsync(() => AdSync.SyncAsync());
-
-    /// <summary>Speichert zuerst, damit Vorschau und Sync mit den gerade angezeigten Werten laufen.</summary>
-    private async Task RunAdAsync(Func<Task<string>> action)
-    {
-        _adBusy = true;
-        _adMessage = null;
-        try
-        {
-            await AdSync.SaveSettingsAsync(_adEnabled, _adServer, _adBaseDns, _adCredentialId, _adIntervalHours, _adExcludeDisabled, _adMissingAction, _adMissingDays, _adExclusions, _adInactiveDays);
-            _adMessage = await action();
-            _adSeverity = _adMessage.StartsWith(L["Error"]) ? Severity.Error : Severity.Success;
-        }
-        catch (Inventory.Core.Abstractions.RemoteException ex)
-        {
-            _adMessage = ex.Message;
-            _adSeverity = Severity.Error;
-        }
-        finally
-        {
-            _adBusy = false;
-            var ad = await AdSync.GetSettingsAsync();
-            (_adLastRunUtc, _adLastResult) = (ad.LastRunUtc, ad.LastResult);
-        }
-    }
-
-    private TransportKind _transport;
-    private AgentlessPolicy _agentless;
-
-    private bool _fallback;
-    private bool _verifyName = true;
-    private string? _vpnRanges;
-    private string? _savedVpnRanges;
-    private string? _vpnError;
-
-    private int _rebootWait = Inventory.Data.Services.SettingsService.DefaultRebootWaitMinutes;
-
-    private async Task SetRebootWaitAsync(int minutes)
-    {
-        await SettingsService.SetRebootWaitMinutesAsync(minutes);
-        _rebootWait = await SettingsService.GetRebootWaitMinutesAsync();
-        await Audit.LogAsync(L["Setting changed"], $"{L["Wait for restart (minutes)"]}: {_rebootWait}");
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    private int _auditDays = Inventory.Data.Services.SettingsService.DefaultAuditRetentionDays;
-
-    private async Task SetAuditDaysAsync(int days)
-    {
-        await SettingsService.SetAuditRetentionDaysAsync(days);
-        _auditDays = await SettingsService.GetAuditRetentionDaysAsync();
-        await Audit.LogAsync(L["Setting changed"], $"{L["Keep audit log entries (days)"]}: {(_auditDays == 0 ? L["unlimited"] : _auditDays)}");
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    private int _deploymentDays = Inventory.Data.Services.SettingsService.DefaultDeploymentRetentionDays;
-
-    private async Task SetDeploymentDaysAsync(int days)
-    {
-        if (!await Access.DemandAdminAsync())
-            return;
-        await SettingsService.SetDeploymentRetentionDaysAsync(days);
-        _deploymentDays = await SettingsService.GetDeploymentRetentionDaysAsync();
-        await Audit.LogAsync(L["Setting changed"], $"{L["Keep finished deployments (days)"]}: {(_deploymentDays == 0 ? L["unlimited"] : _deploymentDays)}");
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    private bool _autoApprove;
-
-    private async Task SetAutoApproveAsync(bool enabled)
-    {
-        _autoApprove = enabled;
-        await SettingsService.SetAutoApproveLibraryUpdatesAsync(enabled);
-        await Audit.LogAsync(L["Setting changed"], $"{L["Keep the approval when library packages update automatically"]}: {Display.OnOff(enabled)}");
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    private int _maxParallel = Inventory.Data.Services.SettingsService.DefaultMaxParallelTargets;
-
-    private async Task SetMaxParallelAsync(int value)
-    {
-        await SettingsService.SetMaxParallelTargetsAsync(value);
-        _maxParallel = await SettingsService.GetMaxParallelTargetsAsync();
-        await Audit.LogAsync(L["Setting changed"], $"{L["Computers served at once"]}: {_maxParallel}");
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    /// <summary>Gruppen je Rolle in einer Zeile; Rollen ohne Gruppe entfallen.</summary>
-    private string RoleLine(IEnumerable<string> admins, IEnumerable<string> operators, IEnumerable<string> viewers) => string.Join("; ", new[]
-    {
-        (Role: AccessRole.Admin, Groups: admins), (Role: AccessRole.Operator, Groups: operators), (Role: AccessRole.Viewer, Groups: viewers),
-    }.Where(r => r.Groups.Any()).Select(r => $"{Display.Role(r.Role)}: {string.Join(", ", r.Groups)}"));
-
-    private MaintenanceWindow? _defaultWindow;
-
-    private async Task SetDefaultWindowAsync(MaintenanceWindow? window)
-    {
-        _defaultWindow = window;
-        await Maintenance.SetDefaultAsync(window);
-        await Audit.LogAsync(L["Setting changed"], $"{L["Default maintenance window"]}: {Display.Window(window)}");
-    }
-
-    private async Task SaveVpnRangesAsync()
-    {
-        if (!VpnRanges.TryParse(_vpnRanges, out var ranges, out var invalid))
-        {
-            _vpnError = L["\"{0}\" is not an address range (example: 192.0.2.0/24).", invalid ?? ""];
-            return;
-        }
-        _vpnError = null;
-        var text = ranges.ToString();
-        _vpnRanges = text;
-        if (text == _savedVpnRanges || !await Access.DemandAdminAsync())
-            return;
-        await SettingsService.SetVpnRangesAsync(ranges);
-        _savedVpnRanges = text;
-        await Audit.LogAsync(L["Setting changed"], $"{L["VPN address ranges"]}: {(text.Length == 0 ? "–" : text)}");
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    private async Task SetVerifyNameAsync(bool enabled)
-    {
-        _verifyName = enabled;
-        await SettingsService.SetVerifyTargetNameAsync(enabled);
-        await Audit.LogAsync(L["Setting changed"], $"{L["Verify computer name before execution"]}: {Display.OnOff(enabled)}");
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    protected override async Task OnInitializedAsync()
-    {
-        _transport = await SettingsService.GetDefaultTransportAsync();
-        _agentless = await SettingsService.GetAgentlessPolicyAsync();
-        _fallback = await SettingsService.GetTransportFallbackAsync();
-        _verifyName = await SettingsService.GetVerifyTargetNameAsync();
-        _vpnRanges = _savedVpnRanges = (await SettingsService.GetVpnRangesAsync()).ToString();
-        _rebootWait = await SettingsService.GetRebootWaitMinutesAsync();
-        _defaultWindow = await Maintenance.GetDefaultAsync();
-        _maxParallel = await SettingsService.GetMaxParallelTargetsAsync();
-        _autoApprove = await SettingsService.GetAutoApproveLibraryUpdatesAsync();
-        _auditDays = await SettingsService.GetAuditRetentionDaysAsync();
-        _deploymentDays = await SettingsService.GetDeploymentRetentionDaysAsync();
-        await LoadAdAsync();
-        await LoadHeartbeatAsync();
-        await LoadUpdateAsync();
-        await LoadReportBrandingAsync();
-        _agentUrl = await Agents.GetServerUrlAsync();
-        await LoadPublicDownloadAsync();
-        _defenderTenant = await SettingsService.GetAsync(SettingKeys.DefenderTenant);
-        _defenderClient = await SettingsService.GetAsync(SettingKeys.DefenderClientId);
-        _defenderAllowed = await SettingsService.GetAsync(SettingKeys.DefenderAllowedHash);
-        _agentToken = await Agents.GetEnrollmentTokenAsync();
-    }
-
-    private async Task SetFallbackAsync(bool enabled)
-    {
-        _fallback = enabled;
-        await SettingsService.SetTransportFallbackAsync(enabled);
-        await Audit.LogAsync(L["Setting changed"], $"{L["Fallback transport"]}: {Display.OnOff(enabled)}");
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    private async Task SetAgentlessAsync(AgentlessPolicy policy)
-    {
-        _agentless = policy;
-        await SettingsService.SetAgentlessPolicyAsync(policy);
-        await Audit.LogAsync(L["Setting changed"], $"{L["Agentless access"]}: {Display.Agentless(policy)}");
-        Snackbar.Add(L["Saved."], Severity.Success);
-    }
-
-    private async Task SetTransportAsync(TransportKind kind)
-    {
-        _transport = kind;
-        await SettingsService.SetDefaultTransportAsync(kind);
-        await Audit.LogAsync(L["Setting changed"], $"{L["Default transport"]}: {Display.Transport(kind)}");
-        Snackbar.Add(L["Saved."], Severity.Success);
+        var leave = await Dialogs.ShowMessageBoxAsync(L["Unsaved changes"],
+            _changes == 1 ? L["1 change in the settings has not been saved yet. Discard it?"] : L["{0} changes in the settings have not been saved yet. Discard them?", _changes],
+            yesText: L["Discard"], cancelText: L["Stay here"]);
+        if (leave != true)
+            context.PreventNavigation();
     }
 }

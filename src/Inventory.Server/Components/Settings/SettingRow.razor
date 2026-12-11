@@ -1,0 +1,66 @@
+@inject IStringLocalizer<SharedResource> L
+
+@* Eine Einstellung: Beschriftung und Hilfe links, Bedienelement rechts; auf schmalen Bildschirmen untereinander. *@
+<div class="@RowClass">
+    <div class="setting-text">
+        <div class="setting-label-line">
+            @if (For is null)
+            {
+                <span class="setting-label">@Label</span>
+            }
+            else
+            {
+                <label class="setting-label" for="@For">@Label</label>
+            }
+            @if (Changed)
+            {
+                <span class="setting-changed">@L["changed"]</span>
+            }
+        </div>
+        @if (Help is not null)
+        {
+            <div class="setting-help">@Help</div>
+        }
+        @HelpContent
+        @if (More is not null)
+        {
+            <details class="setting-more">
+                <summary>@L["More about this"]</summary>
+                <div class="setting-help">@More</div>
+            </details>
+        }
+    </div>
+    @if (ChildContent is not null)
+    {
+        <div class="setting-control">@ChildContent</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    /// <summary>Id des Eingabefelds, auf das die Beschriftung zeigt; ohne bleibt sie reiner Text (Schalter tragen ihren Namen selbst).</summary>
+    [Parameter] public string? For { get; set; }
+
+    [Parameter] public string? Help { get; set; }
+
+    [Parameter] public RenderFragment? HelpContent { get; set; }
+
+    /// <summary>Längere Erklärung, eingeklappt.</summary>
+    [Parameter] public string? More { get; set; }
+
+    /// <summary>Geändert, aber noch nicht gespeichert.</summary>
+    [Parameter] public bool Changed { get; set; }
+
+    /// <summary>Einrückung unter der Einstellung, von der diese abhängt.</summary>
+    [Parameter] public int Depth { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private string RowClass => "setting-row"
+        + (Depth > 0 ? $" setting-dep-{Math.Min(Depth, 2)}" : "")
+        + (Disabled ? " setting-disabled" : "")
+        + (ChildContent is null ? " setting-wide" : "");
+}
