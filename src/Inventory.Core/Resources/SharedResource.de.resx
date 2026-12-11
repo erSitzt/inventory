@@ -10523,9 +10523,6 @@
   <data name="Audit log kept {0} days" xml:space="preserve">
     <value>Audit-Log {0} Tage</value>
   </data>
-  <data name="Backup" xml:space="preserve">
-    <value>Sicherung</value>
-  </data>
   <data name="Catches up on computers that were switched off or on the road at the scheduled scan as soon as they are back." xml:space="preserve">
     <value>Holt Rechner nach, die beim geplanten Scan aus oder unterwegs waren, sobald sie wieder da sind.</value>
   </data>

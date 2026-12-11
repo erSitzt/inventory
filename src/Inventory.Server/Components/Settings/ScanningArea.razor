@@ -105,12 +105,6 @@
         : _saved.HbScanStale ? L["Heartbeat every {0} min, with catch-up scans", _saved.HbInterval]
         : L["Heartbeat every {0} min", _saved.HbInterval];
 
-    public override IEnumerable<string> SearchTerms =>
-    [
-        L["Default transport"], L["Agentless access"], L["Try the other transport on delivery errors"], L["Verify computer name before execution"],
-        L["VPN address ranges"], "Heartbeat", L["Check reachability regularly"], L["Scan computers that are online but whose last successful scan is too old"],
-    ];
-
     /// <summary>Bereiche in der Schreibweise, in der sie gespeichert werden; Ungültiges bleibt, wie es ist (und zählt als Änderung).</summary>
     private static string Normalized(string? text) =>
         VpnRanges.TryParse(text, out var ranges, out _) ? ranges.ToString() : (text ?? "").Trim();

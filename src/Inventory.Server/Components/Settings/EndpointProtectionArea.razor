@@ -84,11 +84,6 @@
     public override string? Status => _defenderAllowed is null ? L["Checksums for allow rules"]
         : CurrentAllowed ? L["Runner allowed in Defender"] : L["Allow the runner in Defender again"];
 
-    public override IEnumerable<string> SearchTerms =>
-    [
-        L["SHA-256 of InventoryRunner.exe"], L["Checksums for allow rules"], "Microsoft Defender", L["Tenant ID"], L["Application (client) ID"],
-    ];
-
     protected override async Task OnInitializedAsync()
     {
         _defenderTenant = await SettingsService.GetAsync(SettingKeys.DefenderTenant);

@@ -1,0 +1,12 @@
+@* Hülle eines Bereichs auf der Seite: sagt den Zeilen und Karten darin, zu welchem Bereich sie für die Suche gehören. *@
+<CascadingValue Name="@SettingsCascade.AreaId" Value="Id" IsFixed="true">
+    <div class="@Class">@ChildContent</div>
+</CascadingValue>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    [Parameter] public string? Class { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

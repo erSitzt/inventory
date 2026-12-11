@@ -116,13 +116,6 @@
 
     public override string? Status => _saved.Enabled ? L["Synchronization every {0} h", _saved.IntervalHours] : L["Synchronization off"];
 
-    public override IEnumerable<string> SearchTerms =>
-    [
-        L["Synchronize regularly"], L["Domain controller or domain"], L["Search roots (OUs)"], L["Exclusions"], L["Credentials"],
-        L["Exclude disabled computer accounts"], L["Mark as presumably decommissioned after (days)"], L["Computers no longer found in the directory"],
-        L["Grace period (days)"],
-    ];
-
     private static string Text(string? value) => (value ?? "").Trim();
 
     /// <summary>Hilfetext des Ausschlussfelds; nennt Container ohne DC=, weil die meist falsch abgeschrieben sind.</summary>

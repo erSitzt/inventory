@@ -50,8 +50,6 @@
         : O.OidcEnabled ? O.Oidc.DisplayName
         : L["Windows sign-in"];
 
-    public override IEnumerable<string> SearchTerms => [L["Sign-in"], L["Operator areas"], L["Windows sign-in"]];
-
     /// <summary>Gruppen je Rolle in einer Zeile; Rollen ohne Gruppe entfallen.</summary>
     private string RoleLine(IEnumerable<string> admins, IEnumerable<string> operators, IEnumerable<string> viewers) => string.Join("; ", new[]
     {

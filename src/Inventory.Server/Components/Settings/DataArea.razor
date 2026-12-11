@@ -37,9 +37,6 @@
 
     public override string? Status => _saved.AuditDays == 0 ? L["Audit log kept without limit"] : L["Audit log kept {0} days", _saved.AuditDays];
 
-    public override IEnumerable<string> SearchTerms =>
-        [L["Keep audit log entries (days)"], L["Keep finished deployments (days)"], L["Data directory"], L["Backup"]];
-
     protected override async Task OnInitializedAsync()
     {
         _auditDays = await SettingsService.GetAuditRetentionDaysAsync();

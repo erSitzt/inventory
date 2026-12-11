@@ -83,12 +83,6 @@
         _ => L["Download page open until {0}", Display.LocalTime(_publicDownloadUntil)],
     };
 
-    public override IEnumerable<string> SearchTerms =>
-    [
-        L["Address of this server as seen by the agents"], L["Enrollment secret"], L["Download agent setup"], L["Macs"],
-        L["Download macOS install script"], L["Download macOS package (.pkg)"], L["Download page without sign-in"],
-    ];
-
     private static string Trimmed(string? text) => (text ?? "").Trim();
 
     protected override async Task OnInitializedAsync()

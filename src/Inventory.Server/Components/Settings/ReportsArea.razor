@@ -44,8 +44,6 @@
         _ => L["No name or logo"],
     };
 
-    public override IEnumerable<string> SearchTerms => [L["Reports"], L["Organization name"], L["Logo"]];
-
     private static string Text(string? value) => (value ?? "").Trim();
 
     protected override async Task OnInitializedAsync()

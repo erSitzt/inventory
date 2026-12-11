@@ -82,23 +82,23 @@
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["Settings"] › @L[_current.Group]</MudText>
                 <MudText Typo="Typo.h5">@L[_current.Title]</MudText>
             </div>
-            <div class="@AreaClass(SettingsAreas.Scanning)"><ScanningArea /></div>
-            <div class="@AreaClass(SettingsAreas.Deployment)"><DeploymentArea /></div>
-            <div class="@AreaClass(SettingsAreas.Agents)"><AgentsArea /></div>
-            <div class="@AreaClass(SettingsAreas.EndpointProtection)"><EndpointProtectionArea /></div>
-            <div class="@AreaClass(SettingsAreas.SignIn)"><SignInArea /></div>
-            <div class="@AreaClass(SettingsAreas.Https)"><HttpsArea /></div>
-            <div class="@AreaClass(SettingsAreas.ActiveDirectory)"><ActiveDirectoryArea /></div>
-            <div class="@AreaClass(SettingsAreas.Virtualization)"><VirtualizationArea /></div>
-            <div class="@AreaClass(SettingsAreas.AiAssistants)"><AiAssistantsArea /></div>
+            <SettingsAreaSlot Id="@SettingsAreas.Scanning" Class="@AreaClass(SettingsAreas.Scanning)"><ScanningArea /></SettingsAreaSlot>
+            <SettingsAreaSlot Id="@SettingsAreas.Deployment" Class="@AreaClass(SettingsAreas.Deployment)"><DeploymentArea /></SettingsAreaSlot>
+            <SettingsAreaSlot Id="@SettingsAreas.Agents" Class="@AreaClass(SettingsAreas.Agents)"><AgentsArea /></SettingsAreaSlot>
+            <SettingsAreaSlot Id="@SettingsAreas.EndpointProtection" Class="@AreaClass(SettingsAreas.EndpointProtection)"><EndpointProtectionArea /></SettingsAreaSlot>
+            <SettingsAreaSlot Id="@SettingsAreas.SignIn" Class="@AreaClass(SettingsAreas.SignIn)"><SignInArea /></SettingsAreaSlot>
+            <SettingsAreaSlot Id="@SettingsAreas.Https" Class="@AreaClass(SettingsAreas.Https)"><HttpsArea /></SettingsAreaSlot>
+            <SettingsAreaSlot Id="@SettingsAreas.ActiveDirectory" Class="@AreaClass(SettingsAreas.ActiveDirectory)"><ActiveDirectoryArea /></SettingsAreaSlot>
+            <SettingsAreaSlot Id="@SettingsAreas.Virtualization" Class="@AreaClass(SettingsAreas.Virtualization)"><VirtualizationArea /></SettingsAreaSlot>
+            <SettingsAreaSlot Id="@SettingsAreas.AiAssistants" Class="@AreaClass(SettingsAreas.AiAssistants)"><AiAssistantsArea /></SettingsAreaSlot>
             @if (PluginSections.Any())
             {
-                <div class="@AreaClass(SettingsAreas.Plugins)"><PluginsArea /></div>
+                <SettingsAreaSlot Id="@SettingsAreas.Plugins" Class="@AreaClass(SettingsAreas.Plugins)"><PluginsArea /></SettingsAreaSlot>
             }
-            <div class="@AreaClass(SettingsAreas.Updates)"><UpdatesArea /></div>
-            <div class="@AreaClass(SettingsAreas.Reports)"><ReportsArea /></div>
-            <div class="@AreaClass(SettingsAreas.Data)"><DataArea /></div>
-            <div class="@AreaClass(SettingsAreas.Export)"><ExportArea /></div>
+            <SettingsAreaSlot Id="@SettingsAreas.Updates" Class="@AreaClass(SettingsAreas.Updates)"><UpdatesArea /></SettingsAreaSlot>
+            <SettingsAreaSlot Id="@SettingsAreas.Reports" Class="@AreaClass(SettingsAreas.Reports)"><ReportsArea /></SettingsAreaSlot>
+            <SettingsAreaSlot Id="@SettingsAreas.Data" Class="@AreaClass(SettingsAreas.Data)"><DataArea /></SettingsAreaSlot>
+            <SettingsAreaSlot Id="@SettingsAreas.Export" Class="@AreaClass(SettingsAreas.Export)"><ExportArea /></SettingsAreaSlot>
 
             @if (_changes > 0)
             {
@@ -141,21 +141,34 @@
 
     private List<SettingsAreas.Area> ChangedAreas => Visible.Where(a => _areas.GetValueOrDefault(a.Id)?.Changes > 0).ToList();
 
+    /// <summary>Angezeigte Zeilen und Karten je Bereich, in der Reihenfolge, in der sie erschienen sind.</summary>
+    private readonly Dictionary<string, List<ISettingsSearchable>> _index = new(StringComparer.OrdinalIgnoreCase);
+
     private sealed record Hit(SettingsAreas.Area Area, string Label);
 
-    /// <summary>Treffer in Beschriftungen und Bereichsnamen, in der Reihenfolge der Bereiche.</summary>
+    /// <summary>
+    /// Treffer in Bereichsnamen, Beschriftungen, Hilfetexten und eingeklappten Erklärungen, in der Reihenfolge der
+    /// Bereiche; ein Treffer in der Erklärung erscheint unter dem Namen der Zeile oder Karte.
+    /// </summary>
     private IEnumerable<Hit> Hits
     {
         get
         {
             var query = _query!.Trim();
-            bool Matches(string text) => text.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+            bool Matches(string? text) => text?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true;
             foreach (var area in Visible)
             {
-                var title = L[area.Title].Value;
-                var terms = _areas.GetValueOrDefault(area.Id)?.SearchTerms ?? [];
-                foreach (var label in terms.Prepend(title).Distinct().Where(Matches))
-                    yield return new Hit(area, label);
+                var shown = new HashSet<string>(StringComparer.CurrentCulture);
+                IEnumerable<(string? Label, IEnumerable<string?> Texts)> entries =
+                    new[] { L[area.Title].Value }
+                        .Concat(_areas.GetValueOrDefault(area.Id)?.SearchTerms ?? [])
+                        .Select(term => ((string?)term, Enumerable.Empty<string?>()))
+                        .Concat(_index.GetValueOrDefault(area.Id)?.Select(e => (e.SearchLabel, e.SearchTexts)) ?? []);
+                foreach (var (label, texts) in entries)
+                {
+                    if (!string.IsNullOrEmpty(label) && (Matches(label) || texts.Any(Matches)) && shown.Add(label))
+                        yield return new Hit(area, label);
+                }
             }
         }
     }
@@ -174,6 +187,15 @@
     }
 
     public void Register(SettingsArea area) => _areas[area.Id] = area;
+
+    public void Index(string area, ISettingsSearchable entry)
+    {
+        if (!_index.TryGetValue(area, out var entries))
+            _index[area] = entries = [];
+        entries.Add(entry);
+    }
+
+    public void Unindex(string area, ISettingsSearchable entry) => _index.GetValueOrDefault(area)?.Remove(entry);
 
     /// <summary>Nach einer Eingabe: neu zählen; ein Hinweis vom letzten Speichern gilt dann nicht mehr.</summary>
     public void Refresh()

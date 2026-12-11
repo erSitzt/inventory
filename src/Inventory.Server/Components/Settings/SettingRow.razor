@@ -1,3 +1,4 @@
+@inherits SettingsIndexed
 @inject IStringLocalizer<SharedResource> L
 
 @* Eine Einstellung: Beschriftung und Hilfe links, Bedienelement rechts; auf schmalen Bildschirmen untereinander. *@
@@ -58,6 +59,10 @@
     [Parameter] public bool Disabled { get; set; }
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    public override string? SearchLabel => Label;
+
+    public override IEnumerable<string?> SearchTexts => [Help, More];
 
     private string RowClass => "setting-row"
         + (Depth > 0 ? $" setting-dep-{Math.Min(Depth, 2)}" : "")

@@ -20,7 +20,10 @@ public abstract class SettingsArea : ComponentBase
     /// <summary>Kurzer Stand für die Navigation, aus den gespeicherten Werten.</summary>
     public virtual string? Status => null;
 
-    /// <summary>Beschriftungen, die die Suche findet.</summary>
+    /// <summary>
+    /// Weitere Begriffe für die Suche. Zeilen und Karten melden ihre Beschriftungen und Erklärungen selbst an; das hier
+    /// brauchen nur Bereiche, deren Inhalt aus gemeinsamen Abschnitten ohne <see cref="SettingRow"/> kommt.
+    /// </summary>
     public virtual IEnumerable<string> SearchTerms => [];
 
     /// <summary>Prüft und speichert die geänderten Werte; false, wenn eine Eingabe ungültig ist (nichts gespeichert).</summary>
@@ -48,4 +51,23 @@ public interface ISettingsHost
     void Register(SettingsArea area);
 
     void Refresh();
+
+    /// <summary>Nimmt eine Zeile oder Karte in die Suche auf, solange sie angezeigt wird.</summary>
+    void Index(string area, ISettingsSearchable entry);
+
+    void Unindex(string area, ISettingsSearchable entry);
+}
+
+/// <summary>Etwas, das die Suche findet: über seinen Namen oder seine Erklärungen, angezeigt unter dem Namen.</summary>
+public interface ISettingsSearchable
+{
+    string? SearchLabel { get; }
+
+    IEnumerable<string?> SearchTexts { get; }
+}
+
+/// <summary>Name, unter dem die Seite einen Bereich an die Zeilen darin weitergibt.</summary>
+public static class SettingsCascade
+{
+    public const string AreaId = "SettingsAreaId";
 }

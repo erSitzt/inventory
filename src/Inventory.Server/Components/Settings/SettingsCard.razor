@@ -1,3 +1,5 @@
+@inherits SettingsIndexed
+
 @* Eine Gruppe von Einstellungen innerhalb eines Bereichs. *@
 <MudPaper Outlined="true" Class="settings-card">
     @if (Title is not null)
@@ -17,4 +19,8 @@
     [Parameter] public string? Note { get; set; }
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    public override string? SearchLabel => Title;
+
+    public override IEnumerable<string?> SearchTexts => [Note];
 }

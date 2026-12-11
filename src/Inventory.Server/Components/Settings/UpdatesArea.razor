@@ -97,9 +97,6 @@
         : _saved.Auto ? L["{0}, installs updates automatically", Updates.CurrentVersion]
         : Updates.CurrentVersion;
 
-    public override IEnumerable<string> SearchTerms =>
-        [L["Updates"], L["Installed version:"], L["Check for updates"], L["Install updates automatically"], L["Update window starts at (lasts 2 hours)"]];
-
     protected override async Task OnInitializedAsync()
     {
         var current = await Updates.GetSettingsAsync();
