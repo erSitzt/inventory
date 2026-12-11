@@ -1,0 +1,155 @@
+@inherits SettingsArea
+@inject UpdateService Updates
+@inject Auditor Audit
+@inject Access Access
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+<SettingsCard Title="@L["Version"]">
+    <SettingRow Label="@L["Installed version:"]" Help="@(Updates.VerifiesSignature
+                    ? L["Updates are only installed if the setup carries a valid signature of an accepted certificate: a release certificate shipped with this version, or one allowed in the configuration."]
+                    : L["Updates are not signature-checked; only the checksum secures the download."])">
+        <b>@Updates.CurrentVersion</b>
+    </SettingRow>
+    @if (Updates.IsDevelopmentBuild)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@L["Locally built development version – no update check."]</MudAlert>
+    }
+    else if (!Updates.Enabled)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@L["The update check is disabled in the configuration (Inventory:Update:Enabled)."]</MudAlert>
+    }
+    else
+    {
+        <SettingRow Label="@L["Check for updates"]"
+                    Help="@(!Updates.UpdateAvailable && Updates.LastCheckUtc is not null && Updates.LastError is null ? L["Inventory is up to date (checked {0}, source: github.com/{1}).", Display.LocalTime(Updates.LastCheckUtc), Updates.Repository].Value : null)">
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Justify="Justify.FlexEnd">
+                <MudButton Variant="Variant.Outlined" Disabled="_busy" OnClick="CheckAsync">@L["Check now"]</MudButton>
+                @if (Updates.UpdateAvailable && Updates.CannotInstallReason is null)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || Updates.Installing)" OnClick="ApplyAsync">
+                        @(Updates.Installing ? L["Installing …"] : L["Update now"])
+                    </MudButton>
+                }
+            </MudStack>
+        </SettingRow>
+        @if (Updates.UpdateAvailable)
+        {
+            <MudAlert Severity="Severity.Success" Dense="true" Class="mt-2">
+                <b>@L["Version {0} is available", Updates.Latest!.Version]</b>
+                @if (Updates.Latest.PublishedUtc is not null)
+                {
+                    <span> (@L["published {0}", Display.LocalTime(Updates.Latest.PublishedUtc)])</span>
+                }
+                <span>. </span><MudLink Href="@Updates.Latest.PageUrl" Target="_blank">@L["Changes and download"]</MudLink>
+            </MudAlert>
+            @if (!string.IsNullOrWhiteSpace(Updates.Latest!.Notes))
+            {
+                <pre class="release-notes">@Updates.Latest!.Notes</pre>
+            }
+            @if (Updates.CannotInstallReason is not null)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@L[Updates.CannotInstallReason]</MudAlert>
+            }
+        }
+        @if (Updates.LastError is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@Updates.LastError</MudAlert>
+        }
+        @if (_message is not null)
+        {
+            <MudAlert Severity="@_severity" Dense="true" Class="mt-2">@_message</MudAlert>
+        }
+    }
+</SettingsCard>
+
+@if (!Updates.IsDevelopmentBuild && Updates.Enabled && Updates.CannotInstallReason is null)
+{
+    <SettingsCard Title="@L["Install automatically"]"
+                  Note="@L["The database is backed up before every update; running deployments are awaited. The interface is briefly unavailable meanwhile; agents update themselves afterwards. Note: this path brings new program code onto the server and, via the agents, onto all computers. As long as releases are unsigned, the checksum only secures the transfer, not the origin – which is why automatic updates are off by default."]">
+        <SettingRow Label="@L["Install updates automatically"]" Changed="@(_auto != _saved.Auto)">
+            <MudSwitch T="bool" @bind-Value="_auto" @bind-Value:after="Edited" Color="Color.Primary" AriaLabel="@L["Install updates automatically"]" />
+        </SettingRow>
+        <SettingRow Label="@L["Update window starts at (lasts 2 hours)"]" Depth="1" Disabled="@(!_auto)" Changed="@(_window != _saved.Window)"
+                    Help="@L["Separate from the maintenance window of deployments."]">
+            <MudTimePicker @bind-Time="_window" @bind-Time:after="Edited" Variant="Variant.Outlined" Margin="Margin.Dense" Editable="true" Disabled="@(!_auto)" />
+        </SettingRow>
+    </SettingsCard>
+}
+
+@code {
+    public override string Id => SettingsAreas.Updates;
+
+    private static readonly TimeSpan DefaultWindow = new(3, 0, 0);
+
+    private sealed record Values(bool Auto, TimeSpan? Window);
+
+    private Values _saved = new(false, DefaultWindow);
+    private bool _auto;
+    private TimeSpan? _window = DefaultWindow;
+    private bool _busy;
+    private string? _message;
+    private Severity _severity;
+
+    public override int Changes => Count(_auto != _saved.Auto, _window != _saved.Window);
+
+    public override string? Status => Updates.UpdateAvailable ? L["Version {0} is available", Updates.Latest!.Version]
+        : _saved.Auto ? L["{0}, installs updates automatically", Updates.CurrentVersion]
+        : Updates.CurrentVersion;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var current = await Updates.GetSettingsAsync();
+        (_auto, _window) = (current.Automatic, current.WindowStart);
+        _saved = new(_auto, _window);
+        Edited();
+    }
+
+    public override async Task<bool> SaveAsync()
+    {
+        _window ??= DefaultWindow;
+        await Updates.SaveSettingsAsync(_auto, _window.Value);
+        await Audit.LogAsync(L["Setting changed"], L["Automatic update: {0}", _auto ? L["on, from {0}", $"{_window:hh\\:mm}"] : Display.OnOff(false)]);
+        _saved = new(_auto, _window);
+        StateHasChanged();
+        return true;
+    }
+
+    public override void Discard()
+    {
+        (_auto, _window) = (_saved.Auto, _saved.Window);
+        StateHasChanged();
+    }
+
+    private async Task CheckAsync()
+    {
+        _busy = true;
+        _message = null;
+        try
+        {
+            await Updates.CheckAsync(force: true);
+        }
+        finally
+        {
+            _busy = false;
+            Edited();
+        }
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (!await Access.DemandAdminAsync())
+            return;
+        _busy = true;
+        try
+        {
+            var error = await Updates.ApplyAsync(await Audit.ActorAsync());
+            _message = error ?? L["The update to {0} is running. The service restarts shortly; reload this page afterwards.", Updates.Latest?.Version ?? ""];
+            _severity = error is null ? Severity.Info : Severity.Error;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -8,10 +8,9 @@
 @inject Access Access
 
 @* Die Virtualisierungsverwaltungen (vCenter, XCP-ng, Xen Orchestra), beliebig viele je Art. *@
-<MudPaper id="virtualization" Class="pa-4 mt-4" Style="max-width: 960px" Outlined="true">
+<MudPaper id="virtualization" Class="pa-4" Outlined="true">
     <MudStack Spacing="3">
         <MudStack Row="true" AlignItems="AlignItems.Center">
-            <MudText Typo="Typo.h6">@L["Virtualization"]</MudText>
             <MudSpacer />
             <MudMenu Label="@L["Add"]" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Dense="true">
                 @foreach (var kind in Hypervisors.Kinds)

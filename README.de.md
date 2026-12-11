@@ -57,7 +57,7 @@ ist nicht erreichbar oder neu vergeben, der Agent hat den Job nicht abgeholt, Zu
 ersten sind kein Fehler: Sie erscheinen grau, die Seite des Rechners erklärt sie, und der nächste Scan holt es nach. Nur
 verweigerter oder blockierter Zugriff und unbekannte Fehler zählen in der Übersicht, im Filter und bei den
 Benachrichtigungen als *Scan fehlgeschlagen*; der Filter *Scan nicht möglich* zeigt den Rest. Die Adressbereiche des VPN
-stehen unter *Einstellungen*; die Ursache ermittelt Inventory gleich nach dem gescheiterten Scan, indem es prüft, wer
+stehen unter *Einstellungen → Scannen und Erreichbarkeit*; die Ursache ermittelt Inventory gleich nach dem gescheiterten Scan, indem es prüft, wer
 unter der Adresse antwortet. Führt bei einem Scan ohne Agent ein anderer Rechner den Scan aus (veralteter DNS-Eintrag,
 umbenannter Rechner), wird sein Inventar nicht beim eingetragenen Rechner gespeichert, außer die Prüfung des Zielnamens
 ist abgeschaltet. Was der Agent liefert, stammt immer vom eigenen Rechner und wird gespeichert, auch unter einem anderen
@@ -734,7 +734,7 @@ Drei Dinge halten die Sicherheitskonsole ruhig, ohne echte Angriffe zu verdecken
 1. **Den Agenten bevorzugen**, wo Meldungen stören. Er verbindet sich ausgehend und braucht weder `ADMIN$` noch
    Dienststeuerung aus der Ferne. Rechner auswählen und *Agent installieren* wählen; nur diese eine Installation läuft
    noch über den agentenlosen Weg.
-   Unter *Einstellungen → Agentenloser Zugriff* lässt sich das erzwingen: auf die Installation des Agenten beschränkt
+   Unter *Einstellungen → Scannen und Erreichbarkeit → Agentenloser Zugriff* lässt sich das erzwingen: auf die Installation des Agenten beschränkt
    oder ganz abgeschaltet erreichen Scans, Verteilungen und Zeitpläne keine Rechner ohne Agent mehr.
 2. **Ein fester Fußabdruck.** Dienstname (`InventoryRunner`), Pfad (`%SystemRoot%\Inventory\Runner\`) und Dateiname
    (`InventoryRunner.exe`) ändern sich nie, und der Dienst wird einmal je Rechner angelegt statt einmal je Job. Der
@@ -1239,6 +1239,23 @@ Zertifikat nach `installer/signing/`; dieses wird eingecheckt. Die Pipeline sign
 Setup und verweigert ein Release, dessen Signaturzertifikat nicht unter den eingecheckten ist – Server könnten es
 nicht einspielen. Für einen Zertifikatswechsel das neue dazulegen und das alte noch ein Release lang behalten (siehe
 `installer/signing/README.md`).
+
+### Einstellungsseite
+
+Die *Einstellungen* sind in Bereiche und vier Gruppen geteilt: *Betrieb* (Scannen und Erreichbarkeit,
+Softwareverteilung, Agenten), *Sicherheit* (Endpoint-Schutz, Anmeldung und Rollen, HTTPS), *Anbindungen* (Active
+Directory, Virtualisierung, KI-Assistenten, Plugins) sowie *Server und Daten* (Updates, Berichte, Daten und
+Aufbewahrung, Export und Import). Die Liste links zeigt zu jedem Bereich in einer Zeile den aktuellen Stand, etwa wie oft
+der Heartbeat läuft; jeder Bereich hat eine eigene Adresse (`/settings/agents`), Links und Benachrichtigungen führen
+direkt dorthin. Das Suchfeld über der Liste findet eine einzelne Einstellung über ihren Namen, ihren Hilfetext oder
+Begriffe wie *VPN* oder *Passphrase*.
+
+Änderungen werden gesammelt statt Feld für Feld gespeichert: Eine Leiste am unteren Rand zählt sie, nennt die Bereiche,
+in denen sie liegen, und speichert oder verwirft alle auf einmal; eine geänderte Zeile trägt die Marke *geändert*. Eine
+Einstellung, die nur zählt, wenn eine andere eingeschaltet ist, steht eingerückt darunter und ist bis dahin ausgegraut.
+Wer die Seite mit ungespeicherten Änderungen verlässt, wird vorher gefragt. Knöpfe, die sofort etwas tun – *Jetzt
+prüfen*, *Jetzt synchronisieren*, *Geheimnis erneuern*, das Hochladen des Logos, die Download-Seite und *Jetzt
+aktualisieren* – wirken weiterhin sofort.
 
 ### Konfiguration (`C:\ProgramData\Inventory\appsettings.json`)
 

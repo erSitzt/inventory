@@ -1,0 +1,58 @@
+@inherits SettingsArea
+@using Microsoft.Extensions.Options
+@inject IOptions<InventoryOptions> Options
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+<SettingsCard Title="@L["Sign-in"]" Note="@L["Set in appsettings.json; shown here for checking."]">
+    @if (!O.AuthenticationEnabled && !O.ResolveSimulate())
+    {
+        <MudAlert Severity="Severity.Error" Class="my-2">@L["Sign-in is disabled: anyone who can reach this address can run commands on the target computers with the stored credentials."]</MudAlert>
+    }
+    @if (O.ResolveSimulate())
+    {
+        <MudAlert Severity="Severity.Warning" Class="my-2">@L["Simulation mode: no real access to target computers takes place."]</MudAlert>
+    }
+    @if (!O.AuthenticationEnabled)
+    {
+        <SettingRow Label="@L["Sign-in:"]" Help="@L["disabled"]" />
+    }
+    @if (O.ResolveWindowsAuthentication())
+    {
+        <SettingRow Label="@L["Windows sign-in"]"
+                    Help="@L["Windows sign-in, allowed for {0}.", RoleLine(O.DescribeAllowedGroups(), InventoryOptions.Describe(O.Roles.Operator), InventoryOptions.Describe(O.Roles.Viewer))]" />
+    }
+    @if (O.OidcEnabled)
+    {
+        <SettingRow Label="@O.Oidc.DisplayName"
+                    Help="@L["{0} ({1}), allowed for {2}.", O.Oidc.DisplayName, O.Oidc.ResolveAuthority(), RoleLine(O.Oidc.AllowedGroups.Concat(O.Oidc.Roles.Admin), O.Oidc.Roles.Operator, O.Oidc.Roles.Viewer)]" />
+    }
+</SettingsCard>
+
+@if (O.OperatorScopes.Length > 0)
+{
+    <SettingsCard Title="@L["Operator areas"]" Note="@L["Operator areas – these operators act only on computers of these collections:"]">
+        @foreach (var scope in O.OperatorScopes)
+        {
+            <SettingRow Label="@string.Join(", ", InventoryOptions.Describe(scope.Groups))"
+                        Help="@(scope.Collections.Length > 0 ? string.Join(", ", scope.Collections) : L["no collection (no computers)"])" />
+        }
+    </SettingsCard>
+}
+
+@code {
+    public override string Id => SettingsAreas.SignIn;
+
+    private InventoryOptions O => Options.Value;
+
+    public override string? Status => !O.AuthenticationEnabled ? L["Sign-in disabled"]
+        : O.OidcEnabled && O.ResolveWindowsAuthentication() ? L["Windows sign-in and {0}", O.Oidc.DisplayName]
+        : O.OidcEnabled ? O.Oidc.DisplayName
+        : L["Windows sign-in"];
+
+    /// <summary>Gruppen je Rolle in einer Zeile; Rollen ohne Gruppe entfallen.</summary>
+    private string RoleLine(IEnumerable<string> admins, IEnumerable<string> operators, IEnumerable<string> viewers) => string.Join("; ", new[]
+    {
+        (Role: AccessRole.Admin, Groups: admins), (Role: AccessRole.Operator, Groups: operators), (Role: AccessRole.Viewer, Groups: viewers),
+    }.Where(r => r.Groups.Any()).Select(r => $"{Display.Role(r.Role)}: {string.Join(", ", r.Groups)}"));
+}

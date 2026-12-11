@@ -58,7 +58,7 @@ public sealed class SchedulerWorker(ScheduleService schedules, DeploymentService
                     if (DateTime.UtcNow - lastBackupAlert >= TimeSpan.FromHours(1))
                     {
                         lastBackupAlert = DateTime.UtcNow;
-                        alertSink.Raise(new(Inventory.Core.Model.AlertKind.BackupFailed, L["Database backup failed"], ex.Message, "settings"));
+                        alertSink.Raise(new(Inventory.Core.Model.AlertKind.BackupFailed, L["Database backup failed"], ex.Message, "settings/data"));
                     }
                 }
                 // Einmal täglich, zusammen mit der Sicherung: Verlauf auf die Aufbewahrungsfrist kürzen.

@@ -25,10 +25,10 @@
         @if (Updates.UpdateAvailable)
         {
             @* Auf schmalen Bildschirmen nur als Symbol, sonst schiebt der Text die übrigen Knöpfe über den Rand. *@
-            <MudButton Href="settings#updates" Color="Color.Inherit" Variant="Variant.Outlined" Size="Size.Small" Class="mr-4 app-wide-only"
+            <MudButton Href="settings/updates" Color="Color.Inherit" Variant="Variant.Outlined" Size="Size.Small" Class="mr-4 app-wide-only"
                        StartIcon="@Icons.Material.Filled.SystemUpdateAlt">@L["Version {0} available", Updates.Latest!.Version]</MudButton>
             <MudTooltip Text="@L["Version {0} available", Updates.Latest!.Version]">
-                <MudIconButton Icon="@Icons.Material.Filled.SystemUpdateAlt" Color="Color.Inherit" Href="settings#updates" Class="app-narrow-only"
+                <MudIconButton Icon="@Icons.Material.Filled.SystemUpdateAlt" Color="Color.Inherit" Href="settings/updates" Class="app-narrow-only"
                                aria-label="@L["Version {0} available", Updates.Latest!.Version]" />
             </MudTooltip>
         }

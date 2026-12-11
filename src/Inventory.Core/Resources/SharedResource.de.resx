@@ -7595,9 +7595,6 @@
   <data name="Start now?" xml:space="preserve">
     <value>Jetzt starten?</value>
   </data>
-  <data name="Start of the maintenance window (2 hours)" xml:space="preserve">
-    <value>Beginn des Wartungsfensters (2 Stunden)</value>
-  </data>
   <data name="Start the remaining computers now" xml:space="preserve">
     <value>Übrige Rechner jetzt starten</value>
   </data>
@@ -7954,9 +7951,6 @@
   </data>
   <data name="The Active Directory synchronization fails" xml:space="preserve">
     <value>Der Active-Directory-Abgleich schlägt fehl</value>
-  </data>
-  <data name="The address agents are installed with. If the server offers HTTPS (see above), they switch to it by themselves and keep this one as a fallback." xml:space="preserve">
-    <value>Die Adresse, mit der Agenten installiert werden. Bietet der Server HTTPS an (siehe oben), wechseln sie von selbst dorthin und behalten diese als Rückfall.</value>
   </data>
   <data name="The address must start with https://." xml:space="preserve">
     <value>Die Adresse muss mit https:// beginnen.</value>
@@ -8902,9 +8896,6 @@
   </data>
   <data name="Update" xml:space="preserve">
     <value>Aktualisieren</value>
-  </data>
-  <data name="Update automatically in the maintenance window" xml:space="preserve">
-    <value>Automatisch im Wartungsfenster aktualisieren</value>
   </data>
   <data name="Update completed" xml:space="preserve">
     <value>Aktualisierung abgeschlossen</value>
@@ -10487,9 +10478,6 @@
   <data name="Last successful scan older than (hours)" xml:space="preserve">
     <value>Letzter erfolgreicher Scan älter als (Stunden)</value>
   </data>
-  <data name="Catches up on computers that were switched off or on the road at the scheduled scan as soon as they are back. After a failed attempt the computer waits this long again; if it was only unreachable, 30 minutes." xml:space="preserve">
-    <value>Holt Rechner nach, die beim geplanten Scan aus oder unterwegs waren, sobald sie wieder da sind. Nach einem gescheiterten Versuch wartet der Rechner wieder so lange; war er nur nicht erreichbar, 30 Minuten.</value>
-  </data>
   <data name="{0} scans started" xml:space="preserve">
     <value>{0} Scans gestartet</value>
   </data>
@@ -10501,5 +10489,212 @@
   </data>
   <data name="Under the name {0} the computer {1} answered; its inventory was not stored." xml:space="preserve">
     <value>Unter dem Namen {0} hat der Rechner {1} geantwortet; sein Inventar wurde nicht gespeichert.</value>
+  </data>
+  <data name="0 keeps everything." xml:space="preserve">
+    <value>0 behält alles.</value>
+  </data>
+  <data name="1 change in the settings has not been saved yet. Discard it?" xml:space="preserve">
+    <value>1 Änderung in den Einstellungen ist noch nicht gespeichert. Verwerfen?</value>
+  </data>
+  <data name="1 unsaved change" xml:space="preserve">
+    <value>1 ungespeicherte Änderung</value>
+  </data>
+  <data name="Access for AI assistants" xml:space="preserve">
+    <value>Zugang für KI-Assistenten</value>
+  </data>
+  <data name="Access to computers" xml:space="preserve">
+    <value>Zugriff auf Rechner</value>
+  </data>
+  <data name="Active Directory" xml:space="preserve">
+    <value>Active Directory</value>
+  </data>
+  <data name="After a failed attempt the computer waits this long again; if it was only unreachable, 30 minutes." xml:space="preserve">
+    <value>Nach einem gescheiterten Versuch wartet der Rechner wieder so lange; war er nur nicht erreichbar, 30 Minuten.</value>
+  </data>
+  <data name="Allow the runner in Defender again" xml:space="preserve">
+    <value>Runner in Defender erneut freigeben</value>
+  </data>
+  <data name="Areas of the settings" xml:space="preserve">
+    <value>Bereiche der Einstellungen</value>
+  </data>
+  <data name="Audit log kept without limit" xml:space="preserve">
+    <value>Audit-Log unbegrenzt</value>
+  </data>
+  <data name="Audit log kept {0} days" xml:space="preserve">
+    <value>Audit-Log {0} Tage</value>
+  </data>
+  <data name="Catches up on computers that were switched off or on the road at the scheduled scan as soon as they are back." xml:space="preserve">
+    <value>Holt Rechner nach, die beim geplanten Scan aus oder unterwegs waren, sobald sie wieder da sind.</value>
+  </data>
+  <data name="Certificate and port" xml:space="preserve">
+    <value>Zertifikat und Port</value>
+  </data>
+  <data name="Check for updates" xml:space="preserve">
+    <value>Nach Updates suchen</value>
+  </data>
+  <data name="Checksums for allow rules" xml:space="preserve">
+    <value>Prüfsummen für Freigaberegeln</value>
+  </data>
+  <data name="Commands and deployments only run if the reached computer has the listed name." xml:space="preserve">
+    <value>Befehle und Verteilungen laufen nur, wenn der erreichte Rechner den eingetragenen Namen hat.</value>
+  </data>
+  <data name="Computers no longer in the directory" xml:space="preserve">
+    <value>Rechner, die nicht mehr im Verzeichnis stehen</value>
+  </data>
+  <data name="Data and retention" xml:space="preserve">
+    <value>Daten und Aufbewahrung</value>
+  </data>
+  <data name="Distribute the agent yourself" xml:space="preserve">
+    <value>Agenten selbst verteilen</value>
+  </data>
+  <data name="Download page closed" xml:space="preserve">
+    <value>Download-Seite geschlossen</value>
+  </data>
+  <data name="Download page open permanently" xml:space="preserve">
+    <value>Download-Seite dauerhaft offen</value>
+  </data>
+  <data name="Download page open until {0}" xml:space="preserve">
+    <value>Download-Seite offen bis {0}</value>
+  </data>
+  <data name="Endpoint protection" xml:space="preserve">
+    <value>Endpoint-Schutz</value>
+  </data>
+  <data name="Header and footer" xml:space="preserve">
+    <value>Kopf- und Fußzeile</value>
+  </data>
+  <data name="Heartbeat every {0} min" xml:space="preserve">
+    <value>Heartbeat alle {0} min</value>
+  </data>
+  <data name="Heartbeat every {0} min, with catch-up scans" xml:space="preserve">
+    <value>Heartbeat alle {0} min, mit Nachscan</value>
+  </data>
+  <data name="Heartbeat off" xml:space="preserve">
+    <value>Heartbeat aus</value>
+  </data>
+  <data name="Hosts and virtual machines" xml:space="preserve">
+    <value>Hosts und virtuelle Maschinen</value>
+  </data>
+  <data name="Install automatically" xml:space="preserve">
+    <value>Automatisch installieren</value>
+  </data>
+  <data name="Install updates automatically" xml:space="preserve">
+    <value>Updates automatisch installieren</value>
+  </data>
+  <data name="Integrations" xml:space="preserve">
+    <value>Anbindungen</value>
+  </data>
+  <data name="Logo only" xml:space="preserve">
+    <value>nur Logo</value>
+  </data>
+  <data name="More about this" xml:space="preserve">
+    <value>Mehr dazu</value>
+  </data>
+  <data name="Move to another server" xml:space="preserve">
+    <value>Umzug auf einen anderen Server</value>
+  </data>
+  <data name="No name or logo" xml:space="preserve">
+    <value>kein Name, kein Logo</value>
+  </data>
+  <data name="No setting found." xml:space="preserve">
+    <value>Keine Einstellung gefunden.</value>
+  </data>
+  <data name="Older entries are removed once a day." xml:space="preserve">
+    <value>Ältere Einträge werden einmal am Tag entfernt.</value>
+  </data>
+  <data name="Operation" xml:space="preserve">
+    <value>Betrieb</value>
+  </data>
+  <data name="Operator areas" xml:space="preserve">
+    <value>Operator-Bereiche</value>
+  </data>
+  <data name="Please correct the marked entry in &quot;{0}&quot;." xml:space="preserve">
+    <value>Bitte die markierte Eingabe in „{0}“ korrigieren.</value>
+  </data>
+  <data name="Plugin settings: {0}" xml:space="preserve">
+    <value>Einstellungen von Plugins: {0}</value>
+  </data>
+  <data name="Preview and run" xml:space="preserve">
+    <value>Vorschau und Lauf</value>
+  </data>
+  <data name="Restrict to a maintenance window" xml:space="preserve">
+    <value>Auf ein Wartungsfenster beschränken</value>
+  </data>
+  <data name="Results for &quot;{0}&quot;" xml:space="preserve">
+    <value>Treffer für „{0}“</value>
+  </data>
+  <data name="Retention" xml:space="preserve">
+    <value>Aufbewahrung</value>
+  </data>
+  <data name="Runner allowed in Defender" xml:space="preserve">
+    <value>Runner in Defender freigegeben</value>
+  </data>
+  <data name="Scanning and reachability" xml:space="preserve">
+    <value>Scannen und Erreichbarkeit</value>
+  </data>
+  <data name="Search settings …" xml:space="preserve">
+    <value>Einstellung suchen …</value>
+  </data>
+  <data name="Separate from the maintenance window of deployments." xml:space="preserve">
+    <value>Unabhängig vom Wartungsfenster der Softwareverteilung.</value>
+  </data>
+  <data name="Server and data" xml:space="preserve">
+    <value>Server und Daten</value>
+  </data>
+  <data name="Set in appsettings.json; shown here for checking." xml:space="preserve">
+    <value>Festgelegt in appsettings.json; hier nur zur Kontrolle.</value>
+  </data>
+  <data name="Sign-in and roles" xml:space="preserve">
+    <value>Anmeldung und Rollen</value>
+  </data>
+  <data name="Sign-in disabled" xml:space="preserve">
+    <value>Anmeldung abgeschaltet</value>
+  </data>
+  <data name="Software deployment" xml:space="preserve">
+    <value>Softwareverteilung</value>
+  </data>
+  <data name="Stay here" xml:space="preserve">
+    <value>Hierbleiben</value>
+  </data>
+  <data name="Synchronization" xml:space="preserve">
+    <value>Abgleich</value>
+  </data>
+  <data name="Synchronization every {0} h" xml:space="preserve">
+    <value>Abgleich alle {0} h</value>
+  </data>
+  <data name="Synchronization off" xml:space="preserve">
+    <value>Abgleich aus</value>
+  </data>
+  <data name="Takes effect immediately." xml:space="preserve">
+    <value>Wirkt sofort.</value>
+  </data>
+  <data name="The address agents are installed with. If the server offers HTTPS (Security → HTTPS), they switch to it by themselves and keep this one as a fallback." xml:space="preserve">
+    <value>Die Adresse, mit der Agenten installiert werden. Bietet der Server HTTPS an (Sicherheit → HTTPS), wechseln sie von selbst dorthin und behalten diese als Rückfall.</value>
+  </data>
+  <data name="Unsaved changes" xml:space="preserve">
+    <value>Ungespeicherte Änderungen</value>
+  </data>
+  <data name="Update window starts at (lasts 2 hours)" xml:space="preserve">
+    <value>Update-Fenster beginnt um (dauert 2 Stunden)</value>
+  </data>
+  <data name="Windows sign-in and {0}" xml:space="preserve">
+    <value>Windows-Anmeldung und {0}</value>
+  </data>
+  <data name="in {0}" xml:space="preserve">
+    <value>in {0}</value>
+  </data>
+  <data name="{0} changes in the settings have not been saved yet. Discard them?" xml:space="preserve">
+    <value>{0} Änderungen in den Einstellungen sind noch nicht gespeichert. Verwerfen?</value>
+  </data>
+  <data name="{0} computers at once" xml:space="preserve">
+    <value>{0} Rechner gleichzeitig</value>
+  </data>
+  <data name="{0} unsaved changes" xml:space="preserve">
+    <value>{0} ungespeicherte Änderungen</value>
+  </data>
+  <data name="{0}, installs updates automatically" xml:space="preserve">
+    <value>{0}, Updates automatisch</value>
+  </data>
+  <data name="{0}, with logo" xml:space="preserve">
+    <value>{0}, mit Logo</value>
   </data>
 </root>

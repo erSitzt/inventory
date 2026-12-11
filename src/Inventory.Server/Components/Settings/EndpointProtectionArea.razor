@@ -1,0 +1,142 @@
+@inherits SettingsArea
+@implements IDisposable
+@inject SettingsService SettingsService
+@inject UpdateService Updates
+@inject Inventory.Remoting.RunnerPackage Runner
+@inject Inventory.Remoting.DefenderClient Defender
+@inject Auditor Audit
+@inject Access Access
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<SharedResource> L
+
+<SettingsCard Title="@L["Checksums for allow rules"]"
+              Note="@L["Endpoint protection often rates agentless access (a service started remotely, files copied to ADMIN$) as suspicious. Computers with the agent need neither; the README describes how to allow the rest narrowly."]">
+    <SettingRow Label="@L["SHA-256 of InventoryRunner.exe"]" For="set-runner-hash"
+                Help="@L["The value for an allow rule by file hash in your endpoint protection. It changes with every server update."]">
+        <MudTextField T="string" InputId="set-runner-hash" Value="@Runner.ExeSha256" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="setting-mono" />
+    </SettingRow>
+    @if (Runner.SelfContained is { } selfContained)
+    {
+        <SettingRow Label="@L["SHA-256 of InventoryRunner.exe (self-contained .NET 10)"]" For="set-runner-hash-sc"
+                    Help="@L["Only copied to computers without .NET Framework 4.8 (Windows Server 2012 to 2016, early Windows 10 releases)."]">
+            <MudTextField T="string" InputId="set-runner-hash-sc" Value="@selfContained.ExeSha256" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="setting-mono" />
+        </SettingRow>
+    }
+</SettingsCard>
+
+<SettingsCard Title="Microsoft Defender"
+              Note="@L["Optional: allows the runner file in Microsoft Defender for Endpoint by its hash, so that it is no longer rated as malware. You sign in at Microsoft with your own account; the server stores neither password nor token. This needs an application registration in your tenant (see docs/defender.md) and has to be repeated after every server update. Alerts about the agentless way itself are tuned in the Defender portal."]">
+    <SettingRow Label="@L["Tenant ID"]" For="set-defender-tenant">
+        <MudTextField T="string" InputId="set-defender-tenant" @bind-Value="_defenderTenant" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </SettingRow>
+    <SettingRow Label="@L["Application (client) ID"]" For="set-defender-client">
+        <MudTextField T="string" InputId="set-defender-client" @bind-Value="_defenderClient" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </SettingRow>
+    <SettingRow Label="@L["Remove the indicators of earlier runners"]">
+        <MudSwitch T="bool" @bind-Value="_defenderRemoveOld" Color="Color.Primary" AriaLabel="@L["Remove the indicators of earlier runners"]" />
+    </SettingRow>
+    @if (_defenderAllowed is not null)
+    {
+        @if (CurrentAllowed)
+        {
+            <MudAlert Severity="Severity.Success" Dense="true" Class="my-2">@L["The current runner has been allowed in Defender."]</MudAlert>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="my-2">@L["The runner has changed since the last allowance (server update). Allow it again."]</MudAlert>
+        }
+    }
+    @if (_defenderCode is not null)
+    {
+        <MudAlert Severity="Severity.Info" Class="my-2">
+            @L["Open"] <MudLink Href="@_defenderCode.VerificationUri" Target="_blank" rel="noopener">@_defenderCode.VerificationUri</MudLink>
+            @L["and enter this code:"] <b style="font-family: monospace; font-size: 1.2em">@_defenderCode.UserCode</b>
+            <MudProgressLinear Indeterminate="true" Class="mt-2" />
+        </MudAlert>
+    }
+    @if (_defenderError is not null)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" Class="my-2">@_defenderError</MudAlert>
+    }
+    <MudStack Row="true" Class="mt-2">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_defenderBusy || !Inventory.Remoting.DefenderClient.IsValid(_defenderTenant?.Trim(), _defenderClient?.Trim()))" OnClick="AllowInDefenderAsync">@L["Sign in and allow the runner"]</MudButton>
+        @if (_defenderBusy)
+        {
+            <MudButton Variant="Variant.Outlined" OnClick="@(() => _defenderCancel?.Cancel())">@L["Cancel"]</MudButton>
+        }
+    </MudStack>
+</SettingsCard>
+
+@code {
+    public override string Id => SettingsAreas.EndpointProtection;
+
+    private string? _defenderTenant;
+    private string? _defenderClient;
+    private string? _defenderAllowed;
+    private string? _defenderError;
+    private bool _defenderRemoveOld = true;
+    private bool _defenderBusy;
+    private Inventory.Remoting.DefenderClient.DeviceCode? _defenderCode;
+    private CancellationTokenSource? _defenderCancel;
+
+    private bool CurrentAllowed => string.Equals(_defenderAllowed, string.Join(",", Runner.AllExeSha256), StringComparison.OrdinalIgnoreCase);
+
+    public override string? Status => _defenderAllowed is null ? L["Checksums for allow rules"]
+        : CurrentAllowed ? L["Runner allowed in Defender"] : L["Allow the runner in Defender again"];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _defenderTenant = await SettingsService.GetAsync(SettingKeys.DefenderTenant);
+        _defenderClient = await SettingsService.GetAsync(SettingKeys.DefenderClientId);
+        _defenderAllowed = await SettingsService.GetAsync(SettingKeys.DefenderAllowedHash);
+        Edited();
+    }
+
+    /// <summary>Tenant und Anwendung werden mit der Anmeldung gespeichert, nicht über die Leiste der Seite.</summary>
+    private async Task AllowInDefenderAsync()
+    {
+        if (!await Access.DemandAdminAsync())
+            return;
+        var (tenant, client) = (_defenderTenant!.Trim(), _defenderClient!.Trim());
+        (_defenderBusy, _defenderError) = (true, null);
+        _defenderCancel?.Dispose();
+        _defenderCancel = new CancellationTokenSource();
+        var ct = _defenderCancel.Token;
+        try
+        {
+            await SettingsService.SetAsync(SettingKeys.DefenderTenant, tenant, ct);
+            await SettingsService.SetAsync(SettingKeys.DefenderClientId, client, ct);
+            _defenderCode = await Defender.BeginSignInAsync(tenant, client, ct);
+            StateHasChanged();
+            var token = await Defender.WaitForTokenAsync(tenant, client, _defenderCode, ct);
+            _defenderCode = null;
+            StateHasChanged();
+            var result = await Defender.AllowRunnerAsync(token, Runner.AllExeSha256,
+                $"InventoryRunner.exe of the Inventory server, version {Updates.CurrentVersion} (scans and software deployment)", _defenderRemoveOld, ct);
+            var hashes = string.Join(",", Runner.AllExeSha256);
+            await SettingsService.SetAsync(SettingKeys.DefenderAllowedHash, hashes, ct);
+            _defenderAllowed = hashes;
+            await Audit.LogAsync(L["Runner allowed in Microsoft Defender"], L["SHA-256 {0}, {1} earlier indicators removed", string.Join(", ", Runner.AllExeSha256), result.Removed]);
+            Snackbar.Add(L["The runner is allowed in Defender; {0} earlier indicators removed.", result.Removed], Severity.Success);
+        }
+        catch (Inventory.Core.Abstractions.RemoteException ex)
+        {
+            _defenderError = ex.Message;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            (_defenderBusy, _defenderCode) = (false, null);
+            Edited();
+        }
+    }
+
+    public void Dispose()
+    {
+        // Verlässt man die Seite, endet auch das Warten auf die Anmeldung.
+        _defenderCancel?.Cancel();
+        _defenderCancel?.Dispose();
+    }
+}

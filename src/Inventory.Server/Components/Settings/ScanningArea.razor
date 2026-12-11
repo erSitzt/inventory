@@ -1,0 +1,212 @@
+@inherits SettingsArea
+@inject SettingsService SettingsService
+@inject HeartbeatService Heartbeat
+@inject Auditor Audit
+@inject Access Access
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+<SettingsCard Title="@L["Access to computers"]">
+    <SettingRow Label="@L["Default transport"]" For="set-transport" Changed="@(_transport != _saved.Transport)"
+                Help="@L["Applies to all computers without a transport of their own."]"
+                More="@L["SMB + service needs the ADMIN$ share and the Service Control Manager (port 445); the job runs as Local System. WinRM needs PowerShell remoting enabled (port 5985); the job runs with the stored account."]">
+        <MudSelect T="TransportKind" InputId="set-transport" @bind-Value="_transport" @bind-Value:after="Edited" Variant="Variant.Outlined" Margin="Margin.Dense">
+            <MudSelectItem T="TransportKind" Value="TransportKind.SmbService">@Display.Transport(TransportKind.SmbService)</MudSelectItem>
+            <MudSelectItem T="TransportKind" Value="TransportKind.WinRm">@Display.Transport(TransportKind.WinRm)</MudSelectItem>
+        </MudSelect>
+    </SettingRow>
+    <SettingRow Label="@L["Agentless access"]" For="set-agentless" Changed="@(_agentless != _saved.Agentless)"
+                Help="@L["Restricting it keeps scans, deployments and schedules from reaching computers without an agent; they fail there with a clear message."]"
+                More="@L["Endpoint protection often rates agentless access (a service started remotely, files copied to ADMIN$) as suspicious. Computers with the agent need neither; the README describes how to allow the rest narrowly."]">
+        <MudSelect T="AgentlessPolicy" InputId="set-agentless" @bind-Value="_agentless" @bind-Value:after="Edited" Variant="Variant.Outlined" Margin="Margin.Dense">
+            @foreach (var policy in Enum.GetValues<AgentlessPolicy>())
+            {
+                <MudSelectItem T="AgentlessPolicy" Value="policy">@Display.Agentless(policy)</MudSelectItem>
+            }
+        </MudSelect>
+    </SettingRow>
+    <SettingRow Label="@L["Try the other transport on delivery errors"]" Changed="@(_fallback != _saved.Fallback)">
+        <MudSwitch T="bool" @bind-Value="_fallback" @bind-Value:after="Edited" Color="Color.Primary" AriaLabel="@L["Try the other transport on delivery errors"]" />
+    </SettingRow>
+    <SettingRow Label="@L["Verify computer name before execution"]" Changed="@(_verifyName != _saved.VerifyName)"
+                Help="@L["Commands and deployments only run if the reached computer has the listed name."]"
+                More="@L["Commands and deployments only run if the reached computer has the listed name. This prevents a stale DNS entry from steering an installation to a foreign computer. Scans are exempt: they still run and thus show which computer actually responds. The captured data then belongs to that computer, and the entry does not count as online."]">
+        <MudSwitch T="bool" @bind-Value="_verifyName" @bind-Value:after="Edited" Color="Color.Primary" AriaLabel="@L["Verify computer name before execution"]" />
+    </SettingRow>
+    <SettingRow Label="@L["VPN address ranges"]" For="set-vpn" Changed="@(Normalized(_vpnRanges) != _saved.Vpn)"
+                Help="@L["The addresses the VPN gives to its clients, separated by commas. A scan that fails at such an address names the VPN as the cause: there mobile computers can usually only be scanned with the agent."]">
+        <MudTextField T="string" InputId="set-vpn" @bind-Value="_vpnRanges" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Placeholder="192.0.2.0/24" Error="@(_vpnError is not null)" ErrorText="@_vpnError" />
+    </SettingRow>
+</SettingsCard>
+
+<SettingsCard Title="Heartbeat"
+              Note="@L["Checks the reachability of all computers at fixed intervals so the online status in the computer list and on the overview stays current. Computers with name anomalies – a different computer responds under the name, or reverse DNS names another – are skipped until the discrepancy is resolved."]">
+    <SettingRow Label="@L["Check reachability regularly"]" Changed="@(_hbEnabled != _saved.HbEnabled)">
+        <MudSwitch T="bool" @bind-Value="_hbEnabled" @bind-Value:after="Edited" Color="Color.Primary" AriaLabel="@L["Check reachability regularly"]" />
+    </SettingRow>
+    <SettingRow Label="@L["Interval (minutes)"]" For="set-hb-interval" Depth="1" Disabled="@(!_hbEnabled)" Changed="@(_hbIntervalMinutes != _saved.HbInterval)"
+                Help="@L["The check is lightweight (port 445, a few packets per computer); 5 minutes is a good value"]">
+        <MudNumericField T="int" InputId="set-hb-interval" @bind-Value="_hbIntervalMinutes" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                         Min="1" Max="1440" Disabled="@(!_hbEnabled)" />
+    </SettingRow>
+    <SettingRow Label="@L["Scan computers that are online but whose last successful scan is too old"]" Depth="1" Disabled="@(!_hbEnabled)" Changed="@(_hbScanStale != _saved.HbScanStale)"
+                Help="@L["Catches up on computers that were switched off or on the road at the scheduled scan as soon as they are back."]">
+        <MudSwitch T="bool" @bind-Value="_hbScanStale" @bind-Value:after="Edited" Color="Color.Primary" Disabled="@(!_hbEnabled)"
+                   AriaLabel="@L["Scan computers that are online but whose last successful scan is too old"]" />
+    </SettingRow>
+    <SettingRow Label="@L["Last successful scan older than (hours)"]" For="set-hb-hours" Depth="2" Disabled="@(!_hbEnabled || !_hbScanStale)" Changed="@(_hbScanStaleHours != _saved.HbScanStaleHours)"
+                Help="@L["After a failed attempt the computer waits this long again; if it was only unreachable, 30 minutes."]">
+        <MudNumericField T="int" InputId="set-hb-hours" @bind-Value="_hbScanStaleHours" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                         Min="1" Max="HeartbeatService.MaxScanStaleHours" Disabled="@(!_hbEnabled || !_hbScanStale)" />
+    </SettingRow>
+    <SettingRow Label="@L["Check now"]" Help="@(_hbLastResult is null ? null : L["Last run {0}: {1}", Display.LocalTime(_hbLastRunUtc), _hbLastResult].Value)">
+        <MudButton Variant="Variant.Outlined" Disabled="_hbBusy" OnClick="RunHeartbeatAsync">@L["Check now"]</MudButton>
+    </SettingRow>
+    @if (_hbMessage is not null)
+    {
+        <MudAlert Severity="Severity.Success" Dense="true" Class="mt-2">@_hbMessage</MudAlert>
+    }
+</SettingsCard>
+
+@code {
+    public override string Id => SettingsAreas.Scanning;
+
+    private sealed record Values(TransportKind Transport, AgentlessPolicy Agentless, bool Fallback, bool VerifyName, string Vpn,
+        bool HbEnabled, int HbInterval, bool HbScanStale, int HbScanStaleHours);
+
+    private Values _saved = new(default, default, false, true, "", false, HeartbeatService.DefaultIntervalMinutes, false, HeartbeatService.DefaultScanStaleHours);
+
+    private TransportKind _transport;
+    private AgentlessPolicy _agentless;
+    private bool _fallback;
+    private bool _verifyName = true;
+    private string? _vpnRanges;
+    private string? _vpnError;
+    private bool _hbEnabled;
+    private int _hbIntervalMinutes = HeartbeatService.DefaultIntervalMinutes;
+    private bool _hbScanStale;
+    private int _hbScanStaleHours = HeartbeatService.DefaultScanStaleHours;
+    private DateTime? _hbLastRunUtc;
+    private string? _hbLastResult;
+    private string? _hbMessage;
+    private bool _hbBusy;
+
+    private Values Current => new(_transport, _agentless, _fallback, _verifyName, Normalized(_vpnRanges), _hbEnabled, _hbIntervalMinutes, _hbScanStale, _hbScanStaleHours);
+
+    private bool HeartbeatChanged => _hbEnabled != _saved.HbEnabled || _hbIntervalMinutes != _saved.HbInterval
+                                     || _hbScanStale != _saved.HbScanStale || _hbScanStaleHours != _saved.HbScanStaleHours;
+
+    public override int Changes => Count(_transport != _saved.Transport, _agentless != _saved.Agentless, _fallback != _saved.Fallback,
+        _verifyName != _saved.VerifyName, Normalized(_vpnRanges) != _saved.Vpn, _hbEnabled != _saved.HbEnabled,
+        _hbIntervalMinutes != _saved.HbInterval, _hbScanStale != _saved.HbScanStale, _hbScanStaleHours != _saved.HbScanStaleHours);
+
+    public override string? Status => !_saved.HbEnabled ? L["Heartbeat off"]
+        : _saved.HbScanStale ? L["Heartbeat every {0} min, with catch-up scans", _saved.HbInterval]
+        : L["Heartbeat every {0} min", _saved.HbInterval];
+
+    /// <summary>Bereiche in der Schreibweise, in der sie gespeichert werden; Ungültiges bleibt, wie es ist (und zählt als Änderung).</summary>
+    private static string Normalized(string? text) =>
+        VpnRanges.TryParse(text, out var ranges, out _) ? ranges.ToString() : (text ?? "").Trim();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _transport = await SettingsService.GetDefaultTransportAsync();
+        _agentless = await SettingsService.GetAgentlessPolicyAsync();
+        _fallback = await SettingsService.GetTransportFallbackAsync();
+        _verifyName = await SettingsService.GetVerifyTargetNameAsync();
+        _vpnRanges = (await SettingsService.GetVpnRangesAsync()).ToString();
+        await LoadHeartbeatAsync();
+        _saved = Current;
+        Edited();
+    }
+
+    private async Task LoadHeartbeatAsync()
+    {
+        var hb = await Heartbeat.GetSettingsAsync();
+        (_hbEnabled, _hbIntervalMinutes, _hbLastRunUtc, _hbLastResult) = (hb.Enabled, hb.IntervalMinutes, hb.LastRunUtc, hb.LastResult);
+        (_hbScanStale, _hbScanStaleHours) = (hb.ScanStale, hb.ScanStaleHours);
+    }
+
+    public override async Task<bool> SaveAsync()
+    {
+        if (!VpnRanges.TryParse(_vpnRanges, out var ranges, out var invalid))
+        {
+            _vpnError = L["\"{0}\" is not an address range (example: 192.0.2.0/24).", invalid ?? ""];
+            StateHasChanged();
+            return false;
+        }
+        _vpnError = null;
+        _vpnRanges = ranges.ToString();
+        var saved = _saved;
+        if (_transport != saved.Transport)
+        {
+            await SettingsService.SetDefaultTransportAsync(_transport);
+            await Audit.LogAsync(L["Setting changed"], $"{L["Default transport"]}: {Display.Transport(_transport)}");
+        }
+        if (_agentless != saved.Agentless)
+        {
+            await SettingsService.SetAgentlessPolicyAsync(_agentless);
+            await Audit.LogAsync(L["Setting changed"], $"{L["Agentless access"]}: {Display.Agentless(_agentless)}");
+        }
+        if (_fallback != saved.Fallback)
+        {
+            await SettingsService.SetTransportFallbackAsync(_fallback);
+            await Audit.LogAsync(L["Setting changed"], $"{L["Fallback transport"]}: {Display.OnOff(_fallback)}");
+        }
+        if (_verifyName != saved.VerifyName)
+        {
+            await SettingsService.SetVerifyTargetNameAsync(_verifyName);
+            await Audit.LogAsync(L["Setting changed"], $"{L["Verify computer name before execution"]}: {Display.OnOff(_verifyName)}");
+        }
+        if (_vpnRanges != saved.Vpn)
+        {
+            await SettingsService.SetVpnRangesAsync(ranges);
+            await Audit.LogAsync(L["Setting changed"], $"{L["VPN address ranges"]}: {(_vpnRanges.Length == 0 ? "–" : _vpnRanges)}");
+        }
+        if (HeartbeatChanged)
+            await SaveHeartbeatAsync();
+        _saved = Current;
+        StateHasChanged();
+        return true;
+    }
+
+    public override void Discard()
+    {
+        (_transport, _agentless, _fallback, _verifyName, _vpnRanges) = (_saved.Transport, _saved.Agentless, _saved.Fallback, _saved.VerifyName, _saved.Vpn);
+        (_hbEnabled, _hbIntervalMinutes, _hbScanStale, _hbScanStaleHours) = (_saved.HbEnabled, _saved.HbInterval, _saved.HbScanStale, _saved.HbScanStaleHours);
+        _vpnError = null;
+        StateHasChanged();
+    }
+
+    /// <summary>Speichert die Heartbeat-Werte (der Dienst begrenzt sie) und übernimmt, was er tatsächlich gespeichert hat.</summary>
+    private async Task SaveHeartbeatAsync()
+    {
+        await Heartbeat.SaveSettingsAsync(_hbEnabled, _hbIntervalMinutes, _hbScanStale, _hbScanStaleHours);
+        await LoadHeartbeatAsync();
+        await Audit.LogAsync(L["Setting changed"], $"Heartbeat: {(_hbEnabled ? L["on, every {0} min", _hbIntervalMinutes] + (_hbScanStale ? ", " + L["scans computers whose last scan is older than {0} h", _hbScanStaleHours] : "") : Display.OnOff(false))}");
+        _saved = _saved with { HbEnabled = _hbEnabled, HbInterval = _hbIntervalMinutes, HbScanStale = _hbScanStale, HbScanStaleHours = _hbScanStaleHours };
+    }
+
+    /// <summary>Prüft mit den angezeigten Heartbeat-Werten; die speichert es dafür vorher.</summary>
+    private async Task RunHeartbeatAsync()
+    {
+        if (!await Access.DemandAdminAsync())
+            return;
+        _hbBusy = true;
+        _hbMessage = null;
+        try
+        {
+            if (HeartbeatChanged)
+                await SaveHeartbeatAsync();
+            _hbMessage = await Heartbeat.RunAsync();
+        }
+        finally
+        {
+            _hbBusy = false;
+            var hb = await Heartbeat.GetSettingsAsync();
+            (_hbLastRunUtc, _hbLastResult) = (hb.LastRunUtc, hb.LastResult);
+            Edited();
+        }
+    }
+}

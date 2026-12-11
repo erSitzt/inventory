@@ -1,0 +1,21 @@
+@inherits SettingsArea
+@inject IEnumerable<Inventory.Plugins.PluginSettingsSection> PluginSections
+@inject IStringLocalizer<SharedResource> L
+
+@foreach (var section in PluginSections)
+{
+    <SettingsCard Title="@section.Title">
+        <PluginContent Component="section.Component" />
+    </SettingsCard>
+}
+
+@code {
+    public override string Id => SettingsAreas.Plugins;
+
+    /// <summary>Ohne Plugin mit Einstellungen blendet die Seite den Bereich aus.</summary>
+    public bool Empty => !PluginSections.Any();
+
+    public override string? Status => L["Plugin settings: {0}", PluginSections.Count()];
+
+    public override IEnumerable<string> SearchTerms => PluginSections.Select(s => s.Title);
+}
