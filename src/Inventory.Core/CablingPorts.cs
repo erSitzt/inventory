@@ -368,6 +368,25 @@ public sealed record CablingFrontSection(int Start, int Count, bool TwoRows, boo
 public static class CablingFront
 {
     /// <summary>
+    /// Ob die Portnummern eines Blocks lückenlos durchlaufen und ungerade beginnen (1, 2, 3 …): Nur dann liegen die ungeraden
+    /// oben und die geraden darunter. Bei einer Lücke (1–8, 10–17) stimmte die Reihe danach nicht mehr.
+    /// </summary>
+    public static bool Consecutive(IReadOnlyList<string> numbers)
+    {
+        if (numbers.Count == 0)
+            return false;
+        var previous = -1;
+        foreach (var text in numbers)
+        {
+            if (!int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number)
+                || (previous < 0 ? number % 2 == 0 : number != previous + 1))
+                return false;
+            previous = number;
+        }
+        return true;
+    }
+
+    /// <summary>
     /// Zwei Reihen in Gruppen zu 12 (bzw. 8), die Uplink-Ports am Ende (24+4, 48+4, 8+2 …) abgesetzt daneben; bis 8 Ports eine
     /// Reihe in Vierergruppen, 4 Ports 2×2. Ohne vollständige, durchnummerierte Portliste (<paramref name="front"/> = false)
     /// eine Reihe in Gruppen zu 12, weil die Lage oben oder unten dann nicht stimmen würde.

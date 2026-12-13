@@ -202,6 +202,18 @@ public class CablingPortsTests
     }
 
     [Fact]
+    public void Only_ports_numbered_without_gaps_lie_like_the_front()
+    {
+        Assert.True(CablingFront.Consecutive([.. Enumerable.Range(1, 28).Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture))]));
+        Assert.True(CablingFront.Consecutive(["49", "50", "51", "52"]));
+        // Lücke (kein Port 9), Beginn mit einer geraden Nummer, keine Zahl.
+        Assert.False(CablingFront.Consecutive(["1", "2", "3", "4", "5", "6", "7", "8", "10", "11"]));
+        Assert.False(CablingFront.Consecutive(["2", "3", "4", "5"]));
+        Assert.False(CablingFront.Consecutive(["1", "x2"]));
+        Assert.False(CablingFront.Consecutive([]));
+    }
+
+    [Fact]
     public void Without_a_port_the_search_gives_reasons()
     {
         var map = Network(blindSwitch: true);

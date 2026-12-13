@@ -292,7 +292,7 @@
             var prefix = group.Key.TrimEnd('/', ' ', '-', '.');
             var range = numbers.Count > 1 ? $"{numbers[0]}–{numbers[^1]}" : numbers.FirstOrDefault() ?? "";
             var label = prefix.Length == 0 ? L["Ports {0}", range].Value : $"{prefix} {range}".Trim();
-            yield return new Block(label, Sections(list, numbers.Count == list.Count && list.All(p => p.Listed)),
+            yield return new Block(label, Sections(list, numbers.Count == list.Count && list.All(p => p.Listed) && CablingFront.Consecutive(numbers)),
                 name => Stem(name).Number is { Length: > 0 } number ? number : name.Length > 6 ? name[..6] : name);
         }
     }
