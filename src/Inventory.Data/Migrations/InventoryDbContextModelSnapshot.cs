@@ -1812,6 +1812,87 @@ namespace Inventory.Data.Migrations
                     b.ToTable("DeploymentTargets");
                 });
 
+            modelBuilder.Entity("Inventory.Core.Model.DeviceNeighbor", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Capabilities")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ChassisId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LocalPort")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ManagementAddress")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("NeighborDeviceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("NetworkDeviceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PortDescription")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PortId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SystemDescription")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SystemName")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NeighborDeviceId");
+
+                    b.HasIndex("NetworkDeviceId");
+
+                    b.ToTable("DeviceNeighbors");
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.DevicePortMac", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MacAddress")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("NetworkDeviceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Port")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PortMacCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Uplink")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Vlan")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MacAddress");
+
+                    b.HasIndex("NetworkDeviceId");
+
+                    b.ToTable("DevicePortMacs");
+                });
+
             modelBuilder.Entity("Inventory.Core.Model.DeviceSupply", b =>
                 {
                     b.Property<int>("Id")
@@ -2367,6 +2448,9 @@ namespace Inventory.Data.Migrations
                     b.Property<DateTime>("LastSeenUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("LldpChassisId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("MacAddress")
                         .HasColumnType("TEXT");
 
@@ -2407,6 +2491,12 @@ namespace Inventory.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("SnmpResponded")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SnmpUser")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("SnmpVersion")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("SshBanner")
@@ -3300,6 +3390,31 @@ namespace Inventory.Data.Migrations
                     b.HasOne("Inventory.Core.Model.Deployment", null)
                         .WithMany("Targets")
                         .HasForeignKey("DeploymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.DeviceNeighbor", b =>
+                {
+                    b.HasOne("Inventory.Core.Model.NetworkDevice", "NeighborDevice")
+                        .WithMany()
+                        .HasForeignKey("NeighborDeviceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Inventory.Core.Model.NetworkDevice", null)
+                        .WithMany()
+                        .HasForeignKey("NetworkDeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("NeighborDevice");
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.DevicePortMac", b =>
+                {
+                    b.HasOne("Inventory.Core.Model.NetworkDevice", null)
+                        .WithMany()
+                        .HasForeignKey("NetworkDeviceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -17,7 +17,7 @@
         </MudText>
 
         <MudText Typo="Typo.subtitle2">@L["Export"]</MudText>
-        <MudText Typo="Typo.caption">@L["Stored passwords, webhook addresses and SNMP communities are encrypted with the passphrase. Without it, the export cannot be imported."]</MudText>
+        <MudText Typo="Typo.caption">@L["Stored passwords, webhook addresses, SNMP communities and SNMPv3 users are encrypted with the passphrase. Without it, the export cannot be imported."]</MudText>
         <MudTextField @bind-Value="_exportPassphrase" Label="@L["Passphrase"]" Variant="Variant.Outlined" InputType="InputType.Password" Immediate="true"
                       HelperText="@L["At least {0} characters.", DataTransferService.MinPassphraseLength]" autocomplete="new-password" />
         <MudTextField @bind-Value="_exportRepeat" Label="@L["Repeat passphrase"]" Variant="Variant.Outlined" InputType="InputType.Password" Immediate="true" autocomplete="new-password"

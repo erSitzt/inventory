@@ -25,7 +25,7 @@ public sealed class TransferException(string format, params object[] args) : Exc
 
 /// <summary>
 /// Überträgt den ganzen Stand einer Installation auf eine andere (oder sichert ihn): Datenbank und auf Wunsch die Paketdateien
-/// in einem ZIP. Gespeicherte Geheimnisse (Passwörter, Webhook-Adressen, SNMP-Communities) sind auf dem Server mit Schlüsseln
+/// in einem ZIP. Gespeicherte Geheimnisse (Passwörter, Webhook-Adressen, SNMP-Communities und -Benutzer) sind auf dem Server mit Schlüsseln
 /// verschlüsselt, die unter Windows an den Rechner gebunden sind; im Export sind sie stattdessen mit einer Passphrase verschlüsselt.
 /// Ein Import ersetzt den Stand vollständig. Er wird vorbereitet (geprüft, migriert, Geheimnisse mit den Schlüsseln dieses Servers
 /// neu verschlüsselt) und beim nächsten Start eingesetzt, bevor jemand die Datenbank öffnet.
@@ -363,6 +363,8 @@ public sealed class DataTransferService(IDbContextFactory<InventoryDbContext> db
             range.ProtectedCommunities = Reseal(open, seal, range.ProtectedCommunities, "network range", range.Name);
         if (await db.Settings.FirstOrDefaultAsync(s => s.Key == SettingKeys.DeviceSnmpCommunities, ct) is { } communities)
             communities.Value = Reseal(open, seal, communities.Value, "setting", SettingKeys.DeviceSnmpCommunities);
+        if (await db.Settings.FirstOrDefaultAsync(s => s.Key == SettingKeys.DeviceSnmpV3Users, ct) is { } users)
+            users.Value = Reseal(open, seal, users.Value, "setting", SettingKeys.DeviceSnmpV3Users);
         await db.SaveChangesAsync(ct);
     }
 

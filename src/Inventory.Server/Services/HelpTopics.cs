@@ -41,8 +41,9 @@ public static class HelpTopics
             ], L["network-devices"]),
             ("devices", false) => new(L["Network devices"], L["Printers, switches, routers, storage, Linux servers and everything else found in the address ranges you enter."],
             [
-                L["Add address ranges on the second tab; the server scans them itself with ping, common ports, SNMP v1/v2c and the web interface of the devices."],
-                L["Enter the SNMP communities of your network (\"SNMP communities\"); without them, only \"public\" is tried and many devices give less away."],
+                L["Add address ranges on the second tab; the server scans them itself with ping, common ports, SNMP (v1, v2c and v3) and the web interface of the devices."],
+                L["Enter the SNMP communities and SNMPv3 users of your network (\"SNMP access\"); without them, only \"public\" is tried and many devices give less away."],
+                L["Switches report their LLDP neighbors and MAC tables: the device page lists ports and neighbors, the computer page names the switch port of each network adapter, and the map draws the links."],
                 L["\"Not inventoried\" marks Windows computers on the network that are missing from the computer list; \"Add to computers\" takes them over."],
                 L["A schedule with the action \"Network device scan\" keeps the list current; an alert rule reports new devices."],
             ], L["network-devices"]),

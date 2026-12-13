@@ -54,29 +54,53 @@ public sealed record SnmpValue(string Oid, byte Type, byte[] Data)
     public byte[] AsBytes() => Data;
 }
 
-/// <summary>Kodiert SNMP-Anfragen (GET, GETNEXT) und liest Antworten; nur v1/v2c, nur was der Gerätescan braucht.</summary>
+/// <summary>Kodiert SNMP-Anfragen (GET, GETNEXT, GETBULK) und liest Antworten; v1/v2c hier, v3 in <see cref="SnmpV3Session"/>.</summary>
 public static class SnmpMessage
 {
     public const byte GetRequest = 0xA0;
     public const byte GetNextRequest = 0xA1;
     public const byte Response = 0xA2;
+    public const byte GetBulkRequest = 0xA5;
+    public const byte Report = 0xA8;
 
-    public static byte[] Encode(int version, string community, byte pdu, int requestId, IEnumerable<string> oids)
-    {
-        var bindings = oids.Select(oid => Ber.Tlv(0x30, [.. Ber.Tlv(SnmpValue.ObjectId, Ber.EncodeOid(oid)), .. Ber.Tlv(SnmpValue.Null, [])]));
-        var body = Ber.Tlv(pdu,
-        [
-            .. Ber.Tlv(SnmpValue.Integer, Ber.EncodeInteger(requestId)),
-            .. Ber.Tlv(SnmpValue.Integer, Ber.EncodeInteger(0)),
-            .. Ber.Tlv(SnmpValue.Integer, Ber.EncodeInteger(0)),
-            .. Ber.Tlv(0x30, [.. bindings.SelectMany(b => b)]),
-        ]);
-        return Ber.Tlv(0x30,
+    /// <param name="nonRepeaters">Nur bei GETBULK; dort stehen beide Werte an der Stelle von error-status und error-index.</param>
+    public static byte[] Encode(int version, string community, byte pdu, int requestId, IEnumerable<string> oids, int nonRepeaters = 0, int maxRepetitions = 0) =>
+        Ber.Tlv(0x30,
         [
             .. Ber.Tlv(SnmpValue.Integer, Ber.EncodeInteger(version)),
             .. Ber.Tlv(SnmpValue.OctetString, Encoding.UTF8.GetBytes(community)),
-            .. body,
+            .. Pdu(pdu, requestId, oids, nonRepeaters, maxRepetitions),
         ]);
+
+    /// <summary>Die PDU selbst, wie sie in allen Versionen gleich aussieht.</summary>
+    public static byte[] Pdu(byte pdu, int requestId, IEnumerable<string> oids, int nonRepeaters = 0, int maxRepetitions = 0)
+    {
+        var bindings = oids.Select(oid => Ber.Tlv(0x30, [.. Ber.Tlv(SnmpValue.ObjectId, Ber.EncodeOid(oid)), .. Ber.Tlv(SnmpValue.Null, [])]));
+        return Ber.Tlv(pdu,
+        [
+            .. Ber.Tlv(SnmpValue.Integer, Ber.EncodeInteger(requestId)),
+            .. Ber.Tlv(SnmpValue.Integer, Ber.EncodeInteger(nonRepeaters)),
+            .. Ber.Tlv(SnmpValue.Integer, Ber.EncodeInteger(maxRepetitions)),
+            .. Ber.Tlv(0x30, [.. bindings.SelectMany(b => b)]),
+        ]);
+    }
+
+    /// <summary>Liest den Inhalt einer PDU: Anfragenummer, Fehlerstatus und die Werte.</summary>
+    internal static List<SnmpValue> ReadPdu(Ber.Reader pdu, out int requestId, out int errorStatus)
+    {
+        requestId = (int)Ber.ReadSigned(pdu.Expect(SnmpValue.Integer).Rest());
+        errorStatus = (int)Ber.ReadSigned(pdu.Expect(SnmpValue.Integer).Rest());
+        pdu.Expect(SnmpValue.Integer);
+        var list = pdu.Expect(0x30);
+        var values = new List<SnmpValue>();
+        while (!list.AtEnd)
+        {
+            var binding = list.Expect(0x30);
+            var oid = Ber.ReadOid(binding.Expect(SnmpValue.ObjectId).Rest());
+            var (type, value) = binding.Next();
+            values.Add(new SnmpValue(oid, type, value.Rest()));
+        }
+        return values;
     }
 
     /// <summary>Liest eine Antwort; null, wenn sie nicht zur Anfrage passt oder nicht lesbar ist.</summary>
@@ -93,20 +117,8 @@ public static class SnmpMessage
             var (pduType, pdu) = message.Next();
             if (pduType != Response)
                 return null;
-            if (Ber.ReadSigned(pdu.Expect(SnmpValue.Integer).Rest()) != requestId)
-                return null;
-            errorStatus = (int)Ber.ReadSigned(pdu.Expect(SnmpValue.Integer).Rest());
-            pdu.Expect(SnmpValue.Integer);
-            var list = pdu.Expect(0x30);
-            var values = new List<SnmpValue>();
-            while (!list.AtEnd)
-            {
-                var binding = list.Expect(0x30);
-                var oid = Ber.ReadOid(binding.Expect(SnmpValue.ObjectId).Rest());
-                var (type, value) = binding.Next();
-                values.Add(new SnmpValue(oid, type, value.Rest()));
-            }
-            return values;
+            var values = ReadPdu(pdu, out var id, out errorStatus);
+            return id == requestId ? values : null;
         }
         catch (InvalidDataException)
         {
@@ -218,6 +230,9 @@ internal static class Ber
         private readonly int _end = end < 0 ? data.Length : end;
 
         public bool AtEnd => _position >= _end;
+
+        /// <summary>Stelle im ganzen Paket, an der der noch ungelesene Inhalt beginnt.</summary>
+        public int Position => _position;
 
         public (byte Type, Reader Content) Next()
         {

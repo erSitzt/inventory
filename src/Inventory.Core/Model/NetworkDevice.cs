@@ -71,6 +71,13 @@ public class NetworkDevice
     /// <summary>Eigene Adressen eines Routers als "ip/präfix", kommagetrennt (per SNMP); null bei anderen Geräten.</summary>
     public string? InterfaceAddresses { get; set; }
 
+    /// <summary>Eigene Chassis-ID aus LLDP; daran erkennen die Nachbarn das Gerät.</summary>
+    public string? LldpChassisId { get; set; }
+    /// <summary>SNMP-Version der letzten Antwort (0 = v1, 1 = v2c, 3 = v3).</summary>
+    public int? SnmpVersion { get; set; }
+    /// <summary>Der SNMPv3-Benutzer der letzten Antwort.</summary>
+    public string? SnmpUser { get; set; }
+
     /// <summary>Offene TCP-Ports, kommagetrennt und aufsteigend.</summary>
     public string? OpenPorts { get; set; }
     public bool PingReply { get; set; }
@@ -120,6 +127,67 @@ public class NetworkTrace
     public DateTime TracedUtc { get; set; } = DateTime.UtcNow;
 
     public IReadOnlyList<string?> HopList => Hops.Length == 0 ? [] : [.. Hops.Split(',').Select(h => h == "*" ? null : h)];
+}
+
+/// <summary>Fähigkeiten eines LLDP-Nachbarn (LldpSystemCapabilitiesMap). Werte nur anhängen.</summary>
+[Flags]
+public enum LldpCapabilities
+{
+    None = 0,
+    Other = 1,
+    Repeater = 2,
+    Bridge = 4,
+    AccessPoint = 8,
+    Router = 16,
+    Telephone = 32,
+    Docsis = 64,
+    Station = 128,
+}
+
+/// <summary>Ein Nachbar, den ein Gerät per LLDP an einem seiner Ports meldet.</summary>
+public class DeviceNeighbor
+{
+    public int Id { get; set; }
+    /// <summary>Das Gerät, das den Nachbarn meldet.</summary>
+    public int NetworkDeviceId { get; set; }
+    /// <summary>Der eigene Port, an dem der Nachbar hängt.</summary>
+    public required string LocalPort { get; set; }
+    public string? ChassisId { get; set; }
+    /// <summary>Port des Nachbarn, an dem die Verbindung ankommt.</summary>
+    public string? PortId { get; set; }
+    public string? PortDescription { get; set; }
+    public string? SystemName { get; set; }
+    public string? SystemDescription { get; set; }
+    public string? ManagementAddress { get; set; }
+    public LldpCapabilities Capabilities { get; set; }
+    /// <summary>Der Nachbar als gescanntes Gerät, wenn er sich zuordnen ließ (Adresse, Chassis-ID oder Name).</summary>
+    public int? NeighborDeviceId { get; set; }
+    public NetworkDevice? NeighborDevice { get; set; }
+
+    /// <summary>Hinter dem Port liegt ein weiterer Switch oder Router; die dort gelernten Adressen ziehen nur durch.</summary>
+    public bool LeadsToInfrastructure => Capabilities.HasFlag(LldpCapabilities.Router)
+        || (Capabilities.HasFlag(LldpCapabilities.Bridge) && (Capabilities & (LldpCapabilities.Telephone | LldpCapabilities.AccessPoint | LldpCapabilities.Station)) == 0);
+
+    /// <summary>Anzeigename: Systemname, sonst Verwaltungsadresse, sonst Chassis-ID.</summary>
+    public string DisplayName => SystemName ?? ManagementAddress ?? ChassisId ?? "?";
+}
+
+/// <summary>
+/// Eine MAC-Adresse, die ein Switch an einem Port gelernt hat. Je Scan des Switches neu geschrieben; zeigt, an welchem Port ein
+/// Rechner oder Gerät hängt.
+/// </summary>
+public class DevicePortMac
+{
+    public int Id { get; set; }
+    /// <summary>Der Switch.</summary>
+    public int NetworkDeviceId { get; set; }
+    public required string Port { get; set; }
+    public required string MacAddress { get; set; }
+    public int? Vlan { get; set; }
+    /// <summary>Der Port führt zu einem weiteren Switch oder Router (LLDP oder dessen MAC dort); Adressen hier ziehen nur durch.</summary>
+    public bool Uplink { get; set; }
+    /// <summary>So viele Adressen hat der Switch an diesem Port gelernt; je weniger, desto näher sitzt das Gerät.</summary>
+    public int PortMacCount { get; set; }
 }
 
 /// <summary>Verbrauchsmaterial eines Druckers (Toner, Trommel, Resttonerbehälter) aus der Drucker-MIB.</summary>

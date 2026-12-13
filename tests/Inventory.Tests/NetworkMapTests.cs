@@ -1,5 +1,6 @@
 using System.Net;
 using Inventory.Core;
+using Inventory.Core.Abstractions;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
 using Inventory.Remoting;
@@ -195,7 +196,7 @@ public class NetworkMapTests
             ["1.3.6.1.2.1.4.20.1.3.10.20.0.1"] = (SnmpValue.IpAddress, [255, 255, 0, 0]),
             ["1.3.6.1.2.1.4.20.1.3.127.0.0.1"] = (SnmpValue.IpAddress, [255, 0, 0, 0]),
         });
-        var facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, ["public"], CancellationToken.None, agent.Port);
+        var facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, agent.Port);
         Assert.NotNull(facts);
         Assert.Equal(["10.0.0.1/24", "10.20.0.1/16"], facts.InterfaceAddresses);
     }

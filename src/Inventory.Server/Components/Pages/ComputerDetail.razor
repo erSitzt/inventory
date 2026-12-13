@@ -15,6 +15,7 @@
 @inject VirtualizationService Virtualization
 @inject IEnumerable<Inventory.Plugins.PluginComputerTab> PluginTabs
 @inject CustomValueService CustomValues
+@inject DeviceService Devices
 @inject Inventory.Server.Plugins.PluginActions PluginActions
 @inject AuthenticationStateProvider Authentication
 @inject NavigationManager Navigation
@@ -473,6 +474,14 @@ else if (_computer.ReverseDnsMismatch)
                     </CellTemplate>
                 </TemplateColumn>
                 <PropertyColumn Property="n => n.Gateways" Title="Gateway" />
+                <TemplateColumn Title="@L["Switch port"]">
+                    <CellTemplate>
+                        @if (WakeOnLan.NormalizeMac(context.Item.MacAddress) is { } mac && _switchPorts.GetValueOrDefault(mac) is { } location)
+                        {
+                            <SwitchPortLink Location="location" />
+                        }
+                    </CellTemplate>
+                </TemplateColumn>
                 <PropertyColumn Property="n => n.DnsServers" Title="@L["DNS servers"]" />
                 <TemplateColumn Title="DHCP"><CellTemplate>@Display.YesNo(context.Item.DhcpEnabled)</CellTemplate></TemplateColumn>
             </Columns>
@@ -1056,6 +1065,8 @@ else if (_computer.ReverseDnsMismatch)
     private string _softwareSearch = "";
     private List<(InventoryChange Change, string Computer)> _changes = [];
     private List<ScanAttempt> _scans = [];
+    /// <summary>Switch-Port je MAC-Adresse der Netzwerkadapter, aus den MAC-Tabellen der Switches.</summary>
+    private Dictionary<string, SwitchPortLocation> _switchPorts = [];
     /// <summary>Namen von Host und Gästen für die Verweise im Reiter Lizenzierung.</summary>
     private Dictionary<int, string> _names = [];
     private List<Computer> _guests = [];
@@ -1147,6 +1158,7 @@ else if (_computer.ReverseDnsMismatch)
         _changes = await Store.ChangesAsync(Id);
         _scans = await Store.ScanHistoryAsync(Id);
         await LoadLinksAsync();
+        _switchPorts = _computer is null ? [] : await Devices.LocateAsync(_computer.NetworkAdapters.Select(a => a.MacAddress));
         _shownScanUtc = ShownScan(_computer);
         _loaded = true;
     }

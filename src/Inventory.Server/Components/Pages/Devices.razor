@@ -125,10 +125,10 @@
 
     <MudTabPanel Text="@L["Address ranges ({0})", _ranges.Count]">
         <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Wrap="Wrap.Wrap">
-            <MudText Typo="Typo.body2">@L["The server scans these ranges itself. SNMP communities: {0}.", _customCommunities ? L["custom"] : "public"]</MudText>
+            <MudText Typo="Typo.body2">@L["The server scans these ranges itself. SNMP communities: {0}, SNMPv3 users: {1}.", _customCommunities ? L["custom"] : "public", _snmpUsers]</MudText>
             <MudSpacer />
             <AdminOnly>
-                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Key" OnClick="EditCommunitiesAsync">@L["SNMP communities"]</MudButton>
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Key" OnClick="EditCommunitiesAsync">@L["SNMP access"]</MudButton>
             </AdminOnly>
             <Permitted Key="@Permissions.NetworkEdit">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditRangeAsync(null))">@L["Add range"]</MudButton>
@@ -174,6 +174,7 @@
     private List<NetworkDevice> _devices = [];
     private List<NetworkRange> _ranges = [];
     private bool _customCommunities;
+    private int _snmpUsers;
     private DeviceScanProgress? _progress;
     private DeviceKind? _kind;
     private HashSet<NetworkDevice> _selected = [];
@@ -291,6 +292,7 @@
         _devices = await DeviceService.ListAsync();
         _ranges = await DeviceService.ListRangesAsync();
         _customCommunities = await DeviceService.HasDefaultCommunitiesAsync();
+        _snmpUsers = (await DeviceService.ListSnmpUsersAsync()).Count;
         // Ohne Bereiche gibt es nichts zu sehen: gleich dorthin, wo man einen anlegt (außer die Adresse sagt etwas anderes).
         if (_ranges.Count == 0 && Tab is null)
             _tab = 1;
@@ -367,7 +369,7 @@
     {
         if (!await Access.DemandAdminAsync())
             return;
-        var dialog = await Dialogs.ShowAsync<SnmpCommunitiesDialog>(L["SNMP communities"], new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
+        var dialog = await Dialogs.ShowAsync<SnmpCommunitiesDialog>(L["SNMP access"], new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
         if (await dialog.Result is { Canceled: false })
             await LoadAsync();
     }

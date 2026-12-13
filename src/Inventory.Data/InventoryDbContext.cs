@@ -58,6 +58,8 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
     public DbSet<NetworkDevice> NetworkDevices => Set<NetworkDevice>();
     public DbSet<DeviceSupply> DeviceSupplies => Set<DeviceSupply>();
     public DbSet<NetworkTrace> NetworkTraces => Set<NetworkTrace>();
+    public DbSet<DeviceNeighbor> DeviceNeighbors => Set<DeviceNeighbor>();
+    public DbSet<DevicePortMac> DevicePortMacs => Set<DevicePortMac>();
     public DbSet<IpSubnet> IpSubnets => Set<IpSubnet>();
     public DbSet<ComputerCustomValue> CustomValues => Set<ComputerCustomValue>();
     public DbSet<ComputerCustomScriptRun> CustomScriptRuns => Set<ComputerCustomScriptRun>();
@@ -220,6 +222,21 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
             e.HasMany(d => d.Supplies).WithOne().HasForeignKey(s => s.NetworkDeviceId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<DeviceSupply>().Ignore(s => s.Percent);
+        // Nachbarn und gelernte Adressen gehören zum meldenden Gerät; verschwindet der Nachbar, bleibt der Eintrag ohne Zuordnung.
+        modelBuilder.Entity<DeviceNeighbor>(e =>
+        {
+            e.Ignore(n => n.LeadsToInfrastructure);
+            e.Ignore(n => n.DisplayName);
+            e.HasIndex(n => n.NetworkDeviceId);
+            e.HasOne<NetworkDevice>().WithMany().HasForeignKey(n => n.NetworkDeviceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(n => n.NeighborDevice).WithMany().HasForeignKey(n => n.NeighborDeviceId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<DevicePortMac>(e =>
+        {
+            e.HasIndex(m => m.MacAddress);
+            e.HasIndex(m => m.NetworkDeviceId);
+            e.HasOne<NetworkDevice>().WithMany().HasForeignKey(m => m.NetworkDeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
         modelBuilder.Entity<NetworkTrace>().Ignore(t => t.HopList);
 
         // Werte eigener Inventarfelder verschwinden mit dem Rechner.

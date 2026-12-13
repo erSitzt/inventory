@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Inventory.Core;
 using Inventory.Core.Abstractions;
 using Inventory.Core.Model;
@@ -17,6 +19,9 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
     /// <summary>So viele Adressen werden gleichzeitig geprüft; jede öffnet dabei bis zu 30 kurze Verbindungen.</summary>
     private const int MaxParallelAddresses = 32;
     private static readonly string[] DefaultCommunities = ["public"];
+    private static readonly JsonSerializerOptions UserJson = new() { Converters = { new JsonStringEnumConverter() } };
+    /// <summary>Längen der Textspalten von Nachbarn und Ports; Geräte melden mitunter sehr lange Beschreibungen.</summary>
+    private const int MaxText = 512;
     private readonly IStringLocalizer<SharedResource> L = localizer ?? PassthroughLocalizer.Instance;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim _scanning = new(1, 1);
@@ -124,6 +129,69 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>Die gespeicherten SNMPv3-Benutzer ohne ihre Passwörter, für die Anzeige.</summary>
+    public async Task<List<SnmpV3User>> ListSnmpUsersAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return [.. (await LoadSnmpUsersAsync(db, ct)).Select(u => u with { AuthPassword = null, PrivacyPassword = null })];
+    }
+
+    /// <summary>
+    /// Speichert die SNMPv3-Benutzer (die Liste ersetzt die gespeicherte). Ein Benutzer ohne Passwort behält das gespeicherte
+    /// desselben Namens; so lassen sich Benutzer entfernen oder ergänzen, ohne die anderen neu einzugeben.
+    /// </summary>
+    public async Task SetSnmpUsersAsync(IReadOnlyList<SnmpV3User> users, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var stored = (await LoadSnmpUsersAsync(db, ct)).ToDictionary(u => u.Name, StringComparer.Ordinal);
+        var result = new List<SnmpV3User>();
+        foreach (var user in users)
+        {
+            var name = user.Name.Trim();
+            if (name.Length == 0)
+                throw new ArgumentException(L["A name is required."], nameof(users));
+            if (result.Any(u => u.Name == name))
+                throw new ArgumentException(L["The SNMPv3 user \"{0}\" is listed twice.", name], nameof(users));
+            var old = stored.GetValueOrDefault(name);
+            var merged = user with
+            {
+                Name = name,
+                AuthPassword = user.Auth == SnmpAuthProtocol.None ? null : string.IsNullOrEmpty(user.AuthPassword) ? old?.AuthPassword : user.AuthPassword,
+                Privacy = user.Auth == SnmpAuthProtocol.None ? SnmpPrivProtocol.None : user.Privacy,
+                PrivacyPassword = user.Auth == SnmpAuthProtocol.None || user.Privacy == SnmpPrivProtocol.None ? null
+                    : string.IsNullOrEmpty(user.PrivacyPassword) ? old?.PrivacyPassword : user.PrivacyPassword,
+                Context = string.IsNullOrWhiteSpace(user.Context) ? null : user.Context.Trim(),
+            };
+            if (merged.Auth != SnmpAuthProtocol.None && merged.AuthPassword is not { Length: >= 8 })
+                throw new ArgumentException(L["The authentication password of \"{0}\" needs at least 8 characters.", name], nameof(users));
+            if (merged.Privacy != SnmpPrivProtocol.None && merged.PrivacyPassword is not { Length: >= 8 })
+                throw new ArgumentException(L["The privacy password of \"{0}\" needs at least 8 characters.", name], nameof(users));
+            result.Add(merged);
+        }
+        var value = result.Count == 0 ? null : protector.Protect(JsonSerializer.Serialize(result, UserJson));
+        var setting = await db.Settings.FindAsync([SettingKeys.DeviceSnmpV3Users], ct);
+        if (setting is null)
+            db.Settings.Add(new Setting { Key = SettingKeys.DeviceSnmpV3Users, Value = value });
+        else
+            setting.Value = value;
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task<List<SnmpV3User>> LoadSnmpUsersAsync(InventoryDbContext db, CancellationToken ct)
+    {
+        var stored = await db.Settings.Where(s => s.Key == SettingKeys.DeviceSnmpV3Users).Select(s => s.Value).FirstOrDefaultAsync(ct);
+        if (stored is null)
+            return [];
+        try
+        {
+            return JsonSerializer.Deserialize<List<SnmpV3User>>(protector.Unprotect(stored), UserJson) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
     /// <summary>Sucht einen Bereich (oder alle eingeschalteten) ab und gibt eine Zusammenfassung zurück. Läuft schon ein Scan, wird nichts gestartet.</summary>
     public async Task<string> ScanAsync(int? rangeId = null, CancellationToken ct = default)
     {
@@ -132,13 +200,13 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         try
         {
             List<NetworkRange> ranges;
-            string[] defaults;
+            SnmpCredentials defaults;
             List<string> gateways;
             await using (var db = await dbFactory.CreateDbContextAsync(ct))
             {
                 ranges = await db.NetworkRanges.AsNoTracking().Where(r => rangeId == null ? r.Enabled : r.Id == rangeId).OrderBy(r => r.Name).ToListAsync(ct);
                 var stored = await db.Settings.Where(s => s.Key == SettingKeys.DeviceSnmpCommunities).Select(s => s.Value).FirstOrDefaultAsync(ct);
-                defaults = stored is null ? DefaultCommunities : [.. Lines(protector.Unprotect(stored))];
+                defaults = new SnmpCredentials(stored is null ? DefaultCommunities : [.. Lines(protector.Unprotect(stored))], await LoadSnmpUsersAsync(db, ct));
                 // Beim Scan aller Bereiche kommen die Standard-Gateways der Rechner dazu: erst sie zeigen, welche Router die Netze verbinden.
                 gateways = rangeId is not null ? [] : (await db.NetworkAdapters.AsNoTracking().Where(a => a.Gateways != null).Select(a => a.Gateways!).ToListAsync(ct))
                     .SelectMany(g => g.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Where(IpRanges.IsUsable).Distinct().ToList();
@@ -182,7 +250,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         }
     }
 
-    private async Task<string> ScanRangeAsync(NetworkRange range, string[] defaults, CancellationToken ct)
+    private async Task<string> ScanRangeAsync(NetworkRange range, SnmpCredentials defaults, CancellationToken ct)
     {
         List<IPAddress> addresses;
         try
@@ -193,9 +261,10 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         {
             return await FinishRangeAsync(range.Id, L["{0}: invalid addresses ({1})", range.Name, ex.Message], ct);
         }
-        var communities = range.ProtectedCommunities is null ? defaults : [.. Lines(protector.Unprotect(range.ProtectedCommunities))];
+        // Eigene Communities eines Bereichs ersetzen die allgemeinen; die SNMPv3-Benutzer gelten überall.
+        var credentials = range.ProtectedCommunities is null ? defaults : defaults with { Communities = [.. Lines(protector.Unprotect(range.ProtectedCommunities))] };
 
-        var found = await ProbeAllAsync(range.Name, addresses, communities, ct);
+        var found = await ProbeAllAsync(range.Name, addresses, credentials, ct);
         var added = await StoreAsync(range.Id, found, ct);
         return await FinishRangeAsync(range.Id,
             L["{0}: {1} of {2} addresses responded, {3} new.", range.Name, found.Count, addresses.Count, added], ct);
@@ -293,14 +362,14 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
     }
 
     /// <summary>Prüft die Adressen parallel; MAC-Adressen kommen aus der ARP-Tabelle des Servers (gleiches Segment) oder eines gefundenen Routers.</summary>
-    private async Task<List<DeviceObservation>> ProbeAllAsync(string label, IReadOnlyList<IPAddress> addresses, IReadOnlyList<string> communities, CancellationToken ct)
+    private async Task<List<DeviceObservation>> ProbeAllAsync(string label, IReadOnlyList<IPAddress> addresses, SnmpCredentials credentials, CancellationToken ct)
     {
         var found = new ConcurrentBag<DeviceObservation>();
         var done = 0;
         Report(new DeviceScanProgress(label, 0, addresses.Count, 0));
         await Parallel.ForEachAsync(addresses, new ParallelOptions { MaxDegreeOfParallelism = MaxParallelAddresses, CancellationToken = ct }, async (address, token) =>
         {
-            var observation = await probe.ProbeAsync(address, communities, token);
+            var observation = await probe.ProbeAsync(address, credentials, token);
             if (observation.Responded)
                 found.Add(observation);
             var count = Interlocked.Increment(ref done);
@@ -428,6 +497,31 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
                 seenByName.TryAdd(named.Id, o.IpAddress);
         }
         await db.SaveChangesAsync(ct);
+
+        // LLDP-Nachbarn und MAC-Tabellen: je Gerät ersetzt, wenn es sie diesmal geliefert hat (erst jetzt haben neue Geräte eine Id).
+        foreach (var o in observations.Where(o => o.Snmp is { LldpRead: true } or { MacTableRead: true }))
+        {
+            var device = byIp[o.IpAddress];
+            var snmp = o.Snmp!;
+            if (snmp.LldpRead)
+            {
+                await db.DeviceNeighbors.Where(n => n.NetworkDeviceId == device.Id).ExecuteDeleteAsync(ct);
+                db.DeviceNeighbors.AddRange(snmp.Neighbors.Select(n => new DeviceNeighbor
+                {
+                    NetworkDeviceId = device.Id, LocalPort = Clip(n.LocalPort)!, ChassisId = Clip(n.ChassisId), PortId = Clip(n.PortId),
+                    PortDescription = Clip(n.PortDescription), SystemName = Clip(n.SystemName), SystemDescription = Clip(n.SystemDescription),
+                    ManagementAddress = Clip(n.ManagementAddress), Capabilities = n.Capabilities,
+                }));
+            }
+            if (snmp.MacTableRead)
+            {
+                await db.DevicePortMacs.Where(m => m.NetworkDeviceId == device.Id).ExecuteDeleteAsync(ct);
+                db.DevicePortMacs.AddRange(snmp.MacTable.Select(m => new DevicePortMac { NetworkDeviceId = device.Id, Port = Clip(m.Port)!, MacAddress = m.MacAddress, Vlan = m.Vlan }));
+            }
+        }
+        await db.SaveChangesAsync(ct);
+        if (observations.Count > 0)
+            await LinkTopologyAsync(db, ct);
         if (seenByName.Count > 0)
         {
             var ids = seenByName.Keys.ToList();
@@ -471,6 +565,9 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         if (snmp is null)
             return;
         device.SnmpResponded = true;
+        device.SnmpVersion = snmp.Version;
+        device.SnmpUser = snmp.User;
+        device.LldpChassisId = snmp.LldpChassisId ?? device.LldpChassisId;
         device.SysDescr = snmp.SysDescr;
         device.SysObjectId = snmp.SysObjectId;
         device.SysLocation = snmp.SysLocation;
@@ -487,6 +584,161 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
             device.Supplies.Clear();
             device.Supplies.AddRange(snmp.Supplies.Select(s => new DeviceSupply { Description = s.Description, Level = s.Level, Capacity = s.Capacity }));
         }
+    }
+
+    private static string? Clip(string? text) => text is null ? null : text.Length <= MaxText ? text : text[..MaxText];
+
+    /// <summary>
+    /// Ordnet die LLDP-Nachbarn den gescannten Geräten zu (Verwaltungsadresse, Chassis-ID oder MAC, Systemname) und kennzeichnet
+    /// in den MAC-Tabellen die Ports, die zu weiteren Switches oder Routern führen: per LLDP oder weil dort die MAC-Adresse eines
+    /// anderen Switches gelernt ist. Was dort steht, zieht nur durch und sagt nichts über den Anschluss eines Geräts.
+    /// </summary>
+    internal static async Task LinkTopologyAsync(InventoryDbContext db, CancellationToken ct)
+    {
+        var devices = await db.NetworkDevices.AsNoTracking()
+            .Select(d => new { d.Id, d.IpAddress, d.MacAddress, d.LldpChassisId, d.DiscoveredName, d.InterfaceAddresses, d.DetectedKind, d.KindOverride })
+            .ToListAsync(ct);
+        var byAddress = new Dictionary<string, int>();
+        var byChassis = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in devices)
+        {
+            byAddress.TryAdd(d.IpAddress, d.Id);
+            if (d.LldpChassisId is { } chassis)
+                byChassis.TryAdd(chassis, d.Id);
+        }
+        // Weitere Adressen (Router-Schnittstellen) und die MAC erst danach: die eigene Adresse bzw. Chassis-ID eines Geräts geht vor.
+        foreach (var d in devices)
+        {
+            foreach (var address in (d.InterfaceAddresses ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(a => a.Split('/')[0]))
+                byAddress.TryAdd(address, d.Id);
+            if (d.MacAddress is { } mac)
+                byChassis.TryAdd(mac, d.Id);
+        }
+        var byName = devices.Where(d => !string.IsNullOrWhiteSpace(d.DiscoveredName))
+            .GroupBy(d => ShortName(d.DiscoveredName!).ToLowerInvariant())
+            .Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First().Id);
+
+        var neighbors = await db.DeviceNeighbors.ToListAsync(ct);
+        foreach (var n in neighbors)
+        {
+            int? match = n.ManagementAddress is { } ip && byAddress.TryGetValue(ip, out var a) ? a
+                : n.ChassisId is { } chassis && byChassis.TryGetValue(chassis, out var b) ? b
+                : n.SystemName is { } name && byName.TryGetValue(ShortName(name).ToLowerInvariant(), out var c) ? c
+                : null;
+            n.NeighborDeviceId = match == n.NetworkDeviceId ? null : match;
+        }
+        await db.SaveChangesAsync(ct);
+
+        var switchMacs = devices.Where(d => (d.KindOverride ?? d.DetectedKind) == DeviceKind.Switch)
+            .SelectMany(d => new[] { d.MacAddress, WakeOnLan.NormalizeMac(d.LldpChassisId) })
+            .OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var lldpUplinks = neighbors.Where(n => n.LeadsToInfrastructure).Select(n => (n.NetworkDeviceId, n.LocalPort)).ToHashSet();
+        var entries = await db.DevicePortMacs.ToListAsync(ct);
+        foreach (var port in entries.GroupBy(e => (e.NetworkDeviceId, e.Port)))
+        {
+            var count = port.Select(e => e.MacAddress).Distinct().Count();
+            var uplink = lldpUplinks.Contains(port.Key) || port.Any(e => switchMacs.Contains(e.MacAddress));
+            foreach (var entry in port)
+            {
+                entry.PortMacCount = count;
+                entry.Uplink = uplink;
+            }
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Wo die Adressen angeschlossen sind: der Switch-Port, an dem sie gelernt wurden und der zu keinem weiteren Switch führt; bei
+    /// mehreren der mit den wenigsten Adressen. Hängt dort ein Telefon oder Access Point, wird er als Zwischenstation genannt.
+    /// </summary>
+    public async Task<Dictionary<string, SwitchPortLocation>> LocateAsync(IEnumerable<string?> macs, CancellationToken ct = default)
+    {
+        var wanted = macs.Select(WakeOnLan.NormalizeMac).OfType<string>().Distinct().ToList();
+        if (wanted.Count == 0)
+            return [];
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var entries = await db.DevicePortMacs.AsNoTracking().Where(m => wanted.Contains(m.MacAddress) && !m.Uplink).ToListAsync(ct);
+        if (entries.Count == 0)
+            return [];
+        var best = entries.GroupBy(e => e.MacAddress).Select(g => g.OrderBy(e => e.PortMacCount).ThenBy(e => e.NetworkDeviceId).First()).ToList();
+        var switchIds = best.Select(e => e.NetworkDeviceId).Distinct().ToList();
+        var switches = await db.NetworkDevices.AsNoTracking().Where(d => switchIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, ct);
+        var helpers = await db.DeviceNeighbors.AsNoTracking()
+            .Where(n => switchIds.Contains(n.NetworkDeviceId) && (n.Capabilities & (LldpCapabilities.Telephone | LldpCapabilities.AccessPoint)) != 0)
+            .ToListAsync(ct);
+        var result = new Dictionary<string, SwitchPortLocation>();
+        foreach (var entry in best)
+        {
+            if (!switches.TryGetValue(entry.NetworkDeviceId, out var device))
+                continue;
+            var via = helpers.FirstOrDefault(n => n.NetworkDeviceId == entry.NetworkDeviceId && n.LocalPort == entry.Port
+                && !string.Equals(WakeOnLan.NormalizeMac(n.ChassisId), entry.MacAddress, StringComparison.OrdinalIgnoreCase));
+            result[entry.MacAddress] = new SwitchPortLocation(device.Id, device.DisplayName, entry.Port, entry.Vlan, via?.DisplayName);
+        }
+        return result;
+    }
+
+    /// <summary>Wo ein Gerät angeschlossen ist: per LLDP gemeldet (bevorzugt von einem Switch), sonst aus den MAC-Tabellen.</summary>
+    public async Task<SwitchPortLocation?> LocateDeviceAsync(int deviceId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var reported = await db.DeviceNeighbors.AsNoTracking().Where(n => n.NeighborDeviceId == deviceId).ToListAsync(ct);
+        if (reported.Count > 0)
+        {
+            var reporterIds = reported.Select(n => n.NetworkDeviceId).Distinct().ToList();
+            var reporters = await db.NetworkDevices.AsNoTracking().Where(d => reporterIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, ct);
+            var link = reported.Where(n => reporters.ContainsKey(n.NetworkDeviceId))
+                .OrderByDescending(n => reporters[n.NetworkDeviceId].Kind == DeviceKind.Switch).ThenBy(n => n.NetworkDeviceId).FirstOrDefault();
+            if (link is not null)
+            {
+                var reporter = reporters[link.NetworkDeviceId];
+                return new SwitchPortLocation(reporter.Id, reporter.DisplayName, link.LocalPort, null, null);
+            }
+        }
+        var mac = await db.NetworkDevices.AsNoTracking().Where(d => d.Id == deviceId).Select(d => d.MacAddress).FirstOrDefaultAsync(ct);
+        return mac is null ? null : (await LocateAsync([mac], ct)).GetValueOrDefault(mac);
+    }
+
+    /// <summary>LLDP-Nachbarn eines Geräts, nach Port sortiert.</summary>
+    public async Task<List<DeviceNeighbor>> NeighborsAsync(int deviceId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var neighbors = await db.DeviceNeighbors.AsNoTracking().Include(n => n.NeighborDevice).Where(n => n.NetworkDeviceId == deviceId).ToListAsync(ct);
+        return [.. neighbors.OrderBy(n => n.LocalPort, PortNameComparer.Instance)];
+    }
+
+    /// <summary>
+    /// Die Ports eines Switches mit gelernten Adressen und LLDP-Nachbarn. An Ports, die nicht zu weiteren Switches führen, stehen
+    /// die Adressen mit dem Gerät oder Rechner, zu dem sie gehören.
+    /// </summary>
+    public async Task<List<SwitchPort>> PortsAsync(int deviceId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var entries = await db.DevicePortMacs.AsNoTracking().Where(m => m.NetworkDeviceId == deviceId).ToListAsync(ct);
+        var neighbors = await db.DeviceNeighbors.AsNoTracking().Include(n => n.NeighborDevice).Where(n => n.NetworkDeviceId == deviceId).ToListAsync(ct);
+        if (entries.Count == 0 && neighbors.Count == 0)
+            return [];
+        var edgeMacs = entries.Where(e => !e.Uplink).Select(e => e.MacAddress).Distinct().ToList();
+        var devices = (await db.NetworkDevices.AsNoTracking().Where(d => d.MacAddress != null && edgeMacs.Contains(d.MacAddress)).ToListAsync(ct))
+            .GroupBy(d => d.MacAddress!).ToDictionary(g => g.Key, g => g.First());
+        // MAC-Adressen der Rechner stehen, wie der Runner sie meldet; verglichen wird in der gemeinsamen Schreibweise.
+        var adapters = await db.NetworkAdapters.AsNoTracking().Where(a => a.MacAddress != null)
+            .Join(db.Computers.AsNoTracking(), a => a.ComputerId, c => c.Id, (a, c) => new { a.MacAddress, c.Id, c.Name }).ToListAsync(ct);
+        var wanted = edgeMacs.ToHashSet();
+        var computers = adapters.Select(a => (Mac: WakeOnLan.NormalizeMac(a.MacAddress), a.Id, a.Name)).Where(a => a.Mac is not null && wanted.Contains(a.Mac))
+            .GroupBy(a => a.Mac!).ToDictionary(g => g.Key, g => g.First());
+
+        var names = entries.Select(e => e.Port).Concat(neighbors.Select(n => n.LocalPort)).Distinct().OrderBy(p => p, PortNameComparer.Instance);
+        return [.. names.Select(port =>
+        {
+            var learned = entries.Where(e => e.Port == port).ToList();
+            var uplink = learned.FirstOrDefault()?.Uplink ?? neighbors.Any(n => n.LocalPort == port && n.LeadsToInfrastructure);
+            var members = uplink ? [] : learned.Select(e => new SwitchPortMember(e.MacAddress, e.Vlan,
+                devices.GetValueOrDefault(e.MacAddress)?.Id, devices.GetValueOrDefault(e.MacAddress)?.DisplayName,
+                computers.TryGetValue(e.MacAddress, out var c) ? c.Id : null, computers.TryGetValue(e.MacAddress, out var c2) ? c2.Name : null))
+                .OrderBy(m => m.ComputerName ?? m.DeviceName ?? "\uffff" + m.MacAddress, StringComparer.OrdinalIgnoreCase).ToList();
+            return new SwitchPort(port, [.. neighbors.Where(n => n.LocalPort == port)], learned.Select(e => e.MacAddress).Distinct().Count(), uplink, members);
+        })];
     }
 
     /// <summary>Alle Geräte als CSV (Semikolon, wie die übrigen Exporte).</summary>
@@ -514,6 +766,15 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
     private static List<string> Lines(string text) =>
         [.. text.Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.Ordinal)];
 }
+
+/// <summary>Der Switch-Port, an dem ein Gerät oder Rechner hängt.</summary>
+/// <param name="Via">Ein Telefon oder Access Point am selben Port, über das die Verbindung läuft.</param>
+public sealed record SwitchPortLocation(int SwitchId, string SwitchName, string Port, int? Vlan, string? Via);
+
+/// <summary>Ein Port eines Switches: LLDP-Nachbarn, Zahl der gelernten Adressen und – an Endgeräte-Ports – diese Adressen.</summary>
+public sealed record SwitchPort(string Name, List<DeviceNeighbor> Neighbors, int MacCount, bool Uplink, List<SwitchPortMember> Members);
+
+public sealed record SwitchPortMember(string MacAddress, int? Vlan, int? DeviceId, string? DeviceName, int? ComputerId, string? ComputerName);
 
 /// <param name="AddedIds">Neu angelegte Rechner.</param>
 /// <param name="Linked">Geräte, die mit einem schon vorhandenen Rechner verknüpft wurden, als "Adresse → Rechner".</param>

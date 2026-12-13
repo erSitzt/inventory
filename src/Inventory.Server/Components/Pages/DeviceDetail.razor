@@ -86,12 +86,25 @@
                         }
                     </td>
                 </tr>
+                <tr>
+                    <td style="width: 40%; color: var(--mud-palette-text-secondary)">@L["Connected to"]</td>
+                    <td>
+                        @if (_location is { } location)
+                        {
+                            <SwitchPortLink Location="location" />
+                        }
+                        else
+                        {
+                            <span>–</span>
+                        }
+                    </td>
+                </tr>
                 @Row(L["Address range"], _device.NetworkRange?.Name)
                 @Row(L["Location"], _device.SysLocation)
                 @Row(L["Contact"], _device.SysContact)
                 @Row(L["Uptime"], _device.UptimeSeconds is { } up ? Uptime(up) : null)
                 @Row(L["Responds to ping"], Display.YesNo(_device.PingReply))
-                @Row(L["Responds to SNMP"], Display.YesNo(_device.SnmpResponded))
+                @Row(L["Responds to SNMP"], Display.YesNo(_device.SnmpResponded) + SnmpVersion(_device))
                 @Row(L["First seen"], Display.LocalTime(_device.FirstSeenUtc))
                 @Row(L["Last seen"], Display.LocalTime(_device.LastSeenUtc))
                 @Row(L["Notes"], _device.Notes)
@@ -136,6 +149,77 @@
         </MudPaper>
     </MudItem>
 
+    @if (_ports.Count > 0)
+    {
+        <MudItem xs="12">
+            <MudPaper Outlined="true" Class="pa-3">
+                <MudText Typo="Typo.h6" Class="mb-1">@L["Ports and neighbors"]</MudText>
+                <MudText Typo="Typo.body2" Class="mb-2 mud-text-secondary">@L["From LLDP and the MAC table of the device. Ports that lead to another switch only show how many addresses pass through."]</MudText>
+                <MudSimpleTable Dense="true" Elevation="0" Hover="true">
+                    <thead>
+                        <tr><th>@L["Switch port"]</th><th>@L["Neighbor (LLDP)"]</th><th>@L["Connected"]</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var port in _ports)
+                        {
+                            <tr>
+                                <td style="white-space: nowrap">@port.Name</td>
+                                <td>
+                                    @foreach (var neighbor in port.Neighbors)
+                                    {
+                                        <div>
+                                            @if (neighbor.NeighborDevice is { } other)
+                                            {
+                                                <MudLink Href="@($"devices/{other.Id}")">@other.DisplayName</MudLink>
+                                            }
+                                            else
+                                            {
+                                                <span>@neighbor.DisplayName</span>
+                                            }
+                                            @if ((neighbor.PortDescription ?? neighbor.PortId) is { } remotePort)
+                                            {
+                                                <span class="mud-text-secondary"> · @L["port {0}", remotePort]</span>
+                                            }
+                                            @if (Roles(neighbor.Capabilities) is { Length: > 0 } roles)
+                                            {
+                                                <span class="mud-text-secondary"> · @roles</span>
+                                            }
+                                        </div>
+                                    }
+                                </td>
+                                <td>
+                                    @if (port.Uplink)
+                                    {
+                                        <span class="mud-text-secondary">@L["{0} addresses pass through", port.MacCount]</span>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var member in port.Members)
+                                        {
+                                            <div>
+                                                @if (member.ComputerId is { } computerId)
+                                                {
+                                                    <MudLink Href="@($"computers/{computerId}")">@member.ComputerName</MudLink>
+                                                }
+                                                else if (member.DeviceId is { } deviceId)
+                                                {
+                                                    <MudLink Href="@($"devices/{deviceId}")">@member.DeviceName</MudLink>
+                                                }
+                                                <span class="@(member.ComputerId is null && member.DeviceId is null ? "" : "mud-text-secondary")">
+                                                    @(member.ComputerId is null && member.DeviceId is null ? member.MacAddress : $" · {member.MacAddress}")@(member.Vlan is { } vlan ? $" · VLAN {vlan}" : "")
+                                                </span>
+                                            </div>
+                                        }
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </MudItem>
+    }
+
     <MudItem xs="12">
         <MudPaper Outlined="true" Class="pa-3">
             <MudText Typo="Typo.h6" Class="mb-2">@L["What the device reports"]</MudText>
@@ -164,10 +248,36 @@
         device.ComputerId is { } computer ? $"network?focus=c{computer}" : $"network?focus=d{device.Id}&ip={Uri.EscapeDataString(device.IpAddress)}";
     private bool _loaded;
 
+    private SwitchPortLocation? _location;
+    private List<SwitchPort> _ports = [];
+
     protected override async Task OnParametersSetAsync()
     {
         _device = await DeviceService.GetAsync(Id);
+        if (_device is not null)
+        {
+            _location = await DeviceService.LocateDeviceAsync(Id);
+            _ports = await DeviceService.PortsAsync(Id);
+        }
         _loaded = true;
+    }
+
+    private string SnmpVersion(NetworkDevice device) => !device.SnmpResponded || device.SnmpVersion is not { } version ? ""
+        : version switch { 0 => " (v1)", 1 => " (v2c)", _ => device.SnmpUser is { } user ? $" (v3, {user})" : " (v3)" };
+
+    /// <summary>Was der Nachbar laut LLDP ist: Switch, Router, Access Point, Telefon.</summary>
+    private string Roles(LldpCapabilities capabilities)
+    {
+        var roles = new List<string>();
+        if (capabilities.HasFlag(LldpCapabilities.Router))
+            roles.Add(Display.DeviceKind(DeviceKind.Router));
+        if (capabilities.HasFlag(LldpCapabilities.AccessPoint))
+            roles.Add(Display.DeviceKind(DeviceKind.AccessPoint));
+        else if (capabilities.HasFlag(LldpCapabilities.Telephone))
+            roles.Add(Display.DeviceKind(DeviceKind.Phone));
+        else if (capabilities.HasFlag(LldpCapabilities.Bridge))
+            roles.Add(Display.DeviceKind(DeviceKind.Switch));
+        return string.Join(", ", roles);
     }
 
     /// <summary>Weboberfläche des Geräts, HTTPS bevorzugt.</summary>

@@ -1,17 +1,18 @@
 using System.Net;
 using Inventory.Core.Abstractions;
+using Inventory.Core.Model;
 
 namespace Inventory.Remoting;
 
 /// <summary>Liefert je nach letztem Oktett der Adresse ein typisches Gerät; für die Entwicklung ohne echtes Netz (z. B. unter WSL).</summary>
 public sealed class SimulatedDeviceProbe : IDeviceProbe
 {
-    public async Task<DeviceObservation> ProbeAsync(IPAddress address, IReadOnlyList<string> communities, CancellationToken ct = default)
+    public async Task<DeviceObservation> ProbeAsync(IPAddress address, SnmpCredentials credentials, CancellationToken ct = default)
     {
         await Task.Delay(20, ct);
         var ip = address.ToString();
         var octet = address.GetAddressBytes()[3];
-        var snmp = communities.Count > 0;
+        var snmp = credentials.Any;
         var o = new DeviceObservation { IpAddress = ip };
         // In der Filiale ist .1 ein eigener Router, über eine Transferstrecke mit der Firewall des Hauptsitzes verbunden.
         if (address.GetAddressBytes()[1] == 20 && octet == 1)
@@ -35,6 +36,9 @@ public sealed class SimulatedDeviceProbe : IDeviceProbe
                 Set(o, [22, 80, 443], $"sw-0{octet - 1}", null, "HPE Aruba 2930F");
                 if (snmp)
                     o.Snmp = new SnmpFacts { SysName = $"sw-0{octet - 1}", SysDescr = "Aruba JL259A 2930F-24G-4SFP Switch, revision WC.16.11.0016, ROM WC.16.01.0009", SysObjectId = "1.3.6.1.4.1.11.2.3.7.11.181.21", BridgePorts = 28, Forwarding = false, InterfaceCount = 30, Model = "Aruba JL259A 2930F-24G-4SFP Switch", SerialNumber = $"CN0{octet}KXXXXX", Manufacturer = "HPE", Firmware = "WC.16.11.0016", SysLocation = "Floor 1", UptimeSeconds = 12_000_000 };
+                o.MacAddress = $"94:18:82:AA:BB:0{octet}";
+                if (o.Snmp is not null)
+                    Topology(o.Snmp, address, octet);
                 break;
             case 10:
                 Set(o, [80, 443, 515, 631, 9100], "npi3c4f2a", null, "HP LaserJet Pro M404dn");
@@ -142,6 +146,14 @@ public sealed class SimulatedDeviceProbe : IDeviceProbe
         }
         // Gleiche Geräte in verschiedenen Netzen bekommen verschiedene MAC-Adressen.
         o.MacAddress = o.MacAddress?.Replace(":AA:", $":{address.GetAddressBytes()[2]:X2}:");
+        // Mit SNMPv3-Benutzern antwortet das simulierte Netz über den ersten, sonst über v2c.
+        if (o.Snmp is { } facts)
+        {
+            if (credentials.Users.FirstOrDefault() is { } user)
+                (facts.Version, facts.User) = (3, user.Name);
+            else
+                (facts.Version, facts.Community) = (1, credentials.Communities.FirstOrDefault(c => c.Length > 0));
+        }
         return o;
     }
 
@@ -162,6 +174,55 @@ public sealed class SimulatedDeviceProbe : IDeviceProbe
 
     /// <summary>Der simulierte Server steht im Servernetz.</summary>
     public IReadOnlyList<(string Ip, int Prefix)> LocalAddresses() => [("10.0.1.5", 24)];
+
+    /// <summary>
+    /// Zwei Switches je Netz: sw-01 (.2) mit Firewall, Access Points, NAS, USV, Kamera und Sensor, sw-02 (.3) mit Druckern und
+    /// Telefonen, verbunden über Port 25. Jeder sieht die Adressen hinter dem anderen an diesem Port.
+    /// </summary>
+    private static void Topology(SnmpFacts facts, IPAddress address, int octet)
+    {
+        var bytes = address.GetAddressBytes();
+        string Ip(int last) => $"{bytes[0]}.{bytes[1]}.{bytes[2]}.{last}";
+        string Mac(string mac) => mac.Replace(":AA:", $":{bytes[2]:X2}:");
+        var sw1 = Mac("94:18:82:AA:BB:02");
+        var sw2 = Mac("94:18:82:AA:BB:03");
+        var first = new Dictionary<string, string[]>
+        {
+            ["10"] = [Mac("74:83:C2:AA:BB:50")], ["11"] = [Mac("74:83:C2:AA:BB:51")], ["12"] = [Mac("00:11:32:AA:BB:20")],
+            ["13"] = [Mac("28:29:86:AA:BB:40")], ["14"] = [Mac("C0:56:E3:AA:BB:60")], ["15"] = [Mac("24:0A:C4:AA:BB:90")],
+            ["28"] = [Mac("00:09:0F:AA:BB:01")],
+        };
+        var second = new Dictionary<string, string[]>
+        {
+            ["5"] = ["3C:52:82:4F:2A:10"], ["6"] = ["30:05:5C:12:34:56"], ["9"] = [Mac("00:17:C8:AA:BB:12")],
+            ["7"] = [Mac("80:5E:C0:AA:BB:70"), Mac("D4:81:D7:AA:BB:01")], ["8"] = [Mac("80:5E:C0:AA:BB:71")],
+            // Rechner: einer direkt am Port, einer hinter dem Telefon an Port 7.
+            ["3"] = [Mac("D4:81:D7:AA:BB:02")],
+        };
+        // Am Verbindungsport sieht jeder Switch alles hinter dem anderen, auch dessen eigene Adresse.
+        string[] behindFirst = [.. first.Values.SelectMany(m => m), sw1];
+        first["25"] = [.. second.Values.SelectMany(m => m), sw2];
+        second["25"] = behindFirst;
+        var table = octet == 2 ? first : second;
+        facts.LldpRead = true;
+        facts.MacTableRead = true;
+        facts.LldpChassisId = octet == 2 ? sw1 : sw2;
+        facts.MacTable = [.. table.SelectMany(p => p.Value.Select(m => new MacTableEntry(p.Key, m, 1)))];
+        facts.Neighbors = octet == 2
+            ?
+            [
+                new("25", sw2, "25", "25", "sw-02", "Aruba JL259A 2930F-24G-4SFP Switch", Ip(3), LldpCapabilities.Bridge),
+                new("28", Mac("00:09:0F:AA:BB:01"), "internal1", "internal1", "fw-01", "FortiGate-60F v7.2.8", Ip(1), LldpCapabilities.Bridge | LldpCapabilities.Router),
+                new("10", Mac("74:83:C2:AA:BB:50"), "eth0", "eth0", "ap-01", "U6-LR", Ip(50), LldpCapabilities.Bridge | LldpCapabilities.AccessPoint),
+                new("11", Mac("74:83:C2:AA:BB:51"), "eth0", "eth0", "ap-02", "U6-LR", Ip(51), LldpCapabilities.Bridge | LldpCapabilities.AccessPoint),
+            ]
+            :
+            [
+                new("25", sw1, "25", "25", "sw-01", "Aruba JL259A 2930F-24G-4SFP Switch", Ip(2), LldpCapabilities.Bridge),
+                new("7", Mac("80:5E:C0:AA:BB:70"), Mac("80:5E:C0:AA:BB:70"), "WAN PORT", "SIP-T54W", "Yealink T54W", Ip(70), LldpCapabilities.Bridge | LldpCapabilities.Telephone),
+                new("8", Mac("80:5E:C0:AA:BB:71"), Mac("80:5E:C0:AA:BB:71"), "WAN PORT", "SIP-T54W", "Yealink T54W", Ip(71), LldpCapabilities.Bridge | LldpCapabilities.Telephone),
+            ];
+    }
 
     private static void Set(DeviceObservation o, int[] ports, string? name, string? ssh, string? title)
     {

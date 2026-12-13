@@ -1,3 +1,4 @@
+@using Inventory.Core.Abstractions
 @inject DeviceService Devices
 @inject Auditor Audit
 @inject IStringLocalizer<SharedResource> L
@@ -6,9 +7,83 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="3">
+            <MudText Typo="Typo.subtitle2">@L["Communities (SNMP v1/v2c)"]</MudText>
             <MudText Typo="Typo.body2">@L["The device scan tries these communities one after another (SNMP v2c, then v1). They are stored encrypted and never shown again. Ranges can have their own."]</MudText>
-            <MudTextField @bind-Value="_communities" Label="@L["SNMP communities"]" Variant="Variant.Outlined" Lines="3" Sizing="InputSizing.Auto" MaxLines="12" AutoFocus="true"
-                          HelperText="@(_stored ? L["Custom communities are stored. Enter new ones to replace them, or leave empty to go back to \"public\"."] : L["One per line. Empty = \"public\"."])" />
+            <MudTextField @bind-Value="_communities" Label="@L["SNMP communities"]" Variant="Variant.Outlined" Lines="3" Sizing="InputSizing.Auto" MaxLines="12"
+                          Disabled="_resetCommunities"
+                          HelperText="@(_stored ? L["Custom communities are stored. Enter new ones to replace them."] : L["One per line. Empty = \"public\"."])" />
+            @if (_stored)
+            {
+                <MudCheckBox T="bool" @bind-Value="_resetCommunities" Label="@L["Use \"public\" again"]" Dense="true" />
+            }
+
+            <MudDivider />
+            <MudText Typo="Typo.subtitle2">@L["SNMPv3 users"]</MudText>
+            <MudText Typo="Typo.body2">@L["The device scan tries these users first, then the communities. Passwords are stored encrypted and never shown again."]</MudText>
+            @if (_users.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["No SNMPv3 users."]</MudText>
+            }
+            else
+            {
+                <MudSimpleTable Dense="true" Outlined="true" Elevation="0">
+                    <thead>
+                        <tr><th>@L["User name"]</th><th>@L["Authentication"]</th><th>@L["Privacy"]</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var user in _users)
+                        {
+                            <tr>
+                                <td>@user.Name@(string.IsNullOrEmpty(user.Context) ? "" : $" ({user.Context})")</td>
+                                <td>@AuthName(user.Auth)</td>
+                                <td>@PrivName(user.Privacy)</td>
+                                <td style="text-align: right">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="@L["Remove"]" OnClick="@(() => _users.Remove(user))" />
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_name" Label="@L["User name"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_context" Label="@L["Context (optional)"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="SnmpAuthProtocol" @bind-Value="_auth" Label="@L["Authentication"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var auth in Enum.GetValues<SnmpAuthProtocol>())
+                        {
+                            <MudSelectItem T="SnmpAuthProtocol" Value="auth">@AuthName(auth)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_authPassword" Label="@L["Authentication password"]" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  Disabled="@(_auth == SnmpAuthProtocol.None)" HelperText="@L["At least 8 characters."]" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="SnmpPrivProtocol" @bind-Value="_privacy" Label="@L["Privacy"]" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(_auth == SnmpAuthProtocol.None)">
+                        @foreach (var privacy in Enum.GetValues<SnmpPrivProtocol>())
+                        {
+                            <MudSelectItem T="SnmpPrivProtocol" Value="privacy">@PrivName(privacy)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_privacyPassword" Label="@L["Privacy password"]" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  Disabled="@(_auth == SnmpAuthProtocol.None || _privacy == SnmpPrivProtocol.None)" HelperText="@L["At least 8 characters."]" />
+                </MudItem>
+            </MudGrid>
+            <div>
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="AddUser">@L["Add user"]</MudButton>
+            </div>
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">@_error</MudAlert>
+            }
         </MudStack>
     </DialogContent>
     <DialogActions>
@@ -22,15 +97,66 @@
 
     private string? _communities;
     private bool _stored;
+    private bool _resetCommunities;
+    private List<SnmpV3User> _users = [];
+    private string? _name;
+    private string? _context;
+    private SnmpAuthProtocol _auth = SnmpAuthProtocol.Sha256;
+    private string? _authPassword;
+    private SnmpPrivProtocol _privacy = SnmpPrivProtocol.Aes128;
+    private string? _privacyPassword;
+    private string? _error;
 
-    protected override async Task OnInitializedAsync() => _stored = await Devices.HasDefaultCommunitiesAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _stored = await Devices.HasDefaultCommunitiesAsync();
+        _users = await Devices.ListSnmpUsersAsync();
+    }
+
+    private static string AuthName(SnmpAuthProtocol auth) => SnmpProtocolNames.Of(auth);
+
+    private static string PrivName(SnmpPrivProtocol privacy) => SnmpProtocolNames.Of(privacy);
+
+    /// <summary>Nimmt den Benutzer in die Liste auf; gespeichert wird erst mit "Speichern". Ein gleichnamiger wird ersetzt.</summary>
+    private void AddUser()
+    {
+        _error = null;
+        var name = _name?.Trim();
+        if (string.IsNullOrEmpty(name))
+        {
+            _error = L["A name is required."];
+            return;
+        }
+        var privacy = _auth == SnmpAuthProtocol.None ? SnmpPrivProtocol.None : _privacy;
+        if ((_auth != SnmpAuthProtocol.None && _authPassword is not { Length: >= 8 })
+            || (privacy != SnmpPrivProtocol.None && _privacyPassword is not { Length: >= 8 }))
+        {
+            _error = L["Passwords for SNMPv3 need at least 8 characters."];
+            return;
+        }
+        _users.RemoveAll(u => u.Name == name);
+        _users.Add(new SnmpV3User(name, _auth, _authPassword, privacy, _privacyPassword, string.IsNullOrWhiteSpace(_context) ? null : _context.Trim()));
+        _name = _context = _authPassword = _privacyPassword = null;
+    }
 
     private async Task SaveAsync()
     {
         if (!await Access.DemandAdminAsync())
             return;
-        await Devices.SetDefaultCommunitiesAsync(_communities);
-        await Audit.LogAsync(L["SNMP communities changed"]);
+        _error = null;
+        try
+        {
+            await Devices.SetSnmpUsersAsync(_users);
+        }
+        catch (ArgumentException ex)
+        {
+            _error = ex.Message;
+            return;
+        }
+        // Leer gelassen behält die gespeicherten Communities; nur das Häkchen oder neue Einträge ändern sie.
+        if (_resetCommunities || !string.IsNullOrWhiteSpace(_communities) || !_stored)
+            await Devices.SetDefaultCommunitiesAsync(_resetCommunities ? null : _communities);
+        await Audit.LogAsync(L["SNMP access changed"], string.Join(", ", _users.Select(u => u.Describe())));
         MudDialog.Close(DialogResult.Ok(true));
     }
 }

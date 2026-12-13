@@ -1,0 +1,19 @@
+@inject IStringLocalizer<SharedResource> L
+
+@* Der Switch-Port, an dem ein Gerät oder Rechner hängt: Switch als Link, dazu Port, VLAN und ein Telefon oder Access Point dazwischen. *@
+<span>
+    <MudLink Href="@($"devices/{Location.SwitchId}")">@Location.SwitchName</MudLink>
+    <span> · @L["port {0}", Location.Port]</span>
+    @if (Location.Vlan is { } vlan)
+    {
+        <span class="mud-text-secondary"> · VLAN @vlan</span>
+    }
+    @if (Location.Via is { } via)
+    {
+        <span class="mud-text-secondary"> · @L["via {0}", via]</span>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public Inventory.Data.Services.SwitchPortLocation Location { get; set; } = default!;
+}

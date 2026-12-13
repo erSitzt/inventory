@@ -488,9 +488,6 @@
   <data name="Add a channel first and send a test; then add alert rules that use it." xml:space="preserve">
     <value>Zuerst einen Kanal anlegen und einen Test senden; danach Alarmregeln anlegen, die ihn nutzen.</value>
   </data>
-  <data name="Add address ranges on the second tab; the server scans them itself with ping, common ports, SNMP v1/v2c and the web interface of the devices." xml:space="preserve">
-    <value>Adressbereiche auf dem zweiten Reiter anlegen; der Server scannt sie selbst mit Ping, gängigen Ports, SNMP v1/v2c und der Weboberfläche der Geräte.</value>
-  </data>
   <data name="Add all {0} Windows computers shown to the computer list?" xml:space="preserve">
     <value>Alle {0} angezeigten Windows-Rechner in die Rechnerliste übernehmen?</value>
   </data>
@@ -2719,9 +2716,6 @@
   </data>
   <data name="Enter names, or import them from Active Directory under Settings." xml:space="preserve">
     <value>Namen eingeben oder unter Einstellungen aus dem Active Directory importieren.</value>
-  </data>
-  <data name='Enter the SNMP communities of your network ("SNMP communities"); without them, only "public" is tried and many devices give less away.' xml:space="preserve">
-    <value>Die SNMP-Communities des Netzes eintragen („SNMP-Communities“); ohne sie wird nur „public“ versucht, und viele Geräte verraten weniger.</value>
   </data>
   <data name="Enter the names of the certificate." xml:space="preserve">
     <value>Geben Sie die Namen des Zertifikats ein.</value>
@@ -7460,9 +7454,6 @@
   <data name="SNMP communities" xml:space="preserve">
     <value>SNMP-Communities</value>
   </data>
-  <data name="SNMP communities changed" xml:space="preserve">
-    <value>SNMP-Communities geändert</value>
-  </data>
   <data name="SNMP communities for this range" xml:space="preserve">
     <value>SNMP-Communities für diesen Bereich</value>
   </data>
@@ -7709,8 +7700,8 @@
   <data name="Stored credentials whose user name and password the mail server accepts." xml:space="preserve">
     <value>Gespeicherte Zugangsdaten, deren Benutzername und Passwort der Mailserver annimmt.</value>
   </data>
-  <data name="Stored passwords, webhook addresses and SNMP communities are encrypted with the passphrase. Without it, the export cannot be imported." xml:space="preserve">
-    <value>Gespeicherte Passwörter, Webhook-Adressen und SNMP-Communities werden mit der Passphrase verschlüsselt. Ohne sie lässt sich der Export nicht importieren.</value>
+  <data name="Stored passwords, webhook addresses, SNMP communities and SNMPv3 users are encrypted with the passphrase. Without it, the export cannot be imported." xml:space="preserve">
+    <value>Gespeicherte Passwörter, Webhook-Adressen, SNMP-Communities und SNMPv3-Benutzer werden mit der Passphrase verschlüsselt. Ohne sie lässt sich der Export nicht importieren.</value>
   </data>
   <data name="Stored. Leave empty to keep them; tick below to use the general ones again." xml:space="preserve">
     <value>Gespeichert. Leer lassen, um sie zu behalten; unten ankreuzen, um wieder die allgemeinen zu verwenden.</value>
@@ -8419,9 +8410,6 @@
   </data>
   <data name="The server is restarting. Try again in a moment." xml:space="preserve">
     <value>Der Server startet gerade neu. Bitte gleich noch einmal versuchen.</value>
-  </data>
-  <data name="The server scans these ranges itself. SNMP communities: {0}." xml:space="preserve">
-    <value>Der Server scannt diese Bereiche selbst. SNMP-Communities: {0}.</value>
   </data>
   <data name="The server uses these accounts to access the target computers. They need local administrator rights there. Passwords are stored encrypted and never shown again." xml:space="preserve">
     <value>Mit diesen Konten greift der Server auf die Zielrechner zu. Sie brauchen dort lokale Administratorrechte. Passwörter werden verschlüsselt gespeichert und nie wieder angezeigt.</value>
@@ -10696,5 +10684,104 @@
   </data>
   <data name="{0}, with logo" xml:space="preserve">
     <value>{0}, mit Logo</value>
+  </data>
+  <data name="Add user" xml:space="preserve">
+    <value>Benutzer hinzufügen</value>
+  </data>
+  <data name="At least 8 characters." xml:space="preserve">
+    <value>Mindestens 8 Zeichen.</value>
+  </data>
+  <data name="Authentication" xml:space="preserve">
+    <value>Authentifizierung</value>
+  </data>
+  <data name="Authentication password" xml:space="preserve">
+    <value>Passwort für die Authentifizierung</value>
+  </data>
+  <data name="Communities (SNMP v1/v2c)" xml:space="preserve">
+    <value>Communities (SNMP v1/v2c)</value>
+  </data>
+  <data name="Connected" xml:space="preserve">
+    <value>Angeschlossen</value>
+  </data>
+  <data name="Connected to" xml:space="preserve">
+    <value>Angeschlossen an</value>
+  </data>
+  <data name="Context (optional)" xml:space="preserve">
+    <value>Kontext (optional)</value>
+  </data>
+  <data name="Custom communities are stored. Enter new ones to replace them." xml:space="preserve">
+    <value>Eigene Communities sind gespeichert. Neue eingeben, um sie zu ersetzen.</value>
+  </data>
+  <data name="From LLDP and the MAC table of the device. Ports that lead to another switch only show how many addresses pass through." xml:space="preserve">
+    <value>Aus LLDP und der MAC-Tabelle des Geräts. Ports, die zu einem weiteren Switch führen, zeigen nur, wie viele Adressen durchlaufen.</value>
+  </data>
+  <data name="Neighbor (LLDP)" xml:space="preserve">
+    <value>Nachbar (LLDP)</value>
+  </data>
+  <data name="No SNMPv3 users." xml:space="preserve">
+    <value>Keine SNMPv3-Benutzer.</value>
+  </data>
+  <data name="Passwords for SNMPv3 need at least 8 characters." xml:space="preserve">
+    <value>Passwörter für SNMPv3 brauchen mindestens 8 Zeichen.</value>
+  </data>
+  <data name="Ports and neighbors" xml:space="preserve">
+    <value>Ports und Nachbarn</value>
+  </data>
+  <data name="Privacy" xml:space="preserve">
+    <value>Verschlüsselung</value>
+  </data>
+  <data name="Privacy password" xml:space="preserve">
+    <value>Passwort für die Verschlüsselung</value>
+  </data>
+  <data name="SNMP access" xml:space="preserve">
+    <value>SNMP-Zugang</value>
+  </data>
+  <data name="SNMP access changed" xml:space="preserve">
+    <value>SNMP-Zugang geändert</value>
+  </data>
+  <data name="SNMPv3 users" xml:space="preserve">
+    <value>SNMPv3-Benutzer</value>
+  </data>
+  <data name="Switch port" xml:space="preserve">
+    <value>Switch-Port</value>
+  </data>
+  <data name="The SNMPv3 user &quot;{0}&quot; is listed twice." xml:space="preserve">
+    <value>Der SNMPv3-Benutzer „{0}“ steht doppelt in der Liste.</value>
+  </data>
+  <data name="The authentication password of &quot;{0}&quot; needs at least 8 characters." xml:space="preserve">
+    <value>Das Passwort für die Authentifizierung von „{0}“ braucht mindestens 8 Zeichen.</value>
+  </data>
+  <data name="The device scan tries these users first, then the communities. Passwords are stored encrypted and never shown again." xml:space="preserve">
+    <value>Der Gerätescan versucht zuerst diese Benutzer, dann die Communities. Die Passwörter werden verschlüsselt gespeichert und nie wieder angezeigt.</value>
+  </data>
+  <data name="The privacy password of &quot;{0}&quot; needs at least 8 characters." xml:space="preserve">
+    <value>Das Passwort für die Verschlüsselung von „{0}“ braucht mindestens 8 Zeichen.</value>
+  </data>
+  <data name="The server scans these ranges itself. SNMP communities: {0}, SNMPv3 users: {1}." xml:space="preserve">
+    <value>Der Server durchsucht diese Bereiche selbst. SNMP-Communities: {0}, SNMPv3-Benutzer: {1}.</value>
+  </data>
+  <data name="Use &quot;public&quot; again" xml:space="preserve">
+    <value>Wieder „public“ verwenden</value>
+  </data>
+  <data name="User name" xml:space="preserve">
+    <value>Benutzername</value>
+  </data>
+  <data name="port {0}" xml:space="preserve">
+    <value>Port {0}</value>
+  </data>
+  <data name="via {0}" xml:space="preserve">
+    <value>über {0}</value>
+  </data>
+  <data name="{0} addresses pass through" xml:space="preserve">
+    <value>{0} Adressen laufen durch</value>
+  </data>
+  <data name="Add address ranges on the second tab; the server scans them itself with ping, common ports, SNMP (v1, v2c and v3) and the web interface of the devices." xml:space="preserve">
+    <value>Adressbereiche auf dem zweiten Reiter anlegen; der Server scannt sie selbst mit Ping, gängigen Ports, SNMP (v1, v2c und v3) und der Weboberfläche der Geräte.</value>
+  </data>
+  <data name="Enter the SNMP communities and SNMPv3 users of your network (&quot;SNMP access&quot;); without them, only &quot;public&quot; is tried and many devices give less away." xml:space="preserve">
+    <value>Die SNMP-Communities und SNMPv3-Benutzer des Netzes eintragen („SNMP-Zugang“); ohne sie wird nur „public“ versucht, und viele Geräte verraten weniger.</value>
+  </data>
+  <data name="Switches report their LLDP neighbors and MAC tables: the device page lists ports and neighbors, the computer page names the switch port of each network adapter, and the map draws the links." xml:space="preserve">
+    <value>Switches melden ihre LLDP-Nachbarn und MAC-Tabellen: Die Geräteseite listet Ports und Nachbarn, die Rechnerseite nennt den Switch-Port jedes Netzwerkadapters, und die Karte zeichnet die Verbindungen.</value>
   </data>
 </root>

@@ -202,10 +202,24 @@ units: the server scans the address ranges you enter (CIDR, from–to or single 
 finds out what answers – without signing in to the devices and without an agent:
 
 - **Ping and common ports** (30 TCP ports such as SSH, HTTP/HTTPS, SMB, RDP, IPP, JetDirect 9100, RTSP, SIP).
-- **SNMP v1/v2c** with the communities you store (encrypted; `public` if none): name, description, location, contact,
-  uptime, model, serial number and firmware (ENTITY MIB), router and switch detection (IP forwarding, bridge MIB) and
-  the ARP table of routers, which supplies MAC addresses for devices in other subnets. Printers report their **supplies
-  and page count** (printer MIB), UPS units their model (UPS MIB).
+- **SNMP** with the SNMPv3 users and communities you store under *SNMP access* (encrypted; `public` if none): name,
+  description, location, contact, uptime, model, serial number and firmware (ENTITY MIB), router and switch detection
+  (IP forwarding, bridge MIB) and the ARP table of routers, which supplies MAC addresses for devices in other subnets.
+  Printers report their **supplies and page count** (printer MIB), UPS units their model (UPS MIB).
+- **SNMPv3** (USM) is tried first, then the communities with v2c and v1. Authentication: MD5, SHA-1, SHA-256, SHA-384,
+  SHA-512; privacy: DES, AES-128, AES-192, AES-256. For AES-192/256 there are two ways to extend the key: the
+  Blumenthal draft (Net-SNMP `AES-256`) and the Reeder draft used by Cisco and others (*AES-256 (Cisco)*, Net-SNMP
+  `AES256C`); they differ only with MD5 and SHA-1. Passwords need at least 8 characters. SNMPv3 users apply to all
+  ranges; a range can have its own communities. A user with a wrong password or unknown name costs a few milliseconds
+  (the device says so), a wrong privacy password or AES variant costs a timeout per device, because the device
+  drops what it cannot decrypt.
+- **LLDP neighbors and MAC tables** of switches (LLDP MIB, Q-BRIDGE or BRIDGE MIB, port names from the IF MIB): the
+  detail page of a switch lists its ports with the neighbor each one reports and the computers and devices learned
+  there; ports that lead to another switch or router only show how many addresses pass through. A port counts as such
+  an uplink if LLDP reports a switch or router there, or if the MAC address of another known switch was learned on it.
+  Every device and every network adapter on the computer page shows the **switch port** it is connected to (from LLDP,
+  otherwise from the MAC tables; with the phone or access point in between, if any), and the MCP tool `get_computer`
+  returns it too. On large switches this adds a few SNMP requests per scan (GETBULK from v2c on).
 - **Banners and web interface**: the SSH banner (gives away Ubuntu, Debian, RouterOS …), the title and server header of
   the web page, the realm of its sign-in prompt and the subject of its TLS certificate.
 - **MAC vendor** from the public IEEE registry, for devices in the server's own subnet or behind a router that answers
@@ -240,7 +254,9 @@ Subnets, routers, network devices and computers as an interactive diagram, deriv
 address and mask of every computer's network adapters, the interfaces routers report over SNMP (`ipAddrTable`), the
 CIDR ranges of the device scan and the default gateways of the computers. The device scan of all ranges also checks
 these gateways; gateways that turn out to be the same box (shared interfaces, MAC address, serial number or SNMP name)
-become one node, typically the central firewall in the middle with the subnets around it. The scan also traces the
+become one node, typically the central firewall in the middle with the subnets around it. Switches, routers, access
+points and phones that report each other over LLDP are connected by a dashed line; hovering shows the ports of both
+ends. The scan also traces the
 path from the server to one target in every subnet (ICMP with rising TTL, like `tracert`): consecutive hops connect
 routers with each other, the last router before a subnet is taken as its gateway (so gateway addresses fall into place
 even without SNMP), and a node for the Inventory server shows where it sits. The map starts with this
@@ -1591,8 +1607,8 @@ bound to the computer, so it also works as a backup that can be restored anywher
 **Export.** Choose a passphrase (at least 8 characters) and whether the package files should be included. The file
 contains the database – computers with inventory and history, packages, collections, schedules, deployments, reports,
 alert rules, notification channels, credentials, virtualization and licensing data, network devices, settings, API
-tokens and the audit log – plus the package files (`repository`) if selected. Stored passwords, webhook addresses and
-SNMP communities and the enrollment secret for agents are encrypted with the passphrase (PBKDF2-SHA256 and AES-GCM);
+tokens and the audit log – plus the package files (`repository`) if selected. Stored passwords, webhook addresses,
+SNMP communities and users and the enrollment secret for agents are encrypted with the passphrase (PBKDF2-SHA256 and AES-GCM);
 nothing secret is in the file in plain text. The file can be downloaded once.
 
 **Import.** Install Inventory on the new server, sign in as administrator, choose the export file and enter the

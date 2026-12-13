@@ -208,10 +208,27 @@ USVs: Der Server durchsucht die eingetragenen Adressbereiche (CIDR, von–bis od
 Bereich) und stellt fest, was antwortet – ohne Anmeldung an den Geräten und ohne Agent:
 
 - **Ping und gängige Ports** (30 TCP-Ports wie SSH, HTTP/HTTPS, SMB, RDP, IPP, JetDirect 9100, RTSP, SIP).
-- **SNMP v1/v2c** mit den hinterlegten Communities (verschlüsselt gespeichert; ohne Eintrag `public`): Name,
-  Beschreibung, Standort, Kontakt, Laufzeit, Modell, Seriennummer und Firmware (ENTITY-MIB), Erkennung von Routern und
-  Switches (IP-Forwarding, Bridge-MIB) und die ARP-Tabelle von Routern, aus der die MAC-Adressen von Geräten in anderen
-  Subnetzen kommen. Drucker melden **Verbrauchsmaterial und Seitenzähler** (Drucker-MIB), USVs ihr Modell (USV-MIB).
+- **SNMP** mit den SNMPv3-Benutzern und Communities, die unter *SNMP-Zugang* hinterlegt sind (verschlüsselt
+  gespeichert; ohne Eintrag `public`): Name, Beschreibung, Standort, Kontakt, Laufzeit, Modell, Seriennummer und
+  Firmware (ENTITY-MIB), Erkennung von Routern und Switches (IP-Forwarding, Bridge-MIB) und die ARP-Tabelle von
+  Routern, aus der die MAC-Adressen von Geräten in anderen Subnetzen kommen. Drucker melden **Verbrauchsmaterial und
+  Seitenzähler** (Drucker-MIB), USVs ihr Modell (USV-MIB).
+- **SNMPv3** (USM) wird zuerst versucht, danach die Communities mit v2c und v1. Authentifizierung: MD5, SHA-1,
+  SHA-256, SHA-384, SHA-512; Verschlüsselung: DES, AES-128, AES-192, AES-256. Für AES-192/256 gibt es zwei Arten, den
+  Schlüssel zu verlängern: nach dem Blumenthal-Entwurf (Net-SNMP `AES-256`) und nach dem Reeder-Entwurf, den Cisco und
+  andere verwenden (*AES-256 (Cisco)*, Net-SNMP `AES256C`); sie unterscheiden sich nur bei MD5 und SHA-1. Passwörter
+  brauchen mindestens 8 Zeichen. SNMPv3-Benutzer gelten für alle Bereiche; ein Bereich kann eigene Communities haben.
+  Ein Benutzer mit falschem Passwort oder unbekanntem Namen kostet wenige Millisekunden (das Gerät meldet es), ein
+  falsches Passwort für die Verschlüsselung oder die falsche AES-Variante einen Timeout je Gerät, weil das Gerät
+  verwirft, was es nicht entschlüsseln kann.
+- **LLDP-Nachbarn und MAC-Tabellen** von Switches (LLDP-MIB, Q-BRIDGE- oder BRIDGE-MIB, Portnamen aus der IF-MIB): Die
+  Detailseite eines Switches listet seine Ports mit dem Nachbarn, den jeder meldet, und den Rechnern und Geräten, die
+  dort gelernt sind; Ports, die zu einem weiteren Switch oder Router führen, zeigen nur, wie viele Adressen
+  durchlaufen. Als solcher Uplink gilt ein Port, an dem LLDP einen Switch oder Router meldet oder an dem die
+  MAC-Adresse eines anderen bekannten Switches gelernt ist. Jedes Gerät und jeder Netzwerkadapter auf der Rechnerseite
+  zeigt den **Switch-Port**, an dem er hängt (aus LLDP, sonst aus den MAC-Tabellen; mit dem Telefon oder Access Point
+  dazwischen, falls vorhanden), und das MCP-Werkzeug `get_computer` liefert ihn ebenfalls. Bei großen Switches kostet
+  das je Scan einige SNMP-Anfragen mehr (ab v2c mit GETBULK).
 - **Banner und Weboberfläche**: das SSH-Banner (verrät Ubuntu, Debian, RouterOS …), Titel und Server-Kopfzeile der
   Webseite, der Realm ihrer Anmeldung und das Subjekt ihres TLS-Zertifikats.
 - **MAC-Hersteller** aus dem öffentlichen IEEE-Register, für Geräte im eigenen Subnetz des Servers oder hinter einem
@@ -246,7 +263,9 @@ Subnetze, Router, Netzwerkgeräte und Rechner als interaktives Diagramm, abgelei
 Adresse und Maske der Netzwerkadapter jedes Rechners, die Schnittstellen, die Router per SNMP melden (`ipAddrTable`),
 die CIDR-Bereiche des Gerätescans und die Standard-Gateways der Rechner. Der Gerätescan aller Bereiche prüft auch diese
 Gateways; stellen sie sich als dasselbe Gerät heraus (gemeinsame Schnittstellen, MAC-Adresse, Seriennummer oder
-SNMP-Name), werden sie ein Knoten – typischerweise die zentrale Firewall in der Mitte, die Subnetze darum. Außerdem verfolgt der
+SNMP-Name), werden sie ein Knoten – typischerweise die zentrale Firewall in der Mitte, die Subnetze darum. Switches,
+Router, Access Points und Telefone, die sich per LLDP gegenseitig melden, verbindet eine gestrichelte Linie; beim
+Darüberfahren stehen die Ports beider Enden daran. Außerdem verfolgt der
 Scan den Weg vom Server zu je einem Ziel in jedem Subnetz (ICMP mit steigender TTL, wie `tracert`): aufeinanderfolgende
 Hops verbinden Router untereinander, der letzte Router vor einem Subnetz gilt als dessen Gateway (so finden
 Gateway-Adressen auch ohne SNMP zu ihrem Router), und ein Knoten für den Inventory-Server zeigt, wo er im Netz steht. Die Karte
@@ -1660,7 +1679,7 @@ der Export nicht an den Rechner gebunden und taugt damit auch als Sicherung, die
 enthält die Datenbank – Rechner mit Inventar und Verlauf, Pakete, Sammlungen, Zeitpläne, Deployments, Berichte,
 Alarmregeln, Benachrichtigungskanäle, Anmeldedaten, Virtualisierungs- und Lizenzdaten, Netzwerkgeräte, Einstellungen,
 API-Tokens und das Protokoll – und auf Wunsch die Paketdateien (`repository`). Gespeicherte Passwörter,
-Webhook-Adressen, SNMP-Communities und das Anmeldegeheimnis für Agenten sind mit der Passphrase verschlüsselt
+Webhook-Adressen, SNMP-Communities und -Benutzer und das Anmeldegeheimnis für Agenten sind mit der Passphrase verschlüsselt
 (PBKDF2-SHA256 und AES-GCM); kein Geheimnis steht im Klartext in der Datei. Die Datei lässt sich einmal herunterladen.
 
 **Import.** Inventory auf dem neuen Server installieren, als Administrator anmelden, die Exportdatei auswählen und die

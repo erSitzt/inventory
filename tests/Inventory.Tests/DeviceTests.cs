@@ -199,6 +199,49 @@ public class DeviceTests
         await service.SetDefaultCommunitiesAsync("one\ntwo");
         await service.ScanAsync();
         Assert.Equal(["one", "two"], probe.Seen["10.0.0.1"]);
+
+        // SNMPv3-Benutzer gelten in allen Bereichen, auch in denen mit eigenen Communities.
+        await service.SetSnmpUsersAsync([new SnmpV3User("monitor", SnmpAuthProtocol.Sha256, "auth-secret", SnmpPrivProtocol.Aes128, "priv-secret")]);
+        await service.ScanAsync();
+        Assert.Equal("auth-secret", Assert.Single(probe.SeenUsers["10.0.0.1"]).AuthPassword);
+        Assert.Equal(["own"], probe.Seen["10.0.1.1"]);
+        Assert.Equal("monitor", Assert.Single(probe.SeenUsers["10.0.1.1"]).Name);
+    }
+
+    [Fact]
+    public async Task Snmp_users_are_stored_encrypted_and_keep_their_passwords_when_left_empty()
+    {
+        using var db = new TestDb();
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        await service.SetSnmpUsersAsync([
+            new SnmpV3User("monitor", SnmpAuthProtocol.Sha256, "auth-secret", SnmpPrivProtocol.Aes256, "priv-secret", "ctx"),
+            new SnmpV3User("plain"),
+        ]);
+        await using (var context = db.CreateDbContext())
+        {
+            var stored = await context.Settings.SingleAsync(s => s.Key == SettingKeys.DeviceSnmpV3Users);
+            Assert.DoesNotContain("auth-secret", stored.Value);
+        }
+
+        // Die Liste zur Anzeige kommt ohne Passwörter.
+        var listed = await service.ListSnmpUsersAsync();
+        Assert.Equal(["monitor", "plain"], listed.Select(u => u.Name));
+        Assert.All(listed, u => Assert.Null(u.AuthPassword));
+        Assert.Equal(SnmpPrivProtocol.Aes256, listed[0].Privacy);
+
+        // Leere Passwörter behalten die gespeicherten; zu kurze, doppelte oder fehlende Namen werden abgewiesen.
+        await service.SetSnmpUsersAsync(listed);
+        var probe = new RecordingProbe();
+        await new DeviceService(db, probe, new ReversingProtector()).ScanAsync(
+            (await service.SaveRangeAsync(null, "A", "10.0.0.1", true, null, null)).Id);
+        var user = probe.SeenUsers["10.0.0.1"][0];
+        Assert.Equal(("auth-secret", "priv-secret", "ctx"), (user.AuthPassword, user.PrivacyPassword, user.Context));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.SetSnmpUsersAsync([new SnmpV3User("new", SnmpAuthProtocol.Md5, "short")]));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.SetSnmpUsersAsync([new SnmpV3User("a"), new SnmpV3User("a")]));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.SetSnmpUsersAsync([new SnmpV3User(" ")]));
+
+        await service.SetSnmpUsersAsync([]);
+        Assert.Empty(await service.ListSnmpUsersAsync());
     }
 
     [Fact]
@@ -312,11 +355,15 @@ public class DeviceTests
     private sealed class RecordingProbe : IDeviceProbe
     {
         public Dictionary<string, IReadOnlyList<string>> Seen { get; } = [];
+        public Dictionary<string, IReadOnlyList<SnmpV3User>> SeenUsers { get; } = [];
 
-        public Task<DeviceObservation> ProbeAsync(IPAddress address, IReadOnlyList<string> communities, CancellationToken ct = default)
+        public Task<DeviceObservation> ProbeAsync(IPAddress address, SnmpCredentials credentials, CancellationToken ct = default)
         {
             lock (Seen)
-                Seen[address.ToString()] = communities;
+            {
+                Seen[address.ToString()] = credentials.Communities;
+                SeenUsers[address.ToString()] = credentials.Users;
+            }
             return Task.FromResult(new DeviceObservation { IpAddress = address.ToString(), PingReply = true });
         }
 

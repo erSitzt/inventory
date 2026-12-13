@@ -1,11 +1,16 @@
+using Inventory.Core.Model;
+
 namespace Inventory.Core.Abstractions;
 
-/// <summary>Antwort eines Geräts auf SNMP (v1/v2c); nur die Werte, die das Gerät tatsächlich geliefert hat.</summary>
+/// <summary>Antwort eines Geräts auf SNMP (v1, v2c oder v3); nur die Werte, die das Gerät tatsächlich geliefert hat.</summary>
 public sealed class SnmpFacts
 {
     /// <summary>Die Community, mit der das Gerät geantwortet hat; wird nicht gespeichert.</summary>
     public string? Community { get; set; }
-    public int Version { get; set; }
+    /// <summary>Der SNMPv3-Benutzer, mit dem das Gerät geantwortet hat.</summary>
+    public string? User { get; set; }
+    /// <summary>0 = v1, 1 = v2c, 3 = v3 (wie im SNMP-Paket); null = unbekannt.</summary>
+    public int? Version { get; set; }
     public string? SysDescr { get; set; }
     public string? SysObjectId { get; set; }
     public string? SysName { get; set; }
@@ -32,7 +37,27 @@ public sealed class SnmpFacts
     public Dictionary<string, string> ArpTable { get; set; } = [];
     /// <summary>Eigene Adressen eines Routers als "ip/präfix" (ipAddrTable); verbinden in der Netzwerkkarte seine Subnetze.</summary>
     public List<string> InterfaceAddresses { get; set; } = [];
+    /// <summary>Eigene Chassis-ID aus LLDP (meist die Grund-MAC des Geräts); daran erkennen es die Nachbarn.</summary>
+    public string? LldpChassisId { get; set; }
+    /// <summary>Die LLDP-Tabelle wurde gelesen; nur dann ersetzen <see cref="Neighbors"/> die gespeicherten (auch durch keine).</summary>
+    public bool LldpRead { get; set; }
+    /// <summary>Nachbarn, die das Gerät per LLDP an seinen Ports sieht.</summary>
+    public List<LldpNeighborFacts> Neighbors { get; set; } = [];
+    /// <summary>Die MAC-Tabelle wurde gelesen (nur bei Switches); nur dann ersetzt <see cref="MacTable"/> die gespeicherte.</summary>
+    public bool MacTableRead { get; set; }
+    /// <summary>Gelernte MAC-Adressen je Port (BRIDGE-MIB bzw. Q-BRIDGE-MIB).</summary>
+    public List<MacTableEntry> MacTable { get; set; } = [];
 }
+
+/// <summary>Ein LLDP-Nachbar an einem eigenen Port.</summary>
+/// <param name="LocalPort">Name des eigenen Ports.</param>
+/// <param name="ChassisId">Chassis-ID des Nachbarn, MAC-Adressen als AA:BB:…</param>
+/// <param name="ManagementAddress">Verwaltungsadresse (IPv4), wenn der Nachbar eine nennt.</param>
+public sealed record LldpNeighborFacts(string LocalPort, string? ChassisId, string? PortId, string? PortDescription, string? SystemName,
+    string? SystemDescription, string? ManagementAddress, LldpCapabilities Capabilities);
+
+/// <summary>Eine gelernte MAC-Adresse in der Tabelle eines Switches.</summary>
+public sealed record MacTableEntry(string Port, string MacAddress, int? Vlan);
 
 /// <param name="Level">Füllstand in Einheiten von <paramref name="Capacity"/>; negativ = unbekannt (-3 = vorhanden, Menge unbekannt).</param>
 public sealed record SupplyFacts(string Description, int Level, int Capacity);
@@ -68,8 +93,8 @@ public sealed record TraceResult(IReadOnlyList<string?> Hops, bool Reached);
 /// <summary>Prüft eine einzelne Adresse ohne Anmeldung: Ping, Standardports, Banner, SNMP.</summary>
 public interface IDeviceProbe
 {
-    /// <param name="communities">SNMP-Communities in der Reihenfolge, in der sie versucht werden; leer = kein SNMP.</param>
-    Task<DeviceObservation> ProbeAsync(System.Net.IPAddress address, IReadOnlyList<string> communities, CancellationToken ct = default);
+    /// <param name="snmp">SNMPv3-Benutzer und Communities in der Reihenfolge, in der sie versucht werden; keine = kein SNMP.</param>
+    Task<DeviceObservation> ProbeAsync(System.Net.IPAddress address, SnmpCredentials snmp, CancellationToken ct = default);
 
     /// <summary>Traceroute per Ping mit steigender TTL: die antwortenden Router der Reihe nach (null = keine Antwort), ohne das Ziel.</summary>
     Task<TraceResult> TraceAsync(System.Net.IPAddress target, CancellationToken ct = default);

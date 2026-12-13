@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Net;
 using Inventory.Core;
 using Inventory.Core.Abstractions;
+using Inventory.Core.Model;
 
 namespace Inventory.Remoting.Devices;
 
@@ -40,13 +42,50 @@ public static class SnmpCollector
     private const string ApcModel = "1.3.6.1.4.1.318.1.1.1.1.1.1.0";
     private const string ApcSerial = "1.3.6.1.4.1.318.1.1.1.1.2.3.0";
     private const string ApcFirmware = "1.3.6.1.4.1.318.1.1.1.1.2.1.0";
+    // LLDP-MIB (IEEE 802.1AB): eigene Chassis-ID, eigene Ports, Nachbarn und deren Verwaltungsadressen.
+    private const string LldpLocChassisIdSubtype = "1.0.8802.1.1.2.1.3.1.0";
+    private const string LldpLocChassisId = "1.0.8802.1.1.2.1.3.2.0";
+    private const string LldpLocPortTable = "1.0.8802.1.1.2.1.3.7.1";
+    private const string LldpRemTable = "1.0.8802.1.1.2.1.4.1.1";
+    private const string LldpRemManAddrIfSubtype = "1.0.8802.1.1.2.1.4.2.1.3";
+    // IF-MIB: Namen der Schnittstellen; BRIDGE-MIB: Bridge-Port → Schnittstelle, MAC-Tabelle; Q-BRIDGE-MIB: MAC-Tabelle je VLAN.
+    private const string IfName = "1.3.6.1.2.1.31.1.1.1.1";
+    private const string IfDescr = "1.3.6.1.2.1.2.2.1.2";
+    private const string BasePortIfIndex = "1.3.6.1.2.1.17.1.4.1.2";
+    private const string FdbPort = "1.3.6.1.2.1.17.4.3.1.2";
+    private const string FdbStatus = "1.3.6.1.2.1.17.4.3.1.3";
+    private const string QFdbPort = "1.3.6.1.2.1.17.7.1.2.2.1.2";
+    private const string QFdbStatus = "1.3.6.1.2.1.17.7.1.2.2.1.3";
+    /// <summary>So viele Einträge liest der Scan höchstens aus einer Tabelle; große Switches lernen einige Tausend Adressen.</summary>
+    private const int MaxTableValues = 32768;
 
     private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(1200);
 
-    /// <summary>Versucht die Communities nacheinander (erst v2c, dann v1); null, wenn keine Antwort kommt.</summary>
-    public static async Task<SnmpFacts?> CollectAsync(IPAddress address, IReadOnlyList<string> communities, CancellationToken ct, int port = 161)
+    /// <summary>
+    /// Versucht erst die SNMPv3-Benutzer, dann die Communities (v2c, dann v1); null, wenn keine Antwort kommt. Antwortet an der
+    /// Adresse niemand auf die Entdeckung von SNMPv3, entfallen die übrigen Benutzer.
+    /// </summary>
+    public static async Task<SnmpFacts?> CollectAsync(IPAddress address, SnmpCredentials credentials, CancellationToken ct, int port = 161)
     {
-        foreach (var community in communities.Where(c => c.Length > 0))
+        SnmpClient? engine = null;
+        foreach (var user in credentials.Users.Where(Usable))
+        {
+            var client = new SnmpClient(address, user, Timeout, port);
+            if (engine is null)
+            {
+                if (!await client.DiscoverAsync(ct))
+                    break;
+                engine = client;
+            }
+            else
+            {
+                client.AdoptEngine(engine);
+            }
+            var system = await client.GetAsync([SysDescr, SysObjectId, SysUpTime, SysContact, SysName, SysLocation], ct);
+            if (system is { Count: > 0 })
+                return await DetailsAsync(client, system, ct);
+        }
+        foreach (var community in credentials.Communities.Where(c => c.Length > 0))
         {
             foreach (var version in new[] { SnmpClient.V2c, SnmpClient.V1 })
             {
@@ -60,11 +99,18 @@ public static class SnmpCollector
         return null;
     }
 
+    /// <summary>Ein Benutzer mit den Passwörtern, die seine Sicherheitsstufe braucht (USM verlangt mindestens 8 Zeichen).</summary>
+    public static bool Usable(SnmpV3User user) =>
+        !string.IsNullOrWhiteSpace(user.Name)
+        && (user.Auth == SnmpAuthProtocol.None ? user.Privacy == SnmpPrivProtocol.None : user.AuthPassword is { Length: >= 8 })
+        && (user.Privacy == SnmpPrivProtocol.None || user.PrivacyPassword is { Length: >= 8 });
+
     private static async Task<SnmpFacts> DetailsAsync(SnmpClient client, Dictionary<string, SnmpValue> system, CancellationToken ct)
     {
         var facts = new SnmpFacts
         {
             Community = client.Community,
+            User = client.User,
             Version = client.Version,
             SysDescr = Text(system, SysDescr),
             SysObjectId = Text(system, SysObjectId),
@@ -107,7 +153,95 @@ public static class SnmpCollector
             facts.ArpTable = await ArpAsync(client, ct);
             facts.InterfaceAddresses = await InterfacesAsync(client, ct);
         }
+        await TopologyAsync(client, facts, ct);
         return facts;
+    }
+
+    /// <summary>
+    /// LLDP-Nachbarn (alle Geräte, die die LLDP-MIB beantworten) und bei Switches die MAC-Tabelle. Ports heißen in beiden wie
+    /// in der IF-MIB (ifName), damit sich Nachbarn und gelernte Adressen demselben Port zuordnen lassen.
+    /// </summary>
+    private static async Task TopologyAsync(SnmpClient client, SnmpFacts facts, CancellationToken ct)
+    {
+        var own = await client.GetAsync([LldpLocChassisIdSubtype, LldpLocChassisId], ct) ?? [];
+        if (own.GetValueOrDefault(LldpLocChassisId) is { } chassis)
+            facts.LldpChassisId = Identifier(own.GetValueOrDefault(LldpLocChassisIdSubtype)?.AsNumber(), chassis);
+        var remote = await client.WalkAsync(LldpRemTable, MaxTableValues, ct);
+        var isSwitch = facts.BridgePorts > 0;
+        if (remote.Count == 0 && !isSwitch && facts.LldpChassisId is null)
+            return;
+
+        var names = new Lazy<Task<PortNames>>(() => PortNamesAsync(client, isSwitch, ct));
+        if (facts.LldpChassisId is not null || remote.Count > 0)
+        {
+            facts.LldpRead = true;
+            if (remote.Count > 0)
+            {
+                var ports = await names.Value;
+                var local = await client.WalkAsync(LldpLocPortTable, MaxTableValues, ct);
+                var addresses = await client.WalkAsync(LldpRemManAddrIfSubtype, MaxTableValues, ct);
+                facts.Neighbors = Lldp.Neighbors(remote, local, addresses, ports.Lldp);
+            }
+        }
+        if (isSwitch)
+        {
+            var ports = await names.Value;
+            facts.MacTable = await MacTableAsync(client, ports, ct);
+            facts.MacTableRead = true;
+        }
+    }
+
+    /// <summary>Namen der Ports: Bridge-Port bzw. LLDP-Portnummer → ifIndex → ifName (sonst ifDescr).</summary>
+    private sealed record PortNames(Func<int, string?> Bridge, Func<int, string?> Lldp);
+
+    private static async Task<PortNames> PortNamesAsync(SnmpClient client, bool isSwitch, CancellationToken ct)
+    {
+        var ifNames = Table(await client.WalkAsync(IfName, MaxTableValues, ct), IfName);
+        if (ifNames.Count == 0)
+            ifNames = Table(await client.WalkAsync(IfDescr, MaxTableValues, ct), IfDescr);
+        var bridge = isSwitch
+            ? (await client.WalkAsync(BasePortIfIndex, MaxTableValues, ct)).ToDictionary(v => Index(v.Oid), v => v.AsNumber()?.ToString(CultureInfo.InvariantCulture) ?? "")
+            : [];
+        string? ByIfIndex(string ifIndex) => ifNames.GetValueOrDefault(ifIndex) is { Length: > 0 } name ? name : null;
+        string? Bridge(int port) => bridge.TryGetValue(port.ToString(CultureInfo.InvariantCulture), out var ifIndex) ? ByIfIndex(ifIndex) : null;
+        // LLDP zählt seine Ports wie die Bridge (802.1AB); manche Geräte nehmen den ifIndex.
+        string? Lldp(int port) => Bridge(port) ?? (bridge.Count == 0 ? ByIfIndex(port.ToString(CultureInfo.InvariantCulture)) : null);
+        return new PortNames(Bridge, Lldp);
+    }
+
+    /// <summary>Gelernte Adressen aus der Q-BRIDGE-MIB (mit VLAN), sonst aus der BRIDGE-MIB; eigene und ungültige Einträge fallen weg.</summary>
+    private static async Task<List<MacTableEntry>> MacTableAsync(SnmpClient client, PortNames names, CancellationToken ct)
+    {
+        var withVlan = true;
+        var ports = await client.WalkAsync(QFdbPort, MaxTableValues, ct);
+        var statusRoot = QFdbStatus;
+        if (ports.Count == 0)
+        {
+            withVlan = false;
+            ports = await client.WalkAsync(FdbPort, MaxTableValues, ct);
+            statusRoot = FdbStatus;
+        }
+        if (ports.Count == 0)
+            return [];
+        var portRoot = withVlan ? QFdbPort : FdbPort;
+        var status = (await client.WalkAsync(statusRoot, MaxTableValues, ct)).ToDictionary(v => v.Oid[(statusRoot.Length + 1)..], v => v.AsNumber());
+        return Lldp.MacTable(ports.Select(p => (p.Oid[(portRoot.Length + 1)..], p.AsNumber(), status.GetValueOrDefault(p.Oid[(portRoot.Length + 1)..]))), withVlan, names.Bridge);
+    }
+
+    private static Dictionary<string, string> Table(List<SnmpValue> values, string root) =>
+        values.ToDictionary(v => v.Oid[(root.Length + 1)..], v => v.AsText() ?? "");
+
+    /// <summary>Chassis- oder Port-ID je nach Untertyp: MAC-Adresse (4 bzw. 3), Netzadresse (5 bzw. 4), sonst Text.</summary>
+    internal static string? Identifier(long? subtype, SnmpValue value, bool port = false)
+    {
+        var bytes = value.AsBytes();
+        var mac = port ? 3 : 4;
+        var network = port ? 4 : 5;
+        if (subtype == mac && bytes.Length == 6)
+            return WakeOnLan.Format(bytes);
+        if (subtype == network && bytes.Length == 5 && bytes[0] == 1)
+            return string.Join(".", bytes[1..]);
+        return value.AsText() is { Length: > 0 } text ? text : null;
     }
 
     private static async Task VendorAsync(SnmpClient client, SnmpFacts facts, string model, string serial, string firmware, CancellationToken ct)

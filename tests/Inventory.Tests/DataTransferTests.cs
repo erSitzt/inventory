@@ -90,6 +90,7 @@ public sealed class DataTransferTests : IDisposable
             Assert.Equal("private", targetKeys.Unprotect((await db.NetworkRanges.SingleAsync()).ProtectedCommunities!));
             var settings = await db.Settings.ToDictionaryAsync(s => s.Key, s => s.Value);
             Assert.Equal("community", targetKeys.Unprotect(settings[SettingKeys.DeviceSnmpCommunities]!));
+            Assert.Equal("[snmp-users]", targetKeys.Unprotect(settings[SettingKeys.DeviceSnmpV3Users]!));
             // Die Adresse des Laptops wäre auf dem neuen Server falsch; was nicht am Rechner hängt, bleibt.
             Assert.False(settings.ContainsKey(SettingKeys.AgentServerUrl));
             Assert.Equal("25", settings[SettingKeys.MaxParallelTargets]);
@@ -303,6 +304,7 @@ public sealed class DataTransferTests : IDisposable
         db.NetworkRanges.Add(new NetworkRange { Name = "Office", Addresses = "10.0.0.0/24", ProtectedCommunities = keys.Protect("private") });
         db.Settings.AddRange(
             new Setting { Key = SettingKeys.DeviceSnmpCommunities, Value = keys.Protect("community") },
+            new Setting { Key = SettingKeys.DeviceSnmpV3Users, Value = keys.Protect("[snmp-users]") },
             new Setting { Key = SettingKeys.AgentServerUrl, Value = "https://inventory.example" },
             new Setting { Key = SettingKeys.MaxParallelTargets, Value = "25" },
             new Setting { Key = SettingKeys.AgentEnrollmentToken, Value = "enroll-secret" },

@@ -107,8 +107,9 @@ window.inventoryMap = (() => {
         const ids = new Set(els.map(e => e.data.id));
         for (const e of map.edges)
             if (ids.has(e.source) && ids.has(e.target))
-                els.push({ group: 'edges', data: { id: `${e.source}->${e.target}`, source: e.source, target: e.target },
-                    classes: map.nodes.some(n => n.id === e.target && n.type === 'subnet') ? '' : 'backbone' });
+                // Verbindungen aus LLDP tragen die Ports beider Seiten; sie stehen beim Darüberfahren an der Linie.
+                els.push({ group: 'edges', data: { id: `${e.source}->${e.target}`, source: e.source, target: e.target, label: e.label || '' },
+                    classes: e.label ? 'link' : map.nodes.some(n => n.id === e.target && n.type === 'subnet') ? '' : 'backbone' });
         return els;
     }
 
@@ -359,7 +360,14 @@ window.inventoryMap = (() => {
                 'width': 3, 'line-color': lines, 'curve-style': 'straight', 'opacity': 0.9,
                 'transition-property': 'line-color, width, opacity', 'transition-duration': 200 } },
             { selector: '.dim', style: { 'opacity': 0.25 } },
+            // Die Geräte eines Subnetzes stehen nach Art im Raster, nicht nach Verkabelung: ein leichter Bogen führt die Linie an
+            // den Knoten dazwischen vorbei.
+            { selector: 'edge.link', style: { 'width': 2, 'line-style': 'dashed', 'line-dash-pattern': [6, 3], 'line-color': secondary, 'opacity': 0.8,
+                'curve-style': 'unbundled-bezier', 'control-point-distances': 36, 'control-point-weights': 0.5 } },
             { selector: 'edge.hot', style: { 'line-color': primary, 'width': 4, 'opacity': 1 } },
+            { selector: 'edge.link.hot', style: {
+                'label': 'data(label)', 'color': text, 'font-size': 11, 'font-family': 'Roboto, Helvetica, Arial, sans-serif',
+                'text-background-color': surface, 'text-background-opacity': 0.9, 'text-background-padding': 2, 'text-background-shape': 'roundrectangle' } },
             { selector: 'node.match', style: { 'border-color': warning, 'border-width': 5 } },
             { selector: 'node:selected', style: { 'border-color': primary, 'border-width': 5 } },
         ];

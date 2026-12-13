@@ -27,7 +27,8 @@ public static class MapNodeType
 public sealed record MapNode(string Id, string Type, string Label, string? Detail, string? Parent, string? Href, string Icon,
     string? Group = null, bool Online = true, int Count = 0, bool Assumed = false, bool Named = false, string? User = null);
 
-public sealed record MapEdge(string Source, string Target);
+/// <param name="Label">Bei Verbindungen aus LLDP: die Ports beider Seiten ("25 ↔ 25").</param>
+public sealed record MapEdge(string Source, string Target, string? Label = null);
 
 /// <param name="Networks">Die relevanten Netze, auf die die Karte beschränkt ist; leer = alle.</param>
 public sealed record NetworkMap(List<MapNode> Nodes, List<MapEdge> Edges, IReadOnlyList<string>? Networks = null)
@@ -57,7 +58,7 @@ public static class NetworkMapBuilder
 
     public static NetworkMap Build(IReadOnlyList<MapComputer> computers, IReadOnlyList<NetworkDevice> devices, IReadOnlyList<(string Name, string Addresses)> ranges,
         IReadOnlyList<NetworkTrace>? traces = null, IReadOnlyList<string>? networks = null, IReadOnlyDictionary<string, string>? gatewayNames = null,
-        IReadOnlyList<(string Ip, int Prefix)>? serverAddresses = null)
+        IReadOnlyList<(string Ip, int Prefix)>? serverAddresses = null, IReadOnlyList<DeviceNeighbor>? links = null)
     {
         gatewayNames ??= new Dictionary<string, string>();
         networks ??= [];
@@ -248,6 +249,28 @@ public static class NetworkMapBuilder
         {
             var detail = string.Join(" · ", new[] { device.IpAddress, device.Model ?? device.Manufacturer }.Where(t => !string.IsNullOrEmpty(t)));
             nodes.Add(new MapNode($"d{device.Id}", MapNodeType.Device, device.DisplayName, detail, SubnetOf(device.IpAddress), $"devices/{device.Id}", device.Kind.ToString()));
+        }
+
+        // Verbindungen aus LLDP: Switch an Switch, Router, Access Point oder Telefon, beschriftet mit den Ports beider Seiten.
+        // Melden sich beide Seiten gegenseitig, bleibt eine Kante.
+        var nodeOf = new Dictionary<int, string>();
+        var nodeIds = nodes.Select(n => n.Id).ToHashSet();
+        foreach (var device in devices)
+        {
+            if (routerOf.TryGetValue(device.IpAddress, out var router))
+                nodeOf[device.Id] = router;
+            else if (nodeIds.Contains($"d{device.Id}"))
+                nodeOf[device.Id] = $"d{device.Id}";
+        }
+        var linked = new HashSet<(string, string)>();
+        foreach (var link in (links ?? []).Where(l => l.NeighborDeviceId is not null).OrderBy(l => l.NetworkDeviceId).ThenBy(l => l.LocalPort, PortNameComparer.Instance))
+        {
+            if (!nodeOf.TryGetValue(link.NetworkDeviceId, out var a) || !nodeOf.TryGetValue(link.NeighborDeviceId!.Value, out var b) || a == b)
+                continue;
+            if (!linked.Add(string.CompareOrdinal(a, b) < 0 ? (a, b) : (b, a)))
+                continue;
+            var remotePort = link.PortDescription ?? link.PortId;
+            edges.Add(new MapEdge(a, b, remotePort is null ? link.LocalPort : $"{link.LocalPort} ↔ {remotePort}"));
         }
 
         // Rechner: je Subnetz ein Sammelknoten, die Rechner selbst als (zunächst ausgeblendete) Mitglieder.

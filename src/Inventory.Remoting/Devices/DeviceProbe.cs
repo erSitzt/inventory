@@ -19,11 +19,11 @@ public sealed partial class DeviceProbe : IDeviceProbe
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(3);
     private const int MaxHttpBytes = 64 * 1024;
 
-    public async Task<DeviceObservation> ProbeAsync(IPAddress address, IReadOnlyList<string> communities, CancellationToken ct = default)
+    public async Task<DeviceObservation> ProbeAsync(IPAddress address, SnmpCredentials credentials, CancellationToken ct = default)
     {
         var observation = new DeviceObservation { IpAddress = address.ToString() };
         var ping = PingAsync(address);
-        var snmp = communities.Count > 0 ? SnmpCollector.CollectAsync(address, communities, ct) : Task.FromResult<SnmpFacts?>(null);
+        var snmp = credentials.Any ? SnmpCollector.CollectAsync(address, credentials, ct) : Task.FromResult<SnmpFacts?>(null);
         var open = await Task.WhenAll(DevicePorts.Services.Keys.Select(async port => (port, open: await CanConnectAsync(address, port, ct))));
         observation.OpenPorts = [.. open.Where(p => p.open).Select(p => p.port)];
         observation.PingReply = await ping;

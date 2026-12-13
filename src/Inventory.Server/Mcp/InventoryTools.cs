@@ -15,7 +15,7 @@ namespace Inventory.Server.Mcp;
 /// <summary>Lesende Werkzeuge zu Rechnern, Software, Updates, Paketen und Deployments; für jede Rolle.</summary>
 [McpServerToolType]
 public sealed class InventoryTools(McpCaller caller, IDbContextFactory<InventoryDbContext> dbFactory, CustomValueService customValues, ComputerService computerService, CollectionService collections, ReportService reports, PackageService packages,
-    DeploymentService deployments, VirtualizationService virtualization)
+    DeploymentService deployments, VirtualizationService virtualization, DeviceService devices)
 {
     /// <param name="LastScanFailure">Warum der letzte Scan scheiterte; <paramref name="ScanProblem"/> = false heißt: kein Fehler, nur gerade nicht erreichbar.</param>
     /// <param name="LastScanFailureName">Der Rechner, der unter der Adresse des DNS-Eintrags stattdessen antwortet.</param>
@@ -63,6 +63,7 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
         + "for a virtual machine the host it runs on (ESXi host from vCenter, XCP-ng host or Hyper-V host; for VMs without an agent use list_virtual_hosts), "
         + "and the effective Windows Update policy: every setting from Group Policy or Intune with the GPO it comes from, overruled GPOs that set it too, "
         + "and the domain groups (nested ones included) the computer applied Group Policy with. "
+        + "network lists the adapters; switchPort is where a switch learned the adapter's MAC address (from the MAC tables of the device scan; via = phone or access point in between). "
         + "ipHistory lists the last IP addresses where the computer itself was seen (DHCP addresses change; the DNS does not count). "
         + "scanHistory lists the last scans, newest first: failure is the cause of a failed one (expected = false means a real error, "
         + "otherwise e.g. offline, stale DNS entry, VPN); answeringName is the computer that answered instead.")]
@@ -70,6 +71,7 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
     {
         var c = await computerService.GetDetailAsync((await caller.ComputerAsync(computer, ct)).Id, ct) ?? throw new McpException("The computer no longer exists.");
         var host = await virtualization.HostOfAsync(c, ct);
+        var ports = await devices.LocateAsync(c.NetworkAdapters.Select(a => a.MacAddress), ct);
         return new
         {
             computer = ComputerEndpoints.ToDto(c),
@@ -83,7 +85,12 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
             },
             updates = new { c.UpdatePendingCount, c.UpdatePendingSecurityCount, c.UpdateRebootRequired, c.UpdateLastSearchUtc, c.UpdateLastInstallUtc },
             disks = c.Disks.Select(d => new { d.Drive, d.SizeBytes, d.FreeBytes }),
-            network = c.NetworkAdapters.Select(a => new { a.Name, a.MacAddress, a.IpAddresses, a.Gateways, a.DhcpEnabled }),
+            network = c.NetworkAdapters.Select(a => new
+            {
+                a.Name, a.MacAddress, a.IpAddresses, a.Gateways, a.DhcpEnabled,
+                switchPort = WakeOnLan.NormalizeMac(a.MacAddress) is { } mac && ports.GetValueOrDefault(mac) is { } port
+                    ? new { @switch = port.SwitchName, port.Port, port.Vlan, port.Via } : null,
+            }),
             // Wo der Rechner selbst gesehen wurde (Prüfung, Agent, Scan); computer.ipSeenUtc gilt für die aktuelle Adresse.
             ipHistory = (await computerService.IpHistoryAsync(c.Id, ct)).Select(h => new { h.Address, h.FirstSeenUtc, h.LastSeenUtc, source = h.Source.ToString() }),
             scanHistory = await ScanHistoryAsync(c.Id, ct),
