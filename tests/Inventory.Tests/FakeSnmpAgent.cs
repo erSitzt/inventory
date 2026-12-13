@@ -26,6 +26,8 @@ internal sealed class FakeSnmpAgent : IDisposable
     private readonly Dictionary<string, SnmpV3User> _users;
     private readonly long _started = Stopwatch.GetTimestamp();
     private long _salt;
+    private readonly string? _dropBelow;
+    private readonly bool _unprotected;
 
     /// <param name="users">SNMPv3-Benutzer, die der Agent kennt.</param>
     /// <param name="hideTimeInDiscovery">
@@ -34,8 +36,10 @@ internal sealed class FakeSnmpAgent : IDisposable
     /// </param>
     /// <param name="bulk">false: GETBULK wird mit einem Fehler abgewiesen (wie bei Geräten, die es nicht können).</param>
     /// <param name="dropBulk">GETBULK bleibt ohne Antwort (wie wenn eine Firewall die fragmentierte Antwort verwirft).</param>
+    /// <param name="dropBelow">Anfragen nach OIDs unter diesem Präfix bleiben ohne Antwort (Gerät hängt mitten im Lesen).</param>
+    /// <param name="unprotectedResponses">SNMPv3-Antworten kommen ohne Prüfsumme und Verschlüsselung, wie eine untergeschobene Antwort.</param>
     public FakeSnmpAgent(string community, Dictionary<string, (byte Type, byte[] Data)> values, IEnumerable<SnmpV3User>? users = null,
-        bool hideTimeInDiscovery = false, bool bulk = true, bool dropBulk = false)
+        bool hideTimeInDiscovery = false, bool bulk = true, bool dropBulk = false, string? dropBelow = null, bool unprotectedResponses = false)
     {
         _community = community;
         _values = values;
@@ -44,6 +48,8 @@ internal sealed class FakeSnmpAgent : IDisposable
         HideTimeInDiscovery = hideTimeInDiscovery;
         Bulk = bulk;
         DropBulk = dropBulk;
+        _dropBelow = dropBelow is null ? null : dropBelow + ".";
+        _unprotected = unprotectedResponses;
         _ = Task.Run(async () =>
         {
             while (!_stop.IsCancellationRequested)
@@ -101,7 +107,8 @@ internal sealed class FakeSnmpAgent : IDisposable
         var (pduType, pdu) = message.Next();
         if (pduType == SnmpMessage.GetBulkRequest && DropBulk)
             return null;
-        var (id, error, bindings) = Process(pduType, pdu, version);
+        if (Process(pduType, pdu, version) is not var (id, error, bindings))
+            return null;
         return Ber.Tlv(0x30,
         [
             .. Ber.Tlv(SnmpValue.Integer, Ber.EncodeInteger(version)),
@@ -110,8 +117,8 @@ internal sealed class FakeSnmpAgent : IDisposable
         ]);
     }
 
-    /// <summary>Beantwortet eine PDU: Request-ID, Fehlerstatus und die Wertepaare der Antwort.</summary>
-    private (long Id, int Error, byte[] Bindings) Process(byte pduType, Ber.Reader pdu, long version)
+    /// <summary>Beantwortet eine PDU: Request-ID, Fehlerstatus und die Wertepaare der Antwort; null = keine Antwort.</summary>
+    private (long Id, int Error, byte[] Bindings)? Process(byte pduType, Ber.Reader pdu, long version)
     {
         lock (Requests)
             Requests[pduType] = Requests.GetValueOrDefault(pduType) + 1;
@@ -122,6 +129,8 @@ internal sealed class FakeSnmpAgent : IDisposable
         var oids = new List<string>();
         while (!list.AtEnd)
             oids.Add(Ber.ReadOid(list.Expect(0x30).Expect(SnmpValue.ObjectId).Rest()));
+        if (_dropBelow is not null && oids.Any(o => (o + ".").StartsWith(_dropBelow, StringComparison.Ordinal)))
+            return null;
 
         var bindings = new List<byte>();
         void Add((string Oid, byte Type, byte[] Data) value) =>
@@ -231,8 +240,9 @@ internal sealed class FakeSnmpAgent : IDisposable
         scopedPdu.Expect(SnmpValue.OctetString);
         var context = Encoding.UTF8.GetString(scopedPdu.Expect(SnmpValue.OctetString).Rest());
         var (pduType, pdu) = scopedPdu.Next();
-        var (id, error, bindings) = Process(pduType, pdu, 3);
-        return V3Message(messageId, user, context, ResponsePdu(SnmpMessage.Response, id, error, bindings), reportable: false);
+        if (Process(pduType, pdu, 3) is not var (id, error, bindings))
+            return null;
+        return V3Message(messageId, _unprotected ? null : user, context, ResponsePdu(SnmpMessage.Response, id, error, bindings), reportable: false);
     }
 
     /// <summary>Request-ID der unverschlüsselten Entdeckung; der Bericht trägt sie, damit der Client ihn zuordnen kann.</summary>

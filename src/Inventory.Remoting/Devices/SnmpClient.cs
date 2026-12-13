@@ -77,8 +77,14 @@ public sealed class SnmpClient
         return values.Errored ? [] : values.Values.Where(v => !v.Missing).ToDictionary(v => v.Oid);
     }
 
-    /// <summary>Alle Werte unterhalb von <paramref name="root"/>, höchstens <paramref name="limit"/> Stück.</summary>
-    public async Task<List<SnmpValue>> WalkAsync(string root, int limit, CancellationToken ct)
+    /// <summary>Alle Werte unterhalb von <paramref name="root"/>, höchstens <paramref name="limit"/> Stück; bei fehlender Antwort, was bis dahin kam.</summary>
+    public async Task<List<SnmpValue>> WalkAsync(string root, int limit, CancellationToken ct) => (await WalkCoreAsync(root, limit, ct)).Values;
+
+    /// <summary>Wie <see cref="WalkAsync"/>, aber null, wenn das Gerät unterwegs nicht mehr antwortete: leer heißt dann wirklich leer.</summary>
+    internal async Task<List<SnmpValue>?> TryWalkAsync(string root, int limit, CancellationToken ct) =>
+        await WalkCoreAsync(root, limit, ct) is { Complete: true } walk ? walk.Values : null;
+
+    private async Task<(List<SnmpValue> Values, bool Complete)> WalkCoreAsync(string root, int limit, CancellationToken ct)
     {
         var result = new List<SnmpValue>();
         var prefix = root + ".";
@@ -94,19 +100,22 @@ public sealed class SnmpClient
                 _bulkFailed = true;
                 continue;
             }
-            if (response is null || response.Errored || response.Values.Count == 0)
+            if (response is null)
+                return (result, false);
+            // Ein Fehler beim einzelnen Weiterlesen ist das Ende der MIB (v1 meldet noSuchName).
+            if (response.Errored || response.Values.Count == 0)
                 break;
             foreach (var value in response.Values)
             {
                 if (value.Missing || !value.Oid.StartsWith(prefix, StringComparison.Ordinal) || OidComparer.Instance.Compare(value.Oid, current) <= 0)
-                    return result;
+                    return (result, true);
                 result.Add(value);
                 current = value.Oid;
                 if (result.Count >= limit)
                     break;
             }
         }
-        return result;
+        return (result, true);
     }
 
     private sealed record Reply(List<SnmpValue> Values, bool Errored);

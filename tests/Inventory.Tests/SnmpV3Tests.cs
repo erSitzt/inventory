@@ -119,6 +119,16 @@ public class SnmpV3Tests
     }
 
     [Fact]
+    public async Task Unprotected_responses_to_a_protected_request_are_ignored()
+    {
+        // Eine Antwort ohne Prüfsumme könnte jeder im Netz schicken; der Client wartet weiter und gibt dann auf.
+        var user = new SnmpV3User("monitor", SnmpAuthProtocol.Sha256, "auth-pass-1", SnmpPrivProtocol.Aes128, "priv-pass-1");
+        using var agent = new FakeSnmpAgent("public", SystemGroup, [user], unprotectedResponses: true);
+        var facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, new SnmpCredentials(["public"], [user]), CancellationToken.None, agent.Port);
+        Assert.Equal((1, (string?)null), (facts?.Version, facts?.User));
+    }
+
+    [Fact]
     public async Task A_device_without_time_in_the_discovery_is_synchronized_by_its_report()
     {
         var user = new SnmpV3User("monitor", SnmpAuthProtocol.Sha1, "auth-pass-1", SnmpPrivProtocol.Des, "priv-pass-1");
@@ -168,8 +178,8 @@ public class SnmpV3Tests
         }
     }
 
-    [Fact]
-    public async Task Switches_report_lldp_neighbors_and_their_mac_table()
+    /// <summary>Ein Switch mit LLDP-Nachbarn, Portnamen und MAC-Tabelle (Q-BRIDGE).</summary>
+    private static Dictionary<string, (byte Type, byte[] Data)> SwitchTable()
     {
         static (byte, byte[]) Text(string text) => (SnmpValue.OctetString, System.Text.Encoding.UTF8.GetBytes(text));
         static (byte, byte[]) Number(long value) => (SnmpValue.Integer, Ber.EncodeInteger(value));
@@ -190,6 +200,10 @@ public class SnmpV3Tests
             [$"{rem}.6.{time}.2.3"] = Number(3), [$"{rem}.7.{time}.2.3"] = Bytes(0x80, 0x5E, 0xC0, 0, 0, 0x70),
             [$"{rem}.9.{time}.2.3"] = Text("phone-1"), [$"{rem}.12.{time}.2.3"] = Bytes(0x24, 0),
             [$"1.0.8802.1.1.2.1.4.2.1.3.{time}.1.1.1.4.192.0.2.10"] = Number(2),
+            // Port 105 ist kein Bridge-Port: manche Geräte zählen LLDP-Ports nach ifIndex.
+            [$"{rem}.4.{time}.105.4"] = Number(4), [$"{rem}.5.{time}.105.4"] = Bytes(0x94, 0x18, 0x82, 0, 0, 3),
+            [$"{rem}.9.{time}.105.4"] = Text("sw-edge"), [$"{rem}.12.{time}.105.4"] = Bytes(0x20, 0),
+            ["1.3.6.1.2.1.31.1.1.1.1.105"] = Text("Te1/1/1"),
             // Bridge-Port 1, 2, 3 → ifIndex 101, 102, 103 → Namen.
             ["1.3.6.1.2.1.31.1.1.1.1.101"] = Text("Gi1/0/1"), ["1.3.6.1.2.1.31.1.1.1.1.102"] = Text("Gi1/0/2"), ["1.3.6.1.2.1.31.1.1.1.1.103"] = Text("Gi1/0/3"),
             ["1.3.6.1.2.1.17.1.4.1.2.1"] = Number(101), ["1.3.6.1.2.1.17.1.4.1.2.2"] = Number(102), ["1.3.6.1.2.1.17.1.4.1.2.3"] = Number(103),
@@ -207,6 +221,13 @@ public class SnmpV3Tests
         Fdb(10, "94:18:82:00:00:01", 0, 4);
         Fdb(10, "01:00:5E:00:00:FB", 1, 3);
         Fdb(20, "D4:81:D7:00:00:09", 0, 3);
+        return table;
+    }
+
+    [Fact]
+    public async Task Switches_report_lldp_neighbors_and_their_mac_table()
+    {
+        var table = SwitchTable();
 
         var user = new SnmpV3User("monitor", SnmpAuthProtocol.Sha512, "auth-pass-1", SnmpPrivProtocol.Aes256, "priv-pass-1");
         using var agent = new FakeSnmpAgent("public", table, [user]);
@@ -216,7 +237,8 @@ public class SnmpV3Tests
         Assert.True(facts.LldpRead);
         Assert.True(facts.MacTableRead);
         Assert.Equal("94:18:82:00:00:01", facts.LldpChassisId);
-        Assert.Equal(2, facts.Neighbors.Count);
+        Assert.Equal(3, facts.Neighbors.Count);
+        Assert.Equal(("Te1/1/1", "sw-edge"), (facts.Neighbors[2].LocalPort, facts.Neighbors[2].SystemName));
         var core = facts.Neighbors[0];
         Assert.Equal(("Gi1/0/1", "94:18:82:00:00:02", "1/1/25", "Uplink", "sw-core", "Core switch", "192.0.2.10", LldpCapabilities.Bridge),
             (core.LocalPort, core.ChassisId, core.PortId, core.PortDescription, core.SystemName, core.SystemDescription, core.ManagementAddress, core.Capabilities));
@@ -226,5 +248,23 @@ public class SnmpV3Tests
         Assert.Equal(
             [("Gi1/0/1", "94:18:82:00:00:02", 10), ("Gi1/0/2", "80:5E:C0:00:00:70", 10), ("Gi1/0/3", "D4:81:D7:00:00:01", 10)],
             facts.MacTable.Select(e => (e.Port, e.MacAddress, e.Vlan ?? 0)).OrderBy(e => e.Item1));
+    }
+
+    [Fact]
+    public async Task A_walk_without_answer_keeps_what_was_stored()
+    {
+        // Hängt das Gerät beim Status der MAC-Tabelle, gilt sie als nicht gelesen (nicht als leer); LLDP kam vollständig.
+        using var agent = new FakeSnmpAgent("public", SwitchTable(), dropBelow: "1.3.6.1.2.1.17.7.1.2.2.1.3");
+        var facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, agent.Port);
+        Assert.NotNull(facts);
+        Assert.True(facts.LldpRead);
+        Assert.Equal(3, facts.Neighbors.Count);
+        Assert.False(facts.MacTableRead);
+        Assert.Empty(facts.MacTable);
+
+        using var silent = new FakeSnmpAgent("public", SwitchTable(), dropBelow: "1.0.8802.1.1.2.1.4.1.1");
+        facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, silent.Port);
+        Assert.False(facts?.LldpRead);
+        Assert.True(facts?.MacTableRead);
     }
 }

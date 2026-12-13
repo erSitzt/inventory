@@ -166,13 +166,14 @@ public static class SnmpCollector
         var own = await client.GetAsync([LldpLocChassisIdSubtype, LldpLocChassisId], ct) ?? [];
         if (own.GetValueOrDefault(LldpLocChassisId) is { } chassis)
             facts.LldpChassisId = Identifier(own.GetValueOrDefault(LldpLocChassisIdSubtype)?.AsNumber(), chassis);
-        var remote = await client.WalkAsync(LldpRemTable, MaxTableValues, ct);
+        // Bricht ein Walk ab (keine Antwort), bleibt das Gespeicherte stehen: Read nur, wenn die Tabelle vollständig kam.
+        var remote = await client.TryWalkAsync(LldpRemTable, MaxTableValues, ct);
         var isSwitch = facts.BridgePorts > 0;
-        if (remote.Count == 0 && !isSwitch && facts.LldpChassisId is null)
+        if (remote is not { Count: > 0 } && !isSwitch && facts.LldpChassisId is null)
             return;
 
         var names = new Lazy<Task<PortNames>>(() => PortNamesAsync(client, isSwitch, ct));
-        if (facts.LldpChassisId is not null || remote.Count > 0)
+        if (remote is not null && (facts.LldpChassisId is not null || remote.Count > 0))
         {
             facts.LldpRead = true;
             if (remote.Count > 0)
@@ -183,10 +184,9 @@ public static class SnmpCollector
                 facts.Neighbors = Lldp.Neighbors(remote, local, addresses, ports.Lldp);
             }
         }
-        if (isSwitch)
+        if (isSwitch && await MacTableAsync(client, await names.Value, ct) is { } table)
         {
-            var ports = await names.Value;
-            facts.MacTable = await MacTableAsync(client, ports, ct);
+            facts.MacTable = table;
             facts.MacTableRead = true;
         }
     }
@@ -205,26 +205,33 @@ public static class SnmpCollector
         string? ByIfIndex(string ifIndex) => ifNames.GetValueOrDefault(ifIndex) is { Length: > 0 } name ? name : null;
         string? Bridge(int port) => bridge.TryGetValue(port.ToString(CultureInfo.InvariantCulture), out var ifIndex) ? ByIfIndex(ifIndex) : null;
         // LLDP zählt seine Ports wie die Bridge (802.1AB); manche Geräte nehmen den ifIndex.
-        string? Lldp(int port) => Bridge(port) ?? (bridge.Count == 0 ? ByIfIndex(port.ToString(CultureInfo.InvariantCulture)) : null);
+        string? Lldp(int port) => Bridge(port) ?? ByIfIndex(port.ToString(CultureInfo.InvariantCulture));
         return new PortNames(Bridge, Lldp);
     }
 
-    /// <summary>Gelernte Adressen aus der Q-BRIDGE-MIB (mit VLAN), sonst aus der BRIDGE-MIB; eigene und ungültige Einträge fallen weg.</summary>
-    private static async Task<List<MacTableEntry>> MacTableAsync(SnmpClient client, PortNames names, CancellationToken ct)
+    /// <summary>
+    /// Gelernte Adressen aus der Q-BRIDGE-MIB (mit VLAN), sonst aus der BRIDGE-MIB; eigene und ungültige Einträge fallen weg.
+    /// null, wenn das Gerät beim Lesen nicht mehr antwortete.
+    /// </summary>
+    private static async Task<List<MacTableEntry>?> MacTableAsync(SnmpClient client, PortNames names, CancellationToken ct)
     {
         var withVlan = true;
-        var ports = await client.WalkAsync(QFdbPort, MaxTableValues, ct);
+        var ports = await client.TryWalkAsync(QFdbPort, MaxTableValues, ct);
         var statusRoot = QFdbStatus;
-        if (ports.Count == 0)
+        if (ports is { Count: 0 })
         {
             withVlan = false;
-            ports = await client.WalkAsync(FdbPort, MaxTableValues, ct);
+            ports = await client.TryWalkAsync(FdbPort, MaxTableValues, ct);
             statusRoot = FdbStatus;
         }
+        if (ports is null)
+            return null;
         if (ports.Count == 0)
             return [];
         var portRoot = withVlan ? QFdbPort : FdbPort;
-        var status = (await client.WalkAsync(statusRoot, MaxTableValues, ct)).ToDictionary(v => v.Oid[(statusRoot.Length + 1)..], v => v.AsNumber());
+        if (await client.TryWalkAsync(statusRoot, MaxTableValues, ct) is not { } statusValues)
+            return null;
+        var status = statusValues.ToDictionary(v => v.Oid[(statusRoot.Length + 1)..], v => v.AsNumber());
         return Lldp.MacTable(ports.Select(p => (p.Oid[(portRoot.Length + 1)..], p.AsNumber(), status.GetValueOrDefault(p.Oid[(portRoot.Length + 1)..]))), withVlan, names.Bridge);
     }
 

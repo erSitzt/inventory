@@ -162,6 +162,9 @@ internal sealed class SnmpV3Session(SnmpV3User user)
             var values = SnmpMessage.ReadPdu(pdu, out var requestId, out var errorStatus);
             if (pduType == SnmpMessage.Report)
                 return new Answer(values, 0, values.FirstOrDefault()?.Oid ?? "");
+            // Eine Antwort muss so geschützt sein wie die Anfrage; eine ungeschützte könnte jeder im Netz unterschieben.
+            if ((Authenticated && !authenticated) || (Private && (flags & 0x02) == 0))
+                return null;
             return pduType == SnmpMessage.Response && requestId == id ? new Answer(values, errorStatus, null) : null;
         }
         catch (Exception ex) when (ex is InvalidDataException or CryptographicException or FormatException)
