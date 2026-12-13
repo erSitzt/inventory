@@ -190,7 +190,6 @@ public class DevicePortMac
     public int PortMacCount { get; set; }
 }
 
-/// <summary>Verbrauchsmaterial eines Druckers (Toner, Trommel, Resttonerbehälter) aus der Drucker-MIB.</summary>
 /// <summary>Ein Ethernet-Port oder Port-Bündel eines Switches (IF-MIB). Je Scan des Switches neu geschrieben; zeigt auch die freien Ports.</summary>
 public class DevicePort
 {
@@ -209,6 +208,7 @@ public class DevicePort
     public bool Aggregate { get; set; }
 }
 
+/// <summary>Verbrauchsmaterial eines Druckers (Toner, Trommel, Resttonerbehälter) aus der Drucker-MIB.</summary>
 public class DeviceSupply
 {
     public int Id { get; set; }

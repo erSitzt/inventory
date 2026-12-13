@@ -202,7 +202,7 @@
     [Parameter] public EventCallback<string> OnShowInMap { get; set; }
 
     private const int MaxMacs = 60;
-    private static readonly Dictionary<string, string> Paths = Display.MapIconPaths();
+    private static readonly Dictionary<string, string> Paths = global::Inventory.Server.Components.Display.MapIconPaths();
 
     private sealed record SwitchInfo(int Id, string Name, CablingNode? Node, List<CablingPort> Ports, int Listed, int Used, List<(string Category, int Count)> Counts);
     private sealed record Block(string Label, List<CablingPort> Ports, Func<string, string> Number);

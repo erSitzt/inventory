@@ -218,10 +218,13 @@ public static class SnmpCollector
             || await client.TryWalkAsync(IfAlias, MaxTableValues, ct) is not { } aliases)
             return null;
         var speed = speeds.ToDictionary(v => Index(v.Oid), v => v.AsNumber());
-        // Ohne ifXTable (SNMP v1, ältere Geräte) die Geschwindigkeit aus ifSpeed in Bit/s.
-        if (speeds.Count == 0 && await client.TryWalkAsync(IfSpeed, MaxTableValues, ct) is { } bits)
-            speed = bits.ToDictionary(v => Index(v.Oid), v => v.AsNumber() / 1_000_000);
         var state = states.ToDictionary(v => Index(v.Oid), v => v.AsNumber());
+        // Ohne ifXTable (SNMP v1, ältere Geräte) oder wo sie für einen aktiven Port nichts meldet, die Geschwindigkeit aus
+        // ifSpeed in Bit/s, je Port. Nur für aktive Ports: Für inaktive meldet ifSpeed oft die höchste mögliche.
+        bool Missing(string index) => state.GetValueOrDefault(index) == 1 && speed.GetValueOrDefault(index) is not > 0;
+        if (types.Any(t => Missing(Index(t.Oid))) && await client.TryWalkAsync(IfSpeed, MaxTableValues, ct) is { } bits)
+            foreach (var bit in bits.Where(b => Missing(Index(b.Oid))))
+                speed[Index(bit.Oid)] = bit.AsNumber() / 1_000_000;
         var alias = aliases.ToDictionary(v => Index(v.Oid), v => v.AsText());
         return [.. types
             .Select(t => (Index: Index(t.Oid), Type: t.AsNumber() ?? 0))

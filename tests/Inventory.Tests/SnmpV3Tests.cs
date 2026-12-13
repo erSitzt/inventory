@@ -213,8 +213,10 @@ public class SnmpV3Tests
             ["1.3.6.1.2.1.31.1.1.1.1.200"] = Text("Po1"), ["1.3.6.1.2.1.31.1.1.1.1.300"] = Text("Vlan10"),
             ["1.3.6.1.2.1.2.2.1.8.101"] = Number(1), ["1.3.6.1.2.1.2.2.1.8.102"] = Number(1), ["1.3.6.1.2.1.2.2.1.8.103"] = Number(2),
             ["1.3.6.1.2.1.2.2.1.8.105"] = Number(1), ["1.3.6.1.2.1.2.2.1.8.200"] = Number(7), ["1.3.6.1.2.1.2.2.1.8.300"] = Number(1),
-            ["1.3.6.1.2.1.31.1.1.1.15.101"] = (SnmpValue.Gauge32, Ber.EncodeInteger(1000)), ["1.3.6.1.2.1.31.1.1.1.15.102"] = (SnmpValue.Gauge32, Ber.EncodeInteger(100)),
+            ["1.3.6.1.2.1.31.1.1.1.15.101"] = (SnmpValue.Gauge32, Ber.EncodeInteger(1000)), ["1.3.6.1.2.1.31.1.1.1.15.102"] = (SnmpValue.Gauge32, Ber.EncodeInteger(0)),
             ["1.3.6.1.2.1.31.1.1.1.15.103"] = (SnmpValue.Gauge32, Ber.EncodeInteger(0)), ["1.3.6.1.2.1.31.1.1.1.15.105"] = (SnmpValue.Gauge32, Ber.EncodeInteger(10000)),
+            // ifSpeed: Gi1/0/2 meldet keine ifHighSpeed, aber 100 Mbit/s hier; der inaktive Gi1/0/3 bleibt ohne Geschwindigkeit.
+            ["1.3.6.1.2.1.2.2.1.5.102"] = (SnmpValue.Gauge32, Ber.EncodeInteger(100_000_000)), ["1.3.6.1.2.1.2.2.1.5.103"] = (SnmpValue.Gauge32, Ber.EncodeInteger(1_000_000_000)),
             ["1.3.6.1.2.1.31.1.1.1.18.101"] = Text("Uplink core "), ["1.3.6.1.2.1.31.1.1.1.18.102"] = Text(""),
         };
         // MAC-Tabelle (Q-BRIDGE, Index fdbId.mac): gelernt, eigene (4), Multicast und Port 0 fallen weg.
