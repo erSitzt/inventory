@@ -191,6 +191,7 @@ public class CablingPortsTests
     [InlineData(26, true, "0+12/2 12+12/2 24+2/1a")]
     [InlineData(24, true, "0+12/2 12+12/2")]
     [InlineData(16, true, "0+8/2 8+8/2")]
+    [InlineData(32, true, "0+12/2 12+12/2 24+8/2")]
     [InlineData(8, true, "0+4/1 4+4/1")]
     [InlineData(4, true, "0+4/2")]
     [InlineData(30, false, "0+12/1 12+12/1 24+6/1")]

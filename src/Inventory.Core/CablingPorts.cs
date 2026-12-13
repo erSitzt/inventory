@@ -406,7 +406,8 @@ public static class CablingFront
         {
             4 => [new CablingFrontSection(0, 4, true)],
             <= 8 => Chunks(0, main, 4, false),
-            _ => Chunks(0, main, main % 12 != 0 && main % 8 == 0 ? 8 : 12, true),
+            // Achtergruppen nur beim 16-Port-Switch; größere Blöcke in Zwölfergruppen, der Rest am Ende kleiner.
+            _ => Chunks(0, main, main == 16 ? 8 : 12, true),
         };
         if (uplinks > 0)
             sections.Add(new CablingFrontSection(main, uplinks, uplinks >= 4, Apart: true));
