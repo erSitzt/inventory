@@ -198,7 +198,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
                 lldp = p.Neighbor is { } n ? new { n.Name, n.Port, kind = n.Icon, inInventory = n.Known, n.Address } : null,
                 addresses = p.Macs.Count, passingThrough = p.Transit > 0 ? p.Transit : (int?)null,
                 macs = single || p.Macs.Count <= 5
-                    ? p.Macs.Take(single ? 500 : 5).Select(m => new { m.Mac, owner = m.Name, m.Kind, ownerKind = m.Icon, host = m.Detail is { Length: > 0 } ? m.Detail : null, guessed = m.Guess ? true : (bool?)null, m.Vlan })
+                    ? (single ? p.Macs : p.Macs.Take(5)).Select(m => new { m.Mac, owner = m.Name, m.Kind, ownerKind = m.Icon, host = m.Detail is { Length: > 0 } ? m.Detail : null, guessed = m.Guess ? true : (bool?)null, m.Vlan })
                     : null,
                 note = CablingTexts.Note(p, PassthroughLocalizer.Instance),
             }), 200),
