@@ -219,12 +219,17 @@ public class CablingMapTests
     public void A_scanned_esxi_host_linked_by_lldp_is_one_host_node_with_the_switch_port()
     {
         var host = new CablingHost("v7", "esx-02.example.local", null, "virtualization", [new CablingVm("vm-a", null, true)]);
-        var map = Build([Device(2, "sw-01", DeviceKind.Switch), Device(6, "esx-02", DeviceKind.Hypervisor, "02:00:5E:00:08:06")],
-            [Lldp(2, "3", 6, LldpCapabilities.Station, portId: "vmnic0")], [Mac(2, "3", "02:00:5E:00:08:06")], hosts: [host]);
+        var map = Build([Device(2, "sw-01", DeviceKind.Switch), Device(3, "sw-02", DeviceKind.Switch), Device(6, "esx-02", DeviceKind.Hypervisor, "02:00:5E:00:08:06")],
+            [Lldp(2, "3", 6, LldpCapabilities.Station, portId: "vmnic0")],
+            [Mac(2, "3", "02:00:5E:00:08:06"), Mac(3, "7", "02:00:5E:00:08:66")],
+            [Computer(66, "vm-a", "02:00:5E:00:08:66", virtualMachine: true, host: "v7")], [host]);
 
         Assert.DoesNotContain(map.Nodes, n => n.Id == "d6");
-        var link = Assert.Single(map.Edges);
-        Assert.Equal(("d2", "h:v7", "3", CablingLinkKind.Lldp), (link.Source, link.Target, link.SourcePort, link.Kind));
+        var link = Assert.Single(map.Edges, e => e.Source == "d2");
+        Assert.Equal(("h:v7", "3", "vmnic0", CablingLinkKind.Lldp), (link.Target, link.SourcePort, link.TargetPort, link.Kind));
+        // Am zweiten Switch ist der Host nur über die MAC seiner VM bekannt: dort keine LLDP-Linie.
+        var other = Assert.Single(map.Edges, e => e.Source == "d3");
+        Assert.Equal(("h:v7", "7", null, CablingLinkKind.Mac), (other.Target, other.SourcePort, other.TargetPort, other.Kind));
         Assert.Equal(1, Assert.Single(map.Nodes, n => n.Type == CablingNodeType.Host).Count);
     }
 

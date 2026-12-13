@@ -155,7 +155,8 @@ public static class CablingMapBuilder
             if (hosts.FirstOrDefault(h => SameHost(h, device)) is { } host)
                 hostByDevice[device.Id] = host.Key;
         var hostPorts = hosts.ToDictionary(h => h.Key, _ => new HashSet<(int Switch, string Port)>());
-        var lldpHosts = new HashSet<string>();
+        // Per LLDP gemeldete Host-Anschlüsse je Switch, mit dem Port auf der Seite des Hosts (z. B. vmnic0).
+        var lldpHosts = new Dictionary<(string Host, int Switch), string?>();
 
         // LLDP zwischen Geräten im Inventar. Eine Verbindung je Paar; die Meldungen eines Switches gehen vor, die Ports der
         // Gegenseite kommen aus deren eigener Meldung (ihre Portnamen), sonst aus der Portbeschreibung, die der Nachbar sendet.
@@ -179,7 +180,7 @@ public static class CablingMapBuilder
                 // Ein ESXi-Host am Switch: Der Port gehört zum Host-Knoten mit seinen VMs.
                 foreach (var port in (upperPort ?? "?").Split(", "))
                     hostPorts[hostKey].Add((upper, port));
-                lldpHosts.Add(hostKey);
+                lldpHosts[(hostKey, upper)] = lowerPort;
                 used.Add(upper);
                 continue;
             }
@@ -327,8 +328,8 @@ public static class CablingMapBuilder
             })];
             foreach (var bySwitch in attached.GroupBy(p => p.Switch))
             {
-                edges.Add(new CablingEdge(DeviceNode(bySwitch.Key), id, lldpHosts.Contains(host.Key) ? CablingLinkKind.Lldp : CablingLinkKind.Mac,
-                    Join(bySwitch.Select(p => p.Port))));
+                var lldp = lldpHosts.TryGetValue((host.Key, bySwitch.Key), out var hostPort);
+                edges.Add(new CablingEdge(DeviceNode(bySwitch.Key), id, lldp ? CablingLinkKind.Lldp : CablingLinkKind.Mac, Join(bySwitch.Select(p => p.Port)), hostPort));
                 used.Add(bySwitch.Key);
             }
             foreach (var vm in host.Vms)
