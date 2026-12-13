@@ -1,0 +1,52 @@
+using Inventory.Core;
+using Inventory.Core.Model;
+using Microsoft.EntityFrameworkCore;
+
+namespace Inventory.Data.Services;
+
+/// <summary>Lädt Geräte, LLDP-Nachbarn, MAC-Tabellen, Rechner und Hosts und baut daraus die Verkabelungskarte (<see cref="CablingMapBuilder"/>).</summary>
+public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFactory, VirtualizationService virtualization)
+{
+    /// <param name="allowedComputers">Rechner, die der Benutzer sehen darf; null = alle. Andere fehlen in der Karte, VMs eines Hosts nur mit Namen.</param>
+    public async Task<CablingMap> BuildAsync(IReadOnlySet<int>? allowedComputers = null, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var portMacs = await db.DevicePortMacs.AsNoTracking().ToListAsync(ct);
+        var neighbors = await db.DeviceNeighbors.AsNoTracking().ToListAsync(ct);
+        if (portMacs.Count == 0 && neighbors.Count == 0)
+            return CablingMap.Empty;
+        bool Allowed(int? id) => id is not { } value || allowedComputers is null || allowedComputers.Contains(value);
+
+        var devices = (await db.NetworkDevices.AsNoTracking().ToListAsync(ct)).Where(d => Allowed(d.ComputerId))
+            .Select(d => new CablingDevice(d.Id, d.DisplayName, d.Kind, d.IpAddress, WakeOnLan.NormalizeMac(d.MacAddress), d.LldpChassisId,
+                d.PingReply || d.SnmpResponded, d.SnmpResponded, d.SnmpVersion, d.SnmpUser, d.ComputerId))
+            .ToList();
+
+        var hostViews = await virtualization.HostsAsync(ct);
+        var hosts = hostViews.Select(h => new CablingHost(Key(h), h.Name, h.Cluster,
+                h.Source == VirtualHostSource.HyperV && Allowed(h.ComputerId) ? $"computers/{h.ComputerId}" : "virtualization",
+                [.. h.VirtualMachines.Select(v => new CablingVm(v.Name, Allowed(v.GuestComputerId) ? v.GuestComputerId : null, v.Running))],
+                h.Source == VirtualHostSource.HyperV ? h.ComputerId : null))
+            .ToList();
+        // Der Host einer VM: was der Rechner selbst führt, sonst was ein Hypervisor über seine VMs meldet.
+        var hostOfGuest = new Dictionary<int, string>();
+        foreach (var host in hostViews)
+            foreach (var vm in host.VirtualMachines.Where(v => v.GuestComputerId is not null))
+                hostOfGuest.TryAdd(vm.GuestComputerId!.Value, Key(host));
+
+        var rows = await db.Computers.AsNoTracking()
+            .Select(c => new { c.Id, c.Name, c.IsOnline, c.ChassisType, c.Model, c.OsName, c.IpAddress, c.HyperVGuest, c.HostComputerId, c.HypervisorHostId,
+                Macs = c.NetworkAdapters.Select(a => a.MacAddress).ToList() })
+            .ToListAsync(ct);
+        var computers = rows.Where(c => Allowed(c.Id)).Select(c => new CablingComputer(c.Id, c.Name, c.IsOnline, Chassis.Role(c.ChassisType, c.Model, c.OsName),
+                [.. c.Macs.Select(WakeOnLan.NormalizeMac).OfType<string>().Distinct()],
+                c.HyperVGuest == true || Chassis.Kind(c.ChassisType, c.Model) == ChassisKind.VirtualMachine,
+                c.HostComputerId is { } hyperV ? "c" + hyperV : c.HypervisorHostId is { } hypervisor ? "v" + hypervisor : hostOfGuest.GetValueOrDefault(c.Id),
+                c.IpAddress))
+            .ToList();
+        var v3 = await db.Settings.AsNoTracking().AnyAsync(s => s.Key == SettingKeys.DeviceSnmpV3Users && s.Value != null && s.Value != "", ct);
+        return CablingMapBuilder.Build(devices, neighbors, portMacs, computers, hosts, v3);
+    }
+
+    private static string Key(VirtualHostView host) => (host.Source == VirtualHostSource.HyperV ? "c" : "v") + host.Id;
+}

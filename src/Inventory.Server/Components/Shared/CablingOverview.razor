@@ -1,0 +1,138 @@
+@* Leitstand (Ansicht „Überblick“): Kennzahlen, die Verkabelung dunkel und die Befunde; ein Befund hebt seine Knoten in der Karte hervor. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+<div class="cabling-overview">
+    <div class="co-kpis">
+        <div class="co-kpi">
+            <div class="co-kpi-label">@L["Switches"]</div>
+            <div class="co-kpi-value">@Map.Switches</div>
+            <div class="co-kpi-sub">@(Neighbors > 0 ? L["+ {0} not in the inventory", Neighbors] : L["all in the inventory"])</div>
+        </div>
+        <div class="co-kpi">
+            <div class="co-kpi-label">@L["Occupied ports"]</div>
+            <div class="co-kpi-value">@Map.OccupiedPorts</div>
+            <div class="co-kpi-sub">@L["{0} devices and computers at ports", Map.Endpoints]</div>
+        </div>
+        <div class="co-kpi">
+            <div class="co-kpi-label">@L["Virtual machines"]</div>
+            <div class="co-kpi-value">@Map.VirtualMachines</div>
+            <div class="co-kpi-sub">@L["{0} on {1} hosts, {2} without a known host", Map.VirtualMachines - Map.VmsWithoutHost, Map.Hosts, Map.VmsWithoutHost]</div>
+        </div>
+        <div class="co-kpi @(Important > 0 ? "warn" : null)">
+            <div class="co-kpi-label">@L["Findings"]</div>
+            <div class="co-kpi-value">@Map.Findings.Count</div>
+            <div class="co-kpi-sub">@L["{0} important", Important]</div>
+        </div>
+    </div>
+
+    <div class="co-body">
+        <div @ref="_element" class="co-map"></div>
+        <div class="co-side">
+            @if (_selected is { } node)
+            {
+                <div class="co-selected">
+                    <div class="co-selected-title">@node.Label</div>
+                    <div class="co-muted">@CablingTexts.Kind(node, L, Display)@(node.Address is { } address ? $" · {address}" : "")</div>
+                    @if (node.Href is { } href)
+                    {
+                        <a href="@href">@L["Open details"]</a>
+                    }
+                </div>
+            }
+            <div class="co-filter">
+                <button class="@(_filter is null ? "on" : null)" @onclick="@(() => FilterAsync(null))">@L["All"] (@Map.Findings.Count)</button>
+                <button class="@(_filter == CablingSeverity.Important ? "on" : null)" @onclick="@(() => FilterAsync(CablingSeverity.Important))">@L["Important"] (@Important)</button>
+                <button class="@(_filter == CablingSeverity.Hint ? "on" : null)" @onclick="@(() => FilterAsync(CablingSeverity.Hint))">@L["Hints"] (@(Map.Findings.Count - Important))</button>
+            </div>
+            @if (Shown.Count == 0)
+            {
+                <div class="co-muted co-empty">@L["No findings: everything at the switches is known."]</div>
+            }
+            @foreach (var (finding, index) in Shown)
+            {
+                var open = _open == index;
+                <div class="co-finding @(finding.Severity == CablingSeverity.Important ? "important" : null) @(open ? "open" : null) @(_selected is { } s && finding.Nodes.Contains(s.Id) ? "concerns" : null)"
+                     @onclick="@(() => ToggleAsync(index))">
+                    <div class="co-finding-head">
+                        <span class="co-badge">@(index + 1)</span>
+                        <span>@CablingTexts.Title(finding, L)</span>
+                    </div>
+                    @if (open)
+                    {
+                        <div class="co-finding-detail">@CablingTexts.Detail(finding, L)</div>
+                        @foreach (var target in finding.Nodes.Select(id => Map.Nodes.FirstOrDefault(n => n.Id == id)).Where(n => n?.Href is not null))
+                        {
+                            <a class="co-link" href="@target!.Href" @onclick:stopPropagation="true">@L["Open {0}", target.Label]</a>
+                        }
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CablingMap Map { get; set; } = default!;
+
+    private ElementReference _element;
+    private IJSObjectReference? _view;
+    private DotNetObjectReference<CablingView.CablingCallbacks>? _callbacks;
+    private CablingNode? _selected;
+    private CablingSeverity? _filter;
+    private int? _open;
+
+    private int Important => Map.Findings.Count(f => f.Severity == CablingSeverity.Important);
+    private int Neighbors => Map.Nodes.Count(n => n.Type == CablingNodeType.Neighbor && CablingMapBuilder.IsInfrastructure(n.Icon));
+
+    /// <summary>Die Befunde mit ihrer Nummer über alle (die Nummer bleibt beim Filtern gleich).</summary>
+    private List<(CablingFinding Finding, int Index)> Shown => [.. Map.Findings.Select((f, i) => (f, i))
+        .Where(x => _filter is null || (_filter == CablingSeverity.Important ? x.f.Severity == CablingSeverity.Important : x.f.Severity != CablingSeverity.Important))];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        _callbacks = DotNetObjectReference.Create(new CablingView.CablingCallbacks(id => InvokeAsync(() => { _selected = id is null ? null : Map.Nodes.FirstOrDefault(n => n.Id == id); StateHasChanged(); })));
+        _view = await JS.InvokeAsync<IJSObjectReference>("inventoryCabling.create", _element, new { nodes = Map.Nodes, edges = Map.Edges },
+            CablingView.Options(L, Display, dark: true), _callbacks, "lib/cytoscape/cytoscape.min.js");
+    }
+
+    private async Task ToggleAsync(int index)
+    {
+        _open = _open == index ? null : index;
+        var nodes = _open is { } open ? Map.Findings[open].Nodes : null;
+        if (_view is not null)
+            await _view.InvokeVoidAsync("highlight", nodes);
+    }
+
+    private async Task FilterAsync(CablingSeverity? filter)
+    {
+        _filter = filter;
+        if (_open is { } open && !Shown.Any(x => x.Index == open))
+        {
+            _open = null;
+            if (_view is not null)
+                await _view.InvokeVoidAsync("highlight", (object?)null);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_view is not null)
+            {
+                await _view.InvokeVoidAsync("dispose");
+                await _view.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // Die Verbindung zum Browser ist schon weg.
+        }
+        _callbacks?.Dispose();
+    }
+}

@@ -270,6 +270,20 @@ those; the home networks of notebooks are only counted under "Home and other net
 check stay inside these networks. A gateway that serves several subnets is simply called "Gateway"; operators can name it with a click. The diagram uses [Cytoscape.js](https://js.cytoscape.org/) (MIT licence), which
 ships with the server.
 
+The map has three views. **Cabling** (the default as soon as the device scan knows LLDP neighbors or MAC tables) draws
+how switches, routers and firewalls are connected – solid lines from LLDP with the ports of both ends – and what is at
+their ports according to the MAC tables: devices (three or more of one kind at a switch as one node, e.g. all phones),
+the computers of each switch as one group, and hypervisor hosts with the number of their VMs. A virtual machine counts towards its host (Hyper-V, vCenter or XCP-ng); one whose host nobody
+reports is shown as "host unknown", and if its address is at a port where only one host is connected, a dotted line
+marks that host as the likely one. A click on a node lists its connections with their ports, the computers or VMs
+with switch port and VLAN, and its findings; a VLAN filter and switches for the devices at ports and the port labels
+thin the picture out. **Subnets** is the map described above. **Overview** puts key figures (switches, occupied ports,
+VMs with and without a known host, findings) next to a dark version of the cabling and a list of findings: LLDP
+neighbors that are not in the inventory, VMs without a known host, ports with five or more addresses but no LLDP
+neighbor (probably an unmanaged switch), devices that still answer SNMP v1/v2c although SNMPv3 users are configured,
+and switches without a MAC table. A click on a finding highlights its nodes. The MCP tool `get_network_topology`
+returns the same cabling as text, optionally narrowed to one node and its connections.
+
 ### IP addresses
 
 ![IP addresses](docs/screenshots/en/ip-addresses.png)

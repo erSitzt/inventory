@@ -10784,4 +10784,193 @@
   <data name="Switches report their LLDP neighbors and MAC tables: the device page lists ports and neighbors, the computer page names the switch port of each network adapter, and the map draws the links." xml:space="preserve">
     <value>Switches melden ihre LLDP-Nachbarn und MAC-Tabellen: Die Geräteseite listet Ports und Nachbarn, die Rechnerseite nennt den Switch-Port jedes Netzwerkadapters, und die Karte zeichnet die Verbindungen.</value>
   </data>
+  <data name="{0} is not in the inventory" xml:space="preserve">
+    <value>{0} ist nicht im Inventar</value>
+  </data>
+  <data name="{0}: virtual machine without a known host" xml:space="preserve">
+    <value>{0}: virtuelle Maschine ohne bekannten Host</value>
+  </data>
+  <data name="{0} virtual machines without a known host" xml:space="preserve">
+    <value>{0} virtuelle Maschinen ohne bekannten Host</value>
+  </data>
+  <data name="{0} port {1}: {2} addresses, no LLDP neighbor" xml:space="preserve">
+    <value>{0} Port {1}: {2} Adressen, kein LLDP-Nachbar</value>
+  </data>
+  <data name="A device answers only SNMP v1/v2c" xml:space="preserve">
+    <value>Ein Gerät antwortet nur auf SNMP v1/v2c</value>
+  </data>
+  <data name="{0} devices answer only SNMP v1/v2c" xml:space="preserve">
+    <value>{0} Geräte antworten nur auf SNMP v1/v2c</value>
+  </data>
+  <data name="A switch without a MAC table" xml:space="preserve">
+    <value>Ein Switch ohne MAC-Tabelle</value>
+  </data>
+  <data name="{0} switches without a MAC table" xml:space="preserve">
+    <value>{0} Switches ohne MAC-Tabelle</value>
+  </data>
+  <data name="{0} reports it via LLDP at port {1}; management address {2}. Add the address to a device scan range to see its ports." xml:space="preserve">
+    <value>{0} meldet ihn per LLDP an Port {1}; Verwaltungsadresse {2}. Die Adresse in einen Bereich des Gerätescans aufnehmen, um seine Ports zu sehen.</value>
+  </data>
+  <data name="{0} reports it via LLDP at port {1}. Add its address to a device scan range to see its ports." xml:space="preserve">
+    <value>{0} meldet ihn per LLDP an Port {1}. Seine Adresse in einen Bereich des Gerätescans aufnehmen, um seine Ports zu sehen.</value>
+  </data>
+  <data name="{0}: their addresses are at {1} port {2}, where only host {3} is connected, so they probably run there. Connect the hypervisor under Virtualization to know for sure." xml:space="preserve">
+    <value>{0}: Ihre Adressen stehen an {1} Port {2}, an dem nur Host {3} hängt; vermutlich laufen sie dort. Den Hypervisor unter Virtualisierung anbinden, um es sicher zu wissen.</value>
+  </data>
+  <data name="{0}: their addresses are at {1} port {2}. Connect the hypervisor under Virtualization to know the host." xml:space="preserve">
+    <value>{0}: Ihre Adressen stehen an {1} Port {2}. Den Hypervisor unter Virtualisierung anbinden, um den Host zu kennen.</value>
+  </data>
+  <data name="{0}: not found at any switch port. Connect the hypervisor under Virtualization to know the host." xml:space="preserve">
+    <value>{0}: an keinem Switch-Port gefunden. Den Hypervisor unter Virtualisierung anbinden, um den Host zu kennen.</value>
+  </data>
+  <data name="Probably an unmanaged switch or a hub behind this port: the devices there share it." xml:space="preserve">
+    <value>Vermutlich hängt hinter diesem Port ein Switch ohne Verwaltung oder ein Hub: Die Geräte dort teilen sich den Port.</value>
+  </data>
+  <data name="{0}. SNMPv3 users are configured, but these devices still answer the community, which travels in clear text." xml:space="preserve">
+    <value>{0}. SNMPv3-Benutzer sind eingerichtet, diese Geräte antworten aber noch auf die Community, die im Klartext übertragen wird.</value>
+  </data>
+  <data name="{0}. They answer SNMP but return no forwarding table (BRIDGE-MIB), so the devices at their ports are missing." xml:space="preserve">
+    <value>{0}. Sie antworten auf SNMP, liefern aber keine Weiterleitungstabelle (BRIDGE-MIB); die Geräte an ihren Ports fehlen deshalb.</value>
+  </data>
+  <data name="Hint" xml:space="preserve">
+    <value>Hinweis</value>
+  </data>
+  <data name="Info" xml:space="preserve">
+    <value>Info</value>
+  </data>
+  <data name="Hypervisor host" xml:space="preserve">
+    <value>Hypervisor-Host</value>
+  </data>
+  <data name="Computers at this switch" xml:space="preserve">
+    <value>Rechner an diesem Switch</value>
+  </data>
+  <data name="Virtual machines, host unknown" xml:space="preserve">
+    <value>Virtuelle Maschinen, Host unbekannt</value>
+  </data>
+  <data name="LLDP neighbor, not in the inventory" xml:space="preserve">
+    <value>LLDP-Nachbar, nicht im Inventar</value>
+  </data>
+  <data name="Connections" xml:space="preserve">
+    <value>Verbindungen</value>
+  </data>
+  <data name="Findings" xml:space="preserve">
+    <value>Befunde</value>
+  </data>
+  <data name="{0} VMs, host unknown" xml:space="preserve">
+    <value>{0} VMs, Host unbekannt</value>
+  </data>
+  <data name="ports {0} ↔ {1}" xml:space="preserve">
+    <value>Ports {0} ↔ {1}</value>
+  </data>
+  <data name="guessed" xml:space="preserve">
+    <value>vermutet</value>
+  </data>
+  <data name="MAC table" xml:space="preserve">
+    <value>MAC-Tabelle</value>
+  </data>
+  <data name="Devices at ports" xml:space="preserve">
+    <value>Geräte an Ports</value>
+  </data>
+  <data name="Port numbers" xml:space="preserve">
+    <value>Portnummern</value>
+  </data>
+  <data name="Click a switch, host or group to see its ports and connections." xml:space="preserve">
+    <value>Einen Switch, Host oder eine Gruppe anklicken, um Ports und Verbindungen zu sehen.</value>
+  </data>
+  <data name="{0} switches, {1} devices and computers at ports." xml:space="preserve">
+    <value>{0} Switches, {1} Geräte und Rechner an Ports.</value>
+  </data>
+  <data name="{0} hosts with {1} virtual machines." xml:space="preserve">
+    <value>{0} Hosts mit {1} virtuellen Maschinen.</value>
+  </data>
+  <data name="{0} findings: see the overview." xml:space="preserve">
+    <value>{0} Befunde: siehe Übersicht.</value>
+  </data>
+  <data name="Legend" xml:space="preserve">
+    <value>Legende</value>
+  </data>
+  <data name="LLDP: both sides report the link" xml:space="preserve">
+    <value>LLDP: beide Seiten melden die Verbindung</value>
+  </data>
+  <data name="MAC table: address learned at the port" xml:space="preserve">
+    <value>MAC-Tabelle: Adresse am Port gelernt</value>
+  </data>
+  <data name="guessed: VMs at the port of only one host" xml:space="preserve">
+    <value>vermutet: VMs am Port nur eines Hosts</value>
+  </data>
+  <data name="Hypervisor host with its VMs" xml:space="preserve">
+    <value>Hypervisor-Host mit seinen VMs</value>
+  </data>
+  <data name="{0} VMs" xml:space="preserve">
+    <value>{0} VMs</value>
+  </data>
+  <data name="host unknown" xml:space="preserve">
+    <value>Host unbekannt</value>
+  </data>
+  <data name="not in the inventory" xml:space="preserve">
+    <value>nicht im Inventar</value>
+  </data>
+  <data name="{0} ports" xml:space="preserve">
+    <value>{0} Ports</value>
+  </data>
+  <data name="Switches" xml:space="preserve">
+    <value>Switches</value>
+  </data>
+  <data name="+ {0} not in the inventory" xml:space="preserve">
+    <value>+ {0} nicht im Inventar</value>
+  </data>
+  <data name="all in the inventory" xml:space="preserve">
+    <value>alle im Inventar</value>
+  </data>
+  <data name="Occupied ports" xml:space="preserve">
+    <value>Belegte Ports</value>
+  </data>
+  <data name="{0} devices and computers at ports" xml:space="preserve">
+    <value>{0} Geräte und Rechner an Ports</value>
+  </data>
+  <data name="{0} on {1} hosts, {2} without a known host" xml:space="preserve">
+    <value>{0} auf {1} Hosts, {2} ohne bekannten Host</value>
+  </data>
+  <data name="{0} important" xml:space="preserve">
+    <value>{0} wichtig</value>
+  </data>
+  <data name="Open details" xml:space="preserve">
+    <value>Details öffnen</value>
+  </data>
+  <data name="Hints" xml:space="preserve">
+    <value>Hinweise</value>
+  </data>
+  <data name="No findings: everything at the switches is known." xml:space="preserve">
+    <value>Keine Befunde: An den Switches ist alles bekannt.</value>
+  </data>
+  <data name="Open {0}" xml:space="preserve">
+    <value>{0} öffnen</value>
+  </data>
+  <data name="Cabling" xml:space="preserve">
+    <value>Verkabelung</value>
+  </data>
+  <data name="How the switches are connected and what is at their ports, from LLDP and the MAC tables of the device scan. Click a node to see its ports and connections." xml:space="preserve">
+    <value>Wie die Switches verbunden sind und was an ihren Ports hängt, aus LLDP und den MAC-Tabellen des Gerätescans. Ein Klick auf einen Knoten zeigt seine Ports und Verbindungen.</value>
+  </data>
+  <data name="Key figures and findings of the cabling: neighbors outside the inventory, virtual machines without a known host, ports with many addresses. Click a finding to see it in the map." xml:space="preserve">
+    <value>Kennzahlen und Befunde der Verkabelung: Nachbarn außerhalb des Inventars, virtuelle Maschinen ohne bekannten Host, Ports mit vielen Adressen. Ein Klick auf einen Befund zeigt ihn in der Karte.</value>
+  </data>
+  <data name="No cabling known yet. The device scan reads it from switches over SNMP (LLDP neighbors and MAC tables); set up the access under Devices → SNMP access." xml:space="preserve">
+    <value>Noch keine Verkabelung bekannt. Der Gerätescan liest sie per SNMP von den Switches (LLDP-Nachbarn und MAC-Tabellen); den Zugang unter Geräte → SNMP-Zugang einrichten.</value>
+  </data>
+  <data name="1 computer" xml:space="preserve">
+    <value>1 Rechner</value>
+  </data>
+  <data name="1 VM" xml:space="preserve">
+    <value>1 VM</value>
+  </data>
+  <data name="1 VM, host unknown" xml:space="preserve">
+    <value>1 VM, Host unbekannt</value>
+  </data>
+  <data name="at port {0}" xml:space="preserve">
+    <value>an Port {0}</value>
+  </data>
+  <data name="{0} at this switch" xml:space="preserve">
+    <value>{0} an diesem Switch</value>
+  </data>
 </root>

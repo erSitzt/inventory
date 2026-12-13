@@ -1,0 +1,148 @@
+@* Ein Knoten der Verkabelungskarte: was er ist, womit er über welche Ports verbunden ist, wer zu ihm gehört und welche Befunde ihn betreffen. *@
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+<div class="cabling-details">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <MudIcon Icon="@Icon" Color="@(Node.Type is CablingNodeType.Host or CablingNodeType.Vms ? Color.Secondary : Node.Type == CablingNodeType.Neighbor ? Color.Warning : Color.Primary)" />
+        <div style="min-width: 0">
+            @if (Node.Href is { } href)
+            {
+                <MudLink Href="@href" Typo="Typo.subtitle1" Style="font-weight: 600">@Title</MudLink>
+            }
+            else
+            {
+                <MudText Typo="Typo.subtitle1" Style="font-weight: 600">@Title</MudText>
+            }
+            <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">@CablingTexts.Kind(Node, L, Display)@(Node.Address is { } address ? $" · {address}" : "")</MudText>
+        </div>
+    </MudStack>
+
+    @if (!Node.Online)
+    {
+        <MudChip T="string" Size="Size.Small" Color="Color.Default" Class="ml-0 mt-2">@L["offline"]</MudChip>
+    }
+    @if (Node.SnmpVersion is { } version)
+    {
+        <MudText Typo="Typo.body2" Class="mt-2">SNMP @(version == 3 ? "v3" : version == 1 ? "v1" : "v2c")@(version == 3 && Node.SnmpUser is { } user ? $" ({user})" : "")</MudText>
+    }
+    @if (Node.Vlans is { Count: > 0 } vlans)
+    {
+        <MudText Typo="Typo.body2" Class="mt-1">VLAN @string.Join(", ", vlans)</MudText>
+    }
+
+    @if (Links.Count > 0)
+    {
+        <MudText Typo="Typo.overline" Class="d-block mt-3">@L["Connections"]</MudText>
+        @foreach (var link in Links)
+        {
+            <div class="cabling-row">
+                <MudLink OnClick="@(() => OnSelect.InvokeAsync(link.Other.Id))">@NodeTitle(link.Other)</MudLink>
+                <span class="mud-text-secondary"> · @string.Join(" · ", new[] { PortText(link.Here, link.There), KindText(link.Kind) }.Where(t => t.Length > 0))</span>
+            </div>
+        }
+    }
+
+    @if (Members.Count > 0)
+    {
+        <MudText Typo="Typo.overline" Class="d-block mt-3">@(Node.Type == CablingNodeType.Host ? L["Virtual machines"] : Node.Type == CablingNodeType.Devices ? L["Devices"] : L["Computers"]) (@Members.Count)</MudText>
+        <div class="cabling-members">
+            @foreach (var member in Members)
+            {
+                <div class="cabling-row" style="@(member.Online ? null : "opacity: .6")">
+                    @if (member.Href is { } href)
+                    {
+                        <MudLink Href="@href">@member.Name</MudLink>
+                    }
+                    else
+                    {
+                        <span>@member.Name</span>
+                    }
+                    @if (Where(member) is { Length: > 0 } where)
+                    {
+                        <span class="mud-text-secondary"> · @where</span>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    @if (Findings.Count > 0)
+    {
+        <MudText Typo="Typo.overline" Class="d-block mt-3">@L["Findings"]</MudText>
+        @foreach (var finding in Findings)
+        {
+            <MudAlert Severity="@(finding.Severity == CablingSeverity.Important ? Severity.Warning : Severity.Info)" Dense="true" Class="mb-1">
+                <b>@CablingTexts.Title(finding, L)</b><br />@CablingTexts.Detail(finding, L)
+            </MudAlert>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CablingMap Map { get; set; } = default!;
+    [Parameter, EditorRequired] public CablingNode Node { get; set; } = default!;
+    /// <summary>Ein anderer Knoten wurde in den Verbindungen gewählt.</summary>
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+
+    private List<(CablingNode Other, string? Here, string? There, string Kind)> Links = [];
+    private List<CablingMember> Members = [];
+    private List<CablingFinding> Findings = [];
+
+    protected override void OnParametersSet()
+    {
+        var byId = Map.Nodes.ToDictionary(n => n.Id);
+        Links = [.. Map.Edges.Where(e => e.Source == Node.Id || e.Target == Node.Id)
+            .Select(e => e.Source == Node.Id ? (byId.GetValueOrDefault(e.Target), e.SourcePort, e.TargetPort, e.Kind) : (byId.GetValueOrDefault(e.Source), e.TargetPort, e.SourcePort, e.Kind))
+            .Where(l => l.Item1 is not null).Select(l => (l.Item1!, l.Item2, l.Item3, l.Item4))
+            .OrderBy(l => !CablingMapBuilder.IsInfrastructure(l.Item1.Icon)).ThenBy(l => l.Item2 ?? "", PortNameComparer.Instance)];
+        Members = Map.Members.GetValueOrDefault(Node.Id) ?? [];
+        Findings = [.. Map.Findings.Where(f => f.Nodes.Contains(Node.Id))];
+    }
+
+    private string Title => NodeTitle(Node);
+
+    private string NodeTitle(CablingNode node) => node.Type switch
+    {
+        CablingNodeType.Computers => node.Count == 1 ? L["1 computer"] : L["{0} computers", node.Count],
+        CablingNodeType.Devices => L["{0} devices", node.Count],
+        CablingNodeType.Vms => node.Count == 1 ? L["1 VM, host unknown"] : L["{0} VMs, host unknown", node.Count],
+        _ => node.Label,
+    };
+
+    private string Icon => Node.Type switch
+    {
+        CablingNodeType.Host => Display.DeviceIcon(DeviceKind.Hypervisor),
+        CablingNodeType.Computers => Icons.Material.Filled.DesktopWindows,
+        CablingNodeType.Vms => Icons.Material.Filled.Cloud,
+        _ => Enum.TryParse<DeviceKind>(Node.Icon, out var kind) ? Display.DeviceIcon(kind) : Icons.Material.Outlined.DevicesOther,
+    };
+
+    /// <summary>Ports einer Verbindung aus Sicht dieses Knotens: sein Port, der Port der Gegenseite oder beide.</summary>
+    private string PortText(string? here, string? there) => (here, there) switch
+    {
+        (null, null) => "",
+        (_, null) => L["port {0}", here],
+        (null, _) => L["at port {0}", there],
+        _ => L["ports {0} ↔ {1}", here, there],
+    };
+
+    private string KindText(string kind) => kind switch
+    {
+        CablingLinkKind.Lldp => "LLDP",
+        CablingLinkKind.Guess => L["guessed"],
+        _ => L["MAC table"],
+    };
+
+    private string Where(CablingMember member)
+    {
+        var parts = new List<string>();
+        if (member.Switch is { } sw)
+            parts.Add($"{sw} {L["port {0}", member.Port ?? "?"]}");
+        if (member.Vlan is { } vlan)
+            parts.Add($"VLAN {vlan}");
+        if (member.Via is { } via)
+            parts.Add(L["via {0}", via]);
+        return string.Join(" · ", parts);
+    }
+}

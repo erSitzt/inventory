@@ -1,0 +1,266 @@
+using Inventory.Core;
+using Inventory.Core.Model;
+using Inventory.Data.Services;
+using Inventory.Remoting;
+
+namespace Inventory.Tests;
+
+/// <summary>Verkabelungskarte: Switches mit LLDP, Endgeräte und Rechner an Ports, Hosts mit ihren VMs und die Befunde.</summary>
+public class CablingMapTests
+{
+    private static CablingDevice Device(int id, string name, DeviceKind kind, string? mac = null, int? snmp = 2, string? ip = null, int? computer = null) =>
+        new(id, name, kind, ip ?? $"192.0.2.{id}", mac, null, true, snmp is not null, snmp, null, computer);
+
+    private static DeviceNeighbor Lldp(int device, string port, int? neighbor = null, LldpCapabilities capabilities = LldpCapabilities.Bridge, string? name = null,
+        string? chassis = null, string? portId = null, string? description = null, string? address = null) =>
+        new() { NetworkDeviceId = device, LocalPort = port, NeighborDeviceId = neighbor, Capabilities = capabilities, SystemName = name, ChassisId = chassis,
+            PortId = portId, PortDescription = description, ManagementAddress = address };
+
+    private static DevicePortMac Mac(int device, string port, string mac, int count = 1, int? vlan = null, bool uplink = false) =>
+        new() { NetworkDeviceId = device, Port = port, MacAddress = mac, PortMacCount = count, Vlan = vlan, Uplink = uplink };
+
+    private static CablingComputer Computer(int id, string name, string? mac = null, bool virtualMachine = false, string? host = null) =>
+        new(id, name, true, virtualMachine ? ChassisKind.VirtualMachine : ChassisKind.Desktop, mac is null ? [] : [mac], virtualMachine, host);
+
+    private static CablingMap Build(IReadOnlyList<CablingDevice> devices, IReadOnlyList<DeviceNeighbor>? neighbors = null, IReadOnlyList<DevicePortMac>? macs = null,
+        IReadOnlyList<CablingComputer>? computers = null, IReadOnlyList<CablingHost>? hosts = null, bool v3 = false) =>
+        CablingMapBuilder.Build(devices, neighbors ?? [], macs ?? [], computers ?? [], hosts ?? [], v3);
+
+    [Fact]
+    public void Switches_are_linked_once_with_the_ports_of_both_ends()
+    {
+        var map = Build([Device(1, "fw-01", DeviceKind.Firewall), Device(2, "sw-01", DeviceKind.Switch), Device(3, "sw-02", DeviceKind.Switch)],
+            [Lldp(2, "25", 3, portId: "Gi1/0/25"), Lldp(3, "25", 2), Lldp(2, "28", 1, LldpCapabilities.Router, description: "internal1")]);
+
+        var link = Assert.Single(map.Edges, e => new[] { e.Source, e.Target }.Order().SequenceEqual(["d2", "d3"]));
+        Assert.Equal((CablingLinkKind.Lldp, "25", "25"), (link.Kind, link.SourcePort, link.TargetPort));
+        var firewall = Assert.Single(map.Edges, e => e.Target == "d1");
+        Assert.Equal(("d2", "28", "internal1"), (firewall.Source, firewall.SourcePort, firewall.TargetPort));
+        Assert.Equal(2, map.Switches);
+        // Meldet nur das Telefon die Verbindung, führt die Linie trotzdem vom Switch zum Telefon.
+        var phone = Build([Device(2, "sw-01", DeviceKind.Switch), Device(9, "phone-09", DeviceKind.Phone)], [Lldp(9, "WAN", 2, portId: "7")]).Edges.Single();
+        Assert.Equal(("d2", "d9", "7", "WAN"), (phone.Source, phone.Target, phone.SourcePort, phone.TargetPort));
+        // Ohne MAC-Tabellen bleibt nur der Hinweis darauf.
+        Assert.Equal([CablingFindingCode.NoMacTable], map.Findings.Select(f => f.Code));
+    }
+
+    [Fact]
+    public void A_switch_outside_the_inventory_is_drawn_and_reported_but_a_phone_is_not()
+    {
+        var map = Build([Device(2, "sw-01", DeviceKind.Switch)],
+            [Lldp(2, "48", name: "sw-store", chassis: "02-00-5E-00-00-48", address: "192.0.2.99"),
+             Lldp(2, "7", capabilities: LldpCapabilities.Telephone | LldpCapabilities.Bridge, name: "phone-07", chassis: "02:00:5E:00:00:07")]);
+
+        var ghost = Assert.Single(map.Nodes, n => n.Type == CablingNodeType.Neighbor);
+        Assert.Equal(("sw-store", nameof(DeviceKind.Switch), "192.0.2.99"), (ghost.Label, ghost.Icon, ghost.Address));
+        Assert.Equal("48", Assert.Single(map.Edges, e => e.Target == ghost.Id).SourcePort);
+        var finding = Assert.Single(map.Findings, f => f.Code == CablingFindingCode.UnknownNeighbor);
+        Assert.Equal(CablingSeverity.Important, finding.Severity);
+        Assert.Equal(["sw-store", "sw-01", "48", "192.0.2.99"], finding.Args);
+        Assert.Contains(ghost.Id, finding.Nodes);
+    }
+
+    [Fact]
+    public void Computers_are_grouped_per_switch_with_port_vlan_and_the_phone_in_between()
+    {
+        var map = Build([Device(2, "sw-01", DeviceKind.Switch)],
+            [Lldp(2, "7", capabilities: LldpCapabilities.Telephone | LldpCapabilities.Bridge, name: "phone-07", chassis: "02:00:5E:00:00:07")],
+            [Mac(2, "7", "02:00:5E:00:01:01", 2, 10), Mac(2, "7", "02:00:5E:00:00:07", 2, 10), Mac(2, "3", "02:00:5E:00:01:02", 1, 20)],
+            [Computer(11, "pc-0147", "02:00:5E:00:01:01"), Computer(12, "pc-0210", "02:00:5E:00:01:02"), Computer(13, "nb-elsewhere", "02:00:5E:00:01:99")]);
+
+        var group = Assert.Single(map.Nodes, n => n.Type == CablingNodeType.Computers);
+        Assert.Equal(("pc:2", 2), (group.Id, group.Count));
+        Assert.Equal([10, 20], group.Vlans);
+        Assert.Equal("3, 7", Assert.Single(map.Edges, e => e.Target == group.Id).SourcePort);
+        var members = map.Members[group.Id];
+        Assert.Equal(["pc-0210", "pc-0147"], members.Select(m => m.Name));
+        Assert.Equal(("sw-01", "7", 10, "phone-07", "computers/11"), (members[1].Switch, members[1].Port, members[1].Vlan, members[1].Via, members[1].Href));
+        Assert.Null(members[0].Via);
+        Assert.Equal(2, map.Endpoints);
+    }
+
+    [Fact]
+    public void A_virtual_machine_counts_towards_its_host_which_hangs_at_the_port_of_its_vms()
+    {
+        var host = new CablingHost("v5", "esx-01", "Cluster A", "virtualization", [new CablingVm("app01", 11, true), new CablingVm("db01", null, false)]);
+        var map = Build([Device(2, "sw-01", DeviceKind.Switch)], macs: [Mac(2, "1", "02:00:5E:00:02:01", 5, 30)],
+            computers: [Computer(11, "app01", "02:00:5E:00:02:01", virtualMachine: true, host: "v5")], hosts: [host]);
+
+        var node = Assert.Single(map.Nodes, n => n.Type == CablingNodeType.Host);
+        Assert.Equal(("h:v5", "esx-01", 2), (node.Id, node.Label, node.Count));
+        Assert.Equal([30], node.Vlans);
+        Assert.Equal(("d2", "1", CablingLinkKind.Mac), Assert.Single(map.Edges, e => e.Target == node.Id) is var e ? (e.Source, e.SourcePort, e.Kind) : default);
+        Assert.Equal(["app01", "db01"], map.Members[node.Id].Select(m => m.Name));
+        Assert.Equal(("computers/11", "1"), (map.Members[node.Id][0].Href, map.Members[node.Id][0].Port));
+        Assert.Null(map.Members[node.Id][1].Href);
+        Assert.DoesNotContain(map.Nodes, n => n.Type is CablingNodeType.Computers or CablingNodeType.Vms);
+        Assert.Equal((2, 0), (map.VirtualMachines, map.VmsWithoutHost));
+        Assert.Empty(map.Findings);
+    }
+
+    [Fact]
+    public void Virtual_machines_without_a_host_are_guessed_at_the_port_of_the_only_host_there()
+    {
+        var host = new CablingHost("c20", "hv-01", null, "computers/20", [], ComputerId: 20);
+        var map = Build([Device(2, "sw-01", DeviceKind.Switch)],
+            macs: [Mac(2, "4", "02:00:5E:00:03:20", 2), Mac(2, "4", "02:00:5E:00:03:21", 2), Mac(2, "9", "02:00:5E:00:03:22")],
+            computers: [Computer(20, "hv-01", "02:00:5E:00:03:20"), Computer(21, "vm-guessed", "02:00:5E:00:03:21", true), Computer(22, "vm-port9", "02:00:5E:00:03:22", true),
+                Computer(23, "vm-nowhere", "02:00:5E:00:03:23", true)],
+            hosts: [host]);
+
+        Assert.Equal(CablingLinkKind.Guess, Assert.Single(map.Edges, e => e.Target == "vm:h:c20").Kind);
+        Assert.Equal("h:c20", Assert.Single(map.Edges, e => e.Target == "vm:h:c20").Source);
+        Assert.Equal(("d2", "9", CablingLinkKind.Mac), Assert.Single(map.Edges, e => e.Target == "vm:d2") is var e ? (e.Source, e.SourcePort, e.Kind) : default);
+        Assert.Equal(["vm-guessed"], map.Members["vm:h:c20"].Select(m => m.Name));
+
+        var findings = map.Findings.Where(f => f.Code == CablingFindingCode.VmsWithoutHost).ToList();
+        Assert.Equal(3, findings.Count);
+        Assert.Equal(["1", "vm-guessed", "hv-01", "sw-01", "4"], findings.Single(f => f.Nodes.Contains("vm:h:c20")).Args);
+        Assert.Equal(["1", "vm-port9", "", "sw-01", "9"], findings.Single(f => f.Nodes.Contains("vm:d2")).Args);
+        var nowhere = findings.Single(f => f.Severity == CablingSeverity.Hint);
+        Assert.Equal(["1", "vm-nowhere", "", "", ""], nowhere.Args);
+        Assert.Empty(nowhere.Nodes);
+        // Ports mit Host oder VMs gelten nicht als Switch ohne Verwaltung.
+        Assert.DoesNotContain(map.Findings, f => f.Code == CablingFindingCode.UnmanagedSwitch);
+        Assert.Equal((2, 2), (map.VirtualMachines, map.VmsWithoutHost));
+    }
+
+    [Fact]
+    public void Many_addresses_at_a_port_without_lldp_point_to_an_unmanaged_switch()
+    {
+        var macs = Enumerable.Range(1, 6).Select(i => Mac(2, "12", $"02:00:5E:00:04:{i:X2}", 6))
+            .Concat(Enumerable.Range(1, 8).Select(i => Mac(2, "25", $"02:00:5E:00:05:{i:X2}", 8))).ToList();
+        var map = Build([Device(2, "sw-01", DeviceKind.Switch)], [Lldp(2, "25", name: "sw-store", chassis: "02:00:5E:00:00:25")], macs);
+
+        var finding = Assert.Single(map.Findings, f => f.Code == CablingFindingCode.UnmanagedSwitch);
+        Assert.Equal(["sw-01", "12", "6"], finding.Args);
+        Assert.Equal(CablingSeverity.Hint, finding.Severity);
+    }
+
+    [Fact]
+    public void Old_snmp_is_reported_only_when_v3_users_exist_and_switches_without_a_mac_table_always()
+    {
+        IReadOnlyList<CablingDevice> devices = [Device(2, "sw-01", DeviceKind.Switch), Device(3, "sw-02", DeviceKind.Switch, snmp: 3), Device(4, "sw-03", DeviceKind.Switch)];
+        IReadOnlyList<DeviceNeighbor> lldp = [Lldp(2, "25", 3), Lldp(2, "26", 4)];
+        IReadOnlyList<DevicePortMac> macs = [Mac(2, "1", "02:00:5E:00:06:01"), Mac(3, "1", "02:00:5E:00:06:02")];
+
+        var map = Build(devices, lldp, macs, v3: true);
+        Assert.Equal(["2", "sw-01, sw-03"], Assert.Single(map.Findings, f => f.Code == CablingFindingCode.LegacySnmp).Args);
+        var blind = Assert.Single(map.Findings, f => f.Code == CablingFindingCode.NoMacTable);
+        Assert.Equal(["1", "sw-03"], blind.Args);
+        Assert.Equal(CablingSeverity.Info, blind.Severity);
+        Assert.Equal(3, Assert.Single(map.Nodes, n => n.Id == "d3").SnmpVersion);
+
+        Assert.DoesNotContain(Build(devices, lldp, macs).Findings, f => f.Code == CablingFindingCode.LegacySnmp);
+    }
+
+    [Fact]
+    public void Devices_without_lldp_hang_at_the_port_where_their_mac_was_learned()
+    {
+        var map = Build([Device(2, "sw-01", DeviceKind.Switch, "02:00:5E:00:07:02"), Device(3, "sw-02", DeviceKind.Switch, "02:00:5E:00:07:03"),
+                Device(4, "prn-02", DeviceKind.Printer, "02:00:5E:00:07:04"), Device(5, "pc-device", DeviceKind.Windows, "02:00:5E:00:07:05", computer: 50)],
+            macs: [Mac(2, "24", "02:00:5E:00:07:03", 10, uplink: true), Mac(2, "24", "02:00:5E:00:07:04", 10, uplink: true), Mac(3, "5", "02:00:5E:00:07:04", 1, 40),
+                Mac(3, "6", "02:00:5E:00:07:05")]);
+
+        Assert.Equal(("d2", "24", CablingLinkKind.Mac), Assert.Single(map.Edges, e => e.Target == "d3") is var s ? (s.Source, s.SourcePort, s.Kind) : default);
+        Assert.Equal(("d3", "5"), Assert.Single(map.Edges, e => e.Target == "d4") is var p ? (p.Source, p.SourcePort) : default);
+        Assert.Equal([40], Assert.Single(map.Nodes, n => n.Id == "d4").Vlans);
+        // Ein Gerät, das ein inventarisierter Rechner ist, steht als Rechner in der Karte, nicht als Gerät.
+        Assert.DoesNotContain(map.Nodes, n => n.Id == "d5");
+    }
+
+    [Fact]
+    public void Three_or_more_devices_of_one_kind_at_a_switch_become_one_node()
+    {
+        var map = Build([Device(2, "sw-01", DeviceKind.Switch), Device(3, "sw-02", DeviceKind.Switch), Device(10, "phone-10", DeviceKind.Phone, snmp: 2),
+                Device(11, "phone-11", DeviceKind.Phone, "02:00:5E:00:0A:11"), Device(12, "phone-12", DeviceKind.Phone, "02:00:5E:00:0A:12"),
+                Device(13, "cam-13", DeviceKind.Camera, "02:00:5E:00:0A:13"), Device(14, "cam-14", DeviceKind.Camera, "02:00:5E:00:0A:14")],
+            [Lldp(2, "25", 3), Lldp(2, "10", 10, LldpCapabilities.Telephone | LldpCapabilities.Bridge, portId: "WAN")],
+            [Mac(2, "11", "02:00:5E:00:0A:11", 1, 50), Mac(2, "9", "02:00:5E:00:0A:12", 1, 50), Mac(2, "13", "02:00:5E:00:0A:13"), Mac(2, "14", "02:00:5E:00:0A:14")],
+            v3: true);
+
+        var phones = Assert.Single(map.Nodes, n => n.Type == CablingNodeType.Devices);
+        Assert.Equal(("g:d2:Phone", 3, "3"), (phones.Id, phones.Count, phones.Label));
+        Assert.Equal([50], phones.Vlans);
+        Assert.Contains("phone-11", phones.Search);
+        var link = Assert.Single(map.Edges, e => e.Target == phones.Id);
+        Assert.Equal(("d2", "9, 10, 11", CablingLinkKind.Mac), (link.Source, link.SourcePort, link.Kind));
+        Assert.Equal(["phone-12", "phone-10", "phone-11"], map.Members[phones.Id].Select(m => m.Name));
+        Assert.Equal(("sw-01", "10", "devices/10"), (map.Members[phones.Id][1].Switch, map.Members[phones.Id][1].Port, map.Members[phones.Id][1].Href));
+        Assert.DoesNotContain(map.Nodes, n => n.Id is "d10" or "d11" or "d12");
+        Assert.DoesNotContain(map.Edges, e => e.Target is "d10" or "d11" or "d12" || e.Source is "d10");
+        // Zwei Kameras bleiben einzeln; ein Befund zu einem Telefon zeigt auf die Gruppe.
+        Assert.Contains(map.Nodes, n => n.Id == "d13");
+        Assert.Contains("g:d2:Phone", Assert.Single(map.Findings, f => f.Code == CablingFindingCode.LegacySnmp).Nodes);
+        Assert.Equal(5, map.Endpoints);
+    }
+
+    [Fact]
+    public void A_scanned_esxi_host_is_merged_into_its_host_node()
+    {
+        var host = new CablingHost("v7", "192.0.2.6", "Cluster A", "virtualization", [new CablingVm("vm-a", null, true)]);
+        var map = Build([Device(2, "sw-01", DeviceKind.Switch), Device(6, "esx-02.example.local", DeviceKind.Hypervisor, "02:00:5E:00:08:06")],
+            macs: [Mac(2, "2", "02:00:5E:00:08:06")], hosts: [host]);
+
+        Assert.DoesNotContain(map.Nodes, n => n.Id == "d6");
+        Assert.Equal(("d2", "2"), Assert.Single(map.Edges, e => e.Target == "h:v7") is var e ? (e.Source, e.SourcePort) : default);
+    }
+
+    [Fact]
+    public void Hosts_without_a_port_are_left_out()
+    {
+        var map = Build([Device(2, "sw-01", DeviceKind.Switch)], macs: [Mac(2, "1", "02:00:5E:00:09:01")],
+            hosts: [new CablingHost("v1", "esx-far", null, "virtualization", [new CablingVm("vm-far", null, true)])]);
+        Assert.DoesNotContain(map.Nodes, n => n.Type == CablingNodeType.Host);
+    }
+
+    [Fact]
+    public async Task The_service_builds_the_cabling_of_the_simulated_network()
+    {
+        using var db = new TestDb();
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        var range = await service.SaveRangeAsync(null, "Office", "10.0.0.1-100", true, null, null);
+        await service.ScanAsync(range.Id);
+        var devices = (await service.ListAsync()).ToDictionary(d => d.IpAddress);
+        var computer = (await new ComputerService(db, new SimulatedHostProbe()).ImportAsync("pc-01"))[0];
+        await using (var context = db.CreateDbContext())
+        {
+            context.NetworkAdapters.Add(new ComputerNetworkAdapter { ComputerId = computer.Id, Name = "LAN", MacAddress = "D4-81-D7-00-BB-02" });
+            await context.SaveChangesAsync();
+        }
+
+        var map = await new CablingMapService(db, new VirtualizationService(db)).BuildAsync();
+        string Node(string ip) => CablingMapBuilder.DeviceNode(devices[ip].Id);
+        var switches = Assert.Single(map.Edges, e => new[] { e.Source, e.Target }.Order().SequenceEqual(new[] { Node("10.0.0.2"), Node("10.0.0.3") }.Order()));
+        Assert.Equal((CablingLinkKind.Lldp, "25", "25"), (switches.Kind, switches.SourcePort, switches.TargetPort));
+        Assert.Contains(map.Edges, e => e.Source == Node("10.0.0.2") && e.Target == Node("10.0.0.1") && e.SourcePort == "28");
+        // Die drei Drucker an sw-02 stehen als ein Knoten in der Karte.
+        var printers = Assert.Single(map.Nodes, n => n.Type == CablingNodeType.Devices);
+        Assert.Equal((nameof(DeviceKind.Printer), 3), (printers.Icon, printers.Count));
+        Assert.Equal((Node("10.0.0.3"), "5, 6, 9"), Assert.Single(map.Edges, e => e.Target == printers.Id) is var p ? (p.Source, p.SourcePort) : default);
+        Assert.Equal($"devices/{devices["10.0.0.10"].Id}", map.Members[printers.Id][0].Href);
+        var group = Assert.Single(map.Nodes, n => n.Type == CablingNodeType.Computers);
+        Assert.Equal($"pc:{devices["10.0.0.3"].Id}", group.Id);
+        Assert.Equal(("pc-01", "3"), (Assert.Single(map.Members[group.Id]).Name, map.Members[group.Id][0].Port));
+
+        // Rechner, die der Benutzer nicht sehen darf, fehlen.
+        var limited = await new CablingMapService(db, new VirtualizationService(db)).BuildAsync(new HashSet<int>());
+        Assert.DoesNotContain(limited.Nodes, n => n.Type == CablingNodeType.Computers);
+
+        // Das MCP-Werkzeug liefert dieselbe Verkabelung als Text, auf Wunsch für einen Knoten und seine Verbindungen.
+        var tools = new Inventory.Server.Mcp.NetworkTools(null!, null!, null!, null!, null!, new CablingMapService(db, new VirtualizationService(db)));
+        var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        System.Text.Json.Nodes.JsonNode Call(object result) => System.Text.Json.Nodes.JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(result, json))!;
+        var all = Call(await tools.GetNetworkTopology());
+        Assert.Equal(map.Switches, all["summary"]!["switches"]!.GetValue<int>());
+        Assert.Equal(map.Edges.Count, all["links"]!["total"]!.GetValue<int>());
+        Assert.Null(all["members"]);
+
+        var one = Call(await tools.GetNetworkTopology("sw-02", members: true));
+        var links = one["links"]!["items"]!.AsArray();
+        Assert.All(links, l => Assert.True(l!["fromId"]!.GetValue<string>() == Node("10.0.0.3") || l["toId"]!.GetValue<string>() == Node("10.0.0.3")));
+        Assert.Contains(links, l => l!["to"]!.GetValue<string>() == "1 computers at sw-02" && l["fromPort"]!.GetValue<string>() == "3");
+        Assert.Equal("pc-01", one["members"]![group.Id]!["items"]![0]!["name"]!.GetValue<string>());
+        await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() => tools.GetNetworkTopology("no-such-switch"));
+    }
+}

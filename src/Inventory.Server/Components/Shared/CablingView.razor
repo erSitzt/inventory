@@ -1,0 +1,171 @@
+@* Verkabelungskarte (Ansicht „Verkabelung“): Switches und ihre Verbindungen, an den Ports Endgeräte, Rechner und Hosts; rechts der gewählte Knoten. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject Display Display
+@inject IStringLocalizer<SharedResource> L
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-2" Wrap="Wrap.Wrap">
+    <MudTextField T="string" Value="_search" ValueChanged="SearchAsync" Placeholder="@L["Find name or address …"]" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                  Immediate="true" DebounceInterval="250" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 300px" />
+    @if (_vlans.Count > 0)
+    {
+        <MudSelect T="int?" Value="_vlan" ValueChanged="VlanAsync" Label="VLAN" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Style="max-width: 160px">
+            @foreach (var vlan in _vlans)
+            {
+                <MudSelectItem T="int?" Value="@vlan">@vlan</MudSelectItem>
+            }
+        </MudSelect>
+    }
+    <MudSwitch T="bool" Value="_ends" ValueChanged="EndsAsync" Color="Color.Primary" Label="@L["Devices at ports"]" />
+    <MudSwitch T="bool" Value="_ports" ValueChanged="PortsAsync" Color="Color.Primary" Label="@L["Port numbers"]" />
+    <MudSpacer />
+    <MudTooltip Text="@L["Fit to window"]"><MudIconButton Icon="@Icons.Material.Filled.FitScreen" aria-label="@L["Fit to window"]" OnClick="@(() => CallAsync("fit"))" /></MudTooltip>
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Image" OnClick="@(() => CallAsync("png"))">@L["Save as PNG"]</MudButton>
+</MudStack>
+
+<div class="cabling-layout">
+    <div @ref="_element" class="netmap cabling-map"></div>
+    <MudPaper Outlined="true" Class="cabling-inspector pa-3">
+        @if (_selected is { } node)
+        {
+            <CablingDetails Map="Map" Node="node" OnSelect="SelectAsync" />
+        }
+        else
+        {
+            <MudText Typo="Typo.subtitle2">@L["Click a switch, host or group to see its ports and connections."]</MudText>
+            <MudText Typo="Typo.body2" Class="mt-2">
+                @L["{0} switches, {1} devices and computers at ports.", Map.Switches, Map.Endpoints]
+                @if (Map.Hosts > 0)
+                {
+                    @(" ")@L["{0} hosts with {1} virtual machines.", Map.Hosts, Map.VirtualMachines - Map.VmsWithoutHost]
+                }
+            </MudText>
+            @if (Map.Findings.Count > 0)
+            {
+                <MudText Typo="Typo.body2" Class="mt-1">@L["{0} findings: see the overview.", Map.Findings.Count]</MudText>
+            }
+            <MudText Typo="Typo.overline" Class="d-block mt-4">@L["Legend"]</MudText>
+            <div class="cabling-legend">
+                <span><i class="line lldp"></i>@L["LLDP: both sides report the link"]</span>
+                <span><i class="line mac"></i>@L["MAC table: address learned at the port"]</span>
+                <span><i class="line guess"></i>@L["guessed: VMs at the port of only one host"]</span>
+                <span><i class="box host"></i>@L["Hypervisor host with its VMs"]</span>
+                <span><i class="box vms"></i>@L["Virtual machines, host unknown"]</span>
+                <span><i class="box ghost"></i>@L["LLDP neighbor, not in the inventory"]</span>
+            </div>
+        }
+    </MudPaper>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CablingMap Map { get; set; } = default!;
+
+    private ElementReference _element;
+    private IJSObjectReference? _view;
+    private DotNetObjectReference<CablingCallbacks>? _callbacks;
+    private CablingNode? _selected;
+    private List<int> _vlans = [];
+    private int? _vlan;
+    private string? _search;
+    private bool _ends = true;
+    private bool _ports = true;
+
+    protected override void OnParametersSet() =>
+        _vlans = [.. Map.Nodes.SelectMany(n => n.Vlans ?? []).Distinct().Order()];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        _callbacks = DotNetObjectReference.Create(new CablingCallbacks(id => InvokeAsync(() => ShowAsync(id))));
+        _view = await JS.InvokeAsync<IJSObjectReference>("inventoryCabling.create", _element, new { nodes = Map.Nodes, edges = Map.Edges },
+            Options(L, Display, dark: false), _callbacks, "lib/cytoscape/cytoscape.min.js");
+    }
+
+    /// <summary>Texte und Symbole für die Karte im Browser.</summary>
+    public static object Options(IStringLocalizer L, Display display, bool dark) => new
+    {
+        dark,
+        paths = Display.MapIconPaths(),
+        labels = new
+        {
+            kinds = Enum.GetValues<DeviceKind>().ToDictionary(k => k.ToString(), display.DeviceKind),
+            computer = L["1 computer"].Value,
+            computers = L["{0} computers"].Value,
+            devices = L["{0} devices"].Value,
+            vm = L["1 VM"].Value,
+            vms = L["{0} VMs"].Value,
+            hostUnknown = L["host unknown"].Value,
+            notInInventory = L["not in the inventory"].Value,
+            guess = L["guessed"].Value,
+            ports = L["{0} ports"].Value,
+        },
+    };
+
+    private Task ShowAsync(string? id)
+    {
+        _selected = id is null ? null : Map.Nodes.FirstOrDefault(n => n.Id == id);
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private async Task SelectAsync(string id)
+    {
+        await ShowAsync(id);
+        await CallAsync("select", id);
+    }
+
+    private async Task SearchAsync(string? text)
+    {
+        _search = text;
+        await CallAsync("search", text ?? "");
+    }
+
+    private async Task VlanAsync(int? vlan)
+    {
+        _vlan = vlan;
+        await CallAsync("setVlan", vlan);
+    }
+
+    private async Task EndsAsync(bool value)
+    {
+        _ends = value;
+        await CallAsync("setEnds", value);
+    }
+
+    private async Task PortsAsync(bool value)
+    {
+        _ports = value;
+        await CallAsync("setPorts", value);
+    }
+
+    private async Task CallAsync(string method, params object?[] args)
+    {
+        if (_view is not null)
+            await _view.InvokeVoidAsync(method, args);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_view is not null)
+            {
+                await _view.InvokeVoidAsync("dispose");
+                await _view.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // Die Verbindung zum Browser ist schon weg.
+        }
+        _callbacks?.Dispose();
+    }
+
+    /// <summary>Rückruf aus der Karte: ein Knoten wurde gewählt (null = Klick ins Leere).</summary>
+    public sealed class CablingCallbacks(Func<string?, Task> select)
+    {
+        [JSInvokable]
+        public Task Select(string? id) => select(id);
+    }
+}

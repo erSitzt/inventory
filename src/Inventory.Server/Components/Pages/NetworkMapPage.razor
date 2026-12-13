@@ -1,6 +1,7 @@
 @page "/network"
 @implements IAsyncDisposable
 @inject NetworkMapService MapService
+@inject CablingMapService CablingService
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 @inject Display Display
@@ -15,7 +16,14 @@
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Wrap="Wrap.Wrap">
     <MudText Typo="Typo.h5">@L["Network map"]</MudText>
+    <MudToggleGroup T="string" Value="_view" ValueChanged="ViewAsync" Color="Color.Primary" Size="Size.Small" Class="ml-4">
+        <MudToggleItem Value="@CablingView_" Text="@L["Cabling"]" />
+        <MudToggleItem Value="@SubnetsView" Text="@L["Subnets"]" />
+        <MudToggleItem Value="@OverviewView" Text="@L["Overview"]" />
+    </MudToggleGroup>
     <MudSpacer />
+    @if (_view == SubnetsView)
+    {
     <MudTooltip Text="@L["Fit to window"]"><MudIconButton Icon="@Icons.Material.Filled.FitScreen" aria-label="@L["Fit to window"]" OnClick="@(() => CallAsync("fit"))" /></MudTooltip>
     <MudTooltip Text="@L["Reset the arrangement (forget moved nodes)"]"><MudIconButton Icon="@Icons.Material.Filled.RestartAlt" aria-label="@L["Reset the arrangement (forget moved nodes)"]" OnClick="@(() => CallAsync("resetLayout"))" /></MudTooltip>
     <MudTooltip Text="@L["Expand all subnets"]"><MudIconButton Icon="@Icons.Material.Filled.UnfoldMore" aria-label="@L["Expand all subnets"]" OnClick="@(() => CallAsync("expandAll"))" /></MudTooltip>
@@ -31,7 +39,35 @@
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FilterAlt" OnClick="NetworksAsync">@L["Relevant networks"]</MudButton>
     </Permitted>
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Image" OnClick="@(() => CallAsync("png"))">@L["Save as PNG"]</MudButton>
+    }
 </MudStack>
+
+@if (_view == CablingView_)
+{
+    <MudText Typo="Typo.body2" Class="mb-3">@L["How the switches are connected and what is at their ports, from LLDP and the MAC tables of the device scan. Click a node to see its ports and connections."]</MudText>
+    @if (_cabling is { Nodes.Count: > 0 } cabling)
+    {
+        <CablingView Map="cabling" />
+    }
+    else if (_cabling is not null)
+    {
+        <MudAlert Severity="Severity.Info">@NoCabling</MudAlert>
+    }
+}
+else if (_view == OverviewView)
+{
+    <MudText Typo="Typo.body2" Class="mb-3">@L["Key figures and findings of the cabling: neighbors outside the inventory, virtual machines without a known host, ports with many addresses. Click a finding to see it in the map."]</MudText>
+    @if (_cabling is { Nodes.Count: > 0 } cabling)
+    {
+        <CablingOverview Map="cabling" />
+    }
+    else if (_cabling is not null)
+    {
+        <MudAlert Severity="Severity.Info">@NoCabling</MudAlert>
+    }
+}
+else
+{
 <MudText Typo="Typo.body2" Class="mb-3">@L["The subnets and the routers that connect them. Click a subnet to show its devices and computers, click its frame to fold it again; drag subnets and routers to arrange them."]</MudText>
 @if (_map?.Networks is { Count: > 0 } networks)
 {
@@ -73,6 +109,7 @@ else if (_map is not null)
             _map.Nodes.Where(n => n.Type == MapNodeType.Computer).Select(n => n.Href).Distinct().Count()]
     </MudText>
 }
+}
 
 @code {
     [SupplyParameterFromQuery] public string? Focus { get; set; }
@@ -81,6 +118,15 @@ else if (_map is not null)
     /// <summary>Gewähltes Subnetz und Suche stehen in der Adresse (Zurück, Aktualisieren, Links).</summary>
     [SupplyParameterFromQuery(Name = "subnet")] public string? Subnet { get; set; }
     [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+    /// <summary>Ansicht: cabling, subnets oder overview; ohne Angabe die Verkabelung, wenn der Gerätescan sie kennt.</summary>
+    [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+
+    private const string CablingView_ = "cabling", SubnetsView = "subnets", OverviewView = "overview";
+    private string _view = SubnetsView;
+    private CablingMap? _cabling;
+    private string DefaultView => _cabling is { Nodes.Count: > 0 } ? CablingView_ : SubnetsView;
+    private string ViewOf(string? value) => value is CablingView_ or SubnetsView or OverviewView ? value : DefaultView;
+    private string NoCabling => L["No cabling known yet. The device scan reads it from switches over SNMP (LLDP neighbors and MAC tables); set up the access under Devices → SNMP access."];
 
     private QueryState? _url;
     private QueryState Url => _url ??= new(Navigation);
@@ -144,12 +190,39 @@ else if (_map is not null)
         StateHasChanged();
     }
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        _view = ViewOf(View);
+    }
+
+    private async Task ViewAsync(string view)
+    {
+        Url.Replace(("view", view));
+        await SwitchAsync(view);
+    }
+
+    /// <summary>Wechselt die Ansicht; die Karte der Subnetze wird beim Verlassen abgebaut und beim Zurückkehren neu gezeichnet.</summary>
+    private async Task SwitchAsync(string view)
+    {
+        if (view == _view)
+            return;
+        if (_view == SubnetsView && _rendered)
+        {
+            await JS.InvokeVoidAsync("inventoryMap.dispose");
+            _rendered = false;
+            _individually = false;
+            _shownKinds = [.. _kinds.Select(k => k.ToString())];
+        }
+        _view = view;
+        StateHasChanged();
+    }
 
     protected override async Task OnParametersSetAsync()
     {
         if (Url.IsEcho())
             return;
+        await SwitchAsync(ViewOf(View));
         if (Subnet != _subnet)
         {
             _subnet = Subnet;
@@ -176,14 +249,16 @@ else if (_map is not null)
 
     private async Task LoadAsync()
     {
-        _map = await MapService.BuildAsync(await Access.AllowedComputersForDisplayAsync());
+        var allowed = await Access.AllowedComputersForDisplayAsync();
+        _map = await MapService.BuildAsync(allowed);
+        _cabling = await CablingService.BuildAsync(allowed);
         _kinds = [.. _map.Nodes.Where(n => n.Type == MapNodeType.Device).Select(n => Enum.Parse<DeviceKind>(n.Icon)).Distinct().OrderBy(k => Display.DeviceKind(k))];
         _shownKinds = [.. _kinds.Select(k => k.ToString())];
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_rendered || _map is not { Nodes.Count: > 0 })
+        if (_rendered || _view != SubnetsView || _map is not { Nodes.Count: > 0 })
             return;
         _rendered = true;
         _callbacks = DotNetObjectReference.Create(new MapCallbacks(Navigation, id => InvokeAsync(() => RenameAsync(id))));
@@ -224,12 +299,7 @@ else if (_map is not null)
     /// <summary>Symbole (MudBlazor-Pfade) je Geräteart und Rechnerrolle: als weiße SVG-Daten für die Knoten und roh für die Symbolleiste der Subnetze.</summary>
     private object NodeIcons()
     {
-        var paths = Enum.GetValues<DeviceKind>().ToDictionary(k => k.ToString(), k => Display.DeviceIcon(k));
-        paths[nameof(ChassisKind.Desktop)] = MudBlazor.Icons.Material.Filled.DesktopWindows;
-        paths[nameof(ChassisKind.Laptop)] = MudBlazor.Icons.Material.Filled.LaptopWindows;
-        paths[nameof(ChassisKind.Server)] = MudBlazor.Icons.Material.Filled.Dns;
-        paths[nameof(ChassisKind.VirtualMachine)] = MudBlazor.Icons.Material.Filled.Cloud;
-        paths[nameof(ChassisKind.Tablet)] = MudBlazor.Icons.Material.Filled.TabletMac;
+        var paths = Display.MapIconPaths();
         var icons = paths.ToDictionary(p => p.Key, p => "data:image/svg+xml;utf8," + Uri.EscapeDataString($"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#ffffff\">{p.Value}</svg>"));
         return new { icons, paths };
     }

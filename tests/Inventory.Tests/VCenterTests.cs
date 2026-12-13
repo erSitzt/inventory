@@ -549,7 +549,7 @@ public class VCenterTests
         Assert.Equal(new GuestHostView("hv-01", "Hyper-V", null, null, ids["hv-01"], "guest report"), await virtualization.HostOfAsync((await computers.GetAsync(ids["vm-guest"]))!));
 
         // list_virtual_hosts: auch VMs ohne Agent, gefiltert nach VM, Host oder Cluster.
-        var tools = new Inventory.Server.Mcp.NetworkTools(null!, null!, null!, virtualization, sync);
+        var tools = new Inventory.Server.Mcp.NetworkTools(null!, null!, null!, virtualization, sync, null!);
         var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
         System.Text.Json.Nodes.JsonNode Call(object result) => System.Text.Json.Nodes.JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(result, json))!;
 

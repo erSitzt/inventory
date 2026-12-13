@@ -135,6 +135,7 @@ builder.Services.AddSingleton<TrendService>();
 builder.Services.AddSingleton<LicenseService>();
 builder.Services.AddSingleton<DeviceService>();
 builder.Services.AddSingleton<NetworkMapService>();
+builder.Services.AddSingleton<CablingMapService>();
 builder.Services.AddSingleton<IpAddressService>();
 builder.Services.AddSingleton<AuditService>();
 builder.Services.AddSingleton<PermissionService>();

@@ -3,6 +3,7 @@ using Inventory.Core;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
 using Inventory.Server.Api;
+using Inventory.Server.Components;
 using Inventory.Server.Services;
 using Microsoft.AspNetCore.Authorization;
 using ModelContextProtocol;
@@ -13,7 +14,7 @@ namespace Inventory.Server.Mcp;
 /// <summary>Lesende Werkzeuge zu Netzwerkgeräten, IP-Adressen, Virtualisierung und der Microsoft-Lizenzierung; für jede Rolle.</summary>
 [McpServerToolType]
 public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddresses, LicensingService licensing, VirtualizationService virtualization,
-    HypervisorSyncService hypervisors)
+    HypervisorSyncService hypervisors, CablingMapService cabling)
 {
     [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "list_devices", Title = "Network devices", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -59,6 +60,73 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         var subnets = await ipAddresses.ListSubnetsAsync(ct);
         var match = subnets.FirstOrDefault(s => s.Cidr == subnet.Trim()) ?? McpCaller.Pick(subnets, subnet, s => s.Id, s => s.Name, "subnet");
         return await ipAddresses.GetViewAsync(match.Id, ct) ?? throw new McpException("The subnet no longer exists.");
+    }
+
+    [McpPermission(Permissions.InventoryRead)]
+    [McpServerTool(Name = "get_network_topology", Title = "Network cabling", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("How switches, routers and firewalls are connected (LLDP) and what is at their ports (MAC tables of the device scan): devices, "
+        + "computers grouped per switch, hypervisor hosts with their VMs, and findings such as LLDP neighbors outside the inventory, VMs without a known host, "
+        + "ports with many addresses but no LLDP neighbor (likely an unmanaged switch). The same data as the Cabling view of the network map, as text. "
+        + "Node types: device, neighbor (reported by LLDP, not in the inventory), host, computers (group per switch), devices (three or more devices of one kind "
+        + "at a switch), vms (VMs without a known host). "
+        + "Link kinds: lldp, mac (learned at a switch port), guess (VMs at the port of only one host).")]
+    public async Task<object> GetNetworkTopology(
+        [Description("Only this node and its direct connections: name, IP address or node id (e.g. d12).")] string? node = null,
+        [Description("Also list the computers and VMs in the groups and under the hosts, with switch, port and VLAN.")] bool members = false,
+        CancellationToken ct = default)
+    {
+        var map = await cabling.BuildAsync(null, ct);
+        var byId = map.Nodes.ToDictionary(n => n.Id);
+        string Name(CablingNode n) => n.Type switch
+        {
+            CablingNodeType.Computers => $"{n.Count} computers at {map.Edges.Where(e => e.Target == n.Id).Select(e => byId[e.Source].Label).FirstOrDefault()}",
+            CablingNodeType.Devices => $"{n.Count} {n.Icon} devices at {map.Edges.Where(e => e.Target == n.Id).Select(e => byId[e.Source].Label).FirstOrDefault()}",
+            CablingNodeType.Vms => $"{n.Count} VMs without a known host",
+            _ => n.Label,
+        };
+        IEnumerable<CablingNode> nodes = map.Nodes;
+        IEnumerable<CablingEdge> edges = map.Edges;
+        IEnumerable<CablingFinding> findings = map.Findings;
+        if (!string.IsNullOrWhiteSpace(node))
+        {
+            var key = node.Trim();
+            var target = byId.GetValueOrDefault(key)
+                ?? McpCaller.Pick(map.Nodes.Where(n => n.Type is CablingNodeType.Device or CablingNodeType.Neighbor or CablingNodeType.Host).ToList(), key,
+                    n => n.DeviceId ?? -1, n => string.Equals(n.Address, key, StringComparison.OrdinalIgnoreCase) ? key : n.Label, "node");
+            edges = map.Edges.Where(e => e.Source == target.Id || e.Target == target.Id).ToList();
+            var near = edges.SelectMany(e => new[] { e.Source, e.Target }).Append(target.Id).ToHashSet();
+            nodes = map.Nodes.Where(n => near.Contains(n.Id));
+            findings = map.Findings.Where(f => f.Nodes.Contains(target.Id));
+        }
+        var shown = nodes.ToList();
+        return new
+        {
+            summary = new
+            {
+                switches = map.Switches, occupiedPorts = map.OccupiedPorts, devicesAndComputersAtPorts = map.Endpoints, hosts = map.Hosts,
+                virtualMachines = map.VirtualMachines, virtualMachinesWithoutKnownHost = map.VmsWithoutHost,
+            },
+            nodes = McpCaller.Page(shown.Select(n => new
+            {
+                n.Id, n.Type, name = Name(n), kind = n.Icon, n.Address, online = n.Online, count = n.Count > 0 ? n.Count : (int?)null, vlans = n.Vlans,
+                snmp = n.SnmpVersion is { } v ? (v == 3 ? "v3" : v == 1 ? "v1" : "v2c") : null,
+            })),
+            links = McpCaller.Page(edges.Select(e => new
+            {
+                from = Name(byId[e.Source]), fromId = e.Source, fromPort = e.SourcePort, to = Name(byId[e.Target]), toId = e.Target, toPort = e.TargetPort, e.Kind,
+            })),
+            members = members
+                ? shown.Where(n => map.Members.ContainsKey(n.Id)).ToDictionary(n => n.Id, n => McpCaller.Page(map.Members[n.Id].Select(m => new
+                    {
+                        m.Name, role = m.Icon, m.Switch, m.Port, m.Vlan, via = m.Via, online = m.Online,
+                    })))
+                : null,
+            findings = findings.Select(f => new
+            {
+                severity = f.Severity.ToString(), title = CablingTexts.Title(f, PassthroughLocalizer.Instance),
+                detail = CablingTexts.Detail(f, PassthroughLocalizer.Instance), nodes = f.Nodes,
+            }),
+        };
     }
 
     [McpPermission(Permissions.InventoryRead)]

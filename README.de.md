@@ -279,6 +279,21 @@ oder `192.168.10.x`, etwa das Firmennetz und die VPN-Pools). Die Karte zeichnet 
 zählen gesammelt unter „Heim- und Fremdnetze“, und Traceroute und Gateway-Prüfung bleiben innerhalb dieser Netze. Ein Gateway mehrerer Subnetze heißt einfach „Gateway“; Operatoren können ihm per Klick einen Namen geben.
 Das Diagramm nutzt [Cytoscape.js](https://js.cytoscape.org/) (MIT-Lizenz), das mit dem Server ausgeliefert wird.
 
+Die Karte hat drei Ansichten. **Verkabelung** (Standard, sobald der Gerätescan LLDP-Nachbarn oder MAC-Tabellen kennt)
+zeigt, wie Switches, Router und Firewalls verbunden sind – durchgezogene Linien aus LLDP mit den Ports beider Seiten –
+und was laut MAC-Tabellen an ihren Ports hängt: Geräte (ab drei gleicher Art an einem Switch als ein Knoten, etwa alle
+Telefone), die Rechner je Switch als eine Gruppe und Hypervisor-Hosts mit der Zahl ihrer VMs. Eine virtuelle Maschine zählt zu ihrem Host (Hyper-V, vCenter oder XCP-ng); eine, deren Host
+niemand meldet, erscheint als „Host unbekannt“, und steht ihre Adresse an einem Port, an dem nur ein Host hängt,
+markiert eine gepunktete Linie diesen Host als den vermutlichen. Ein Klick auf einen Knoten zeigt seine Verbindungen mit
+Ports, die Rechner oder VMs mit Switch-Port und VLAN und seine Befunde; VLAN-Filter und Schalter für die Geräte an Ports
+und die Portnummern dünnen das Bild aus. **Subnetze** ist die oben beschriebene Karte. **Übersicht** stellt Kennzahlen
+(Switches, belegte Ports, VMs mit und ohne bekannten Host, Befunde) neben eine dunkle Fassung der Verkabelung und eine
+Liste der Befunde: LLDP-Nachbarn, die nicht im Inventar sind, VMs ohne bekannten Host, Ports mit fünf oder mehr
+Adressen ohne LLDP-Nachbarn (vermutlich ein Switch ohne Verwaltung), Geräte, die noch SNMP v1/v2c beantworten, obwohl
+SNMPv3-Benutzer eingerichtet sind, und Switches ohne MAC-Tabelle. Ein Klick auf einen Befund hebt seine Knoten hervor.
+Das MCP-Werkzeug `get_network_topology` liefert dieselbe Verkabelung als Text, auf Wunsch nur für einen Knoten und
+seine Verbindungen.
+
 ### IP-Adressen
 
 ![IP-Adressen](docs/screenshots/de/ip-addresses.png)

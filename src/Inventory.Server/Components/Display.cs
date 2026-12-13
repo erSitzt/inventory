@@ -157,6 +157,18 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         _ => T("Unknown type"),
     };
 
+    /// <summary>MudBlazor-Symbolpfade je Geräteart und Rechnerrolle, für die Karten im Browser.</summary>
+    public static Dictionary<string, string> MapIconPaths()
+    {
+        var paths = Enum.GetValues<DeviceKind>().ToDictionary(k => k.ToString(), DeviceIcon);
+        paths[nameof(ChassisKind.Desktop)] = Icons.Material.Filled.DesktopWindows;
+        paths[nameof(ChassisKind.Laptop)] = Icons.Material.Filled.LaptopWindows;
+        paths[nameof(ChassisKind.Server)] = Icons.Material.Filled.Dns;
+        paths[nameof(ChassisKind.VirtualMachine)] = Icons.Material.Filled.Cloud;
+        paths[nameof(ChassisKind.Tablet)] = Icons.Material.Filled.TabletMac;
+        return paths;
+    }
+
     public static string DeviceIcon(DeviceKind kind) => kind switch
     {
         Inventory.Core.Model.DeviceKind.Printer => MudBlazor.Icons.Material.Filled.Print,
