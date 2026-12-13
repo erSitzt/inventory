@@ -70,15 +70,15 @@ public sealed record CablingMember(string Name, string Icon, string? Href, strin
 public sealed record CablingFinding(string Code, CablingSeverity Severity, IReadOnlyList<string> Nodes, IReadOnlyList<string> Args);
 
 /// <param name="OccupiedPorts">Ports mit einem Gerät, Rechner oder LLDP-Nachbarn.</param>
+/// <param name="Hosts">Alle bekannten Hypervisor-Hosts, auch die ohne Port in der Karte.</param>
+/// <param name="VirtualMachines">Alle VMs: die der Hosts und die inventarisierten ohne bekannten Host, auch ohne Port.</param>
+/// <param name="VmsWithoutHost">Inventarisierte VMs ohne bekannten Host, mit oder ohne Port.</param>
 public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges, Dictionary<string, List<CablingMember>> Members,
-    List<CablingFinding> Findings, int OccupiedPorts)
+    List<CablingFinding> Findings, int OccupiedPorts, int Hosts = 0, int VirtualMachines = 0, int VmsWithoutHost = 0)
 {
     public static CablingMap Empty { get; } = new([], [], [], [], 0);
 
     public int Switches => Nodes.Count(n => n.Type == CablingNodeType.Device && n.Icon == nameof(DeviceKind.Switch));
-    public int Hosts => Nodes.Count(n => n.Type == CablingNodeType.Host);
-    public int VirtualMachines => Nodes.Where(n => n.Type == CablingNodeType.Host).Sum(n => n.Count) + VmsWithoutHost;
-    public int VmsWithoutHost => Nodes.Where(n => n.Type == CablingNodeType.Vms).Sum(n => n.Count);
     public int Computers => Nodes.Where(n => n.Type == CablingNodeType.Computers).Sum(n => n.Count);
     public int Endpoints => Nodes.Count(n => n.Type == CablingNodeType.Device && !CablingMapBuilder.IsInfrastructure(n.Icon))
         + Nodes.Where(n => n.Type == CablingNodeType.Devices).Sum(n => n.Count) + Computers;
@@ -123,6 +123,9 @@ public static class CablingMapBuilder
     public static bool IsInfrastructure(string icon) => Enum.TryParse<DeviceKind>(icon, out var kind) && IsInfrastructure(kind);
 
     public static string DeviceNode(int id) => "d" + id;
+
+    /// <summary>Die gespeicherte SNMP-Version als Text (0 = v1, 1 = v2c, 3 = v3).</summary>
+    public static string SnmpLabel(int version) => version switch { 0 => "v1", 1 => "v2c", _ => "v3" };
 
     public static CablingMap Build(IReadOnlyList<CablingDevice> devices, IReadOnlyList<DeviceNeighbor> neighbors, IReadOnlyList<DevicePortMac> portMacs,
         IReadOnlyList<CablingComputer> computers, IReadOnlyList<CablingHost> hosts, bool v3Configured)
@@ -351,8 +354,10 @@ public static class CablingMapBuilder
             findings.Add(new CablingFinding(CablingFindingCode.VmsWithoutHost, CablingSeverity.Hint, [],
                 [unplaced.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Join(", ", unplaced.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).Take(3).Select(c => c.Name)), "", "", ""]));
 
-        // Geräteknoten: alle verbundenen, dazu Switches mit MAC-Tabelle, auch wenn noch nichts an ihnen hängt.
-        foreach (var device in devices.Where(d => IsInfrastructure(d.Kind) && portMacs.Any(e => e.NetworkDeviceId == d.Id)))
+        // Geräteknoten: alle verbundenen, dazu Switches mit MAC-Tabelle oder SNMP-Antwort, auch wenn noch nichts an ihnen hängt
+        // (ein Switch ohne LLDP und MAC-Tabelle steht allein da, der Befund unten nennt ihn).
+        var withTable = portMacs.Select(e => e.NetworkDeviceId).ToHashSet();
+        foreach (var device in devices.Where(d => (IsInfrastructure(d.Kind) && withTable.Contains(d.Id)) || (d.Kind == DeviceKind.Switch && d.SnmpResponded)))
             used.Add(device.Id);
         foreach (var entry in portMacs.Where(e => used.Contains(e.NetworkDeviceId)))
             Vlan(DeviceNode(entry.NetworkDeviceId), entry.Vlan);
@@ -377,10 +382,9 @@ public static class CablingMapBuilder
         }
 
         var shown = devices.Where(d => used.Contains(d.Id)).ToList();
-        if (v3Configured && shown.Where(d => d.SnmpResponded && d.SnmpVersion is 1 or 2).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } legacy)
+        if (v3Configured && shown.Where(d => d.SnmpResponded && d.SnmpVersion is 0 or 1).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } legacy)
             findings.Add(new CablingFinding(CablingFindingCode.LegacySnmp, CablingSeverity.Hint, [.. legacy.Select(d => DeviceNode(d.Id))],
                 [legacy.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Join(", ", legacy.Take(5).Select(d => d.Name))]));
-        var withTable = portMacs.Select(e => e.NetworkDeviceId).ToHashSet();
         if (shown.Where(d => d.Kind == DeviceKind.Switch && d.SnmpResponded && !withTable.Contains(d.Id)).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } blind)
             findings.Add(new CablingFinding(CablingFindingCode.NoMacTable, CablingSeverity.Info, [.. blind.Select(d => DeviceNode(d.Id))],
                 [blind.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Join(", ", blind.Take(5).Select(d => d.Name))]));
@@ -416,7 +420,8 @@ public static class CablingMapBuilder
         nodes.RemoveAll(n => grouped.ContainsKey(n.Id));
         findings = [.. findings.Select(f => f.Nodes.Any(grouped.ContainsKey) ? f with { Nodes = [.. f.Nodes.Select(n => grouped.GetValueOrDefault(n, n)).Distinct()] } : f)];
 
-        return new CablingMap(nodes, edges, members, [.. findings.OrderBy(f => f.Severity)], occupied);
+        return new CablingMap(nodes, edges, members, [.. findings.OrderBy(f => f.Severity)], occupied,
+            hosts.Count, hosts.Sum(h => h.Vms.Count) + orphans.Count + unplaced.Count, orphans.Count + unplaced.Count);
     }
 
     /// <summary>Ein Nachbar außerhalb des Inventars, gleich wer ihn meldet: über die Chassis-ID, sonst Name oder Adresse.</summary>

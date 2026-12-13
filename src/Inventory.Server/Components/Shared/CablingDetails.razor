@@ -24,7 +24,7 @@
     }
     @if (Node.SnmpVersion is { } version)
     {
-        <MudText Typo="Typo.body2" Class="mt-2">SNMP @(version == 3 ? "v3" : version == 1 ? "v1" : "v2c")@(version == 3 && Node.SnmpUser is { } user ? $" ({user})" : "")</MudText>
+        <MudText Typo="Typo.body2" Class="mt-2">SNMP @CablingMapBuilder.SnmpLabel(version)@(version == 3 && Node.SnmpUser is { } user ? $" ({user})" : "")</MudText>
     }
     @if (Node.Vlans is { Count: > 0 } vlans)
     {

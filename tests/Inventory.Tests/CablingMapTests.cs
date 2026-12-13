@@ -8,7 +8,8 @@ namespace Inventory.Tests;
 /// <summary>Verkabelungskarte: Switches mit LLDP, Endgeräte und Rechner an Ports, Hosts mit ihren VMs und die Befunde.</summary>
 public class CablingMapTests
 {
-    private static CablingDevice Device(int id, string name, DeviceKind kind, string? mac = null, int? snmp = 2, string? ip = null, int? computer = null) =>
+    /// <param name="snmp">Gespeicherte SNMP-Version: 0 = v1, 1 = v2c, 3 = v3, null = keine Antwort.</param>
+    private static CablingDevice Device(int id, string name, DeviceKind kind, string? mac = null, int? snmp = 1, string? ip = null, int? computer = null) =>
         new(id, name, kind, ip ?? $"192.0.2.{id}", mac, null, true, snmp is not null, snmp, null, computer);
 
     private static DeviceNeighbor Lldp(int device, string port, int? neighbor = null, LldpCapabilities capabilities = LldpCapabilities.Bridge, string? name = null,
@@ -94,7 +95,7 @@ public class CablingMapTests
         Assert.Equal(("computers/11", "1"), (map.Members[node.Id][0].Href, map.Members[node.Id][0].Port));
         Assert.Null(map.Members[node.Id][1].Href);
         Assert.DoesNotContain(map.Nodes, n => n.Type is CablingNodeType.Computers or CablingNodeType.Vms);
-        Assert.Equal((2, 0), (map.VirtualMachines, map.VmsWithoutHost));
+        Assert.Equal((1, 2, 0), (map.Hosts, map.VirtualMachines, map.VmsWithoutHost));
         Assert.Empty(map.Findings);
     }
 
@@ -122,7 +123,8 @@ public class CablingMapTests
         Assert.Empty(nowhere.Nodes);
         // Ports mit Host oder VMs gelten nicht als Switch ohne Verwaltung.
         Assert.DoesNotContain(map.Findings, f => f.Code == CablingFindingCode.UnmanagedSwitch);
-        Assert.Equal((2, 2), (map.VirtualMachines, map.VmsWithoutHost));
+        // Die Summen zählen alle VMs ohne Host, auch die ohne Port.
+        Assert.Equal((1, 3, 3), (map.Hosts, map.VirtualMachines, map.VmsWithoutHost));
     }
 
     [Fact]
@@ -140,14 +142,19 @@ public class CablingMapTests
     [Fact]
     public void Old_snmp_is_reported_only_when_v3_users_exist_and_switches_without_a_mac_table_always()
     {
-        IReadOnlyList<CablingDevice> devices = [Device(2, "sw-01", DeviceKind.Switch), Device(3, "sw-02", DeviceKind.Switch, snmp: 3), Device(4, "sw-03", DeviceKind.Switch)];
+        // sw-04 antwortet nur auf SNMP v1 und hat weder LLDP noch MAC-Tabelle: Er steht allein in der Karte und in beiden Befunden.
+        IReadOnlyList<CablingDevice> devices = [Device(2, "sw-01", DeviceKind.Switch), Device(3, "sw-02", DeviceKind.Switch, snmp: 3), Device(4, "sw-03", DeviceKind.Switch),
+            Device(5, "sw-04", DeviceKind.Switch, snmp: 0), Device(6, "sw-silent", DeviceKind.Switch, snmp: null)];
         IReadOnlyList<DeviceNeighbor> lldp = [Lldp(2, "25", 3), Lldp(2, "26", 4)];
         IReadOnlyList<DevicePortMac> macs = [Mac(2, "1", "02:00:5E:00:06:01"), Mac(3, "1", "02:00:5E:00:06:02")];
 
         var map = Build(devices, lldp, macs, v3: true);
-        Assert.Equal(["2", "sw-01, sw-03"], Assert.Single(map.Findings, f => f.Code == CablingFindingCode.LegacySnmp).Args);
+        Assert.Equal(["3", "sw-01, sw-03, sw-04"], Assert.Single(map.Findings, f => f.Code == CablingFindingCode.LegacySnmp).Args);
         var blind = Assert.Single(map.Findings, f => f.Code == CablingFindingCode.NoMacTable);
-        Assert.Equal(["1", "sw-03"], blind.Args);
+        Assert.Equal(["2", "sw-03, sw-04"], blind.Args);
+        Assert.Contains(map.Nodes, n => n.Id == "d5");
+        Assert.DoesNotContain(map.Nodes, n => n.Id == "d6");
+        Assert.Equal(0, Assert.Single(map.Nodes, n => n.Id == "d5").SnmpVersion);
         Assert.Equal(CablingSeverity.Info, blind.Severity);
         Assert.Equal(3, Assert.Single(map.Nodes, n => n.Id == "d3").SnmpVersion);
 
@@ -172,7 +179,7 @@ public class CablingMapTests
     [Fact]
     public void Three_or_more_devices_of_one_kind_at_a_switch_become_one_node()
     {
-        var map = Build([Device(2, "sw-01", DeviceKind.Switch), Device(3, "sw-02", DeviceKind.Switch), Device(10, "phone-10", DeviceKind.Phone, snmp: 2),
+        var map = Build([Device(2, "sw-01", DeviceKind.Switch), Device(3, "sw-02", DeviceKind.Switch), Device(10, "phone-10", DeviceKind.Phone, snmp: 1),
                 Device(11, "phone-11", DeviceKind.Phone, "02:00:5E:00:0A:11"), Device(12, "phone-12", DeviceKind.Phone, "02:00:5E:00:0A:12"),
                 Device(13, "cam-13", DeviceKind.Camera, "02:00:5E:00:0A:13"), Device(14, "cam-14", DeviceKind.Camera, "02:00:5E:00:0A:14")],
             [Lldp(2, "25", 3), Lldp(2, "10", 10, LldpCapabilities.Telephone | LldpCapabilities.Bridge, portId: "WAN")],
@@ -212,6 +219,8 @@ public class CablingMapTests
         var map = Build([Device(2, "sw-01", DeviceKind.Switch)], macs: [Mac(2, "1", "02:00:5E:00:09:01")],
             hosts: [new CablingHost("v1", "esx-far", null, "virtualization", [new CablingVm("vm-far", null, true)])]);
         Assert.DoesNotContain(map.Nodes, n => n.Type == CablingNodeType.Host);
+        // In den Summen zählen Host und VM trotzdem.
+        Assert.Equal((1, 1, 0), (map.Hosts, map.VirtualMachines, map.VmsWithoutHost));
     }
 
     [Fact]
@@ -261,6 +270,9 @@ public class CablingMapTests
         Assert.All(links, l => Assert.True(l!["fromId"]!.GetValue<string>() == Node("10.0.0.3") || l["toId"]!.GetValue<string>() == Node("10.0.0.3")));
         Assert.Contains(links, l => l!["to"]!.GetValue<string>() == "1 computers at sw-02" && l["fromPort"]!.GetValue<string>() == "3");
         Assert.Equal("pc-01", one["members"]![group.Id]!["items"]![0]!["name"]!.GetValue<string>());
+        // Gruppen lassen sich unter dem Namen eingrenzen, den die Antwort nennt.
+        var computers = Call(await tools.GetNetworkTopology("1 computers at sw-02"));
+        Assert.Equal(group.Id, Assert.Single(computers["links"]!["items"]!.AsArray())!["toId"]!.GetValue<string>());
         await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() => tools.GetNetworkTopology("no-such-switch"));
     }
 }

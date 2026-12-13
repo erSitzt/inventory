@@ -90,9 +90,9 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         if (!string.IsNullOrWhiteSpace(node))
         {
             var key = node.Trim();
+            // Nach Knoten-ID, Name wie in der Antwort (auch Gruppen), Adresse oder Geräte-ID.
             var target = byId.GetValueOrDefault(key)
-                ?? McpCaller.Pick(map.Nodes.Where(n => n.Type is CablingNodeType.Device or CablingNodeType.Neighbor or CablingNodeType.Host).ToList(), key,
-                    n => n.DeviceId ?? -1, n => string.Equals(n.Address, key, StringComparison.OrdinalIgnoreCase) ? key : n.Label, "node");
+                ?? McpCaller.Pick(map.Nodes, key, n => n.DeviceId ?? -1, n => string.Equals(n.Address, key, StringComparison.OrdinalIgnoreCase) ? key : Name(n), "node");
             edges = map.Edges.Where(e => e.Source == target.Id || e.Target == target.Id).ToList();
             var near = edges.SelectMany(e => new[] { e.Source, e.Target }).Append(target.Id).ToHashSet();
             nodes = map.Nodes.Where(n => near.Contains(n.Id));
@@ -109,7 +109,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
             nodes = McpCaller.Page(shown.Select(n => new
             {
                 n.Id, n.Type, name = Name(n), kind = n.Icon, n.Address, online = n.Online, count = n.Count > 0 ? n.Count : (int?)null, vlans = n.Vlans,
-                snmp = n.SnmpVersion is { } v ? (v == 3 ? "v3" : v == 1 ? "v1" : "v2c") : null,
+                snmp = n.SnmpVersion is { } v ? CablingMapBuilder.SnmpLabel(v) : null,
             })),
             links = McpCaller.Page(edges.Select(e => new
             {

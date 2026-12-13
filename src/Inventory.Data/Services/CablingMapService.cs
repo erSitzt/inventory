@@ -13,7 +13,9 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var portMacs = await db.DevicePortMacs.AsNoTracking().ToListAsync(ct);
         var neighbors = await db.DeviceNeighbors.AsNoTracking().ToListAsync(ct);
-        if (portMacs.Count == 0 && neighbors.Count == 0)
+        // Ohne LLDP und MAC-Tabellen gibt es nur etwas zu zeigen, wenn ein Switch auf SNMP antwortet (dann als Befund ohne MAC-Tabelle).
+        if (portMacs.Count == 0 && neighbors.Count == 0 && !await db.NetworkDevices.AnyAsync(d => d.SnmpResponded
+                && (d.KindOverride == DeviceKind.Switch || d.KindOverride == null && d.DetectedKind == DeviceKind.Switch), ct))
             return CablingMap.Empty;
         bool Allowed(int? id) => id is not { } value || allowedComputers is null || allowedComputers.Contains(value);
 

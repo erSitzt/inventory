@@ -43,9 +43,9 @@
                 </div>
             }
             <div class="co-filter">
-                <button class="@(_filter is null ? "on" : null)" @onclick="@(() => FilterAsync(null))">@L["All"] (@Map.Findings.Count)</button>
-                <button class="@(_filter == CablingSeverity.Important ? "on" : null)" @onclick="@(() => FilterAsync(CablingSeverity.Important))">@L["Important"] (@Important)</button>
-                <button class="@(_filter == CablingSeverity.Hint ? "on" : null)" @onclick="@(() => FilterAsync(CablingSeverity.Hint))">@L["Hints"] (@(Map.Findings.Count - Important))</button>
+                <button type="button" aria-pressed="@(_filter is null ? "true" : "false")" class="@(_filter is null ? "on" : null)" @onclick="@(() => FilterAsync(null))">@L["All"] (@Map.Findings.Count)</button>
+                <button type="button" aria-pressed="@(_filter == CablingSeverity.Important ? "true" : "false")" class="@(_filter == CablingSeverity.Important ? "on" : null)" @onclick="@(() => FilterAsync(CablingSeverity.Important))">@L["Important"] (@Important)</button>
+                <button type="button" aria-pressed="@(_filter == CablingSeverity.Hint ? "true" : "false")" class="@(_filter == CablingSeverity.Hint ? "on" : null)" @onclick="@(() => FilterAsync(CablingSeverity.Hint))">@L["Hints"] (@(Map.Findings.Count - Important))</button>
             </div>
             @if (Shown.Count == 0)
             {
@@ -54,18 +54,17 @@
             @foreach (var (finding, index) in Shown)
             {
                 var open = _open == index;
-                <div class="co-finding @(finding.Severity == CablingSeverity.Important ? "important" : null) @(open ? "open" : null) @(_selected is { } s && finding.Nodes.Contains(s.Id) ? "concerns" : null)"
-                     @onclick="@(() => ToggleAsync(index))">
-                    <div class="co-finding-head">
+                <div class="co-finding @(finding.Severity == CablingSeverity.Important ? "important" : null) @(open ? "open" : null) @(_selected is { } s && finding.Nodes.Contains(s.Id) ? "concerns" : null)">
+                    <button type="button" class="co-finding-head" aria-expanded="@(open ? "true" : "false")" @onclick="@(() => ToggleAsync(index))">
                         <span class="co-badge">@(index + 1)</span>
                         <span>@CablingTexts.Title(finding, L)</span>
-                    </div>
+                    </button>
                     @if (open)
                     {
                         <div class="co-finding-detail">@CablingTexts.Detail(finding, L)</div>
                         @foreach (var target in finding.Nodes.Select(id => Map.Nodes.FirstOrDefault(n => n.Id == id)).Where(n => n?.Href is not null))
                         {
-                            <a class="co-link" href="@target!.Href" @onclick:stopPropagation="true">@L["Open {0}", target.Label]</a>
+                            <a class="co-link" href="@target!.Href">@L["Open {0}", target.Label]</a>
                         }
                     }
                 </div>

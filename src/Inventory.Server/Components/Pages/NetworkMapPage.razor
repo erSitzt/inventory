@@ -124,7 +124,7 @@ else if (_map is not null)
     private const string CablingView_ = "cabling", SubnetsView = "subnets", OverviewView = "overview";
     private string _view = SubnetsView;
     private CablingMap? _cabling;
-    private string DefaultView => _cabling is { Nodes.Count: > 0 } ? CablingView_ : SubnetsView;
+    private string DefaultView => _cabling is { Edges.Count: > 0 } ? CablingView_ : SubnetsView;
     private string ViewOf(string? value) => value is CablingView_ or SubnetsView or OverviewView ? value : DefaultView;
     private string NoCabling => L["No cabling known yet. The device scan reads it from switches over SNMP (LLDP neighbors and MAC tables); set up the access under Devices → SNMP access."];
 
