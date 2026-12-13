@@ -149,6 +149,14 @@ public static class CablingMapBuilder
             set.Add(value);
         }
 
+        // Hosts, die der Gerätescan als Gerät kennt (ESXi): Sie stehen als Host in der Karte, nicht als Gerät.
+        var hostByDevice = new Dictionary<int, string>();
+        foreach (var device in devices.Where(d => d.Kind == DeviceKind.Hypervisor))
+            if (hosts.FirstOrDefault(h => SameHost(h, device)) is { } host)
+                hostByDevice[device.Id] = host.Key;
+        var hostPorts = hosts.ToDictionary(h => h.Key, _ => new HashSet<(int Switch, string Port)>());
+        var lldpHosts = new HashSet<string>();
+
         // LLDP zwischen Geräten im Inventar. Eine Verbindung je Paar; die Meldungen eines Switches gehen vor, die Ports der
         // Gegenseite kommen aus deren eigener Meldung (ihre Portnamen), sonst aus der Portbeschreibung, die der Nachbar sendet.
         var reports = neighbors.Where(n => n.NeighborDeviceId is { } other && other != n.NetworkDeviceId
@@ -164,9 +172,18 @@ public static class CablingMapBuilder
             var local = Join(reporter.Select(n => n.LocalPort));
             var other = remote.Count > 0 ? Join(remote) : null;
             // Die Linie führt vom Switch zum Endgerät, auch wenn nur das Endgerät (Telefon, Access Point) die Verbindung meldet.
-            edges.Add(!IsInfrastructure(deviceById[source].Kind) && IsInfrastructure(deviceById[target].Kind)
-                ? new CablingEdge(DeviceNode(target), DeviceNode(source), CablingLinkKind.Lldp, other, local)
-                : new CablingEdge(DeviceNode(source), DeviceNode(target), CablingLinkKind.Lldp, local, other));
+            var (upper, lower, upperPort, lowerPort) = !IsInfrastructure(deviceById[source].Kind) && IsInfrastructure(deviceById[target].Kind)
+                ? (target, source, other, local) : (source, target, local, other);
+            if (hostByDevice.TryGetValue(lower, out var hostKey))
+            {
+                // Ein ESXi-Host am Switch: Der Port gehört zum Host-Knoten mit seinen VMs.
+                foreach (var port in (upperPort ?? "?").Split(", "))
+                    hostPorts[hostKey].Add((upper, port));
+                lldpHosts.Add(hostKey);
+                used.Add(upper);
+                continue;
+            }
+            edges.Add(new CablingEdge(DeviceNode(upper), DeviceNode(lower), CablingLinkKind.Lldp, upperPort, lowerPort));
             used.Add(source);
             used.Add(target);
         }
@@ -212,11 +229,6 @@ public static class CablingMapBuilder
         // Hosts: aus den Hypervisoren, als Rechner (Hyper-V) oder als gescanntes Gerät (ESXi im Gerätescan).
         var hostByKey = hosts.ToDictionary(h => h.Key);
         var hostByComputer = hosts.Where(h => h.ComputerId is not null).ToDictionary(h => h.ComputerId!.Value, h => h.Key);
-        var hostByDevice = new Dictionary<int, string>();
-        foreach (var device in devices.Where(d => d.Kind == DeviceKind.Hypervisor))
-            if (hosts.FirstOrDefault(h => SameHost(h, device)) is { } host)
-                hostByDevice[device.Id] = host.Key;
-        var hostPorts = hosts.ToDictionary(h => h.Key, _ => new HashSet<(int Switch, string Port)>());
         var computerById = computers.ToDictionary(c => c.Id);
 
         // Switches und Router ohne LLDP-Verbindung hängen am Port eines anderen, an dem ihre MAC mit den wenigsten Adressen steht.
@@ -315,7 +327,8 @@ public static class CablingMapBuilder
             })];
             foreach (var bySwitch in attached.GroupBy(p => p.Switch))
             {
-                edges.Add(new CablingEdge(DeviceNode(bySwitch.Key), id, CablingLinkKind.Mac, Join(bySwitch.Select(p => p.Port))));
+                edges.Add(new CablingEdge(DeviceNode(bySwitch.Key), id, lldpHosts.Contains(host.Key) ? CablingLinkKind.Lldp : CablingLinkKind.Mac,
+                    Join(bySwitch.Select(p => p.Port))));
                 used.Add(bySwitch.Key);
             }
             foreach (var vm in host.Vms)
@@ -389,8 +402,11 @@ public static class CablingMapBuilder
             findings.Add(new CablingFinding(CablingFindingCode.NoMacTable, CablingSeverity.Info, [.. blind.Select(d => DeviceNode(d.Id))],
                 [blind.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Join(", ", blind.Take(5).Select(d => d.Name))]));
 
-        var occupied = located.Values.Select(e => (e.NetworkDeviceId, e.Port))
-            .Concat(neighbors.Where(n => used.Contains(n.NetworkDeviceId)).Select(n => (n.NetworkDeviceId, n.LocalPort))).Distinct().Count();
+        // Belegte Ports der Switches, Router und Firewalls in der Karte: alle mit Einträgen in der MAC-Tabelle (auch Uplinks) oder einem LLDP-Nachbarn.
+        bool Counted(int id) => used.Contains(id) && IsInfrastructure(deviceById[id].Kind);
+        var occupied = portMacs.Where(e => deviceById.ContainsKey(e.NetworkDeviceId) && Counted(e.NetworkDeviceId)).Select(e => (e.NetworkDeviceId, e.Port))
+            .Concat(neighbors.Where(n => deviceById.ContainsKey(n.NetworkDeviceId) && Counted(n.NetworkDeviceId)).Select(n => (n.NetworkDeviceId, n.LocalPort)))
+            .Distinct().Count();
         // Viele gleichartige Endgeräte an einem Switch werden ein Knoten (20 Telefone an einem Switch blieben sonst eine lange Reihe).
         var byNode = nodes.ToDictionary(n => n.Id);
         var grouped = new Dictionary<string, string>();

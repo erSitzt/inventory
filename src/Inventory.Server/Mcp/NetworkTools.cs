@@ -121,11 +121,11 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
                         m.Name, role = m.Icon, m.Switch, m.Port, m.Vlan, via = m.Via, online = m.Online,
                     })))
                 : null,
-            findings = findings.Select(f => new
+            findings = McpCaller.Page(findings.Select(f => new
             {
                 severity = f.Severity.ToString(), title = CablingTexts.Title(f, PassthroughLocalizer.Instance),
                 detail = CablingTexts.Detail(f, PassthroughLocalizer.Instance), nodes = f.Nodes,
-            }),
+            })),
         };
     }
 

@@ -174,6 +174,8 @@ public class CablingMapTests
         Assert.Equal([40], Assert.Single(map.Nodes, n => n.Id == "d4").Vlans);
         // Ein Gerät, das ein inventarisierter Rechner ist, steht als Rechner in der Karte, nicht als Gerät.
         Assert.DoesNotContain(map.Nodes, n => n.Id == "d5");
+        // Belegt sind auch Uplink-Ports ohne LLDP: sw-01 Port 24, sw-02 Ports 5 und 6.
+        Assert.Equal(3, map.OccupiedPorts);
     }
 
     [Fact]
@@ -211,6 +213,19 @@ public class CablingMapTests
 
         Assert.DoesNotContain(map.Nodes, n => n.Id == "d6");
         Assert.Equal(("d2", "2"), Assert.Single(map.Edges, e => e.Target == "h:v7") is var e ? (e.Source, e.SourcePort) : default);
+    }
+
+    [Fact]
+    public void A_scanned_esxi_host_linked_by_lldp_is_one_host_node_with_the_switch_port()
+    {
+        var host = new CablingHost("v7", "esx-02.example.local", null, "virtualization", [new CablingVm("vm-a", null, true)]);
+        var map = Build([Device(2, "sw-01", DeviceKind.Switch), Device(6, "esx-02", DeviceKind.Hypervisor, "02:00:5E:00:08:06")],
+            [Lldp(2, "3", 6, LldpCapabilities.Station, portId: "vmnic0")], [Mac(2, "3", "02:00:5E:00:08:06")], hosts: [host]);
+
+        Assert.DoesNotContain(map.Nodes, n => n.Id == "d6");
+        var link = Assert.Single(map.Edges);
+        Assert.Equal(("d2", "h:v7", "3", CablingLinkKind.Lldp), (link.Source, link.Target, link.SourcePort, link.Kind));
+        Assert.Equal(1, Assert.Single(map.Nodes, n => n.Type == CablingNodeType.Host).Count);
     }
 
     [Fact]

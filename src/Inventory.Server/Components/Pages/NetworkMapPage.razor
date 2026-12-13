@@ -210,6 +210,8 @@ else if (_map is not null)
         if (_view == SubnetsView && _rendered)
         {
             await JS.InvokeVoidAsync("inventoryMap.dispose");
+            _callbacks?.Dispose();
+            _callbacks = null;
             _rendered = false;
             _individually = false;
             _shownKinds = [.. _kinds.Select(k => k.ToString())];
@@ -261,6 +263,7 @@ else if (_map is not null)
         if (_rendered || _view != SubnetsView || _map is not { Nodes.Count: > 0 })
             return;
         _rendered = true;
+        _callbacks?.Dispose();
         _callbacks = DotNetObjectReference.Create(new MapCallbacks(Navigation, id => InvokeAsync(() => RenameAsync(id))));
         var operator_ = await Access.CanAsync(Permissions.DevicesEdit);
         var labels = new
