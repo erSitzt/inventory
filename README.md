@@ -286,7 +286,8 @@ neighbor (probably an unmanaged switch), devices that still answer SNMP v1/v2c a
 and switches without a MAC table. A click on a finding highlights its nodes. **Switch ports** shows the front of each
 switch: every port as a tile, colored by what is connected (uplink, hypervisor host, computer, phone, device, access
 point, VMs without a known host, many addresses without LLDP neighbor, something not in the inventory, free), grouped by
-the port names (e.g. one block per stack member and one for the SFP ports). A click on a port lists the LLDP neighbor,
+the port names (e.g. one block per stack member and one for the SFP ports) and laid out like the front: two rows with the
+odd ports on top, in groups of twelve, and the uplink ports at the end (24+4, 48+4) set apart. A click on a port lists the LLDP neighbor,
 link state, speed, description, VLANs and every address the switch learned there with its owner; ports worth a look
 are listed below the front. **Path** answers "where is it connected?" for a computer, device, host, VM or MAC address:
 the switch port with VLAN, the phone or access point in between or the host of a VM, the way from there over the

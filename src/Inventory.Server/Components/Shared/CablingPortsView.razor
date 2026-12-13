@@ -49,8 +49,11 @@
             {
                 <div class="cp-block">
                     <div class="cp-block-label">@block.Label</div>
-                    <div class="cp-ports">
-                        @foreach (var port in block.Ports)
+                    <div class="cp-ports" style="@block.Style">
+                        @foreach (var section in block.Sections)
+                        {
+                        <div class="@("cp-section" + (section.TwoRows ? " two" : "") + (section.Apart ? " apart" : ""))">
+                        @foreach (var port in section.Ports)
                         {
                             var on = port.Name == _port;
                             var who = CablingTexts.Who(port, L);
@@ -75,6 +78,8 @@
                                 }
                                 <span class="cp-port-number">@block.Number(port.Name)</span>
                             </button>
+                        }
+                        </div>
                         }
                     </div>
                 </div>
@@ -205,7 +210,15 @@
     private static readonly Dictionary<string, string> Paths = global::Inventory.Server.Components.Display.MapIconPaths();
 
     private sealed record SwitchInfo(int Id, string Name, CablingNode? Node, List<CablingPort> Ports, int Listed, int Used, List<(string Category, int Count)> Counts);
-    private sealed record Block(string Label, List<CablingPort> Ports, Func<string, string> Number);
+    private sealed record Block(string Label, List<Section> Sections, Func<string, string> Number)
+    {
+        /// <summary>Spalten und Gruppen der Front: Danach schrumpfen die Kacheln, damit eine Front möglichst in eine Zeile passt.</summary>
+        public string Style => FormattableString.Invariant(
+            $"--cols: {Sections.Sum(s => s.TwoRows ? (s.Ports.Count + 1) / 2 : s.Ports.Count)}; --groups: {Sections.Count + Sections.Count(s => s.Apart)}");
+    }
+
+    /// <summary>Eine Gruppe nebeneinanderliegender Ports; in zwei Reihen die ungeraden oben, die geraden darunter.</summary>
+    private sealed record Section(List<CablingPort> Ports, bool TwoRows, bool Apart = false);
 
     private List<SwitchInfo> _switches = [];
     private SwitchInfo? _current;
@@ -268,6 +281,7 @@
 
     /// <summary>
     /// Ports nach Namensstamm in Blöcke (GigabitEthernet1/0/…, Ten-GigabitEthernet1/0/…, Trk…); die Kachel zeigt die Nummer am Ende.
+    /// Angeordnet wie an der Front: zwei Reihen in Gruppen zu 12 (bzw. 8), die Uplink-Ports am Ende (24+4, 48+4, 8+2) abgesetzt daneben.
     /// </summary>
     private IEnumerable<Block> Blocks(List<CablingPort> ports)
     {
@@ -278,9 +292,13 @@
             var prefix = group.Key.TrimEnd('/', ' ', '-', '.');
             var range = numbers.Count > 1 ? $"{numbers[0]}–{numbers[^1]}" : numbers.FirstOrDefault() ?? "";
             var label = prefix.Length == 0 ? L["Ports {0}", range].Value : $"{prefix} {range}".Trim();
-            yield return new Block(label, list, name => Stem(name).Number is { Length: > 0 } number ? number : name.Length > 6 ? name[..6] : name);
+            yield return new Block(label, Sections(list, numbers.Count == list.Count && list.All(p => p.Listed)),
+                name => Stem(name).Number is { Length: > 0 } number ? number : name.Length > 6 ? name[..6] : name);
         }
     }
+
+    private static List<Section> Sections(List<CablingPort> list, bool front) =>
+        [.. CablingFront.Sections(list.Count, front).Select(s => new Section(list.GetRange(s.Start, s.Count), s.TwoRows, s.Apart))];
 
     private static (string Prefix, string Number) Stem(string name)
     {

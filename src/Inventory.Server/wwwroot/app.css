@@ -579,12 +579,17 @@ a:hover > .kpi {
 .cp-tab:focus-visible, .cp-port:focus-visible, .ct-match:focus-visible { outline: 3px solid var(--mud-palette-primary); outline-offset: 2px; }
 .cp-tab-name { font-weight: 600; font-size: .875rem; }
 .cp-tab-sub { font-size: .75rem; color: var(--mud-palette-text-secondary); }
-.cp-layout .cp-front { flex: 1; min-width: 0; overflow-x: auto; }
+.cp-layout .cp-front { flex: 1; min-width: 0; overflow-x: auto; container-type: inline-size; }
 .cp-block { margin-bottom: 12px; }
 .cp-block-label { font-size: .75rem; color: var(--mud-palette-text-secondary); margin-bottom: 4px; }
-.cp-ports { display: grid; grid-template-columns: repeat(auto-fill, 46px); gap: 4px; max-width: calc(24 * 50px); padding: 8px;
-    border-radius: 8px; background: color-mix(in srgb, var(--mud-palette-text-primary) 8%, var(--mud-palette-surface)); }
-.cp-port { width: 46px; height: 44px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+/* Wie an der Front: Gruppen nebeneinander (umbrechend), in jeder Gruppe spaltenweise gefüllt, also 1 oben, 2 darunter. */
+.cp-ports { --tile: clamp(26px, calc((100cqw - 16px - (var(--groups, 1) - 1) * 10px - var(--cols, 12) * 4px) / var(--cols, 12)), 36px);
+    display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; padding: 8px; width: fit-content; max-width: 100%;
+    box-sizing: border-box; border-radius: 8px; background: color-mix(in srgb, var(--mud-palette-text-primary) 8%, var(--mud-palette-surface)); }
+.cp-section { display: grid; grid-auto-flow: column; grid-template-rows: auto; grid-auto-columns: var(--tile, 36px); gap: 4px; }
+.cp-section.two { grid-template-rows: auto auto; }
+.cp-section.apart { margin-left: 10px; }
+.cp-port { width: var(--tile, 36px); height: calc(var(--tile, 36px) + 4px); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
     padding: 4px 2px 3px; border-radius: 6px; cursor: pointer; font: inherit; border: 1px solid transparent; position: relative; }
 .cp-port.on { box-shadow: 0 0 0 2px var(--mud-palette-surface), 0 0 0 5px var(--mud-palette-warning); z-index: 1; }
 .cp-port-number { font-size: .6875rem; line-height: 1; font-variant-numeric: tabular-nums; }

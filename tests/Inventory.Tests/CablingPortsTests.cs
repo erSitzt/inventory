@@ -184,6 +184,23 @@ public class CablingPortsTests
         Assert.Equal(("lldp", "48", "24"), (store.Links[0].How, store.Links[0].LowerPort, store.Links[0].UpperPort));
     }
 
+    [Theory]
+    [InlineData(28, true, "0+12/2 12+12/2 24+4/2a")]
+    [InlineData(52, true, "0+12/2 12+12/2 24+12/2 36+12/2 48+4/2a")]
+    [InlineData(10, true, "0+4/1 4+4/1 8+2/1a")]
+    [InlineData(26, true, "0+12/2 12+12/2 24+2/1a")]
+    [InlineData(24, true, "0+12/2 12+12/2")]
+    [InlineData(16, true, "0+8/2 8+8/2")]
+    [InlineData(8, true, "0+4/1 4+4/1")]
+    [InlineData(4, true, "0+4/2")]
+    [InlineData(30, false, "0+12/1 12+12/1 24+6/1")]
+    public void Ports_lie_like_on_the_front_of_the_switch(int count, bool front, string expected)
+    {
+        // Start+Anzahl/Reihen, "a" = abgesetzt (Uplink-Ports).
+        Assert.Equal(expected, string.Join(" ", CablingFront.Sections(count, front)
+            .Select(s => $"{s.Start}+{s.Count}/{(s.TwoRows ? 2 : 1)}{(s.Apart ? "a" : "")}")));
+    }
+
     [Fact]
     public void Without_a_port_the_search_gives_reasons()
     {

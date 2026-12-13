@@ -296,7 +296,8 @@ SNMPv3-Benutzer eingerichtet sind, und Switches ohne MAC-Tabelle. Ein Klick auf 
 **Switch-Ports** zeigt die Front jedes Switches: jeden Port als Kachel, gefärbt nach dem, was daran hängt (Uplink,
 Hypervisor-Host, Rechner, Telefon, Gerät, Access Point, VMs ohne bekannten Host, viele Adressen ohne LLDP-Nachbarn,
 etwas außerhalb des Inventars, frei), gruppiert nach den Portnamen (etwa ein Block je Stack-Mitglied und einer für die
-SFP-Ports). Ein Klick auf einen Port zeigt LLDP-Nachbarn, Link-Status, Geschwindigkeit, Beschreibung, VLANs und jede
+SFP-Ports) und angeordnet wie an der Front: zwei Reihen mit den ungeraden Ports oben, in Zwölfergruppen, die
+Uplink-Ports am Ende (24+4, 48+4) abgesetzt. Ein Klick auf einen Port zeigt LLDP-Nachbarn, Link-Status, Geschwindigkeit, Beschreibung, VLANs und jede
 dort gelernte Adresse mit ihrem Besitzer; auffällige Ports stehen unter der Front. **Pfad** beantwortet „Wo hängt
 das?“ für einen Rechner, ein Gerät, einen Host, eine VM oder eine MAC-Adresse: den Switch-Port mit VLAN, das Telefon
 oder den Access Point dazwischen oder den Host einer VM, den Weg von dort über die Switches bis zum Gateway (Firewall
