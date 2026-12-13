@@ -59,6 +59,8 @@
 
 @code {
     [Parameter, EditorRequired] public CablingMap Map { get; set; } = default!;
+    /// <summary>Knoten, der beim Öffnen gewählt ist (aus Ports und Pfad: „In der Karte zeigen“).</summary>
+    [Parameter] public string? Select { get; set; }
 
     private ElementReference _element;
     private IJSObjectReference? _view;
@@ -80,6 +82,8 @@
         _callbacks = DotNetObjectReference.Create(new CablingCallbacks(id => InvokeAsync(() => ShowAsync(id))));
         _view = await JS.InvokeAsync<IJSObjectReference>("inventoryCabling.create", _element, new { nodes = Map.Nodes, edges = Map.Edges },
             Options(L, Display, dark: false), _callbacks, "lib/cytoscape/cytoscape.min.js");
+        if (Select is { } id && Map.Nodes.Any(n => n.Id == id))
+            await SelectAsync(id);
     }
 
     /// <summary>Texte und Symbole für die Karte im Browser.</summary>

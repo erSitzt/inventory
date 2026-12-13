@@ -1073,6 +1073,9 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
 
     public string Chassis(Computer computer) => T(Core.Chassis.Label(Core.Chassis.Kind(computer.ChassisType, computer.Model)));
 
+    /// <summary>Rolle eines Rechners als Text: Desktop, Laptop, Server …</summary>
+    public string ChassisRole(ChassisKind role) => T(Core.Chassis.Label(role));
+
     /// <summary>Zustand eines Datenträgers laut Windows-Speicherverwaltung.</summary>
     public Color HealthColor(string? health) => health switch { "Healthy" => Color.Success, "Warning" => Color.Warning, "Unhealthy" => Color.Error, _ => Color.Default };
 

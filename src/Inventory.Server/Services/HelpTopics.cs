@@ -47,10 +47,12 @@ public static class HelpTopics
                 L["\"Not inventoried\" marks Windows computers on the network that are missing from the computer list; \"Add to computers\" takes them over."],
                 L["A schedule with the action \"Network device scan\" keeps the list current; an alert rule reports new devices."],
             ], L["network-devices"]),
-            ("network", _) => new(L["Network map"], L["The cabling of the switches, the subnets with their routers, and an overview with findings, derived from the inventory and the device scan."],
+            ("network", _) => new(L["Network map"], L["The cabling of the switches, their ports, the path of any device to the gateway, the subnets with their routers, and an overview with findings, derived from the inventory and the device scan."],
             [
                 L["\"Cabling\" shows how switches are connected (LLDP) and what is at their ports (MAC tables): devices, the computers per switch and hypervisor hosts with their VMs; click a node for its ports and connections."],
                 L["\"Overview\" lists findings such as LLDP neighbors outside the inventory, virtual machines without a known host or ports with many addresses; click a finding to see it in the map."],
+                L["\"Switch ports\" shows every port of a switch, colored by what is connected; click a port for its neighbor, link state and the addresses learned there."],
+                L["\"Path\" finds where a computer, device, VM or MAC address is connected and the way up to the gateway, with the evidence for each step."],
                 L["Subnets come from the address and mask of each computer's network adapters, the interfaces of routers (SNMP) and the CIDR ranges of the device scan."],
                 L["Gateways that belong to the same router or firewall (same interfaces, MAC address, serial number or SNMP name) form one node; the device scan of all ranges also checks the computers' default gateways."],
                 L["The device scan traces the path from the server into every subnet; the hops connect routers with each other and show where the server sits."],

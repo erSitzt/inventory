@@ -10970,13 +10970,319 @@
   <data name="&quot;Subnets&quot; starts with subnets and routers only; click a subnet to show its devices and computers, and a computer group to show the single computers." xml:space="preserve">
     <value>„Subnetze“ zeigt zuerst nur Subnetze und Router; ein Klick auf ein Subnetz zeigt seine Geräte und Rechner, ein Klick auf eine Rechnergruppe die einzelnen Rechner.</value>
   </data>
-  <data name="The cabling of the switches, the subnets with their routers, and an overview with findings, derived from the inventory and the device scan." xml:space="preserve">
-    <value>Die Verkabelung der Switches, die Subnetze mit ihren Routern und eine Übersicht mit Befunden, abgeleitet aus dem Inventar und dem Gerätescan.</value>
-  </data>
   <data name="&quot;Cabling&quot; shows how switches are connected (LLDP) and what is at their ports (MAC tables): devices, the computers per switch and hypervisor hosts with their VMs; click a node for its ports and connections." xml:space="preserve">
     <value>„Verkabelung“ zeigt, wie die Switches verbunden sind (LLDP) und was an ihren Ports hängt (MAC-Tabellen): Geräte, die Rechner je Switch und Hypervisor-Hosts mit ihren VMs; ein Klick auf einen Knoten zeigt seine Ports und Verbindungen.</value>
   </data>
   <data name="&quot;Overview&quot; lists findings such as LLDP neighbors outside the inventory, virtual machines without a known host or ports with many addresses; click a finding to see it in the map." xml:space="preserve">
     <value>„Übersicht“ listet Befunde wie LLDP-Nachbarn außerhalb des Inventars, virtuelle Maschinen ohne bekannten Host oder Ports mit vielen Adressen; ein Klick auf einen Befund zeigt ihn in der Karte.</value>
+  </data>
+  <data name="Uplink" xml:space="preserve">
+    <value>Uplink</value>
+  </data>
+  <data name="Host with VMs" xml:space="preserve">
+    <value>Host mit VMs</value>
+  </data>
+  <data name="VMs without a known host" xml:space="preserve">
+    <value>VMs ohne bekannten Host</value>
+  </data>
+  <data name="Many addresses, no LLDP" xml:space="preserve">
+    <value>Viele Adressen, kein LLDP</value>
+  </data>
+  <data name="Outside the inventory" xml:space="preserve">
+    <value>Außerhalb des Inventars</value>
+  </data>
+  <data name="{0} and {1} more" xml:space="preserve">
+    <value>{0} und {1} weitere</value>
+  </data>
+  <data name="{0} · port {1}" xml:space="preserve">
+    <value>{0} · Port {1}</value>
+  </data>
+  <data name="{0} MAC addresses" xml:space="preserve">
+    <value>{0} MAC-Adressen</value>
+  </data>
+  <data name="{0} · behind it {1}" xml:space="preserve">
+    <value>{0} · dahinter {1}</value>
+  </data>
+  <data name="{0} · {1} WLAN clients" xml:space="preserve">
+    <value>{0} · {1} WLAN-Clients</value>
+  </data>
+  <data name="Computer without permission" xml:space="preserve">
+    <value>Rechner ohne Berechtigung</value>
+  </data>
+  <data name="Unknown device" xml:space="preserve">
+    <value>Unbekanntes Gerät</value>
+  </data>
+  <data name="{0} unknown addresses" xml:space="preserve">
+    <value>{0} unbekannte Adressen</value>
+  </data>
+  <data name="Link up, no address learned" xml:space="preserve">
+    <value>Link aktiv, keine Adresse gelernt</value>
+  </data>
+  <data name="Uplink: the {0} addresses here belong to the devices behind it and count where they are connected." xml:space="preserve">
+    <value>Uplink: Die {0} Adressen hier gehören zu den Geräten dahinter und zählen dort, wo sie angeschlossen sind.</value>
+  </data>
+  <data name="Hypervisor host: its virtual machines use this port. Some of them no hypervisor reports; their addresses here suggest they run on this host." xml:space="preserve">
+    <value>Hypervisor-Host: Seine virtuellen Maschinen nutzen diesen Port. Einige davon meldet kein Hypervisor; ihre Adressen hier sprechen dafür, dass sie auf diesem Host laufen.</value>
+  </data>
+  <data name="Hypervisor host: its virtual machines use this port; their addresses count to the host, not as devices of their own." xml:space="preserve">
+    <value>Hypervisor-Host: Seine virtuellen Maschinen nutzen diesen Port; ihre Adressen zählen zum Host, nicht als eigene Geräte.</value>
+  </data>
+  <data name="Virtual machines whose host nobody reports. Connect the hypervisor under Virtualization to know it." xml:space="preserve">
+    <value>Virtuelle Maschinen, deren Host niemand meldet. Binden Sie den Hypervisor unter Virtualisierung an, um ihn zu kennen.</value>
+  </data>
+  <data name="No LLDP neighbor but {0} addresses: probably an unmanaged switch or a hub behind this port." xml:space="preserve">
+    <value>Kein LLDP-Nachbar, aber {0} Adressen: dahinter hängt vermutlich ein Switch ohne Verwaltung oder ein Hub.</value>
+  </data>
+  <data name="{0} reports itself via LLDP but is not in the inventory. Add {1} to a device scan range to see its ports." xml:space="preserve">
+    <value>{0} meldet sich per LLDP, ist aber nicht im Inventar. Nehmen Sie {1} in einen Bereich des Gerätescans auf, um seine Ports zu sehen.</value>
+  </data>
+  <data name="{0} reports itself via LLDP but is not in the inventory." xml:space="preserve">
+    <value>{0} meldet sich per LLDP, ist aber nicht im Inventar.</value>
+  </data>
+  <data name="These addresses belong to no computer and no device in the inventory." xml:space="preserve">
+    <value>Diese Adressen gehören zu keinem Rechner und keinem Gerät im Inventar.</value>
+  </data>
+  <data name="The computer is connected through the phone (its PC port)." xml:space="preserve">
+    <value>Der Rechner ist über das Telefon angeschlossen (dessen PC-Port).</value>
+  </data>
+  <data name="Addresses at this port are WLAN clients of the access point." xml:space="preserve">
+    <value>Adressen an diesem Port sind WLAN-Clients des Access Points.</value>
+  </data>
+  <data name="The link is up, but the switch has learned no address here." xml:space="preserve">
+    <value>Der Link ist aktiv, aber der Switch hat hier keine Adresse gelernt.</value>
+  </data>
+  <data name="No address learned: the port is free or the device is switched off." xml:space="preserve">
+    <value>Keine Adresse gelernt: Der Port ist frei oder das Gerät ist ausgeschaltet.</value>
+  </data>
+  <data name="{0} more addresses were learned here but are connected closer at another port." xml:space="preserve">
+    <value>{0} weitere Adressen wurden hier gelernt, hängen aber näher an einem anderen Port.</value>
+  </data>
+  <data name="VM, probably on {0}" xml:space="preserve">
+    <value>VM, vermutlich auf {0}</value>
+  </data>
+  <data name="VM on {0}" xml:space="preserve">
+    <value>VM auf {0}</value>
+  </data>
+  <data name="VM, host unknown" xml:space="preserve">
+    <value>VM, Host unbekannt</value>
+  </data>
+  <data name="{0} is connected to {1}, port {2}, VLAN {3}." xml:space="preserve">
+    <value>{0} hängt an {1}, Port {2}, VLAN {3}.</value>
+  </data>
+  <data name="{0} is connected to {1}, port {2}." xml:space="preserve">
+    <value>{0} hängt an {1}, Port {2}.</value>
+  </data>
+  <data name="It is in the WLAN of the access point {0}." xml:space="preserve">
+    <value>Verbunden über das WLAN des Access Points {0}.</value>
+  </data>
+  <data name="It hangs behind the phone {0}." xml:space="preserve">
+    <value>Angeschlossen über das Telefon {0}.</value>
+  </data>
+  <data name="{0} runs on {1}; {1} is connected to {2}, port {3}." xml:space="preserve">
+    <value>{0} läuft auf {1}; {1} hängt an {2}, Port {3}.</value>
+  </data>
+  <data name="{0} runs on {1}, but where {1} is connected is not known." xml:space="preserve">
+    <value>{0} läuft auf {1}, aber wo {1} angeschlossen ist, ist nicht bekannt.</value>
+  </data>
+  <data name="{0} is virtual, but no hypervisor reports it. Its address is at {2}, port {3}, where only {1} is connected: it probably runs there." xml:space="preserve">
+    <value>{0} ist virtuell, aber kein Hypervisor meldet sie. Ihre Adresse steht an {2}, Port {3}, wo nur {1} hängt: Vermutlich läuft sie dort.</value>
+  </data>
+  <data name="{0} is virtual and its host is unknown; its address is at {1}, port {2}." xml:space="preserve">
+    <value>{0} ist virtuell, ihr Host ist unbekannt; ihre Adresse steht an {1}, Port {2}.</value>
+  </data>
+  <data name="{0} is connected directly to {1}." xml:space="preserve">
+    <value>{0} hängt direkt an {1}.</value>
+  </data>
+  <data name="{0} reaches {1} over {2} links." xml:space="preserve">
+    <value>{0} ist über {2} Verbindungen mit {1} verbunden.</value>
+  </data>
+  <data name="{0} is at the top of the cabling." xml:space="preserve">
+    <value>{0} steht an der Spitze der Verkabelung.</value>
+  </data>
+  <data name="{0} reports itself via LLDP at {1}, port {2}, but is not in the inventory." xml:space="preserve">
+    <value>{0} meldet sich per LLDP an {1}, Port {2}, ist aber nicht im Inventar.</value>
+  </data>
+  <data name="The address {0} is at {1}, port {2}; it belongs to nothing in the inventory." xml:space="preserve">
+    <value>Die Adresse {0} hängt an {1}, Port {2}; sie gehört zu nichts im Inventar.</value>
+  </data>
+  <data name="{0} is in no MAC table." xml:space="preserve">
+    <value>{0} steht in keiner MAC-Tabelle.</value>
+  </data>
+  <data name="{0} has learned the MAC address {1} of {2} at port {3}, VLAN {4}." xml:space="preserve">
+    <value>{0} hat die MAC-Adresse {1} von {2} an Port {3} gelernt, VLAN {4}.</value>
+  </data>
+  <data name="{0} has learned the MAC address {1} of {2} at port {3}." xml:space="preserve">
+    <value>{0} hat die MAC-Adresse {1} von {2} an Port {3} gelernt.</value>
+  </data>
+  <data name="{0} has learned the address {1} at port {2}; it belongs to no computer and no device in the inventory." xml:space="preserve">
+    <value>{0} hat die Adresse {1} an Port {2} gelernt; sie gehört zu keinem Rechner und keinem Gerät im Inventar.</value>
+  </data>
+  <data name="{0} reports {2} via LLDP at port {1} (its port {3})." xml:space="preserve">
+    <value>{0} meldet {2} per LLDP an Port {1} (dort Port {3}).</value>
+  </data>
+  <data name="{0} reports {2} via LLDP at port {1}." xml:space="preserve">
+    <value>{0} meldet {2} per LLDP an Port {1}.</value>
+  </data>
+  <data name="At port {0} the access point {1} reports itself via LLDP; addresses there are its WLAN clients." xml:space="preserve">
+    <value>An Port {0} meldet sich der Access Point {1} per LLDP; Adressen dort sind seine WLAN-Clients.</value>
+  </data>
+  <data name="At port {0} the phone {1} reports itself via LLDP; {2} is connected through the phone." xml:space="preserve">
+    <value>An Port {0} meldet sich das Telefon {1} per LLDP; {2} ist über das Telefon angeschlossen.</value>
+  </data>
+  <data name="The hypervisor reports {0} as a virtual machine of {1}." xml:space="preserve">
+    <value>Der Hypervisor meldet {0} als virtuelle Maschine von {1}.</value>
+  </data>
+  <data name="No hypervisor reports {0}; its address is at port {3} of {2}, where otherwise only {1} is connected." xml:space="preserve">
+    <value>Kein Hypervisor meldet {0}; ihre Adresse steht an Port {3} von {2}, wo sonst nur {1} hängt.</value>
+  </data>
+  <data name="{1} has learned addresses of {0} or its virtual machines at port {2}." xml:space="preserve">
+    <value>{1} hat Adressen von {0} oder seinen virtuellen Maschinen an Port {2} gelernt.</value>
+  </data>
+  <data name="Port {1} of {0} leads to port {3} of {2}; LLDP reports it." xml:space="preserve">
+    <value>Port {1} von {0} führt zu Port {3} von {2}; LLDP meldet das.</value>
+  </data>
+  <data name="{0} leads to port {2} of {1}; LLDP reports it." xml:space="preserve">
+    <value>{0} führt zu Port {2} von {1}; LLDP meldet das.</value>
+  </data>
+  <data name="{1} has learned the address of {0} at port {2}." xml:space="preserve">
+    <value>{1} hat die Adresse von {0} an Port {2} gelernt.</value>
+  </data>
+  <data name="No MAC address is known for {0}; the inventory scan reports it with the network adapters." xml:space="preserve">
+    <value>Für {0} ist keine MAC-Adresse bekannt; der Inventar-Scan liefert sie mit den Netzwerkadaptern.</value>
+  </data>
+  <data name="{0} is not reachable right now. Switches forget an address after a few minutes without traffic; once it is online again, the next device scan finds it." xml:space="preserve">
+    <value>{0} ist gerade nicht erreichbar. Switches vergessen eine Adresse nach einigen Minuten ohne Verkehr; sobald wieder online, findet der nächste Gerätescan die Adresse.</value>
+  </data>
+  <data name="None of the {1} switches with a MAC table has learned {0}." xml:space="preserve">
+    <value>Keiner der {1} Switches mit MAC-Tabelle hat {0} gelernt.</value>
+  </data>
+  <data name="Behind an unmanaged switch? {0} port {1} has {2} addresses without an LLDP neighbor." xml:space="preserve">
+    <value>Hinter einem Switch ohne Verwaltung? {0} Port {1} hat {2} Adressen ohne LLDP-Nachbarn.</value>
+  </data>
+  <data name="A switch outside the device scan? {0} reports itself at {1} port {2} but is not in the inventory, so its ports are unknown." xml:space="preserve">
+    <value>Ein Switch außerhalb des Gerätescans? {0} meldet sich an {1} Port {2}, ist aber nicht im Inventar; seine Ports sind deshalb unbekannt.</value>
+  </data>
+  <data name="Switches without a MAC table: {0}." xml:space="preserve">
+    <value>Switches ohne MAC-Tabelle: {0}.</value>
+  </data>
+  <data name="WLAN" xml:space="preserve">
+    <value>WLAN</value>
+  </data>
+  <data name="PC port" xml:space="preserve">
+    <value>PC-Port</value>
+  </data>
+  <data name="Host, guessed" xml:space="preserve">
+    <value>Host, vermutet</value>
+  </data>
+  <data name="Switch ports" xml:space="preserve">
+    <value>Switch-Ports</value>
+  </data>
+  <data name="Path" xml:space="preserve">
+    <value>Pfad</value>
+  </data>
+  <data name="What is connected to each port, from LLDP, the MAC tables and the hypervisors. Click a port to see the addresses behind it." xml:space="preserve">
+    <value>Was an jedem Port hängt, aus LLDP, den MAC-Tabellen und den Hypervisoren. Ein Klick auf einen Port zeigt die Adressen dahinter.</value>
+  </data>
+  <data name="Where a computer, device, host or address is connected, and the way from there over the switches up to the gateway." xml:space="preserve">
+    <value>Wo ein Rechner, Gerät, Host oder eine Adresse angeschlossen ist, und der Weg von dort über die Switches bis zum Gateway.</value>
+  </data>
+  <data name="Show the ports" xml:space="preserve">
+    <value>Ports zeigen</value>
+  </data>
+  <data name="Path to the gateway" xml:space="preserve">
+    <value>Pfad zum Gateway</value>
+  </data>
+  <data name="Path of {0} to the gateway" xml:space="preserve">
+    <value>Pfad von {0} zum Gateway</value>
+  </data>
+  <data name="The cabling of the switches, their ports, the path of any device to the gateway, the subnets with their routers, and an overview with findings, derived from the inventory and the device scan." xml:space="preserve">
+    <value>Die Verkabelung der Switches, ihre Ports, der Pfad jedes Geräts zum Gateway, die Subnetze mit ihren Routern und eine Übersicht mit Befunden, abgeleitet aus dem Inventar und dem Gerätescan.</value>
+  </data>
+  <data name="&quot;Switch ports&quot; shows every port of a switch, colored by what is connected; click a port for its neighbor, link state and the addresses learned there." xml:space="preserve">
+    <value>„Switch-Ports“ zeigt jeden Port eines Switches, gefärbt nach dem, was daran hängt; ein Klick auf einen Port zeigt Nachbarn, Link-Status und die dort gelernten Adressen.</value>
+  </data>
+  <data name="&quot;Path&quot; finds where a computer, device, VM or MAC address is connected and the way up to the gateway, with the evidence for each step." xml:space="preserve">
+    <value>„Pfad“ findet, wo ein Rechner, Gerät, eine VM oder MAC-Adresse angeschlossen ist, und den Weg bis zum Gateway, mit den Belegen für jeden Schritt.</value>
+  </data>
+  <data name="Where is it connected?" xml:space="preserve">
+    <value>Wo hängt es?</value>
+  </data>
+  <data name="Name, IP address or MAC address" xml:space="preserve">
+    <value>Name, IP-Adresse oder MAC-Adresse</value>
+  </data>
+  <data name="Matches" xml:space="preserve">
+    <value>Treffer</value>
+  </data>
+  <data name="Show in the map" xml:space="preserve">
+    <value>In der Karte zeigen</value>
+  </data>
+  <data name="Show the port" xml:space="preserve">
+    <value>Port zeigen</value>
+  </data>
+  <data name="How this is known" xml:space="preserve">
+    <value>Woher das bekannt ist</value>
+  </data>
+  <data name="Possible reasons" xml:space="preserve">
+    <value>Mögliche Gründe</value>
+  </data>
+  <data name="Nothing in the cabling matches &quot;{0}&quot;." xml:space="preserve">
+    <value>Nichts in der Verkabelung passt zu „{0}“.</value>
+  </data>
+  <data name="Search a computer, device, host, VM or address: the answer shows the switch port and the way up to the gateway, and how this is known." xml:space="preserve">
+    <value>Suchen Sie einen Rechner, ein Gerät, einen Host, eine VM oder eine Adresse: Die Antwort zeigt den Switch-Port und den Weg bis zum Gateway und woher das bekannt ist.</value>
+  </data>
+  <data name="Connection {0}, known from {1}" xml:space="preserve">
+    <value>Verbindung {0}, bekannt aus {1}</value>
+  </data>
+  <data name="No switch ports known yet. The device scan reads them over SNMP; set up the access under Devices → SNMP access." xml:space="preserve">
+    <value>Noch keine Switch-Ports bekannt. Der Gerätescan liest sie per SNMP; richten Sie den Zugang unter Geräte → SNMP-Zugang ein.</value>
+  </data>
+  <data name="{0} of {1} in use" xml:space="preserve">
+    <value>{0} von {1} belegt</value>
+  </data>
+  <data name="{0} ports in use" xml:space="preserve">
+    <value>{0} Ports belegt</value>
+  </data>
+  <data name="The full port list comes with the next device scan; until then only ports with addresses or neighbors are shown." xml:space="preserve">
+    <value>Die vollständige Portliste kommt mit dem nächsten Gerätescan; bis dahin stehen hier nur Ports mit Adressen oder Nachbarn.</value>
+  </data>
+  <data name="Port {0}: {1}" xml:space="preserve">
+    <value>Port {0}: {1}</value>
+  </data>
+  <data name="Noticeable at {0}" xml:space="preserve">
+    <value>Auffällig an {0}</value>
+  </data>
+  <data name="Nothing: every used port belongs to something in the inventory or is an uplink." xml:space="preserve">
+    <value>Nichts: Jeder belegte Port gehört zu etwas im Inventar oder ist ein Uplink.</value>
+  </data>
+  <data name="no neighbor reported" xml:space="preserve">
+    <value>kein Nachbar gemeldet</value>
+  </data>
+  <data name="Link" xml:space="preserve">
+    <value>Link</value>
+  </data>
+  <data name="up" xml:space="preserve">
+    <value>aktiv</value>
+  </data>
+  <data name="down" xml:space="preserve">
+    <value>inaktiv</value>
+  </data>
+  <data name="link aggregation" xml:space="preserve">
+    <value>Portbündel</value>
+  </data>
+  <data name="MAC addresses at this port" xml:space="preserve">
+    <value>MAC-Adressen an diesem Port</value>
+  </data>
+  <data name="{0} more" xml:space="preserve">
+    <value>{0} weitere</value>
+  </data>
+  <data name="Click a port to see what is connected and which addresses the switch has learned there." xml:space="preserve">
+    <value>Klicken Sie auf einen Port, um zu sehen, was daran hängt und welche Adressen der Switch dort gelernt hat.</value>
+  </data>
+  <data name="Colors from LLDP, the MAC table and the hypervisors; free ports come from the port list of the switch." xml:space="preserve">
+    <value>Farben aus LLDP, der MAC-Tabelle und den Hypervisoren; freie Ports kommen aus der Portliste des Switches.</value>
+  </data>
+  <data name="Ports {0}" xml:space="preserve">
+    <value>Ports {0}</value>
   </data>
 </root>

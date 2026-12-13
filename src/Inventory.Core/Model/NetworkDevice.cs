@@ -191,6 +191,24 @@ public class DevicePortMac
 }
 
 /// <summary>Verbrauchsmaterial eines Druckers (Toner, Trommel, Resttonerbehälter) aus der Drucker-MIB.</summary>
+/// <summary>Ein Ethernet-Port oder Port-Bündel eines Switches (IF-MIB). Je Scan des Switches neu geschrieben; zeigt auch die freien Ports.</summary>
+public class DevicePort
+{
+    public int Id { get; set; }
+    /// <summary>Der Switch.</summary>
+    public int NetworkDeviceId { get; set; }
+    /// <summary>Name wie in der MAC-Tabelle und bei LLDP (ifName, sonst ifDescr).</summary>
+    public required string Name { get; set; }
+    public int IfIndex { get; set; }
+    /// <summary>Link aktiv (ifOperStatus up); null = unbekannt.</summary>
+    public bool? Up { get; set; }
+    public int? SpeedMbps { get; set; }
+    /// <summary>Beschreibung, die am Switch für den Port eingetragen ist (ifAlias).</summary>
+    public string? Alias { get; set; }
+    /// <summary>Ein Bündel mehrerer Ports (LACP, Trunk).</summary>
+    public bool Aggregate { get; set; }
+}
+
 public class DeviceSupply
 {
     public int Id { get; set; }

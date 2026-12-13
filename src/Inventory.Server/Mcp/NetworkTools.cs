@@ -130,6 +130,82 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
     }
 
     [McpPermission(Permissions.InventoryRead)]
+    [McpServerTool(Name = "find_network_path", Title = "Where is it connected", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Where a computer, device, hypervisor host, VM or MAC address is connected: switch and port with VLAN, a phone or access point in between, "
+        + "the host of a VM, and the way from there over the switches up to the gateway, with the evidence for each step (MAC tables, LLDP, hypervisors). "
+        + "Without a port: possible reasons. The same as the Path view of the network map. "
+        + "Link kinds (how): lldp, mac (address learned at the port), via (behind a phone or in the WLAN of an access point), vm (runs on the host), "
+        + "guess (VM at the port of only one host).")]
+    public async Task<object> FindNetworkPath([Description("Name, IP address or MAC address.")] string query, CancellationToken ct = default)
+    {
+        var map = await cabling.BuildAsync(null, ct);
+        var matches = CablingPaths.Find(map, query);
+        if (matches.Count == 0)
+            throw new McpException($"Nothing in the cabling matches '{query.Trim()}'.");
+        var trace = CablingPaths.Trace(map, matches[0]);
+        string Text(CablingStatement statement) => CablingTexts.Statement(statement, PassthroughLocalizer.Instance);
+        var byId = map.Nodes.ToDictionary(n => n.Id);
+        return new
+        {
+            target = new
+            {
+                trace.Target.Name, trace.Target.Kind, trace.Target.Address, macs = trace.Target.Macs,
+                @switch = trace.Target.Switch is { } id && byId.TryGetValue(CablingMapBuilder.DeviceNode(id), out var sw) ? sw.Label : null,
+                trace.Target.Port, trace.Target.Vlan,
+            },
+            found = trace.Found,
+            answer = Text(trace.Answer),
+            // Vom Gesuchten nach oben; "up" sagt, wie das Glied mit dem nächsten verbunden ist.
+            path = trace.Hops.Select((hop, i) => new
+            {
+                hop.Name, hop.Kind, deviceKind = hop.Icon, hop.Address, node = hop.Node, guessed = hop.Guess ? true : (bool?)null,
+                up = i < trace.Links.Count ? new { how = trace.Links[i].How, port = trace.Links[i].LowerPort, nextPort = trace.Links[i].UpperPort } : null,
+            }),
+            evidence = trace.Proofs.Select(Text),
+            reasons = trace.Hints.Count > 0 ? trace.Hints.Select(Text) : null,
+            otherMatches = matches.Count > 1 ? matches.Skip(1).Select(m => m.Name) : null,
+        };
+    }
+
+    [McpPermission(Permissions.InventoryRead)]
+    [McpServerTool(Name = "get_switch_ports", Title = "Ports of a switch", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Every port of a switch (also the free ones, from its port list) with what is connected: category (uplink, host, computer, phone, device, "
+        + "accesspoint, vms = VMs without a known host, many = many addresses without LLDP neighbor, unknown = not in the inventory, free), the LLDP neighbor, "
+        + "link state, speed, description, VLANs and the MAC addresses connected there with their owner. The same as the Switch ports view of the network map.")]
+    public async Task<object> GetSwitchPorts([Description("Switch name, IP address or device id.")] string @switch,
+        [Description("Only this port, with all its addresses.")] string? port = null,
+        [Description("Only ports of this category.")] string? category = null, CancellationToken ct = default)
+    {
+        var map = await cabling.BuildAsync(null, ct);
+        var withPorts = map.Ports.Select(p => p.Switch).ToHashSet();
+        var key = @switch.Trim();
+        var node = McpCaller.Pick(map.Nodes.Where(n => n.DeviceId is { } id && withPorts.Contains(id)), key, n => n.DeviceId!.Value,
+            n => string.Equals(n.Address, key, StringComparison.OrdinalIgnoreCase) ? key : n.Label, "switch");
+        var ports = map.Ports.Where(p => p.Switch == node.DeviceId).ToList();
+        if (!string.IsNullOrWhiteSpace(port))
+            ports = [McpCaller.Pick(ports, port, _ => -1, p => p.Name, "port")];
+        if (!string.IsNullOrWhiteSpace(category))
+            ports = [.. ports.Where(p => string.Equals(p.Category, category.Trim(), StringComparison.OrdinalIgnoreCase))];
+        var single = ports.Count == 1 && !string.IsNullOrWhiteSpace(port);
+        return new
+        {
+            @switch = new { name = node.Label, node.Address, snmp = node.SnmpVersion is { } v ? CablingMapBuilder.SnmpLabel(v) : null, node = node.Id },
+            summary = map.Ports.Where(p => p.Switch == node.DeviceId).GroupBy(p => p.Category).ToDictionary(g => g.Key, g => g.Count()),
+            ports = McpCaller.Page(ports.Select(p => new
+            {
+                p.Name, p.Category, connected = CablingTexts.Who(p, PassthroughLocalizer.Instance), up = p.Up, speedMbps = p.SpeedMbps, description = p.Alias,
+                aggregate = p.Aggregate ? true : (bool?)null, vlans = p.Vlans.Count > 0 ? p.Vlans : null,
+                lldp = p.Neighbor is { } n ? new { n.Name, n.Port, kind = n.Icon, inInventory = n.Known, n.Address } : null,
+                addresses = p.Macs.Count, passingThrough = p.Transit > 0 ? p.Transit : (int?)null,
+                macs = single || p.Macs.Count <= 5
+                    ? p.Macs.Take(single ? 500 : 5).Select(m => new { m.Mac, owner = m.Name, m.Kind, ownerKind = m.Icon, host = m.Detail is { Length: > 0 } ? m.Detail : null, guessed = m.Guess ? true : (bool?)null, m.Vlan })
+                    : null,
+                note = CablingTexts.Note(p, PassthroughLocalizer.Instance),
+            }), 200),
+        };
+    }
+
+    [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "list_virtual_hosts", Title = "Virtualization hosts and their VMs", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Physical virtualization hosts (ESXi hosts read from vCenter, XCP-ng hosts, inventoried Hyper-V hosts) with cluster, cores, DRS/HA and "
         + "the virtual machines on each, including VMs without an agent such as Linux servers. Answers which host a VM runs on. "

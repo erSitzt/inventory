@@ -30,6 +30,16 @@
     {
         <MudText Typo="Typo.body2" Class="mt-1">VLAN @string.Join(", ", vlans)</MudText>
     }
+    <MudStack Row="true" Spacing="1" Class="mt-2" Wrap="Wrap.Wrap">
+        @if (Node.DeviceId is { } deviceId && Map.Ports.Any(p => p.Switch == deviceId))
+        {
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.SettingsEthernet" Href="@($"network?view=ports&switch={deviceId}")">@L["Show the ports"]</MudButton>
+        }
+        @if (Node.Type is CablingNodeType.Device or CablingNodeType.Host or CablingNodeType.Neighbor)
+        {
+            <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Route" Href="@($"network?view=path&find={Uri.EscapeDataString(Node.Label)}")">@L["Path to the gateway"]</MudButton>
+        }
+    </MudStack>
 
     @if (Links.Count > 0)
     {
@@ -62,6 +72,9 @@
                     {
                         <span class="mud-text-secondary"> · @where</span>
                     }
+                    <a class="cabling-path-link" href="@($"network?view=path&find={Uri.EscapeDataString(member.Name)}")" title="@L["Path to the gateway"]" aria-label="@L["Path of {0} to the gateway", member.Name]">
+                        <MudIcon Icon="@Icons.Material.Filled.Route" Style="font-size: 14px" />
+                    </a>
                 </div>
             }
         </div>

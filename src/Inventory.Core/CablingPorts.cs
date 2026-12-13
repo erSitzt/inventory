@@ -1,0 +1,352 @@
+using Inventory.Core.Model;
+
+namespace Inventory.Core;
+
+/// <summary>Was an einem Port eines Switches hängt; die Oberfläche färbt die Ports danach.</summary>
+public static class CablingPortCategory
+{
+    /// <summary>Ein weiterer Switch, Router oder Firewall im Inventar (LLDP oder dessen MAC am Port).</summary>
+    public const string Uplink = "uplink";
+    /// <summary>Ein Hypervisor-Host; die Adressen seiner VMs gehören zu ihm.</summary>
+    public const string Host = "host";
+    /// <summary>Virtuelle Maschinen ohne bekannten Host.</summary>
+    public const string Vms = "vms";
+    /// <summary>Viele Adressen ohne LLDP-Nachbarn: dahinter hängt vermutlich ein Switch ohne Verwaltung.</summary>
+    public const string Many = "many";
+    public const string Phone = "phone";
+    public const string AccessPoint = "accesspoint";
+    public const string Computer = "computer";
+    public const string Device = "device";
+    /// <summary>Nicht im Inventar: ein LLDP-Nachbar oder Adressen, die zu nichts im Inventar gehören.</summary>
+    public const string Unknown = "unknown";
+    /// <summary>Keine Adresse gelernt, kein Nachbar.</summary>
+    public const string Free = "free";
+
+    /// <summary>Reihenfolge für Legenden.</summary>
+    public static IReadOnlyList<string> All { get; } = [Uplink, Host, Computer, Phone, Device, AccessPoint, Vms, Many, Unknown, Free];
+}
+
+/// <summary>Wem eine Adresse an einem Port gehört.</summary>
+public static class CablingOwner
+{
+    public const string Host = "host";
+    public const string Vm = "vm";
+    public const string Computer = "computer";
+    public const string Device = "device";
+    /// <summary>Ein Gerät, das sich per LLDP meldet, aber nicht im Inventar ist.</summary>
+    public const string Neighbor = "neighbor";
+    /// <summary>Ein Rechner, den der Benutzer nicht sehen darf.</summary>
+    public const string Hidden = "hidden";
+    public const string Unknown = "unknown";
+
+    internal static int Rank(string kind) => kind switch
+    {
+        Host => 0, Vm => 1, Computer => 2, Device => 3, Neighbor => 4, Hidden => 5, _ => 6,
+    };
+}
+
+/// <summary>Eine Adresse, die ein Switch an einem Port gelernt hat, mit dem, dem sie gehört.</summary>
+/// <param name="Kind">Siehe <see cref="CablingOwner"/>.</param>
+/// <param name="Icon">Rolle des Rechners bzw. Art des Geräts wie bei <see cref="CablingNode.Icon"/>.</param>
+/// <param name="Detail">Bei VMs der Host (leer = unbekannt).</param>
+/// <param name="Guess">Der Host der VM ist nur vermutet.</param>
+public sealed record CablingPortMac(string Mac, int? Vlan, string Kind, string? Name, string? Icon, string? Href, string? Detail = null, bool Guess = false);
+
+/// <param name="Port">Der Port auf seiner Seite, soweit bekannt.</param>
+/// <param name="Known">Der Nachbar ist im Inventar.</param>
+/// <param name="Node">Sein Knoten in der Karte; null = er steht nicht darin (Telefone außerhalb des Inventars).</param>
+public sealed record CablingPortNeighbor(string Name, string? Port, string Icon, bool Known, string? Address, string? Node, string? Href);
+
+/// <summary>Ein Port eines Switches, Routers oder einer Firewall und was daran hängt.</summary>
+/// <param name="Switch">Id des Geräts.</param>
+/// <param name="Listed">Der Port steht in der Portliste des Switches (IF-MIB); sonst nur aus MAC-Tabelle oder LLDP bekannt.</param>
+/// <param name="Title">Was am Port hängt: Nachbar, Host, Telefon, Gerät oder der erste Rechner; null bei bloßen Adressen.</param>
+/// <param name="Others">Weitere Namen am Port: Rechner hinter dem Telefon, weitere Rechner oder Geräte.</param>
+/// <param name="Macs">Die hier angeschlossenen Adressen (nicht die, die nur durchziehen).</param>
+/// <param name="Transit">Adressen, die nur durchziehen (Uplink) oder an einem anderen Port näher angeschlossen sind.</param>
+/// <param name="Node">Der Knoten der Karte, der zeigt, was hier hängt.</param>
+/// <param name="Href">Seite dessen, was hier hängt.</param>
+public sealed record CablingPort(int Switch, string Name, string Category, bool Listed, bool? Up, int? SpeedMbps, string? Alias, bool Aggregate,
+    string? Title, IReadOnlyList<string> Others, IReadOnlyList<CablingPortMac> Macs, int Transit, IReadOnlyList<int> Vlans,
+    CablingPortNeighbor? Neighbor, string? Node, string? Href);
+
+/// <summary>Wo ein Rechner, Gerät, Host oder LLDP-Nachbar angeschlossen ist; Grundlage der Pfadsuche.</summary>
+/// <param name="Key">"c12" Rechner, "d5" Gerät, "h:v7" Host, "vm:v7:name" VM ohne Inventar, "n:…" LLDP-Nachbar, "mac:…" bloße Adresse.</param>
+/// <param name="Kind">Siehe <see cref="CablingOwner"/>.</param>
+/// <param name="Node">Der Knoten der Karte, in dem er steht (eigener Knoten, Gruppe oder Host); null = nicht in der Karte.</param>
+/// <param name="Switch">Das Gerät, das seine Adresse gelernt hat oder ihn per LLDP meldet; null = an keinem Port (oder selbst Switch, Router).</param>
+/// <param name="Lldp">Der Switch meldet ihn per LLDP.</param>
+/// <param name="RemotePort">Sein eigener Port, soweit LLDP ihn nennt.</param>
+/// <param name="Mac">Die Adresse, die der Switch an <paramref name="Port"/> gelernt hat.</param>
+/// <param name="Via">Telefon oder Access Point am selben Port, über den er angeschlossen ist; <paramref name="ViaIcon"/> Phone oder AccessPoint.</param>
+/// <param name="Host">Bei VMs der Host (Schlüssel wie <see cref="CablingHost.Key"/>).</param>
+/// <param name="HostGuessed">Der Host ist nur vermutet: an ihrem Port hängt nur er.</param>
+public sealed record CablingLocation(string Key, string Kind, string Name, string Icon, string? Href, string? Address, IReadOnlyList<string> Macs,
+    bool Online, string? Node, int? Switch = null, string? Port = null, int? Vlan = null, bool Lldp = false, string? RemotePort = null, string? Mac = null,
+    string? Via = null, string? ViaNode = null, string? ViaIcon = null, string? Host = null, bool HostGuessed = false, bool Virtual = false);
+
+/// <summary>Ein Glied des Pfads: der Gesuchte, Telefon oder Access Point, Host, Switches bis zum Gateway.</summary>
+public sealed record CablingHop(string? Node, string Name, string Icon, string Kind, string? Address, string? Href, bool Guess = false);
+
+/// <summary>Die Verbindung zwischen zwei Gliedern.</summary>
+/// <param name="How">lldp, mac, via (über Telefon oder Access Point), vm (läuft auf), guess (läuft vermutlich auf).</param>
+/// <param name="LowerPort">Port am unteren Glied (näher am Gesuchten), soweit bekannt.</param>
+/// <param name="UpperPort">Port am oberen Glied.</param>
+public sealed record CablingHopLink(string How, string? LowerPort, string? UpperPort);
+
+/// <summary>Eine Aussage der Pfadsuche; die Oberfläche formuliert sie aus Code und Argumenten (<see cref="CablingTraceCode"/>).</summary>
+public sealed record CablingStatement(string Code, IReadOnlyList<string> Args);
+
+/// <param name="Found">Der Gesuchte hängt an einem Port (oder ist selbst Teil der Verkabelung).</param>
+/// <param name="Proofs">Woher die Verbindungen bekannt sind, vom Gesuchten nach oben.</param>
+/// <param name="Hints">Ohne Fund: mögliche Gründe.</param>
+public sealed record CablingTrace(CablingLocation Target, bool Found, IReadOnlyList<CablingHop> Hops, IReadOnlyList<CablingHopLink> Links,
+    CablingStatement Answer, IReadOnlyList<CablingStatement> Proofs, IReadOnlyList<CablingStatement> Hints);
+
+/// <summary>Codes der Aussagen in <see cref="CablingTrace"/>, mit ihren Argumenten.</summary>
+public static class CablingTraceCode
+{
+    /// <summary>Name, Switch, Port, VLAN (leer = keins), über (leer = direkt), Art des Vermittlers (Phone, AccessPoint).</summary>
+    public const string AtPort = "at-port";
+    /// <summary>VM, Host, Switch, Port des Hosts.</summary>
+    public const string OnHost = "on-host";
+    /// <summary>VM, Host.</summary>
+    public const string OnHostWithoutPort = "on-host-without-port";
+    /// <summary>VM, vermuteter Host, Switch, Port.</summary>
+    public const string GuessedHost = "guessed-host";
+    /// <summary>VM, Switch, Port.</summary>
+    public const string VmAtPort = "vm-at-port";
+    /// <summary>Name, Wurzel, Zahl der Verbindungen bis dorthin.</summary>
+    public const string Infrastructure = "infrastructure";
+    /// <summary>Name.</summary>
+    public const string Root = "root";
+    /// <summary>Name, Switch, Port.</summary>
+    public const string Neighbor = "neighbor";
+    /// <summary>Adresse, Switch, Port.</summary>
+    public const string UnknownMac = "unknown-mac";
+    /// <summary>Name.</summary>
+    public const string Missing = "missing";
+
+    /// <summary>Switch, MAC, Name, Port, VLAN (leer = keins).</summary>
+    public const string MacLearned = "mac-learned";
+    /// <summary>Switch, MAC, Port, VLAN.</summary>
+    public const string MacOnly = "mac-only";
+    /// <summary>Switch, Port, Name, eigener Port (leer = unbekannt).</summary>
+    public const string LldpReported = "lldp-reported";
+    /// <summary>Port, Vermittler, Art (Phone, AccessPoint), Name.</summary>
+    public const string Via = "via";
+    /// <summary>VM, Host.</summary>
+    public const string HostReports = "host-reports";
+    /// <summary>VM, Host, Switch, Port.</summary>
+    public const string HostGuess = "host-guess";
+    /// <summary>Host, Switch, Port.</summary>
+    public const string HostPort = "host-port";
+    /// <summary>Unteres Gerät, sein Port (leer = unbekannt), oberes Gerät, dessen Port.</summary>
+    public const string LinkLldp = "link-lldp";
+    /// <summary>Unteres Gerät, oberes Gerät, Port am oberen.</summary>
+    public const string LinkMac = "link-mac";
+
+    /// <summary>Name.</summary>
+    public const string NoMac = "no-mac";
+    /// <summary>Name.</summary>
+    public const string Offline = "offline";
+    /// <summary>Adressen, Zahl der Switches mit MAC-Tabelle.</summary>
+    public const string NotLearned = "not-learned";
+    /// <summary>Switch, Port, Zahl der Adressen.</summary>
+    public const string Unmanaged = "unmanaged";
+    /// <summary>Name, Switch, Port.</summary>
+    public const string OutsideNeighbor = "outside-neighbor";
+    /// <summary>Namen der Switches.</summary>
+    public const string NoMacTable = "no-mac-table";
+}
+
+/// <summary>Sucht in der Verkabelungskarte, wo ein Rechner, Gerät, Host oder eine Adresse angeschlossen ist, und den Weg bis zum Gateway.</summary>
+public static class CablingPaths
+{
+    /// <summary>Treffer für Name, IP-Adresse oder MAC-Adresse; genaue Treffer zuerst.</summary>
+    public static IReadOnlyList<CablingLocation> Find(CablingMap map, string? query, int limit = 10)
+    {
+        var q = query?.Trim() ?? "";
+        if (q.Length < 2)
+            return [];
+        if (WakeOnLan.NormalizeMac(q) is { } mac && q.Count(char.IsAsciiHexDigit) == 12)
+        {
+            var owned = map.Locations.Where(l => l.Macs.Contains(mac, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (owned.Count > 0)
+                return owned;
+            // Eine Adresse, die zu nichts im Inventar gehört: wo sie angeschlossen ist.
+            return [.. map.Ports.SelectMany(p => p.Macs.Where(m => string.Equals(m.Mac, mac, StringComparison.OrdinalIgnoreCase)).Select(m => (Port: p, Entry: m)))
+                .Take(1).Select(x => new CablingLocation("mac:" + mac, CablingOwner.Unknown, mac, nameof(DeviceKind.Unknown), null, null, [mac], true,
+                    CablingMapBuilder.DeviceNode(x.Port.Switch), x.Port.Switch, x.Port.Name, x.Entry.Vlan, Mac: mac))];
+        }
+        int Score(CablingLocation l)
+        {
+            if (string.Equals(l.Name, q, StringComparison.OrdinalIgnoreCase) || string.Equals(l.Address, q, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(l.Name.Split('.')[0], q, StringComparison.OrdinalIgnoreCase))
+                return 0;
+            if (l.Name.StartsWith(q, StringComparison.OrdinalIgnoreCase) || (l.Address?.StartsWith(q, StringComparison.OrdinalIgnoreCase) ?? false))
+                return 1;
+            return l.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ? 2 : -1;
+        }
+        return [.. map.Locations.Select(l => (Location: l, Score: Score(l))).Where(x => x.Score >= 0)
+            .OrderBy(x => x.Score).ThenBy(x => x.Location.Name, StringComparer.OrdinalIgnoreCase).Take(limit).Select(x => x.Location)];
+    }
+
+    /// <summary>Der Weg vom Gesuchten über Telefon, Access Point oder Host und die Switches bis zum Gateway, mit den Belegen.</summary>
+    public static CablingTrace Trace(CablingMap map, CablingLocation target)
+    {
+        var nodes = map.Nodes.ToDictionary(n => n.Id);
+        var hops = new List<CablingHop> { new(target.Node, target.Name, target.Icon, target.Kind, target.Address, target.Href) };
+        var links = new List<CablingHopLink>();
+        var proofs = new List<CablingStatement>();
+        string SwitchName(int id) => nodes.TryGetValue(CablingMapBuilder.DeviceNode(id), out var node) ? node.Label : "#" + id;
+        string Vlan(int? vlan) => vlan?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+        // Selbst Teil der Verkabelung (Switch, Router, Firewall, LLDP-Nachbar mit eigenem Knoten ohne bekannten Port).
+        if (target.Switch is null && target.Node is { } own && IsInfrastructure(nodes.GetValueOrDefault(own)))
+        {
+            var chain = Upstream(map, nodes, own);
+            hops.Clear();
+            hops.AddRange(chain.Select(id => Hop(nodes[id])));
+            Climb(map, nodes, chain, links, proofs);
+            var answer = chain.Count == 1 ? new CablingStatement(CablingTraceCode.Root, [target.Name])
+                : new CablingStatement(CablingTraceCode.Infrastructure, [target.Name, nodes[chain[^1]].Label, (chain.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+            return new CablingTrace(target, true, hops, links, answer, proofs, []);
+        }
+
+        // VMs: erst der Host, dann dessen Anschluss (bevorzugt der Port, an dem die Adresse der VM steht).
+        var attached = target;
+        CablingStatement? first = null;
+        if (target.Host is { } hostKey && map.Locations.FirstOrDefault(l => l.Key == "h:" + hostKey) is { } host)
+        {
+            links.Add(new CablingHopLink(target.HostGuessed ? "guess" : "vm", null, null));
+            hops.Add(new CablingHop(host.Node, host.Name, host.Icon, host.Kind, host.Address, host.Href, target.HostGuessed));
+            proofs.Add(target.HostGuessed
+                ? new CablingStatement(CablingTraceCode.HostGuess, [target.Name, host.Name, target.Switch is { } s ? SwitchName(s) : "", target.Port ?? ""])
+                : new CablingStatement(CablingTraceCode.HostReports, [target.Name, host.Name]));
+            attached = target.Switch is not null ? target with { Lldp = host.Switch == target.Switch && host.Lldp, RemotePort = null } : host;
+            if (attached.Switch is null)
+                return new CablingTrace(target, false, hops, links, new CablingStatement(CablingTraceCode.OnHostWithoutPort, [target.Name, host.Name]), proofs,
+                    Hints(map, host));
+            var at = SwitchName(attached.Switch.Value);
+            first = target.HostGuessed
+                ? new CablingStatement(CablingTraceCode.GuessedHost, [target.Name, host.Name, at, attached.Port ?? ""])
+                : new CablingStatement(CablingTraceCode.OnHost, [target.Name, host.Name, at, attached.Port ?? ""]);
+            proofs.Add(target.Switch is not null && target.Mac is { } vmMac
+                ? new CablingStatement(CablingTraceCode.MacLearned, [at, vmMac, target.Name, target.Port ?? "", Vlan(target.Vlan)])
+                : new CablingStatement(CablingTraceCode.HostPort, [host.Name, at, host.Port ?? ""]));
+        }
+        else if (target.Switch is null)
+            return new CablingTrace(target, false, hops, [], new CablingStatement(CablingTraceCode.Missing, [target.Name]), [], Hints(map, target));
+
+        var switchId = attached.Switch!.Value;
+        var switchName = SwitchName(switchId);
+        if (attached.Via is { } via && target.Host is null)
+        {
+            links.Add(new CablingHopLink("via", null, null));
+            hops.Add(new CablingHop(attached.ViaNode, via, attached.ViaIcon ?? nameof(DeviceKind.Phone), CablingOwner.Device, null,
+                attached.ViaNode is { } viaNode && nodes.TryGetValue(viaNode, out var viaHop) ? viaHop.Href : null));
+            links.Add(new CablingHopLink(CablingLinkKind.Lldp, null, attached.Port));
+            proofs.Add(new CablingStatement(CablingTraceCode.MacLearned, [switchName, attached.Mac ?? "", target.Name, attached.Port ?? "", Vlan(attached.Vlan)]));
+            proofs.Add(new CablingStatement(CablingTraceCode.Via, [attached.Port ?? "", via, attached.ViaIcon ?? nameof(DeviceKind.Phone), target.Name]));
+        }
+        else
+        {
+            links.Add(new CablingHopLink(attached.Lldp ? CablingLinkKind.Lldp : CablingLinkKind.Mac, attached.RemotePort, attached.Port));
+            if (first is null)
+                proofs.Add(attached.Lldp
+                    ? new CablingStatement(CablingTraceCode.LldpReported, [switchName, attached.Port ?? "", target.Name, attached.RemotePort ?? ""])
+                    : target.Kind == CablingOwner.Unknown
+                        ? new CablingStatement(CablingTraceCode.MacOnly, [switchName, attached.Mac ?? "", attached.Port ?? "", Vlan(attached.Vlan)])
+                        : target.Kind == CablingOwner.Host
+                            ? new CablingStatement(CablingTraceCode.HostPort, [target.Name, switchName, attached.Port ?? ""])
+                            : new CablingStatement(CablingTraceCode.MacLearned, [switchName, attached.Mac ?? "", target.Name, attached.Port ?? "", Vlan(attached.Vlan)]));
+        }
+        var up = Upstream(map, nodes, CablingMapBuilder.DeviceNode(switchId));
+        hops.AddRange(up.Select(id => Hop(nodes[id])));
+        Climb(map, nodes, up, links, proofs);
+
+        first ??= target.Kind switch
+        {
+            CablingOwner.Unknown => new CablingStatement(CablingTraceCode.UnknownMac, [target.Name, switchName, attached.Port ?? ""]),
+            CablingOwner.Neighbor => new CablingStatement(CablingTraceCode.Neighbor, [target.Name, switchName, attached.Port ?? ""]),
+            CablingOwner.Vm => new CablingStatement(CablingTraceCode.VmAtPort, [target.Name, switchName, attached.Port ?? ""]),
+            _ => new CablingStatement(CablingTraceCode.AtPort, [target.Name, switchName, attached.Port ?? "", Vlan(attached.Vlan), attached.Via ?? "",
+                attached.ViaIcon ?? ""]),
+        };
+        return new CablingTrace(target, true, hops, links, first, proofs, []);
+    }
+
+    private static bool IsInfrastructure(CablingNode? node) => node is not null
+        && (node.Type == CablingNodeType.Device && CablingMapBuilder.IsInfrastructure(node.Icon)
+            || node.Type == CablingNodeType.Neighbor && node.Icon != nameof(DeviceKind.AccessPoint));
+
+    private static CablingHop Hop(CablingNode node) => new(node.Id, node.Label, node.Icon,
+        node.Type == CablingNodeType.Neighbor ? CablingOwner.Neighbor : CablingOwner.Device, node.Address, node.Href);
+
+    /// <summary>
+    /// Der kürzeste Weg über Switches, Router und Firewalls zur Wurzel des zusammenhängenden Teils: einem Gateway (Firewall, Router),
+    /// sonst dem Gerät mit den meisten Verbindungen (wie die Karte ihre Wurzel wählt).
+    /// </summary>
+    private static List<string> Upstream(CablingMap map, Dictionary<string, CablingNode> nodes, string start)
+    {
+        var infra = map.Edges.Where(e => IsInfrastructure(nodes.GetValueOrDefault(e.Source)) && IsInfrastructure(nodes.GetValueOrDefault(e.Target))).ToList();
+        var next = infra.SelectMany(e => new[] { (e.Source, e.Target), (e.Target, e.Source) }).ToLookup(x => x.Item1, x => x.Item2);
+        var degree = map.Edges.SelectMany(e => new[] { e.Source, e.Target }).GroupBy(id => id).ToDictionary(g => g.Key, g => g.Count());
+        var parent = new Dictionary<string, string?> { [start] = null };
+        var queue = new Queue<string>([start]);
+        while (queue.Count > 0)
+        {
+            var id = queue.Dequeue();
+            foreach (var other in next[id].Distinct().Order(StringComparer.Ordinal))
+                if (parent.TryAdd(other, id))
+                    queue.Enqueue(other);
+        }
+        int Rank(string id) => (nodes[id] is { Type: CablingNodeType.Device, Icon: nameof(DeviceKind.Firewall) or nameof(DeviceKind.Router) } ? 1000 : 0)
+            + degree.GetValueOrDefault(id);
+        var root = parent.Keys.OrderByDescending(Rank).ThenBy(id => nodes[id].Label, StringComparer.OrdinalIgnoreCase).First();
+        var chain = new List<string>();
+        for (var id = root; id is not null; id = parent[id])
+            chain.Add(id);
+        chain.Reverse();
+        return chain;
+    }
+
+    /// <summary>Verbindungen und Belege zwischen aufeinanderfolgenden Switches, Routern und Firewalls.</summary>
+    private static void Climb(CablingMap map, Dictionary<string, CablingNode> nodes, List<string> chain, List<CablingHopLink> links, List<CablingStatement> proofs)
+    {
+        for (var i = 0; i + 1 < chain.Count; i++)
+        {
+            var (lower, upper) = (chain[i], chain[i + 1]);
+            var edge = map.Edges.First(e => e.Source == lower && e.Target == upper || e.Source == upper && e.Target == lower);
+            var lowerPort = edge.Source == lower ? edge.SourcePort : edge.TargetPort;
+            var upperPort = edge.Source == upper ? edge.SourcePort : edge.TargetPort;
+            links.Add(new CablingHopLink(edge.Kind, lowerPort, upperPort));
+            proofs.Add(edge.Kind == CablingLinkKind.Lldp
+                ? new CablingStatement(CablingTraceCode.LinkLldp, [nodes[lower].Label, lowerPort ?? "", nodes[upper].Label, upperPort ?? ""])
+                : new CablingStatement(CablingTraceCode.LinkMac, [nodes[lower].Label, nodes[upper].Label, upperPort ?? ""]));
+        }
+    }
+
+    /// <summary>Mögliche Gründe, warum etwas an keinem Port steht.</summary>
+    private static List<CablingStatement> Hints(CablingMap map, CablingLocation target)
+    {
+        var hints = new List<CablingStatement>();
+        if (target.Macs.Count == 0)
+            hints.Add(new CablingStatement(CablingTraceCode.NoMac, [target.Name]));
+        else
+        {
+            if (!target.Online)
+                hints.Add(new CablingStatement(CablingTraceCode.Offline, [target.Name]));
+            var switches = map.Ports.Select(p => p.Switch).Distinct().Count();
+            hints.Add(new CablingStatement(CablingTraceCode.NotLearned, [string.Join(", ", target.Macs.Take(3)), switches.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
+        }
+        foreach (var finding in map.Findings.Where(f => f.Code == CablingFindingCode.UnmanagedSwitch).Take(3))
+            hints.Add(new CablingStatement(CablingTraceCode.Unmanaged, finding.Args));
+        foreach (var finding in map.Findings.Where(f => f.Code == CablingFindingCode.UnknownNeighbor).Take(3))
+            hints.Add(new CablingStatement(CablingTraceCode.OutsideNeighbor, [finding.Args[0], finding.Args[1], finding.Args[2]]));
+        if (map.Findings.FirstOrDefault(f => f.Code == CablingFindingCode.NoMacTable) is { } blind)
+            hints.Add(new CablingStatement(CablingTraceCode.NoMacTable, [blind.Args[1]]));
+        return hints;
+    }
+}

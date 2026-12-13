@@ -294,5 +294,25 @@ public class CablingMapTests
         var computers = Call(await tools.GetNetworkTopology("1 computers at sw-02"));
         Assert.Equal(group.Id, Assert.Single(computers["links"]!["items"]!.AsArray())!["toId"]!.GetValue<string>());
         await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() => tools.GetNetworkTopology("no-such-switch"));
+
+        // Die Ports von sw-02 mit der Portliste aus dem Scan (auch die freien) und der Pfad von pc-01 bis zur Firewall.
+        var ports = map.Ports.Where(p => p.Switch == devices["10.0.0.3"].Id).ToList();
+        Assert.Equal(28, ports.Count(p => p.Listed));
+        Assert.Equal((CablingPortCategory.Computer, "pc-01", true), ports.Single(p => p.Name == "3") is var three ? (three.Category, three.Title, three.Up) : default);
+        Assert.Equal((CablingPortCategory.Free, false), ports.Single(p => p.Name == "20") is var free ? (free.Category, free.Up) : default);
+        Assert.Equal((CablingPortCategory.Uplink, "Uplink"), ports.Single(p => p.Name == "25") is var up ? (up.Category, up.Alias) : default);
+        var trace = CablingPaths.Trace(map, Assert.Single(CablingPaths.Find(map, "pc-01")));
+        Assert.Equal(["pc-01", "sw-02", "sw-01", devices["10.0.0.1"].DisplayName], trace.Hops.Select(h => h.Name));
+
+        var path = Call(await tools.FindNetworkPath("pc-01"));
+        Assert.True(path["found"]!.GetValue<bool>());
+        Assert.Equal("pc-01 is connected to sw-02, port 3, VLAN 1.", path["answer"]!.GetValue<string>());
+        Assert.Equal("3", path["path"]![0]!["up"]!["nextPort"]!.GetValue<string>());
+        await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() => tools.FindNetworkPath("no-such-thing"));
+        var swPorts = Call(await tools.GetSwitchPorts("sw-02", port: "3"));
+        var port = swPorts["ports"]!["items"]![0]!;
+        Assert.Equal(("pc-01", "computer"), (port["connected"]!.GetValue<string>(), port["category"]!.GetValue<string>()));
+        Assert.Equal("pc-01", port["macs"]![0]!["owner"]!.GetValue<string>());
+        Assert.Equal(28, Call(await tools.GetSwitchPorts("10.0.0.3"))["ports"]!["total"]!.GetValue<int>());
     }
 }

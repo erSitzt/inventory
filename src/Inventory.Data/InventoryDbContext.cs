@@ -60,6 +60,7 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
     public DbSet<NetworkTrace> NetworkTraces => Set<NetworkTrace>();
     public DbSet<DeviceNeighbor> DeviceNeighbors => Set<DeviceNeighbor>();
     public DbSet<DevicePortMac> DevicePortMacs => Set<DevicePortMac>();
+    public DbSet<DevicePort> DevicePorts => Set<DevicePort>();
     public DbSet<IpSubnet> IpSubnets => Set<IpSubnet>();
     public DbSet<ComputerCustomValue> CustomValues => Set<ComputerCustomValue>();
     public DbSet<ComputerCustomScriptRun> CustomScriptRuns => Set<ComputerCustomScriptRun>();
@@ -236,6 +237,11 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
             e.HasIndex(m => m.MacAddress);
             e.HasIndex(m => m.NetworkDeviceId);
             e.HasOne<NetworkDevice>().WithMany().HasForeignKey(m => m.NetworkDeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<DevicePort>(e =>
+        {
+            e.HasIndex(p => p.NetworkDeviceId);
+            e.HasOne<NetworkDevice>().WithMany().HasForeignKey(p => p.NetworkDeviceId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<NetworkTrace>().Ignore(t => t.HopList);
 

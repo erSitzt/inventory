@@ -46,8 +46,11 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
                 c.HostComputerId is { } hyperV ? "c" + hyperV : c.HypervisorHostId is { } hypervisor ? "v" + hypervisor : hostOfGuest.GetValueOrDefault(c.Id),
                 c.IpAddress))
             .ToList();
+        // Rechner, die der Benutzer nicht sehen darf: ihre Adressen stehen an den Ports ohne Namen.
+        var hidden = rows.Where(c => !Allowed(c.Id)).SelectMany(c => c.Macs.Select(WakeOnLan.NormalizeMac).OfType<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var switchPorts = await db.DevicePorts.AsNoTracking().ToListAsync(ct);
         var v3 = await db.Settings.AsNoTracking().AnyAsync(s => s.Key == SettingKeys.DeviceSnmpV3Users && s.Value != null && s.Value != "", ct);
-        return CablingMapBuilder.Build(devices, neighbors, portMacs, computers, hosts, v3);
+        return CablingMapBuilder.Build(devices, neighbors, portMacs, computers, hosts, v3, switchPorts, hidden);
     }
 
     private static string Key(VirtualHostView host) => (host.Source == VirtualHostSource.HyperV ? "c" : "v") + host.Id;

@@ -222,6 +222,11 @@ public sealed class SimulatedDeviceProbe : IDeviceProbe
                 new("7", Mac("80:5E:C0:AA:BB:70"), Mac("80:5E:C0:AA:BB:70"), "WAN PORT", "SIP-T54W", "Yealink T54W", Ip(70), LldpCapabilities.Bridge | LldpCapabilities.Telephone),
                 new("8", Mac("80:5E:C0:AA:BB:71"), Mac("80:5E:C0:AA:BB:71"), "WAN PORT", "SIP-T54W", "Yealink T54W", Ip(71), LldpCapabilities.Bridge | LldpCapabilities.Telephone),
             ];
+        // 24 Kupferports und 4 SFP; aktiv sind die mit Adressen oder Nachbarn.
+        var active = table.Keys.Concat(facts.Neighbors.Select(n => n.LocalPort)).ToHashSet();
+        facts.PortsRead = true;
+        facts.Ports = [.. Enumerable.Range(1, 28).Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).Select(n => new SwitchPortFacts(n, int.Parse(n, System.Globalization.CultureInfo.InvariantCulture),
+            active.Contains(n), active.Contains(n) ? 1000 : null, n == "25" ? "Uplink" : n == "28" && octet == 2 ? "Firewall" : null, false))];
     }
 
     private static void Set(DeviceObservation o, int[] ports, string? name, string? ssh, string? title)

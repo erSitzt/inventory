@@ -47,7 +47,17 @@ public sealed class SnmpFacts
     public bool MacTableRead { get; set; }
     /// <summary>Gelernte MAC-Adressen je Port (BRIDGE-MIB bzw. Q-BRIDGE-MIB).</summary>
     public List<MacTableEntry> MacTable { get; set; } = [];
+    /// <summary>Die Portliste wurde gelesen (nur bei Switches); nur dann ersetzt <see cref="Ports"/> die gespeicherte.</summary>
+    public bool PortsRead { get; set; }
+    /// <summary>Ethernet-Ports und Port-Bündel des Switches (IF-MIB), auch die freien.</summary>
+    public List<SwitchPortFacts> Ports { get; set; } = [];
 }
+
+/// <summary>Ein Port eines Switches.</summary>
+/// <param name="Up">ifOperStatus: true = Link aktiv; null = nicht gemeldet.</param>
+/// <param name="Alias">ifAlias, die am Switch eingetragene Beschreibung.</param>
+/// <param name="Aggregate">Ein Bündel (LACP, Trunk) statt eines einzelnen Ports.</param>
+public sealed record SwitchPortFacts(string Name, int IfIndex, bool? Up, int? SpeedMbps, string? Alias, bool Aggregate);
 
 /// <summary>Ein LLDP-Nachbar an einem eigenen Port.</summary>
 /// <param name="LocalPort">Name des eigenen Ports.</param>

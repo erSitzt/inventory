@@ -1,0 +1,292 @@
+@* Die Ports eines Switches als Frontansicht: was an jedem hängt (LLDP, MAC-Tabelle, Hypervisoren), ein Klick zeigt die Adressen dahinter. *@
+@inject IStringLocalizer<SharedResource> L
+@inject Display Display
+
+@if (_switches.Count == 0)
+{
+    <MudAlert Severity="Severity.Info">@L["No switch ports known yet. The device scan reads them over SNMP; set up the access under Devices → SNMP access."]</MudAlert>
+    return;
+}
+
+<div class="cp-tabs" role="tablist" aria-label="@L["Switches"]">
+    @foreach (var sw in _switches)
+    {
+        var on = sw.Id == _switch;
+        <button type="button" role="tab" aria-selected="@(on ? "true" : "false")" class="@("cp-tab" + (on ? " on" : ""))" @onclick="@(() => SwitchAsync(sw.Id, null))">
+            <span class="cp-tab-name">@sw.Name</span>
+            <span class="cp-tab-sub">@(sw.Listed > 0 ? L["{0} of {1} in use", sw.Used, sw.Listed] : L["{0} ports in use", sw.Used])</span>
+        </button>
+    }
+</div>
+
+@if (_current is { } current)
+{
+    <div class="cabling-layout cp-layout">
+        <MudPaper Outlined="true" Class="pa-3 cp-front">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mb-3">
+                <MudIcon Icon="@Paths[current.Node?.Icon ?? nameof(DeviceKind.Switch)]" Color="Color.Primary" />
+                @if (current.Node?.Href is { } href)
+                {
+                    <MudLink Href="@href" Typo="Typo.h6">@current.Name</MudLink>
+                }
+                else
+                {
+                    <MudText Typo="Typo.h6">@current.Name</MudText>
+                }
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    @string.Join(" · ", new[] { current.Node?.Address, Snmp(current.Node) }.OfType<string>())
+                </MudText>
+                <MudSpacer />
+                <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.AccountTree" OnClick="@(() => OnShowInMap.InvokeAsync(CablingMapBuilder.DeviceNode(current.Id)))">@L["Show in the map"]</MudButton>
+            </MudStack>
+
+            @if (current.Listed == 0)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@L["The full port list comes with the next device scan; until then only ports with addresses or neighbors are shown."]</MudAlert>
+            }
+
+            @foreach (var block in Blocks(current.Ports))
+            {
+                <div class="cp-block">
+                    <div class="cp-block-label">@block.Label</div>
+                    <div class="cp-ports">
+                        @foreach (var port in block.Ports)
+                        {
+                            var on = port.Name == _port;
+                            var who = CablingTexts.Who(port, L);
+                            <button type="button" class="@($"cp-port cp-{port.Category}" + (on ? " on" : "") + (port.Up == true ? " up" : ""))"
+                                    aria-pressed="@(on ? "true" : "false")" aria-label="@L["Port {0}: {1}", port.Name, who]" title="@L["Port {0}: {1}", port.Name, who]"
+                                    @onclick="@(() => SwitchAsync(current.Id, port.Name))">
+                                @if (port.Category == CablingPortCategory.Many)
+                                {
+                                    <span class="cp-port-text">@port.Macs.Count</span>
+                                }
+                                else if (port.Category == CablingPortCategory.Unknown)
+                                {
+                                    <span class="cp-port-text">?</span>
+                                }
+                                else if (TileIcon(port) is { } icon)
+                                {
+                                    <MudIcon Icon="@icon" Style="font-size: 16px" />
+                                }
+                                else
+                                {
+                                    <span class="cp-port-text"></span>
+                                }
+                                <span class="cp-port-number">@block.Number(port.Name)</span>
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="cp-legend">
+                @foreach (var (category, count) in current.Counts)
+                {
+                    <span><i class="@($"cp-swatch cp-{category}")"></i>@CablingTexts.Category(category, L, Display) <b>@count</b></span>
+                }
+            </div>
+
+            <MudText Typo="Typo.subtitle2" Class="mt-4">@L["Noticeable at {0}", current.Name]</MudText>
+            @if (Noticeable(current.Ports).ToList() is { Count: > 0 } noticed)
+            {
+                <ul class="cp-notes">
+                    @foreach (var port in noticed)
+                    {
+                        <li>
+                            <MudLink Typo="Typo.body2" OnClick="@(() => SwitchAsync(current.Id, port.Name))">@PortTitle(port.Name)</MudLink>:
+                            @CablingTexts.Who(port, L) – @CablingTexts.Category(port.Category, L, Display)
+                        </li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["Nothing: every used port belongs to something in the inventory or is an uplink."]</MudText>
+            }
+        </MudPaper>
+
+        <MudPaper Outlined="true" Class="cabling-inspector pa-3">
+            @if (current.Ports.FirstOrDefault(p => p.Name == _port) is { } port)
+            {
+                <MudText Typo="Typo.overline">@current.Name</MudText>
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                    <MudText Typo="Typo.h6">@PortTitle(port.Name)</MudText>
+                    <span class="@($"cp-pill cp-{port.Category}")">@CablingTexts.Category(port.Category, L, Display)</span>
+                </MudStack>
+                <div class="cp-facts mt-2">
+                    <span>@L["Connected"]</span><span>@CablingTexts.Who(port, L)</span>
+                    @if (port.Vlans.Count > 0)
+                    {
+                        <span>VLAN</span><span>@string.Join(", ", port.Vlans)</span>
+                    }
+                    <span>LLDP</span>
+                    <span>
+                        @if (port.Neighbor is { } neighbor)
+                        {
+                            @(neighbor.Name)@(neighbor.Port is { } remote ? " · " + L["port {0}", remote] : "")@(neighbor.Address is { } address && address != neighbor.Name ? " · " + address : "")
+                        }
+                        else
+                        {
+                            @L["no neighbor reported"]
+                        }
+                    </span>
+                    @if (port.Listed)
+                    {
+                        <span>@L["Link"]</span>
+                        <span>@(port.Up switch { true => L["up"], false => L["down"], _ => L["unknown"] })@(port.SpeedMbps is { } speed ? " · " + Speed(speed) : "")@(port.Aggregate ? " · " + L["link aggregation"] : "")</span>
+                    }
+                    @if (port.Alias is { } alias)
+                    {
+                        <span>@L["Description"]</span><span>@alias</span>
+                    }
+                </div>
+
+                @if (port.Macs.Count > 0)
+                {
+                    <MudText Typo="Typo.subtitle2" Class="mt-3">@L["MAC addresses at this port"]</MudText>
+                    <div class="cp-macs">
+                        @foreach (var mac in port.Macs.Take(MaxMacs))
+                        {
+                            <div class="cp-mac">
+                                <span class="cp-mac-name">
+                                    @if (mac.Href is { } href)
+                                    {
+                                        <MudLink Href="@href" Typo="Typo.body2">@(mac.Name ?? mac.Mac)</MudLink>
+                                    }
+                                    else
+                                    {
+                                        @(mac.Name ?? L["unknown"])
+                                    }
+                                </span>
+                                <span class="cp-mac-addr">@mac.Mac@(mac.Vlan is { } vlan ? " · VLAN " + vlan : "")</span>
+                                <span class="cp-mac-kind">@CablingTexts.Owner(mac, L, Display)</span>
+                            </div>
+                        }
+                        @if (port.Macs.Count > MaxMacs)
+                        {
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["{0} more", port.Macs.Count - MaxMacs]</MudText>
+                        }
+                    </div>
+                }
+                @if (CablingTexts.Note(port, L) is { } note)
+                {
+                    <MudText Typo="Typo.body2" Class="mt-3">@note</MudText>
+                }
+                <MudStack Row="true" Spacing="1" Class="mt-3" Wrap="Wrap.Wrap">
+                    @if (port.Href is { } target)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Href="@target">@L["Open {0}", port.Title ?? port.Neighbor?.Name ?? ""]</MudButton>
+                    }
+                    @if (port.Node is { } node)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.AccountTree" OnClick="@(() => OnShowInMap.InvokeAsync(node))">@L["Show in the map"]</MudButton>
+                    }
+                </MudStack>
+            }
+            else
+            {
+                <MudText Typo="Typo.subtitle2">@L["Click a port to see what is connected and which addresses the switch has learned there."]</MudText>
+                <MudText Typo="Typo.body2" Class="mt-2">@L["Colors from LLDP, the MAC table and the hypervisors; free ports come from the port list of the switch."]</MudText>
+            }
+        </MudPaper>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public CablingMap Map { get; set; } = default!;
+    /// <summary>Gewählter Switch und Port (aus der Adresse).</summary>
+    [Parameter] public int? Switch { get; set; }
+    [Parameter] public string? Port { get; set; }
+    [Parameter] public EventCallback<(int Switch, string? Port)> OnSelect { get; set; }
+    [Parameter] public EventCallback<string> OnShowInMap { get; set; }
+
+    private const int MaxMacs = 60;
+    private static readonly Dictionary<string, string> Paths = Display.MapIconPaths();
+
+    private sealed record SwitchInfo(int Id, string Name, CablingNode? Node, List<CablingPort> Ports, int Listed, int Used, List<(string Category, int Count)> Counts);
+    private sealed record Block(string Label, List<CablingPort> Ports, Func<string, string> Number);
+
+    private List<SwitchInfo> _switches = [];
+    private SwitchInfo? _current;
+    private int? _switch;
+    private string? _port;
+    private CablingMap? _built;
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_built, Map))
+        {
+            _built = Map;
+            var nodes = Map.Nodes.ToDictionary(n => n.Id);
+            _switches = [.. Map.Ports.GroupBy(p => p.Switch).Select(g =>
+            {
+                var ports = g.ToList();
+                var node = nodes.GetValueOrDefault(CablingMapBuilder.DeviceNode(g.Key));
+                return new SwitchInfo(g.Key, node?.Label ?? "#" + g.Key, node, ports, ports.Count(p => p.Listed), ports.Count(p => p.Category != CablingPortCategory.Free),
+                    [.. CablingPortCategory.All.Select(c => (c, ports.Count(p => p.Category == c))).Where(x => x.Item2 > 0)]);
+            }).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)];
+        }
+        _switch = Switch is { } wanted && _switches.Any(s => s.Id == wanted) ? wanted : _switches.FirstOrDefault()?.Id;
+        _current = _switches.FirstOrDefault(s => s.Id == _switch);
+        _port = Port is { } name && _current?.Ports.Any(p => p.Name == name) == true ? name : null;
+    }
+
+    private async Task SwitchAsync(int id, string? port)
+    {
+        _switch = id;
+        _current = _switches.FirstOrDefault(s => s.Id == id);
+        _port = port;
+        await OnSelect.InvokeAsync((id, port));
+    }
+
+    private string? Snmp(CablingNode? node) => node?.SnmpVersion is { } version
+        ? "SNMP " + CablingMapBuilder.SnmpLabel(version) + (version == 3 && node.SnmpUser is { } user ? " · " + user : "")
+        : null;
+
+    /// <summary>„Port 7“ (der Text „port {0}“ steht sonst mitten im Satz).</summary>
+    private string PortTitle(string name) => L["port {0}", name].Value is { Length: > 0 } text ? char.ToUpperInvariant(text[0]) + text[1..] : name;
+
+    private static string Speed(int mbps) => mbps >= 1000 && mbps % 1000 == 0 ? $"{mbps / 1000} Gbit/s" : $"{mbps} Mbit/s";
+
+    private static string? TileIcon(CablingPort port) => port.Category switch
+    {
+        CablingPortCategory.Uplink => Paths[port.Neighbor is { Known: true } known && Paths.ContainsKey(known.Icon) ? known.Icon : nameof(DeviceKind.Switch)],
+        CablingPortCategory.Host => Paths[nameof(DeviceKind.Hypervisor)],
+        CablingPortCategory.Vms => Paths[nameof(ChassisKind.VirtualMachine)],
+        CablingPortCategory.Phone => Paths[nameof(DeviceKind.Phone)],
+        CablingPortCategory.AccessPoint => Paths[nameof(DeviceKind.AccessPoint)],
+        CablingPortCategory.Computer => Paths[port.Macs.FirstOrDefault(m => m.Icon is not null && Paths.ContainsKey(m.Icon))?.Icon ?? nameof(ChassisKind.Desktop)],
+        CablingPortCategory.Device => Paths[port.Macs.FirstOrDefault(m => m.Kind == CablingOwner.Device && m.Icon is not null && Paths.ContainsKey(m.Icon))?.Icon ?? nameof(DeviceKind.Unknown)],
+        _ => null,
+    };
+
+    /// <summary>Ports, die einen Blick wert sind: viele Adressen ohne LLDP, nicht im Inventar, VMs ohne (sicheren) Host.</summary>
+    private static IEnumerable<CablingPort> Noticeable(List<CablingPort> ports) => ports.Where(p =>
+        p.Category is CablingPortCategory.Many or CablingPortCategory.Unknown or CablingPortCategory.Vms
+        || p.Category == CablingPortCategory.Host && p.Macs.Any(m => m.Guess));
+
+    /// <summary>
+    /// Ports nach Namensstamm in Blöcke (GigabitEthernet1/0/…, Ten-GigabitEthernet1/0/…, Trk…); die Kachel zeigt die Nummer am Ende.
+    /// </summary>
+    private IEnumerable<Block> Blocks(List<CablingPort> ports)
+    {
+        foreach (var group in ports.GroupBy(p => Stem(p.Name).Prefix))
+        {
+            var list = group.ToList();
+            var numbers = list.Select(p => Stem(p.Name).Number).Where(n => n.Length > 0).ToList();
+            var prefix = group.Key.TrimEnd('/', ' ', '-', '.');
+            var range = numbers.Count > 1 ? $"{numbers[0]}–{numbers[^1]}" : numbers.FirstOrDefault() ?? "";
+            var label = prefix.Length == 0 ? L["Ports {0}", range].Value : $"{prefix} {range}".Trim();
+            yield return new Block(label, list, name => Stem(name).Number is { Length: > 0 } number ? number : name.Length > 6 ? name[..6] : name);
+        }
+    }
+
+    private static (string Prefix, string Number) Stem(string name)
+    {
+        var i = name.Length;
+        while (i > 0 && char.IsAsciiDigit(name[i - 1]))
+            i--;
+        return (name[..i], name[i..]);
+    }
+}

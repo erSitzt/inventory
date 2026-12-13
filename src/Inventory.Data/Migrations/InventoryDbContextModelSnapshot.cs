@@ -1858,6 +1858,41 @@ namespace Inventory.Data.Migrations
                     b.ToTable("DeviceNeighbors");
                 });
 
+            modelBuilder.Entity("Inventory.Core.Model.DevicePort", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Aggregate")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Alias")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("IfIndex")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("NetworkDeviceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SpeedMbps")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool?>("Up")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NetworkDeviceId");
+
+                    b.ToTable("DevicePorts");
+                });
+
             modelBuilder.Entity("Inventory.Core.Model.DevicePortMac", b =>
                 {
                     b.Property<int>("Id")
@@ -3408,6 +3443,15 @@ namespace Inventory.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("NeighborDevice");
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.DevicePort", b =>
+                {
+                    b.HasOne("Inventory.Core.Model.NetworkDevice", null)
+                        .WithMany()
+                        .HasForeignKey("NetworkDeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Inventory.Core.Model.DevicePortMac", b =>

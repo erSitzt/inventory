@@ -1,0 +1,166 @@
+@* Wo hängt ein Rechner, Gerät, Host oder eine Adresse? Der Weg über Telefon, Access Point oder Host und die Switches bis zum Gateway, mit Belegen. *@
+@inject IStringLocalizer<SharedResource> L
+@inject Display Display
+
+<MudPaper Outlined="true" Class="pa-3 mb-3">
+    <MudTextField T="string" Value="_query" ValueChanged="SearchAsync" Immediate="true" DebounceInterval="300" Variant="Variant.Outlined" Margin="Margin.Dense"
+                  Label="@L["Where is it connected?"]" Placeholder="@L["Name, IP address or MAC address"]" Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true" AutoFocus="true" />
+    @if (_matches.Count > 1)
+    {
+        <div class="ct-matches" role="group" aria-label="@L["Matches"]">
+            @foreach (var match in _matches)
+            {
+                var on = match.Key == _trace?.Target.Key;
+                <button type="button" class="@("ct-match" + (on ? " on" : ""))" aria-pressed="@(on ? "true" : "false")" @onclick="@(() => PickAsync(match))">
+                    <MudIcon Icon="@Paths.GetValueOrDefault(match.Icon, Icons.Material.Filled.DevicesOther)" Style="font-size: 16px" />
+                    @match.Name
+                </button>
+            }
+        </div>
+    }
+</MudPaper>
+
+@if (_trace is { } trace)
+{
+    <MudPaper Outlined="true" Class="pa-3">
+        <MudText Typo="Typo.h6" Class="ct-answer">@CablingTexts.Statement(trace.Answer, L)</MudText>
+        <MudStack Row="true" Spacing="1" Class="mt-2" Wrap="Wrap.Wrap">
+            @if (trace.Target.Href is { } href)
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" Href="@href">@L["Open {0}", trace.Target.Name]</MudButton>
+            }
+            @if (MapNode(trace) is { } node)
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.AccountTree" OnClick="@(() => OnShowInMap.InvokeAsync(node))">@L["Show in the map"]</MudButton>
+            }
+            @if (trace.Found && trace.Target.Switch is { } switchId)
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.SettingsEthernet"
+                           OnClick="@(() => OnShowPort.InvokeAsync((switchId, trace.Target.Port?.Split(", ")[0])))">@L["Show the port"]</MudButton>
+            }
+        </MudStack>
+
+        <ol class="ct-path" aria-label="@L["Path to the gateway"]">
+            @for (var i = 0; i < trace.Hops.Count; i++)
+            {
+                var hop = trace.Hops[i];
+                var last = i == trace.Hops.Count - 1 && trace.Found;
+                <li class="@("ct-hop" + (i == 0 ? " first" : "") + (last ? " last" : "") + (hop.Guess ? " guess" : "") + (hop.Kind is CablingOwner.Host or CablingOwner.Vm ? " virtual" : ""))">
+                    <span class="ct-hop-icon"><MudIcon Icon="@Paths.GetValueOrDefault(hop.Icon, Icons.Material.Filled.DevicesOther)" Style="font-size: 20px" /></span>
+                    <span class="ct-hop-text">
+                        @if (hop.Href is { } hopHref && i > 0)
+                        {
+                            <a class="ct-hop-name" href="@hopHref">@hop.Name</a>
+                        }
+                        else
+                        {
+                            <span class="ct-hop-name">@hop.Name</span>
+                        }
+                        <span class="ct-hop-kind">@CablingTexts.Kind(hop, L, Display)</span>
+                        @if (hop.Address is { } address)
+                        {
+                            <span class="ct-hop-kind">@address</span>
+                        }
+                    </span>
+                </li>
+                @if (i < trace.Links.Count)
+                {
+                    var link = trace.Links[i];
+                    <li class="@($"ct-link ct-{link.How}")" aria-label="@LinkLabel(link, trace.Hops[i + 1])">
+                        <span class="ct-link-line"></span>
+                        <span class="ct-link-badge">@CablingTexts.How(link, trace.Hops[i + 1], L)</span>
+                        @if (Ports(link) is { } ports)
+                        {
+                            <span class="ct-link-ports">@ports</span>
+                        }
+                    </li>
+                }
+            }
+        </ol>
+
+        @if (trace.Proofs.Count > 0)
+        {
+            <MudText Typo="Typo.subtitle2" Class="mt-4">@L["How this is known"]</MudText>
+            <ol class="ct-proofs">
+                @foreach (var proof in trace.Proofs)
+                {
+                    <li>@CablingTexts.Statement(proof, L)</li>
+                }
+            </ol>
+        }
+        @if (trace.Hints.Count > 0)
+        {
+            <MudText Typo="Typo.subtitle2" Class="mt-4">@L["Possible reasons"]</MudText>
+            <ul class="ct-hints">
+                @foreach (var hint in trace.Hints)
+                {
+                    <li>@CablingTexts.Statement(hint, L)</li>
+                }
+            </ul>
+        }
+    </MudPaper>
+}
+else if (_query is { Length: >= 2 })
+{
+    <MudAlert Severity="Severity.Info">@L["Nothing in the cabling matches \"{0}\".", _query]</MudAlert>
+}
+else
+{
+    <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["Search a computer, device, host, VM or address: the answer shows the switch port and the way up to the gateway, and how this is known."]</MudText>
+}
+
+@code {
+    [Parameter, EditorRequired] public CablingMap Map { get; set; } = default!;
+    /// <summary>Suche aus der Adresse.</summary>
+    [Parameter] public string? Query { get; set; }
+    [Parameter] public EventCallback<string?> OnQuery { get; set; }
+    [Parameter] public EventCallback<string> OnShowInMap { get; set; }
+    [Parameter] public EventCallback<(int Switch, string? Port)> OnShowPort { get; set; }
+
+    private static readonly Dictionary<string, string> Paths = Display.MapIconPaths();
+    private string? _query;
+    private IReadOnlyList<CablingLocation> _matches = [];
+    private CablingTrace? _trace;
+
+    protected override void OnParametersSet()
+    {
+        if (Query == _query && _trace is not null)
+            return;
+        _query = Query;
+        Run();
+    }
+
+    private void Run()
+    {
+        _matches = CablingPaths.Find(Map, _query);
+        _trace = _matches.Count > 0 ? CablingPaths.Trace(Map, _matches[0]) : null;
+    }
+
+    private async Task SearchAsync(string? text)
+    {
+        _query = text;
+        Run();
+        await OnQuery.InvokeAsync(text);
+    }
+
+    private Task PickAsync(CablingLocation match)
+    {
+        _trace = CablingPaths.Trace(Map, match);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Der Knoten für „In der Karte zeigen“: der Gesuchte, sonst das erste Glied mit Knoten (Host, Switch).</summary>
+    private static string? MapNode(CablingTrace trace) => trace.Target.Node ?? trace.Hops.Skip(1).FirstOrDefault(h => h.Node is not null)?.Node;
+
+    private static string? Ports(CablingHopLink link) => (link.LowerPort, link.UpperPort) switch
+    {
+        (null, null) => null,
+        ({ } lower, { } upper) => $"{lower} ↔ {upper}",
+        (null, { } upper) => upper,
+        ({ } lower, null) => lower,
+    };
+
+    private string LinkLabel(CablingHopLink link, CablingHop upper) =>
+        Ports(link) is { } ports ? L["Connection {0}, known from {1}", ports, CablingTexts.How(link, upper, L)] : CablingTexts.How(link, upper, L);
+}

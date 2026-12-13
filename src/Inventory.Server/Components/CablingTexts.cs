@@ -48,6 +48,141 @@ public static class CablingTexts
         _ => L["Info"],
     };
 
+    /// <summary>Was an einem Port hängt, als Kategorie (Legende, Kopf des Ports).</summary>
+    public static string Category(string category, IStringLocalizer L, Display display) => category switch
+    {
+        CablingPortCategory.Uplink => L["Uplink"],
+        CablingPortCategory.Host => L["Host with VMs"],
+        CablingPortCategory.Vms => L["VMs without a known host"],
+        CablingPortCategory.Many => L["Many addresses, no LLDP"],
+        CablingPortCategory.Phone => display.DeviceKind(DeviceKind.Phone),
+        CablingPortCategory.AccessPoint => display.DeviceKind(DeviceKind.AccessPoint),
+        CablingPortCategory.Computer => L["Computer"],
+        CablingPortCategory.Device => L["Device"],
+        CablingPortCategory.Unknown => L["Outside the inventory"],
+        _ => L["Free"],
+    };
+
+    /// <summary>Wer am Port hängt, in wenigen Worten.</summary>
+    public static string Who(CablingPort port, IStringLocalizer L)
+    {
+        string More(string first) => port.Others.Count == 0 ? first : L["{0} and {1} more", first, port.Others.Count];
+        return port.Category switch
+        {
+            CablingPortCategory.Uplink => port.Title is { } upper ? port.Neighbor?.Port is { } remote ? L["{0} · port {1}", upper, remote] : upper : L["Uplink"],
+            CablingPortCategory.Host => port.Title ?? L["Host with VMs"],
+            CablingPortCategory.Vms => port.Title is { } vm ? More(vm) : L["VMs without a known host"],
+            CablingPortCategory.Many => L["{0} MAC addresses", port.Macs.Count],
+            CablingPortCategory.Phone => port.Others.Count > 0 ? L["{0} · behind it {1}", port.Title ?? "?", string.Join(", ", port.Others)] : port.Title ?? "?",
+            CablingPortCategory.AccessPoint => Clients(port) is > 0 and var clients ? L["{0} · {1} WLAN clients", port.Title ?? "?", clients] : port.Title ?? "?",
+            CablingPortCategory.Computer => port.Title is { } computer ? More(computer) : L["Computer without permission"],
+            CablingPortCategory.Device => More(port.Title ?? "?"),
+            CablingPortCategory.Unknown => port.Title ?? (port.Macs.Count == 1 ? L["Unknown device"] : L["{0} unknown addresses", port.Macs.Count]),
+            _ => port.Up == true ? L["Link up, no address learned"] : L["Free"],
+        };
+    }
+
+    /// <summary>Adressen am Port eines Access Points, ohne seine eigene.</summary>
+    private static int Clients(CablingPort port) => port.Macs.Count(m => !(m.Kind is CablingOwner.Device or CablingOwner.Neighbor && m.Name == port.Title));
+
+    /// <summary>Erklärung zum Port unter der Liste der Adressen; null = nichts zu sagen.</summary>
+    public static string? Note(CablingPort port, IStringLocalizer L) => port.Category switch
+    {
+        CablingPortCategory.Uplink => L["Uplink: the {0} addresses here belong to the devices behind it and count where they are connected.", port.Transit],
+        CablingPortCategory.Host => port.Macs.Any(m => m.Guess)
+            ? L["Hypervisor host: its virtual machines use this port. Some of them no hypervisor reports; their addresses here suggest they run on this host."]
+            : L["Hypervisor host: its virtual machines use this port; their addresses count to the host, not as devices of their own."],
+        CablingPortCategory.Vms => L["Virtual machines whose host nobody reports. Connect the hypervisor under Virtualization to know it."],
+        CablingPortCategory.Many => L["No LLDP neighbor but {0} addresses: probably an unmanaged switch or a hub behind this port.", port.Macs.Count],
+        CablingPortCategory.Unknown when port.Neighbor is { Known: false } neighbor => neighbor.Address is { } address
+            ? L["{0} reports itself via LLDP but is not in the inventory. Add {1} to a device scan range to see its ports.", neighbor.Name, address]
+            : L["{0} reports itself via LLDP but is not in the inventory.", neighbor.Name],
+        CablingPortCategory.Unknown => L["These addresses belong to no computer and no device in the inventory."],
+        CablingPortCategory.Phone when port.Others.Count > 0 => L["The computer is connected through the phone (its PC port)."],
+        CablingPortCategory.AccessPoint => L["Addresses at this port are WLAN clients of the access point."],
+        CablingPortCategory.Free => port.Up == true
+            ? L["The link is up, but the switch has learned no address here."]
+            : L["No address learned: the port is free or the device is switched off."],
+        _ => port.Transit > 0 ? L["{0} more addresses were learned here but are connected closer at another port.", port.Transit] : null,
+    };
+
+    /// <summary>Was eine Adresse am Port ist.</summary>
+    public static string Owner(CablingPortMac mac, IStringLocalizer L, Display display) => mac.Kind switch
+    {
+        CablingOwner.Host => L["Hypervisor host"],
+        CablingOwner.Vm => mac.Detail is { Length: > 0 } host ? mac.Guess ? L["VM, probably on {0}", host] : L["VM on {0}", host] : L["VM, host unknown"],
+        CablingOwner.Computer => Enum.TryParse<ChassisKind>(mac.Icon, out var role) ? display.ChassisRole(role) : L["Computer"],
+        CablingOwner.Device => Enum.TryParse<DeviceKind>(mac.Icon, out var kind) ? display.DeviceKind(kind) : L["Device"],
+        CablingOwner.Neighbor => L["LLDP neighbor, not in the inventory"],
+        CablingOwner.Hidden => L["Computer without permission"],
+        _ => L["not in the inventory"],
+    };
+
+    /// <summary>Eine Aussage der Pfadsuche als Satz.</summary>
+    public static string Statement(CablingStatement statement, IStringLocalizer L)
+    {
+        var a = statement.Args;
+        return statement.Code switch
+        {
+            CablingTraceCode.AtPort => (a[3].Length > 0 ? L["{0} is connected to {1}, port {2}, VLAN {3}.", a[0], a[1], a[2], a[3]] : L["{0} is connected to {1}, port {2}.", a[0], a[1], a[2]])
+                + (a[4].Length == 0 ? "" : " " + (a[5] == nameof(DeviceKind.AccessPoint) ? L["It is in the WLAN of the access point {0}.", a[4]] : L["It hangs behind the phone {0}.", a[4]])),
+            CablingTraceCode.OnHost => L["{0} runs on {1}; {1} is connected to {2}, port {3}.", a[0], a[1], a[2], a[3]],
+            CablingTraceCode.OnHostWithoutPort => L["{0} runs on {1}, but where {1} is connected is not known.", a[0], a[1]],
+            CablingTraceCode.GuessedHost => L["{0} is virtual, but no hypervisor reports it. Its address is at {2}, port {3}, where only {1} is connected: it probably runs there.", a[0], a[1], a[2], a[3]],
+            CablingTraceCode.VmAtPort => L["{0} is virtual and its host is unknown; its address is at {1}, port {2}.", a[0], a[1], a[2]],
+            CablingTraceCode.Infrastructure => a[2] == "1" ? L["{0} is connected directly to {1}.", a[0], a[1]] : L["{0} reaches {1} over {2} links.", a[0], a[1], a[2]],
+            CablingTraceCode.Root => L["{0} is at the top of the cabling.", a[0]],
+            CablingTraceCode.Neighbor => L["{0} reports itself via LLDP at {1}, port {2}, but is not in the inventory.", a[0], a[1], a[2]],
+            CablingTraceCode.UnknownMac => L["The address {0} is at {1}, port {2}; it belongs to nothing in the inventory.", a[0], a[1], a[2]],
+            CablingTraceCode.Missing => L["{0} is in no MAC table.", a[0]],
+            CablingTraceCode.MacLearned => a[4].Length > 0
+                ? L["{0} has learned the MAC address {1} of {2} at port {3}, VLAN {4}.", a[0], a[1], a[2], a[3], a[4]]
+                : L["{0} has learned the MAC address {1} of {2} at port {3}.", a[0], a[1], a[2], a[3]],
+            CablingTraceCode.MacOnly => L["{0} has learned the address {1} at port {2}; it belongs to no computer and no device in the inventory.", a[0], a[1], a[2]],
+            CablingTraceCode.LldpReported => a[3].Length > 0
+                ? L["{0} reports {2} via LLDP at port {1} (its port {3}).", a[0], a[1], a[2], a[3]]
+                : L["{0} reports {2} via LLDP at port {1}.", a[0], a[1], a[2]],
+            CablingTraceCode.Via => a[2] == nameof(DeviceKind.AccessPoint)
+                ? L["At port {0} the access point {1} reports itself via LLDP; addresses there are its WLAN clients.", a[0], a[1]]
+                : L["At port {0} the phone {1} reports itself via LLDP; {2} is connected through the phone.", a[0], a[1], a[3]],
+            CablingTraceCode.HostReports => L["The hypervisor reports {0} as a virtual machine of {1}.", a[0], a[1]],
+            CablingTraceCode.HostGuess => L["No hypervisor reports {0}; its address is at port {3} of {2}, where otherwise only {1} is connected.", a[0], a[1], a[2], a[3]],
+            CablingTraceCode.HostPort => L["{1} has learned addresses of {0} or its virtual machines at port {2}.", a[0], a[1], a[2]],
+            CablingTraceCode.LinkLldp => a[1].Length > 0
+                ? L["Port {1} of {0} leads to port {3} of {2}; LLDP reports it.", a[0], a[1], a[2], a[3]]
+                : L["{0} leads to port {2} of {1}; LLDP reports it.", a[0], a[2], a[3]],
+            CablingTraceCode.LinkMac => L["{1} has learned the address of {0} at port {2}.", a[0], a[1], a[2]],
+            CablingTraceCode.NoMac => L["No MAC address is known for {0}; the inventory scan reports it with the network adapters.", a[0]],
+            CablingTraceCode.Offline => L["{0} is not reachable right now. Switches forget an address after a few minutes without traffic; once it is online again, the next device scan finds it.", a[0]],
+            CablingTraceCode.NotLearned => L["None of the {1} switches with a MAC table has learned {0}.", a[0], a[1]],
+            CablingTraceCode.Unmanaged => L["Behind an unmanaged switch? {0} port {1} has {2} addresses without an LLDP neighbor.", a[0], a[1], a[2]],
+            CablingTraceCode.OutsideNeighbor => L["A switch outside the device scan? {0} reports itself at {1} port {2} but is not in the inventory, so its ports are unknown.", a[0], a[1], a[2]],
+            CablingTraceCode.NoMacTable => L["Switches without a MAC table: {0}.", a[0]],
+            _ => string.Join(", ", a),
+        };
+    }
+
+    /// <summary>Woher eine Verbindung des Pfads bekannt ist, als kurzes Etikett.</summary>
+    public static string How(CablingHopLink link, CablingHop upper, IStringLocalizer L) => link.How switch
+    {
+        CablingLinkKind.Lldp => "LLDP",
+        CablingLinkKind.Mac => L["MAC table"],
+        "via" => upper.Icon == nameof(DeviceKind.AccessPoint) ? L["WLAN"] : L["PC port"],
+        "vm" => L["Hypervisor"],
+        _ => L["guessed"],
+    };
+
+    /// <summary>Was ein Glied des Pfads ist.</summary>
+    public static string Kind(CablingHop hop, IStringLocalizer L, Display display) => hop.Kind switch
+    {
+        CablingOwner.Host => hop.Guess ? L["Host, guessed"] : L["Hypervisor host"],
+        CablingOwner.Vm => L["Virtual machine"],
+        CablingOwner.Computer => Enum.TryParse<ChassisKind>(hop.Icon, out var role) ? display.ChassisRole(role) : L["Computer"],
+        CablingOwner.Neighbor => L["not in the inventory"],
+        CablingOwner.Unknown => L["Unknown device"],
+        _ => Enum.TryParse<DeviceKind>(hop.Icon, out var kind) ? display.DeviceKind(kind) : L["Device"],
+    };
+
     /// <summary>Was ein Knoten ist, kurz: Geräteart, „Host“, „Rechner“ …</summary>
     public static string Kind(CablingNode node, IStringLocalizer L, Display display) => node.Type switch
     {

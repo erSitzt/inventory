@@ -207,6 +207,15 @@ public class SnmpV3Tests
             // Bridge-Port 1, 2, 3 → ifIndex 101, 102, 103 → Namen.
             ["1.3.6.1.2.1.31.1.1.1.1.101"] = Text("Gi1/0/1"), ["1.3.6.1.2.1.31.1.1.1.1.102"] = Text("Gi1/0/2"), ["1.3.6.1.2.1.31.1.1.1.1.103"] = Text("Gi1/0/3"),
             ["1.3.6.1.2.1.17.1.4.1.2.1"] = Number(101), ["1.3.6.1.2.1.17.1.4.1.2.2"] = Number(102), ["1.3.6.1.2.1.17.1.4.1.2.3"] = Number(103),
+            // Ports: drei Ethernet-Ports, ein Bündel, ein VLAN-Interface (zählt nicht); Port 3 ohne Link.
+            ["1.3.6.1.2.1.2.2.1.3.101"] = Number(6), ["1.3.6.1.2.1.2.2.1.3.102"] = Number(6), ["1.3.6.1.2.1.2.2.1.3.103"] = Number(6),
+            ["1.3.6.1.2.1.2.2.1.3.105"] = Number(6), ["1.3.6.1.2.1.2.2.1.3.200"] = Number(161), ["1.3.6.1.2.1.2.2.1.3.300"] = Number(136),
+            ["1.3.6.1.2.1.31.1.1.1.1.200"] = Text("Po1"), ["1.3.6.1.2.1.31.1.1.1.1.300"] = Text("Vlan10"),
+            ["1.3.6.1.2.1.2.2.1.8.101"] = Number(1), ["1.3.6.1.2.1.2.2.1.8.102"] = Number(1), ["1.3.6.1.2.1.2.2.1.8.103"] = Number(2),
+            ["1.3.6.1.2.1.2.2.1.8.105"] = Number(1), ["1.3.6.1.2.1.2.2.1.8.200"] = Number(7), ["1.3.6.1.2.1.2.2.1.8.300"] = Number(1),
+            ["1.3.6.1.2.1.31.1.1.1.15.101"] = (SnmpValue.Gauge32, Ber.EncodeInteger(1000)), ["1.3.6.1.2.1.31.1.1.1.15.102"] = (SnmpValue.Gauge32, Ber.EncodeInteger(100)),
+            ["1.3.6.1.2.1.31.1.1.1.15.103"] = (SnmpValue.Gauge32, Ber.EncodeInteger(0)), ["1.3.6.1.2.1.31.1.1.1.15.105"] = (SnmpValue.Gauge32, Ber.EncodeInteger(10000)),
+            ["1.3.6.1.2.1.31.1.1.1.18.101"] = Text("Uplink core "), ["1.3.6.1.2.1.31.1.1.1.18.102"] = Text(""),
         };
         // MAC-Tabelle (Q-BRIDGE, Index fdbId.mac): gelernt, eigene (4), Multicast und Port 0 fallen weg.
         void Fdb(int vlan, string mac, int port, int status)
@@ -248,6 +257,12 @@ public class SnmpV3Tests
         Assert.Equal(
             [("Gi1/0/1", "94:18:82:00:00:02", 10), ("Gi1/0/2", "80:5E:C0:00:00:70", 10), ("Gi1/0/3", "D4:81:D7:00:00:01", 10)],
             facts.MacTable.Select(e => (e.Port, e.MacAddress, e.Vlan ?? 0)).OrderBy(e => e.Item1));
+        Assert.True(facts.PortsRead);
+        Assert.Equal(
+            [new SwitchPortFacts("Gi1/0/1", 101, true, 1000, "Uplink core", false), new SwitchPortFacts("Gi1/0/2", 102, true, 100, null, false),
+             new SwitchPortFacts("Gi1/0/3", 103, false, null, null, false), new SwitchPortFacts("Te1/1/1", 105, true, 10000, null, false),
+             new SwitchPortFacts("Po1", 200, false, null, null, true)],
+            facts.Ports.OrderBy(p => p.IfIndex));
     }
 
     [Fact]
@@ -261,6 +276,12 @@ public class SnmpV3Tests
         Assert.Equal(3, facts.Neighbors.Count);
         Assert.False(facts.MacTableRead);
         Assert.Empty(facts.MacTable);
+        Assert.True(facts.PortsRead);
+
+        // Bricht die Liste der Port-Beschreibungen ab, bleibt die gespeicherte Portliste.
+        using var noAliases = new FakeSnmpAgent("public", SwitchTable(), dropBelow: "1.3.6.1.2.1.31.1.1.1.18");
+        facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, noAliases.Port);
+        Assert.Equal((true, false), (facts?.MacTableRead, facts?.PortsRead));
 
         using var silent = new FakeSnmpAgent("public", SwitchTable(), dropBelow: "1.0.8802.1.1.2.1.4.1.1");
         facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, silent.Port);

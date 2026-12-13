@@ -499,7 +499,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         await db.SaveChangesAsync(ct);
 
         // LLDP-Nachbarn und MAC-Tabellen: je Gerät ersetzt, wenn es sie diesmal geliefert hat (erst jetzt haben neue Geräte eine Id).
-        foreach (var o in observations.Where(o => o.Snmp is { LldpRead: true } or { MacTableRead: true }))
+        foreach (var o in observations.Where(o => o.Snmp is { LldpRead: true } or { MacTableRead: true } or { PortsRead: true }))
         {
             var device = byIp[o.IpAddress];
             var snmp = o.Snmp!;
@@ -517,6 +517,14 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
             {
                 await db.DevicePortMacs.Where(m => m.NetworkDeviceId == device.Id).ExecuteDeleteAsync(ct);
                 db.DevicePortMacs.AddRange(snmp.MacTable.Select(m => new DevicePortMac { NetworkDeviceId = device.Id, Port = Clip(m.Port)!, MacAddress = m.MacAddress, Vlan = m.Vlan }));
+            }
+            if (snmp.PortsRead)
+            {
+                await db.DevicePorts.Where(p => p.NetworkDeviceId == device.Id).ExecuteDeleteAsync(ct);
+                db.DevicePorts.AddRange(snmp.Ports.Select(p => new DevicePort
+                {
+                    NetworkDeviceId = device.Id, Name = Clip(p.Name)!, IfIndex = p.IfIndex, Up = p.Up, SpeedMbps = p.SpeedMbps, Alias = Clip(p.Alias), Aggregate = p.Aggregate,
+                }));
             }
         }
         await db.SaveChangesAsync(ct);

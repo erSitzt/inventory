@@ -219,7 +219,9 @@ finds out what answers – without signing in to the devices and without an agen
   an uplink if LLDP reports a switch or router there, or if the MAC address of another known switch was learned on it.
   Every device and every network adapter on the computer page shows the **switch port** it is connected to (from LLDP,
   otherwise from the MAC tables; with the phone or access point in between, if any), and the MCP tool `get_computer`
-  returns it too. On large switches this adds a few SNMP requests per scan (GETBULK from v2c on).
+  returns it too. The scan also reads the **port list** of each switch (Ethernet ports and link aggregations from the IF
+  MIB with link state, speed and the description configured on the switch), so free ports show up as well. On large
+  switches this adds a few SNMP requests per scan (GETBULK from v2c on).
 - **Banners and web interface**: the SSH banner (gives away Ubuntu, Debian, RouterOS …), the title and server header of
   the web page, the realm of its sign-in prompt and the subject of its TLS certificate.
 - **MAC vendor** from the public IEEE registry, for devices in the server's own subnet or behind a router that answers
@@ -270,7 +272,7 @@ those; the home networks of notebooks are only counted under "Home and other net
 check stay inside these networks. A gateway that serves several subnets is simply called "Gateway"; operators can name it with a click. The diagram uses [Cytoscape.js](https://js.cytoscape.org/) (MIT licence), which
 ships with the server.
 
-The map has three views. **Cabling** (the default as soon as the device scan knows LLDP neighbors or MAC tables) draws
+The map has five views. **Cabling** (the default as soon as the device scan knows LLDP neighbors or MAC tables) draws
 how switches, routers and firewalls are connected – solid lines from LLDP with the ports of both ends – and what is at
 their ports according to the MAC tables: devices (three or more of one kind at a switch as one node, e.g. all phones),
 the computers of each switch as one group, and hypervisor hosts with the number of their VMs. A virtual machine counts towards its host (Hyper-V, vCenter or XCP-ng); one whose host nobody
@@ -281,8 +283,19 @@ thin the picture out. **Subnets** is the map described above. **Overview** puts 
 VMs with and without a known host, findings) next to a dark version of the cabling and a list of findings: LLDP
 neighbors that are not in the inventory, VMs without a known host, ports with five or more addresses but no LLDP
 neighbor (probably an unmanaged switch), devices that still answer SNMP v1/v2c although SNMPv3 users are configured,
-and switches without a MAC table. A click on a finding highlights its nodes. The MCP tool `get_network_topology`
-returns the same cabling as text, optionally narrowed to one node and its connections.
+and switches without a MAC table. A click on a finding highlights its nodes. **Switch ports** shows the front of each
+switch: every port as a tile, colored by what is connected (uplink, hypervisor host, computer, phone, device, access
+point, VMs without a known host, many addresses without LLDP neighbor, something not in the inventory, free), grouped by
+the port names (e.g. one block per stack member and one for the SFP ports). A click on a port lists the LLDP neighbor,
+link state, speed, description, VLANs and every address the switch learned there with its owner; ports worth a look
+are listed below the front. **Path** answers "where is it connected?" for a computer, device, host, VM or MAC address:
+the switch port with VLAN, the phone or access point in between or the host of a VM, the way from there over the
+switches up to the gateway (firewall or router), and the evidence for each step (which switch learned which address,
+which LLDP report, which hypervisor). A guessed host is marked as such; without a port the page lists possible reasons
+(offline, not learned by any switch, unmanaged switches, switches outside the device scan). The MCP tool
+`get_network_topology` returns the same cabling as text, optionally narrowed to one node and its connections;
+`get_switch_ports` returns the ports of a switch, and `find_network_path` the path of a computer, device or address
+with its evidence.
 
 ### IP addresses
 

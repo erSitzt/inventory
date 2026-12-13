@@ -227,8 +227,10 @@ Bereich) und stellt fest, was antwortet – ohne Anmeldung an den Geräten und o
   durchlaufen. Als solcher Uplink gilt ein Port, an dem LLDP einen Switch oder Router meldet oder an dem die
   MAC-Adresse eines anderen bekannten Switches gelernt ist. Jedes Gerät und jeder Netzwerkadapter auf der Rechnerseite
   zeigt den **Switch-Port**, an dem er hängt (aus LLDP, sonst aus den MAC-Tabellen; mit dem Telefon oder Access Point
-  dazwischen, falls vorhanden), und das MCP-Werkzeug `get_computer` liefert ihn ebenfalls. Bei großen Switches kostet
-  das je Scan einige SNMP-Anfragen mehr (ab v2c mit GETBULK).
+  dazwischen, falls vorhanden), und das MCP-Werkzeug `get_computer` liefert ihn ebenfalls. Der Scan liest auch die
+  **Portliste** jedes Switches (Ethernet-Ports und Portbündel aus der IF-MIB mit Link-Status, Geschwindigkeit und der am
+  Switch eingetragenen Beschreibung), damit auch freie Ports zu sehen sind. Bei großen Switches kostet das je Scan
+  einige SNMP-Anfragen mehr (ab v2c mit GETBULK).
 - **Banner und Weboberfläche**: das SSH-Banner (verrät Ubuntu, Debian, RouterOS …), Titel und Server-Kopfzeile der
   Webseite, der Realm ihrer Anmeldung und das Subjekt ihres TLS-Zertifikats.
 - **MAC-Hersteller** aus dem öffentlichen IEEE-Register, für Geräte im eigenen Subnetz des Servers oder hinter einem
@@ -279,7 +281,7 @@ oder `192.168.10.x`, etwa das Firmennetz und die VPN-Pools). Die Karte zeichnet 
 zählen gesammelt unter „Heim- und Fremdnetze“, und Traceroute und Gateway-Prüfung bleiben innerhalb dieser Netze. Ein Gateway mehrerer Subnetze heißt einfach „Gateway“; Operatoren können ihm per Klick einen Namen geben.
 Das Diagramm nutzt [Cytoscape.js](https://js.cytoscape.org/) (MIT-Lizenz), das mit dem Server ausgeliefert wird.
 
-Die Karte hat drei Ansichten. **Verkabelung** (Standard, sobald der Gerätescan LLDP-Nachbarn oder MAC-Tabellen kennt)
+Die Karte hat fünf Ansichten. **Verkabelung** (Standard, sobald der Gerätescan LLDP-Nachbarn oder MAC-Tabellen kennt)
 zeigt, wie Switches, Router und Firewalls verbunden sind – durchgezogene Linien aus LLDP mit den Ports beider Seiten –
 und was laut MAC-Tabellen an ihren Ports hängt: Geräte (ab drei gleicher Art an einem Switch als ein Knoten, etwa alle
 Telefone), die Rechner je Switch als eine Gruppe und Hypervisor-Hosts mit der Zahl ihrer VMs. Eine virtuelle Maschine zählt zu ihrem Host (Hyper-V, vCenter oder XCP-ng); eine, deren Host
@@ -291,8 +293,19 @@ und die Portnummern dünnen das Bild aus. **Subnetze** ist die oben beschriebene
 Liste der Befunde: LLDP-Nachbarn, die nicht im Inventar sind, VMs ohne bekannten Host, Ports mit fünf oder mehr
 Adressen ohne LLDP-Nachbarn (vermutlich ein Switch ohne Verwaltung), Geräte, die noch SNMP v1/v2c beantworten, obwohl
 SNMPv3-Benutzer eingerichtet sind, und Switches ohne MAC-Tabelle. Ein Klick auf einen Befund hebt seine Knoten hervor.
-Das MCP-Werkzeug `get_network_topology` liefert dieselbe Verkabelung als Text, auf Wunsch nur für einen Knoten und
-seine Verbindungen.
+**Switch-Ports** zeigt die Front jedes Switches: jeden Port als Kachel, gefärbt nach dem, was daran hängt (Uplink,
+Hypervisor-Host, Rechner, Telefon, Gerät, Access Point, VMs ohne bekannten Host, viele Adressen ohne LLDP-Nachbarn,
+etwas außerhalb des Inventars, frei), gruppiert nach den Portnamen (etwa ein Block je Stack-Mitglied und einer für die
+SFP-Ports). Ein Klick auf einen Port zeigt LLDP-Nachbarn, Link-Status, Geschwindigkeit, Beschreibung, VLANs und jede
+dort gelernte Adresse mit ihrem Besitzer; auffällige Ports stehen unter der Front. **Pfad** beantwortet „Wo hängt
+das?“ für einen Rechner, ein Gerät, einen Host, eine VM oder eine MAC-Adresse: den Switch-Port mit VLAN, das Telefon
+oder den Access Point dazwischen oder den Host einer VM, den Weg von dort über die Switches bis zum Gateway (Firewall
+oder Router) und die Belege für jeden Schritt (welcher Switch welche Adresse gelernt hat, welche LLDP-Meldung, welcher
+Hypervisor). Ein vermuteter Host ist als solcher markiert; ohne Port nennt die Seite mögliche Gründe (offline, von
+keinem Switch gelernt, Switches ohne Verwaltung, Switches außerhalb des Gerätescans). Das MCP-Werkzeug
+`get_network_topology` liefert dieselbe Verkabelung als Text, auf Wunsch nur für einen Knoten und seine Verbindungen;
+`get_switch_ports` liefert die Ports eines Switches, `find_network_path` den Pfad eines Rechners, Geräts oder einer
+Adresse mit seinen Belegen.
 
 ### IP-Adressen
 

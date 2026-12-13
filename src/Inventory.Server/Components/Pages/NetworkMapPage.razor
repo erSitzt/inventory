@@ -20,6 +20,8 @@
         <MudToggleItem Value="@CablingView_" Text="@L["Cabling"]" />
         <MudToggleItem Value="@SubnetsView" Text="@L["Subnets"]" />
         <MudToggleItem Value="@OverviewView" Text="@L["Overview"]" />
+        <MudToggleItem Value="@PortsView" Text="@L["Switch ports"]" />
+        <MudToggleItem Value="@PathView" Text="@L["Path"]" />
     </MudToggleGroup>
     <MudSpacer />
     @if (_view == SubnetsView)
@@ -47,7 +49,31 @@
     <MudText Typo="Typo.body2" Class="mb-3">@L["How the switches are connected and what is at their ports, from LLDP and the MAC tables of the device scan. Click a node to see its ports and connections."]</MudText>
     @if (_cabling is { Nodes.Count: > 0 } cabling)
     {
-        <CablingView Map="cabling" />
+        <CablingView Map="cabling" Select="@Node" />
+    }
+    else if (_cabling is not null)
+    {
+        <MudAlert Severity="Severity.Info">@NoCabling</MudAlert>
+    }
+}
+else if (_view == PortsView)
+{
+    <MudText Typo="Typo.body2" Class="mb-3">@L["What is connected to each port, from LLDP, the MAC tables and the hypervisors. Click a port to see the addresses behind it."]</MudText>
+    @if (_cabling is { } cabling && cabling.Ports.Count > 0)
+    {
+        <CablingPortsView Map="cabling" Switch="@Switch" Port="@Port" OnSelect="PortAsync" OnShowInMap="ShowInMapAsync" />
+    }
+    else if (_cabling is not null)
+    {
+        <MudAlert Severity="Severity.Info">@NoCabling</MudAlert>
+    }
+}
+else if (_view == PathView)
+{
+    <MudText Typo="Typo.body2" Class="mb-3">@L["Where a computer, device, host or address is connected, and the way from there over the switches up to the gateway."]</MudText>
+    @if (_cabling is { Nodes.Count: > 0 } cabling)
+    {
+        <CablingPathView Map="cabling" Query="@Find" OnQuery="FindAsync" OnShowInMap="ShowInMapAsync" OnShowPort="ShowPortAsync" />
     }
     else if (_cabling is not null)
     {
@@ -118,14 +144,21 @@ else if (_map is not null)
     /// <summary>Gewähltes Subnetz und Suche stehen in der Adresse (Zurück, Aktualisieren, Links).</summary>
     [SupplyParameterFromQuery(Name = "subnet")] public string? Subnet { get; set; }
     [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
-    /// <summary>Ansicht: cabling, subnets oder overview; ohne Angabe die Verkabelung, wenn der Gerätescan sie kennt.</summary>
+    /// <summary>Ansicht: cabling, subnets, overview, ports oder path; ohne Angabe die Verkabelung, wenn der Gerätescan sie kennt.</summary>
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+    /// <summary>In der Verkabelung gewählter Knoten.</summary>
+    [SupplyParameterFromQuery(Name = "node")] public string? Node { get; set; }
+    /// <summary>Switch und Port der Portansicht.</summary>
+    [SupplyParameterFromQuery(Name = "switch")] public int? Switch { get; set; }
+    [SupplyParameterFromQuery(Name = "port")] public string? Port { get; set; }
+    /// <summary>Suche der Pfadansicht.</summary>
+    [SupplyParameterFromQuery(Name = "find")] public string? Find { get; set; }
 
-    private const string CablingView_ = "cabling", SubnetsView = "subnets", OverviewView = "overview";
+    private const string CablingView_ = "cabling", SubnetsView = "subnets", OverviewView = "overview", PortsView = "ports", PathView = "path";
     private string _view = SubnetsView;
     private CablingMap? _cabling;
     private string DefaultView => _cabling is { Edges.Count: > 0 } ? CablingView_ : SubnetsView;
-    private string ViewOf(string? value) => value is CablingView_ or SubnetsView or OverviewView ? value : DefaultView;
+    private string ViewOf(string? value) => value is CablingView_ or SubnetsView or OverviewView or PortsView or PathView ? value : DefaultView;
     private string NoCabling => L["No cabling known yet. The device scan reads it from switches over SNMP (LLDP neighbors and MAC tables); set up the access under Devices → SNMP access."];
 
     private QueryState? _url;
@@ -198,8 +231,38 @@ else if (_map is not null)
 
     private async Task ViewAsync(string view)
     {
-        Url.Replace(("view", view));
+        Url.Replace(("view", view), ("node", null));
+        Node = null;
         await SwitchAsync(view);
+    }
+
+    /// <summary>Aus Ports und Pfad zum Knoten in der Verkabelung.</summary>
+    private async Task ShowInMapAsync(string node)
+    {
+        Node = node;
+        Url.Replace(("view", CablingView_), ("node", node));
+        await SwitchAsync(CablingView_);
+    }
+
+    private async Task ShowPortAsync((int Switch, string? Port) target)
+    {
+        (Switch, Port) = target;
+        Url.Replace(("view", PortsView), ("switch", target.Switch), ("port", target.Port));
+        await SwitchAsync(PortsView);
+    }
+
+    private Task PortAsync((int Switch, string? Port) target)
+    {
+        (Switch, Port) = target;
+        Url.Replace(("switch", target.Switch), ("port", target.Port));
+        return Task.CompletedTask;
+    }
+
+    private Task FindAsync(string? text)
+    {
+        Find = text;
+        Url.Replace(("find", text));
+        return Task.CompletedTask;
     }
 
     /// <summary>Wechselt die Ansicht; die Karte der Subnetze wird beim Verlassen abgebaut und beim Zurückkehren neu gezeichnet.</summary>

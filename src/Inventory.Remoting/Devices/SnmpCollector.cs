@@ -51,6 +51,11 @@ public static class SnmpCollector
     // IF-MIB: Namen der Schnittstellen; BRIDGE-MIB: Bridge-Port → Schnittstelle, MAC-Tabelle; Q-BRIDGE-MIB: MAC-Tabelle je VLAN.
     private const string IfName = "1.3.6.1.2.1.31.1.1.1.1";
     private const string IfDescr = "1.3.6.1.2.1.2.2.1.2";
+    private const string IfType = "1.3.6.1.2.1.2.2.1.3";
+    private const string IfSpeed = "1.3.6.1.2.1.2.2.1.5";
+    private const string IfOperStatus = "1.3.6.1.2.1.2.2.1.8";
+    private const string IfHighSpeed = "1.3.6.1.2.1.31.1.1.1.15";
+    private const string IfAlias = "1.3.6.1.2.1.31.1.1.1.18";
     private const string BasePortIfIndex = "1.3.6.1.2.1.17.1.4.1.2";
     private const string FdbPort = "1.3.6.1.2.1.17.4.3.1.2";
     private const string FdbStatus = "1.3.6.1.2.1.17.4.3.1.3";
@@ -191,10 +196,46 @@ public static class SnmpCollector
             facts.MacTable = table;
             facts.MacTableRead = true;
         }
+        if (isSwitch && await names.Value is { } named && await PortsAsync(client, named, ct) is { } list)
+        {
+            facts.Ports = list;
+            facts.PortsRead = true;
+        }
+    }
+
+    /// <summary>Ethernet (6, 62, 69, 117) und Bündel (161 LACP, 54 Trunk bei HP/Aruba).</summary>
+    private static readonly HashSet<long> PortTypes = [6, 62, 69, 117, 161, 54];
+
+    /// <summary>
+    /// Die Ethernet-Ports und Bündel des Switches mit Link-Status, Geschwindigkeit und Beschreibung (IF-MIB), auch die freien.
+    /// null, wenn eine der Tabellen nicht vollständig kam.
+    /// </summary>
+    private static async Task<List<SwitchPortFacts>?> PortsAsync(SnmpClient client, PortNames names, CancellationToken ct)
+    {
+        if (await client.TryWalkAsync(IfType, MaxTableValues, ct) is not { } types
+            || await client.TryWalkAsync(IfOperStatus, MaxTableValues, ct) is not { } states
+            || await client.TryWalkAsync(IfHighSpeed, MaxTableValues, ct) is not { } speeds
+            || await client.TryWalkAsync(IfAlias, MaxTableValues, ct) is not { } aliases)
+            return null;
+        var speed = speeds.ToDictionary(v => Index(v.Oid), v => v.AsNumber());
+        // Ohne ifXTable (SNMP v1, ältere Geräte) die Geschwindigkeit aus ifSpeed in Bit/s.
+        if (speeds.Count == 0 && await client.TryWalkAsync(IfSpeed, MaxTableValues, ct) is { } bits)
+            speed = bits.ToDictionary(v => Index(v.Oid), v => v.AsNumber() / 1_000_000);
+        var state = states.ToDictionary(v => Index(v.Oid), v => v.AsNumber());
+        var alias = aliases.ToDictionary(v => Index(v.Oid), v => v.AsText());
+        return [.. types
+            .Select(t => (Index: Index(t.Oid), Type: t.AsNumber() ?? 0))
+            .Where(t => PortTypes.Contains(t.Type) && names.Interfaces.TryGetValue(t.Index, out var name) && name.Length > 0
+                && int.TryParse(t.Index, CultureInfo.InvariantCulture, out _))
+            .Select(t => new SwitchPortFacts(names.Interfaces[t.Index], int.Parse(t.Index, CultureInfo.InvariantCulture),
+                state.GetValueOrDefault(t.Index) switch { 1 => true, null => null, _ => false },
+                speed.GetValueOrDefault(t.Index) is > 0 and < int.MaxValue and var mbps ? (int)mbps : null,
+                alias.GetValueOrDefault(t.Index) is { Length: > 0 } text ? text.Trim() : null,
+                t.Type is 161 or 54))];
     }
 
     /// <summary>Namen der Ports: Bridge-Port bzw. LLDP-Portnummer → ifIndex → ifName (sonst ifDescr).</summary>
-    private sealed record PortNames(Func<int, string?> Bridge, Func<int, string?> Lldp);
+    private sealed record PortNames(Func<int, string?> Bridge, Func<int, string?> Lldp, IReadOnlyDictionary<string, string> Interfaces);
 
     /// <returns>null, wenn eine der Tabellen nicht vollständig kam.</returns>
     private static async Task<PortNames?> PortNamesAsync(SnmpClient client, bool isSwitch, CancellationToken ct)
@@ -219,7 +260,7 @@ public static class SnmpCollector
         string? Bridge(int port) => bridge.TryGetValue(port.ToString(CultureInfo.InvariantCulture), out var ifIndex) ? ByIfIndex(ifIndex) : null;
         // LLDP zählt seine Ports wie die Bridge (802.1AB); manche Geräte nehmen den ifIndex.
         string? Lldp(int port) => Bridge(port) ?? ByIfIndex(port.ToString(CultureInfo.InvariantCulture));
-        return new PortNames(Bridge, Lldp);
+        return new PortNames(Bridge, Lldp, ifNames);
     }
 
     /// <summary>
