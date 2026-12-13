@@ -7736,9 +7736,6 @@
   <data name="Subnets, routers, devices and computers as an interactive diagram." xml:space="preserve">
     <value>Subnetze, Router, Geräte und Rechner als interaktives Diagramm.</value>
   </data>
-  <data name="Subnets, routers, network devices and computers as an interactive diagram, derived from the inventory and the device scan." xml:space="preserve">
-    <value>Subnetze, Router, Netzwerkgeräte und Rechner als interaktives Diagramm, abgeleitet aus dem Inventar und dem Gerätescan.</value>
-  </data>
   <data name="Subscription ID" xml:space="preserve">
     <value>Abonnement-ID</value>
   </data>
@@ -8263,9 +8260,6 @@
   </data>
   <data name="The maintenance window did not open before the deadline expired" xml:space="preserve">
     <value>Das Wartungsfenster hat sich bis zum Ablauf der Frist nicht geöffnet</value>
-  </data>
-  <data name="The map starts with subnets and routers only; click a subnet to show its devices and computers, and a computer group to show the single computers." xml:space="preserve">
-    <value>Die Karte zeigt zuerst nur Subnetze und Router; ein Klick auf ein Subnetz zeigt seine Geräte und Rechner, ein Klick auf eine Rechnergruppe die einzelnen Rechner.</value>
   </data>
   <data name="The Microsoft licences the inventory needs, compared with the licences you own – an estimate, not an audit statement." xml:space="preserve">
     <value>Die Microsoft-Lizenzen, die das Inventar braucht, verglichen mit den vorhandenen – eine Schätzung, keine Auditaussage.</value>
@@ -10972,5 +10966,17 @@
   </data>
   <data name="{0} at this switch" xml:space="preserve">
     <value>{0} an diesem Switch</value>
+  </data>
+  <data name="&quot;Subnets&quot; starts with subnets and routers only; click a subnet to show its devices and computers, and a computer group to show the single computers." xml:space="preserve">
+    <value>„Subnetze“ zeigt zuerst nur Subnetze und Router; ein Klick auf ein Subnetz zeigt seine Geräte und Rechner, ein Klick auf eine Rechnergruppe die einzelnen Rechner.</value>
+  </data>
+  <data name="The cabling of the switches, the subnets with their routers, and an overview with findings, derived from the inventory and the device scan." xml:space="preserve">
+    <value>Die Verkabelung der Switches, die Subnetze mit ihren Routern und eine Übersicht mit Befunden, abgeleitet aus dem Inventar und dem Gerätescan.</value>
+  </data>
+  <data name="&quot;Cabling&quot; shows how switches are connected (LLDP) and what is at their ports (MAC tables): devices, the computers per switch and hypervisor hosts with their VMs; click a node for its ports and connections." xml:space="preserve">
+    <value>„Verkabelung“ zeigt, wie die Switches verbunden sind (LLDP) und was an ihren Ports hängt (MAC-Tabellen): Geräte, die Rechner je Switch und Hypervisor-Hosts mit ihren VMs; ein Klick auf einen Knoten zeigt seine Ports und Verbindungen.</value>
+  </data>
+  <data name="&quot;Overview&quot; lists findings such as LLDP neighbors outside the inventory, virtual machines without a known host or ports with many addresses; click a finding to see it in the map." xml:space="preserve">
+    <value>„Übersicht“ listet Befunde wie LLDP-Nachbarn außerhalb des Inventars, virtuelle Maschinen ohne bekannten Host oder Ports mit vielen Adressen; ein Klick auf einen Befund zeigt ihn in der Karte.</value>
   </data>
 </root>
