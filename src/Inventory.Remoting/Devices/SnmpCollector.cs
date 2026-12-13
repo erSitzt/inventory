@@ -166,25 +166,27 @@ public static class SnmpCollector
         var own = await client.GetAsync([LldpLocChassisIdSubtype, LldpLocChassisId], ct) ?? [];
         if (own.GetValueOrDefault(LldpLocChassisId) is { } chassis)
             facts.LldpChassisId = Identifier(own.GetValueOrDefault(LldpLocChassisIdSubtype)?.AsNumber(), chassis);
-        // Bricht ein Walk ab (keine Antwort), bleibt das Gespeicherte stehen: Read nur, wenn die Tabelle vollständig kam.
+        // Bricht ein Walk ab (keine Antwort), bleibt das Gespeicherte stehen: Read nur, wenn alle Tabellen dafür vollständig kamen,
+        // auch Portnamen und Verwaltungsadressen; sonst würden gute Einträge durch solche mit bloßen Nummern ersetzt.
         var remote = await client.TryWalkAsync(LldpRemTable, MaxTableValues, ct);
         var isSwitch = facts.BridgePorts > 0;
         if (remote is not { Count: > 0 } && !isSwitch && facts.LldpChassisId is null)
             return;
 
-        var names = new Lazy<Task<PortNames>>(() => PortNamesAsync(client, isSwitch, ct));
+        var names = new Lazy<Task<PortNames?>>(() => PortNamesAsync(client, isSwitch, ct));
         if (remote is not null && (facts.LldpChassisId is not null || remote.Count > 0))
         {
-            facts.LldpRead = true;
-            if (remote.Count > 0)
+            if (remote.Count == 0)
+                facts.LldpRead = true;
+            else if (await names.Value is { } ports
+                && await client.TryWalkAsync(LldpLocPortTable, MaxTableValues, ct) is { } local
+                && await client.TryWalkAsync(LldpRemManAddrIfSubtype, MaxTableValues, ct) is { } addresses)
             {
-                var ports = await names.Value;
-                var local = await client.WalkAsync(LldpLocPortTable, MaxTableValues, ct);
-                var addresses = await client.WalkAsync(LldpRemManAddrIfSubtype, MaxTableValues, ct);
                 facts.Neighbors = Lldp.Neighbors(remote, local, addresses, ports.Lldp);
+                facts.LldpRead = true;
             }
         }
-        if (isSwitch && await MacTableAsync(client, await names.Value, ct) is { } table)
+        if (isSwitch && await names.Value is { } switchPorts && await MacTableAsync(client, switchPorts, ct) is { } table)
         {
             facts.MacTable = table;
             facts.MacTableRead = true;
@@ -194,14 +196,25 @@ public static class SnmpCollector
     /// <summary>Namen der Ports: Bridge-Port bzw. LLDP-Portnummer → ifIndex → ifName (sonst ifDescr).</summary>
     private sealed record PortNames(Func<int, string?> Bridge, Func<int, string?> Lldp);
 
-    private static async Task<PortNames> PortNamesAsync(SnmpClient client, bool isSwitch, CancellationToken ct)
+    /// <returns>null, wenn eine der Tabellen nicht vollständig kam.</returns>
+    private static async Task<PortNames?> PortNamesAsync(SnmpClient client, bool isSwitch, CancellationToken ct)
     {
-        var ifNames = Table(await client.WalkAsync(IfName, MaxTableValues, ct), IfName);
+        if (await client.TryWalkAsync(IfName, MaxTableValues, ct) is not { } nameValues)
+            return null;
+        var ifNames = Table(nameValues, IfName);
         if (ifNames.Count == 0)
-            ifNames = Table(await client.WalkAsync(IfDescr, MaxTableValues, ct), IfDescr);
-        var bridge = isSwitch
-            ? (await client.WalkAsync(BasePortIfIndex, MaxTableValues, ct)).ToDictionary(v => Index(v.Oid), v => v.AsNumber()?.ToString(CultureInfo.InvariantCulture) ?? "")
-            : [];
+        {
+            if (await client.TryWalkAsync(IfDescr, MaxTableValues, ct) is not { } descriptions)
+                return null;
+            ifNames = Table(descriptions, IfDescr);
+        }
+        Dictionary<string, string> bridge = [];
+        if (isSwitch)
+        {
+            if (await client.TryWalkAsync(BasePortIfIndex, MaxTableValues, ct) is not { } bridgeValues)
+                return null;
+            bridge = bridgeValues.ToDictionary(v => Index(v.Oid), v => v.AsNumber()?.ToString(CultureInfo.InvariantCulture) ?? "");
+        }
         string? ByIfIndex(string ifIndex) => ifNames.GetValueOrDefault(ifIndex) is { Length: > 0 } name ? name : null;
         string? Bridge(int port) => bridge.TryGetValue(port.ToString(CultureInfo.InvariantCulture), out var ifIndex) ? ByIfIndex(ifIndex) : null;
         // LLDP zählt seine Ports wie die Bridge (802.1AB); manche Geräte nehmen den ifIndex.

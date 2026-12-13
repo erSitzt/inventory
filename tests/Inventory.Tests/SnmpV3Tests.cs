@@ -266,5 +266,13 @@ public class SnmpV3Tests
         facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, silent.Port);
         Assert.False(facts?.LldpRead);
         Assert.True(facts?.MacTableRead);
+
+        // Fehlen die Verwaltungsadressen, bleiben die gespeicherten Nachbarn; ohne Portnamen auch die MAC-Tabelle.
+        using var noAddresses = new FakeSnmpAgent("public", SwitchTable(), dropBelow: "1.0.8802.1.1.2.1.4.2.1.3");
+        facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, noAddresses.Port);
+        Assert.Equal((false, true), (facts?.LldpRead, facts?.MacTableRead));
+        using var noNames = new FakeSnmpAgent("public", SwitchTable(), dropBelow: "1.3.6.1.2.1.31.1.1.1.1");
+        facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, noNames.Port);
+        Assert.Equal((false, false), (facts?.LldpRead, facts?.MacTableRead));
     }
 }
