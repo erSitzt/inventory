@@ -124,6 +124,8 @@ public static class CablingTraceCode
     public const string Neighbor = "neighbor";
     /// <summary>Adresse, Switch, Port.</summary>
     public const string UnknownMac = "unknown-mac";
+    /// <summary>Adresse, Switch, Port: gehört zu einem Rechner, den der Benutzer nicht sehen darf.</summary>
+    public const string HiddenMac = "hidden-mac";
     /// <summary>Name.</summary>
     public const string Missing = "missing";
 
@@ -131,6 +133,8 @@ public static class CablingTraceCode
     public const string MacLearned = "mac-learned";
     /// <summary>Switch, MAC, Port, VLAN.</summary>
     public const string MacOnly = "mac-only";
+    /// <summary>Switch, MAC, Port: gelernt, ohne etwas über den Besitzer zu sagen.</summary>
+    public const string MacSeen = "mac-seen";
     /// <summary>Switch, Port, Name, eigener Port (leer = unbekannt).</summary>
     public const string LldpReported = "lldp-reported";
     /// <summary>Port, Vermittler, Art (Phone, AccessPoint), Name.</summary>
@@ -174,9 +178,10 @@ public static class CablingPaths
             var owned = map.Locations.Where(l => l.Macs.Contains(mac, StringComparer.OrdinalIgnoreCase)).ToList();
             if (owned.Count > 0)
                 return owned;
-            // Eine Adresse, die zu nichts im Inventar gehört: wo sie angeschlossen ist.
+            // Eine Adresse, die zu nichts im Inventar gehört oder zu einem Rechner, den der Benutzer nicht sehen darf: wo sie angeschlossen ist.
             return [.. map.Ports.SelectMany(p => p.Macs.Where(m => string.Equals(m.Mac, mac, StringComparison.OrdinalIgnoreCase)).Select(m => (Port: p, Entry: m)))
-                .Take(1).Select(x => new CablingLocation("mac:" + mac, CablingOwner.Unknown, mac, nameof(DeviceKind.Unknown), null, null, [mac], true,
+                .Take(1).Select(x => new CablingLocation("mac:" + mac, x.Entry.Kind == CablingOwner.Hidden ? CablingOwner.Hidden : CablingOwner.Unknown, mac,
+                    nameof(DeviceKind.Unknown), null, null, [mac], true,
                     CablingMapBuilder.DeviceNode(x.Port.Switch), x.Port.Switch, x.Port.Name, x.Entry.Vlan, Mac: mac))];
         }
         int Score(CablingLocation l)
@@ -258,6 +263,8 @@ public static class CablingPaths
                     ? new CablingStatement(CablingTraceCode.LldpReported, [switchName, attached.Port ?? "", target.Name, attached.RemotePort ?? ""])
                     : target.Kind == CablingOwner.Unknown
                         ? new CablingStatement(CablingTraceCode.MacOnly, [switchName, attached.Mac ?? "", attached.Port ?? "", Vlan(attached.Vlan)])
+                    : target.Kind == CablingOwner.Hidden
+                        ? new CablingStatement(CablingTraceCode.MacSeen, [switchName, attached.Mac ?? "", attached.Port ?? ""])
                         : target.Kind == CablingOwner.Host
                             ? new CablingStatement(CablingTraceCode.HostPort, [target.Name, switchName, attached.Port ?? ""])
                             : new CablingStatement(CablingTraceCode.MacLearned, [switchName, attached.Mac ?? "", target.Name, attached.Port ?? "", Vlan(attached.Vlan)]));
@@ -269,6 +276,7 @@ public static class CablingPaths
         first ??= target.Kind switch
         {
             CablingOwner.Unknown => new CablingStatement(CablingTraceCode.UnknownMac, [target.Name, switchName, attached.Port ?? ""]),
+            CablingOwner.Hidden => new CablingStatement(CablingTraceCode.HiddenMac, [target.Name, switchName, attached.Port ?? ""]),
             CablingOwner.Neighbor => new CablingStatement(CablingTraceCode.Neighbor, [target.Name, switchName, attached.Port ?? ""]),
             CablingOwner.Vm => new CablingStatement(CablingTraceCode.VmAtPort, [target.Name, switchName, attached.Port ?? ""]),
             _ => new CablingStatement(CablingTraceCode.AtPort, [target.Name, switchName, attached.Port ?? "", Vlan(attached.Vlan), attached.Via ?? "",
@@ -338,8 +346,10 @@ public static class CablingPaths
         {
             if (!target.Online)
                 hints.Add(new CablingStatement(CablingTraceCode.Offline, [target.Name]));
-            var switches = map.Ports.Select(p => p.Switch).Distinct().Count();
-            hints.Add(new CablingStatement(CablingTraceCode.NotLearned, [string.Join(", ", target.Macs.Take(3)), switches.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
+            // Nur Switches mit MAC-Tabelle: die Portliste kennt auch die, deren Tabelle nicht kam.
+            var switches = map.Ports.Where(p => p.Macs.Count > 0 || p.Transit > 0).Select(p => p.Switch).Distinct().Count();
+            if (switches > 0)
+                hints.Add(new CablingStatement(CablingTraceCode.NotLearned, [string.Join(", ", target.Macs.Take(3)), switches.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
         }
         foreach (var finding in map.Findings.Where(f => f.Code == CablingFindingCode.UnmanagedSwitch).Take(3))
             hints.Add(new CablingStatement(CablingTraceCode.Unmanaged, finding.Args));

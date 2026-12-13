@@ -11285,4 +11285,10 @@
   <data name="Ports {0}" xml:space="preserve">
     <value>Ports {0}</value>
   </data>
+  <data name="The address {0} is at {1}, port {2}; it belongs to a computer you may not see." xml:space="preserve">
+    <value>Die Adresse {0} hängt an {1}, Port {2}; sie gehört zu einem Rechner, den Sie nicht sehen dürfen.</value>
+  </data>
+  <data name="{0} has learned the address {1} at port {2}." xml:space="preserve">
+    <value>{0} hat die Adresse {1} an Port {2} gelernt.</value>
+  </data>
 </root>

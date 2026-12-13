@@ -246,11 +246,17 @@ public static class SnmpCollector
         if (await client.TryWalkAsync(IfName, MaxTableValues, ct) is not { } nameValues)
             return null;
         var ifNames = Table(nameValues, IfName);
-        if (ifNames.Count == 0)
+        // Ohne ifName (ältere Geräte) oder wo es für einzelne Interfaces leer ist: ifDescr, je Interface.
+        if (ifNames.Count == 0 || ifNames.Values.Any(n => n.Length == 0))
         {
-            if (await client.TryWalkAsync(IfDescr, MaxTableValues, ct) is not { } descriptions)
+            if (await client.TryWalkAsync(IfDescr, MaxTableValues, ct) is { } descriptions)
+            {
+                foreach (var (index, description) in Table(descriptions, IfDescr))
+                    if (description.Length > 0 && ifNames.GetValueOrDefault(index) is not { Length: > 0 })
+                        ifNames[index] = description;
+            }
+            else if (ifNames.Count == 0)
                 return null;
-            ifNames = Table(descriptions, IfDescr);
         }
         Dictionary<string, string> bridge = [];
         if (isSwitch)

@@ -138,6 +138,8 @@ public static class CablingTexts
             CablingTraceCode.MacLearned => a[4].Length > 0
                 ? L["{0} has learned the MAC address {1} of {2} at port {3}, VLAN {4}.", a[0], a[1], a[2], a[3], a[4]]
                 : L["{0} has learned the MAC address {1} of {2} at port {3}.", a[0], a[1], a[2], a[3]],
+            CablingTraceCode.HiddenMac => L["The address {0} is at {1}, port {2}; it belongs to a computer you may not see.", a[0], a[1], a[2]],
+            CablingTraceCode.MacSeen => L["{0} has learned the address {1} at port {2}.", a[0], a[1], a[2]],
             CablingTraceCode.MacOnly => L["{0} has learned the address {1} at port {2}; it belongs to no computer and no device in the inventory.", a[0], a[1], a[2]],
             CablingTraceCode.LldpReported => a[3].Length > 0
                 ? L["{0} reports {2} via LLDP at port {1} (its port {3}).", a[0], a[1], a[2], a[3]]
@@ -180,6 +182,7 @@ public static class CablingTexts
         CablingOwner.Computer => Enum.TryParse<ChassisKind>(hop.Icon, out var role) ? display.ChassisRole(role) : L["Computer"],
         CablingOwner.Neighbor => L["not in the inventory"],
         CablingOwner.Unknown => L["Unknown device"],
+        CablingOwner.Hidden => L["Computer without permission"],
         _ => Enum.TryParse<DeviceKind>(hop.Icon, out var kind) ? display.DeviceKind(kind) : L["Device"],
     };
 

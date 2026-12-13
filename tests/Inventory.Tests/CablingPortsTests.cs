@@ -21,13 +21,16 @@ public class CablingPortsTests
     /// fw-01 ← sw-01 (Port 28) ← sw-02 (Port 25 ↔ 25). An sw-02: pc-0210 (3), Drucker (5), Telefon mit pc-0147 (7), sechs fremde Adressen (12),
     /// eine fremde (19), ein Switch außerhalb des Inventars (24). An sw-01 Port 3 der Hyper-V-Host hv-01 mit vm-app und der VM vm-test ohne Host.
     /// </summary>
-    private static CablingMap Network(IReadOnlySet<string>? hidden = null)
+    private static CablingMap Network(IReadOnlySet<string>? hidden = null, bool blindSwitch = false)
     {
         var devices = new List<CablingDevice>
         {
             Device(1, "fw-01", DeviceKind.Firewall), Device(2, "sw-01", DeviceKind.Switch), Device(3, "sw-02", DeviceKind.Switch),
             Device(5, "prn-02", DeviceKind.Printer, "02:00:5E:00:05:05"),
         };
+        // Ein Switch mit Portliste, aber ohne MAC-Tabelle.
+        if (blindSwitch)
+            devices.Add(Device(6, "sw-03", DeviceKind.Switch));
         var neighbors = new List<DeviceNeighbor>
         {
             Lldp(2, "25", 3), Lldp(3, "25", 2), Lldp(2, "28", 1, LldpCapabilities.Router, description: "internal1"),
@@ -59,6 +62,8 @@ public class CablingPortsTests
             NetworkDeviceId = 3, Name = n.ToString(System.Globalization.CultureInfo.InvariantCulture), IfIndex = n, Up = n is 3 or 5 or 7 or 12 or 19 or 24 or 25,
             SpeedMbps = n == 25 ? 10000 : 1000, Alias = n == 25 ? "Uplink sw-01" : null,
         }).ToList();
+        if (blindSwitch)
+            ports.AddRange(Enumerable.Range(1, 8).Select(n => new DevicePort { NetworkDeviceId = 6, Name = n.ToString(System.Globalization.CultureInfo.InvariantCulture), IfIndex = n }));
         return CablingMapBuilder.Build(devices, neighbors, macs, computers, hosts, false, ports, hidden);
     }
 
@@ -102,6 +107,12 @@ public class CablingPortsTests
         var port = Assert.Single(map.Ports, p => p.Switch == 3 && p.Name == "19");
         Assert.Equal((CablingPortCategory.Computer, null), (port.Category, port.Title));
         Assert.Equal((CablingOwner.Hidden, null), (port.Macs[0].Kind, port.Macs[0].Name));
+
+        // Die Suche nach seiner Adresse nennt den Port, aber nicht "gehört zu nichts im Inventar".
+        var trace = CablingPaths.Trace(map, Assert.Single(CablingPaths.Find(map, "02-00-5e-00-19-19")));
+        Assert.Equal(CablingOwner.Hidden, trace.Target.Kind);
+        Assert.Equal((CablingTraceCode.HiddenMac, CablingTraceCode.MacSeen), (trace.Answer.Code, trace.Proofs[0].Code));
+        Assert.Equal(["02:00:5E:00:19:19", "sw-02", "19"], trace.Answer.Args);
     }
 
     [Fact]
@@ -176,12 +187,15 @@ public class CablingPortsTests
     [Fact]
     public void Without_a_port_the_search_gives_reasons()
     {
-        var map = Network();
+        var map = Network(blindSwitch: true);
         var trace = CablingPaths.Trace(map, Assert.Single(CablingPaths.Find(map, "nb-away")));
         Assert.False(trace.Found);
         Assert.Equal(CablingTraceCode.Missing, trace.Answer.Code);
-        Assert.Equal([CablingTraceCode.Offline, CablingTraceCode.NotLearned, CablingTraceCode.Unmanaged, CablingTraceCode.OutsideNeighbor],
-            trace.Hints.Select(h => h.Code));
+        Assert.Equal([CablingTraceCode.Offline, CablingTraceCode.NotLearned, CablingTraceCode.Unmanaged, CablingTraceCode.OutsideNeighbor,
+            CablingTraceCode.NoMacTable], trace.Hints.Select(h => h.Code));
+        // Gezählt werden nur die Switches mit MAC-Tabelle, nicht sw-03 mit bloßer Portliste.
+        Assert.Equal("2", trace.Hints[1].Args[1]);
+        Assert.Equal(["sw-03"], trace.Hints[4].Args);
         Assert.Equal(["sw-02", "12", "6"], trace.Hints[2].Args);
         Assert.Equal(["sw-store", "sw-02", "24"], trace.Hints[3].Args);
         Assert.Empty(CablingPaths.Find(map, "x"));

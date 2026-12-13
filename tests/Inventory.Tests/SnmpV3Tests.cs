@@ -210,7 +210,9 @@ public class SnmpV3Tests
             // Ports: drei Ethernet-Ports, ein Bündel, ein VLAN-Interface (zählt nicht); Port 3 ohne Link.
             ["1.3.6.1.2.1.2.2.1.3.101"] = Number(6), ["1.3.6.1.2.1.2.2.1.3.102"] = Number(6), ["1.3.6.1.2.1.2.2.1.3.103"] = Number(6),
             ["1.3.6.1.2.1.2.2.1.3.105"] = Number(6), ["1.3.6.1.2.1.2.2.1.3.200"] = Number(161), ["1.3.6.1.2.1.2.2.1.3.300"] = Number(136),
-            ["1.3.6.1.2.1.31.1.1.1.1.200"] = Text("Po1"), ["1.3.6.1.2.1.31.1.1.1.1.300"] = Text("Vlan10"),
+            // Das Bündel hat kein ifName: dafür ifDescr. Wo es ein ifName gibt, bleibt das.
+            ["1.3.6.1.2.1.31.1.1.1.1.200"] = Text(""), ["1.3.6.1.2.1.31.1.1.1.1.300"] = Text("Vlan10"),
+            ["1.3.6.1.2.1.2.2.1.2.200"] = Text("Po1"), ["1.3.6.1.2.1.2.2.1.2.101"] = Text("GigabitEthernet1/0/1"),
             ["1.3.6.1.2.1.2.2.1.8.101"] = Number(1), ["1.3.6.1.2.1.2.2.1.8.102"] = Number(1), ["1.3.6.1.2.1.2.2.1.8.103"] = Number(2),
             ["1.3.6.1.2.1.2.2.1.8.105"] = Number(1), ["1.3.6.1.2.1.2.2.1.8.200"] = Number(7), ["1.3.6.1.2.1.2.2.1.8.300"] = Number(1),
             ["1.3.6.1.2.1.31.1.1.1.15.101"] = (SnmpValue.Gauge32, Ber.EncodeInteger(1000)), ["1.3.6.1.2.1.31.1.1.1.15.102"] = (SnmpValue.Gauge32, Ber.EncodeInteger(0)),
