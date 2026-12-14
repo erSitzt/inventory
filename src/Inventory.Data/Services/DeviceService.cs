@@ -159,7 +159,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
             throw new ArgumentOutOfRangeException(nameof(rackUnit), rackUnit, L["The rack unit must be between 1 and 99."]);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var stored = await db.StackMemberLocations.FirstOrDefaultAsync(l => l.NetworkDeviceId == deviceId && l.Member == member, ct);
-        var text = location?.Trim() ?? "";
+        var text = Locations.Clean(location);
         if (text.Length == 0)
         {
             if (stored is not null)

@@ -20,8 +20,10 @@ public class StackLocationTests
         Assert.Equal(new LocationParts("DC", "Hall 2", "Row B / 7"), Locations.Split("DC/Hall 2/Row B/7"));
         Assert.Equal("AB / Server room / S03", Locations.Compose(" AB ", "Server room", " S03"));
         Assert.Equal("AB / DV1", Locations.Compose("AB", "DV1", ""));
-        // Anführungszeichen brächen den Befehl auf dem Switch.
+        // Anführungszeichen und Zeilenumbrüche brächen den Befehl auf dem Switch.
         Assert.Equal("AB / Room 1", Locations.Compose("AB", "Room \"1\"", null));
+        Assert.Equal("AB / Server room / S03 reload", Locations.Compose("AB", "Server\r\nroom", "S03\nreload"));
+        Assert.Equal("a b", Locations.Clean(" a\t\u0000 b "));
 
         Assert.Equal("Old building · Server room, S03", Locations.Display("AB / Server room / S03", Abbreviations));
         Assert.Equal("Branch · Office", Locations.Display("Branch / Office", Abbreviations));
@@ -75,6 +77,8 @@ public class StackLocationTests
         Assert.Equal("snmp-server system-location \"AB / DV1\"\nwrite memory", Locations.Command(SwitchPlatform.ArubaCx, "AB / \"DV1\""));
         Assert.StartsWith("snmp-server location AB / DV1\n", Locations.Command(SwitchPlatform.CiscoIos, "AB / DV1"));
         Assert.Null(Locations.Command(SwitchPlatform.Unknown, "AB / DV1"));
+        // Ein eingefügter Umbruch wird kein zweiter Befehl.
+        Assert.Equal("snmp-agent sys-info location AB / DV1 reboot\nsave force", Locations.Command(SwitchPlatform.Comware, "AB / DV1\r\nreboot"));
     }
 
     [Fact]
@@ -122,7 +126,7 @@ public class StackLocationTests
         await service.SetMemberLocationAsync(id, 2, "AB / Server room / S03", 20);
         await service.SetMemberLocationAsync(id, 3, "AB / Server room / S03", 40);
         await service.SetMemberLocationAsync(id, 1, "NB / Server room / S01", null);
-        await service.SetMemberLocationAsync(id, 1, " ", null);
+        await service.SetMemberLocationAsync(id, 1, " \r\n", null);
         var stored = await service.MemberLocationsAsync(id);
         Assert.Equal([2, 3], stored.Keys.Order());
         Assert.Equal(["AB / Office 2", "AB / Server room / S03"], await service.KnownLocationsAsync());

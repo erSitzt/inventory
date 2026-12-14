@@ -31,9 +31,16 @@ public static partial class Locations
         return new LocationParts(parts.ElementAtOrDefault(0) ?? "", parts.ElementAtOrDefault(1) ?? "", string.Join(" / ", parts.Skip(2).Where(p => p.Length > 0)));
     }
 
-    /// <summary>„AB / Serverraum / S03“; leere Teile entfallen, Anführungszeichen auch (sie brächen den Befehl auf dem Switch).</summary>
+    /// <summary>„AB / Serverraum / S03“; leere Teile entfallen. Jeder Teil wird wie mit <see cref="Clean"/> bereinigt.</summary>
     public static string Compose(string? building, string? room, string? rack) =>
-        string.Join(" / ", new[] { building, room, rack }.Select(p => p?.Trim().Replace("\"", "", StringComparison.Ordinal) ?? "").Where(p => p.Length > 0));
+        string.Join(" / ", new[] { building, room, rack }.Select(Clean).Where(p => p.Length > 0));
+
+    /// <summary>
+    /// Eine Angabe, wie sie in die sysLocation passt: ohne Anführungszeichen und ohne Zeilenumbrüche oder andere Steuerzeichen (beides brächte
+    /// den Befehl auf dem Switch durcheinander, ein Umbruch machte aus einem eingefügten Text sogar weitere Befehle), Leerraum zu einem Leerzeichen.
+    /// </summary>
+    public static string Clean(string? text) =>
+        Whitespace().Replace(new string([.. (text ?? "").Where(c => c != '"').Select(c => char.IsControl(c) ? ' ' : c)]), " ").Trim();
 
     /// <summary>Zum Lesen: „Altbau · Serverraum, S03“, das Kürzel ausgeschrieben; null ohne Angabe.</summary>
     public static string? Display(string? location, IReadOnlyDictionary<string, string> abbreviations)
@@ -130,7 +137,7 @@ public static partial class Locations
     /// </summary>
     public static string? Command(SwitchPlatform platform, string location)
     {
-        var value = location.Replace("\"", "", StringComparison.Ordinal).Trim();
+        var value = Clean(location);
         return platform switch
         {
             SwitchPlatform.ProCurve => $"snmp-server location \"{value}\"\nwrite memory",
