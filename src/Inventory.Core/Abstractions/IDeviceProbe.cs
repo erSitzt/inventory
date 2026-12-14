@@ -54,7 +54,8 @@ public sealed class SnmpFacts
     /// <summary>Die Stack-Tabellen wurden gelesen (nur bei Switches); nur dann ersetzt <see cref="Stack"/> den gespeicherten Stack.</summary>
     public bool StackRead { get; set; }
     /// <summary>Mitglieder und Stacking-Ports, wenn der Switch ein Stack mit mindestens zwei Mitgliedern ist; null = kein Stack.</summary>
-    public StackFacts? Stack { get; set; }    /// <summary>Die Hardware-Teile wurden gelesen (nur bei Switches); nur dann ersetzt <see cref="Parts"/> die gespeicherten.</summary>
+    public StackFacts? Stack { get; set; }
+    /// <summary>Die Hardware-Teile wurden gelesen (nur bei Switches); nur dann ersetzt <see cref="Parts"/> die gespeicherten.</summary>
     public bool PartsRead { get; set; }
     /// <summary>Netzteile, Lüfter und Module (ENTITY-MIB), auch leere Schächte.</summary>
     public List<DevicePartFacts> Parts { get; set; } = [];
