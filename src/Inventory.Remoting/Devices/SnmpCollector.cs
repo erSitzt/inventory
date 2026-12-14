@@ -509,9 +509,13 @@ public static class SnmpCollector
 
         // Namenlose Teile heißen wie ihre Beschreibung (entPhysicalDescr).
         var unnamed = parts.Where(i => Cell(7, i) is null).ToList();
-        if (unnamed.Count > 0 && await GetChunkedAsync(client, [.. unnamed.Select(i => $"{EntityTable}.2.{i}")], ct) is { } descriptions)
+        if (unnamed.Count > 0)
+        {
+            if (await GetChunkedAsync(client, [.. unnamed.Select(i => $"{EntityTable}.2.{i}")], ct) is not { } descriptions)
+                return;
             foreach (var (oid, value) in descriptions)
                 values[oid] = value;
+        }
         string Name(string index) => Cell(7, index) ?? Cell(2, index) ?? $"#{index}";
 
         var parent = new Dictionary<string, string>();

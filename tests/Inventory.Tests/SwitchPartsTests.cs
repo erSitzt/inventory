@@ -117,6 +117,12 @@ public class SwitchPartsTests
         Assert.NotNull(facts);
         Assert.Equal((false, false), (facts.StackRead, facts.PartsRead));
 
+        // Hängt das Gerät bei der Beschreibung eines namenlosen Teils, bleiben die gespeicherten Teile (statt Platzhalternamen).
+        using var noDescription = new FakeSnmpAgent("public", BackplaneParts(), dropBelow: "1.3.6.1.2.1.47.1.1.1.1.2");
+        facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, noDescription.Port);
+        Assert.NotNull(facts);
+        Assert.Equal((true, false), (facts.StackRead, facts.PartsRead));
+
         // Ein einzelner Switch ohne ENTITY-STATE-MIB (ältere ProCurve): Teile ohne Mitglied, Zustand unbekannt.
         var single = SwitchStackTests.Switch("1.3.6.1.4.1.11.2.3.7.11.181");
         Add(single, 1, 3, "Chassis", 0);
