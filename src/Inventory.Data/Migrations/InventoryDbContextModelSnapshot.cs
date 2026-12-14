@@ -2537,6 +2537,9 @@ namespace Inventory.Data.Migrations
                     b.Property<string>("SshBanner")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("StackKind")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SysContact")
                         .HasColumnType("TEXT");
 
@@ -3082,6 +3085,77 @@ namespace Inventory.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("SoftwareLicenses");
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.StackMember", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Firmware")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MacAddress")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Model")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("NetworkDeviceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Priority")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SerialNumber")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NetworkDeviceId");
+
+                    b.ToTable("StackMembers");
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.StackPort", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Interfaces")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Member")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("NeighborMember")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("NeighborPort")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("NetworkDeviceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Port")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool?>("Up")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NetworkDeviceId");
+
+                    b.ToTable("StackPorts");
                 });
 
             modelBuilder.Entity("AlertRuleChannels", b =>
@@ -3665,6 +3739,24 @@ namespace Inventory.Data.Migrations
                     b.Navigation("Package");
 
                     b.Navigation("Report");
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.StackMember", b =>
+                {
+                    b.HasOne("Inventory.Core.Model.NetworkDevice", null)
+                        .WithMany()
+                        .HasForeignKey("NetworkDeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.StackPort", b =>
+                {
+                    b.HasOne("Inventory.Core.Model.NetworkDevice", null)
+                        .WithMany()
+                        .HasForeignKey("NetworkDeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Inventory.Core.Model.Computer", b =>

@@ -171,7 +171,9 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
     [McpServerTool(Name = "get_switch_ports", Title = "Ports of a switch", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Every port of a switch (also the free ones, from its port list) with what is connected: category (uplink, host, computer, phone, device, "
         + "accesspoint, vms = VMs without a known host, many = many addresses without LLDP neighbor, unknown = not in the inventory, free), the LLDP neighbor, "
-        + "link state, speed, description, VLANs and the MAC addresses connected there with their owner. The same as the Switch ports view of the network map.")]
+        + "link state, speed, description, VLANs and the MAC addresses connected there with their owner. The same as the Switch ports view of the network map. "
+        + "For a stack (HPE stacking or Comware IRF) also its members with role, model, serial number and firmware, and the stacking cables with their link; "
+        + "shape ring or mesh means one cable may fail, chain means a single cable failure splits the stack, split means it is split already.")]
     public async Task<object> GetSwitchPorts([Description("Switch name, IP address or device id.")] string @switch,
         [Description("Only this port, with all its addresses.")] string? port = null,
         [Description("Only ports of this category.")] string? category = null, CancellationToken ct = default)
@@ -187,9 +189,22 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         if (!string.IsNullOrWhiteSpace(category))
             ports = [.. ports.Where(p => string.Equals(p.Category, category.Trim(), StringComparison.OrdinalIgnoreCase))];
         var single = ports.Count == 1 && !string.IsNullOrWhiteSpace(port);
+        var stack = await devices.StackAsync(node.DeviceId!.Value, ct);
         return new
         {
             @switch = new { name = node.Label, node.Address, snmp = node.SnmpVersion is { } v ? CablingMapBuilder.SnmpLabel(v) : null, node = node.Id },
+            stack = stack is null ? null : new
+            {
+                kind = stack.Kind == StackKind.Irf ? "irf" : "stacking",
+                shape = stack.Shape.ToString().ToLowerInvariant(),
+                members = stack.Members.Select(m => new { m.Number, role = m.Role.ToString().ToLowerInvariant(), m.Model, m.SerialNumber, m.Firmware, m.Priority }),
+                cables = stack.Cables.Select(c => new
+                {
+                    from = $"{c.From.Member}/{c.From.Port}", fromPorts = c.From.Interfaces,
+                    to = c.ToMember is { } to ? c.ToPort is { } toPort ? $"{to}/{toPort}" : $"{to}" : null, toPorts = c.To?.Interfaces,
+                    up = c.ToMember is null ? (bool?)null : c.Up,
+                }),
+            },
             summary = map.Ports.Where(p => p.Switch == node.DeviceId).GroupBy(p => p.Category).ToDictionary(g => g.Key, g => g.Count()),
             ports = McpCaller.Page(ports.Select(p => new
             {

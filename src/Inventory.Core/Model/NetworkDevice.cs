@@ -112,7 +112,73 @@ public class NetworkDevice
 
     public List<DeviceSupply> Supplies { get; set; } = [];
 
+    /// <summary>Der Switch ist ein Stack aus mehreren Geräten; die Mitglieder stehen in <see cref="StackMember"/>.</summary>
+    public StackKind StackKind { get; set; }
+
     public IEnumerable<int> Ports => (OpenPorts ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse);
+}
+
+/// <summary>Wie mehrere Switches zu einem verbunden sind. Werte nur anhängen.</summary>
+public enum StackKind
+{
+    /// <summary>Kein Stack (oder einer mit nur einem Mitglied).</summary>
+    None = 0,
+    /// <summary>Stacking über eigene Stacking-Ports, z. B. bei HPE 2920 und Aruba 2930M (HP-STACK-MIB); der Leiter heißt Commander.</summary>
+    Backplane = 1,
+    /// <summary>IRF bei Comware: Switches verbunden über normale Ports, die zu IRF-Ports gebunden sind (HH3C-STACK-MIB).</summary>
+    Irf = 2,
+}
+
+/// <summary>Rolle eines Mitglieds im Stack. Werte nur anhängen.</summary>
+public enum StackRole
+{
+    Unknown = 0,
+    /// <summary>Leitet den Stack (Commander bei HPE, Master bei IRF).</summary>
+    Master = 1,
+    /// <summary>Übernimmt, wenn der Leiter ausfällt.</summary>
+    Standby = 2,
+    Member = 3,
+    /// <summary>Eingetragen, aber gerade nicht bereit: startet, abgeschaltet, ohne Verbindung oder mit unpassender Firmware.</summary>
+    NotReady = 4,
+    /// <summary>Im Stack eingetragen, aber nicht vorhanden.</summary>
+    Missing = 5,
+}
+
+/// <summary>Ein Gerät in einem Stack. Je Scan des Stacks neu geschrieben.</summary>
+public class StackMember
+{
+    public int Id { get; set; }
+    /// <summary>Der Stack (das Gerät unter seiner Verwaltungsadresse).</summary>
+    public int NetworkDeviceId { get; set; }
+    /// <summary>Mitgliedsnummer, wie sie in den Portnamen steht (1/0/1, 2/1).</summary>
+    public int Number { get; set; }
+    public StackRole Role { get; set; }
+    public string? Model { get; set; }
+    public string? SerialNumber { get; set; }
+    public string? Firmware { get; set; }
+    public string? MacAddress { get; set; }
+    /// <summary>Priorität bei der Wahl des Leiters; höher gewinnt.</summary>
+    public int? Priority { get; set; }
+}
+
+/// <summary>
+/// Ein Stacking-Port eines Mitglieds (HPE: Port 1 oder 2 des Stacking-Moduls; IRF: IRF-Port 1 oder 2). Je Scan des Stacks neu
+/// geschrieben; zwei Ports, die einander als Nachbarn nennen, sind ein Stacking-Kabel.
+/// </summary>
+public class StackPort
+{
+    public int Id { get; set; }
+    public int NetworkDeviceId { get; set; }
+    public int Member { get; set; }
+    public int Port { get; set; }
+    /// <summary>Link aktiv; null = unbekannt.</summary>
+    public bool? Up { get; set; }
+    /// <summary>Mitglied am anderen Ende; null = nichts angeschlossen.</summary>
+    public int? NeighborMember { get; set; }
+    /// <summary>Port am anderen Ende, wenn der Switch ihn nennt (HPE); bei IRF nur das Mitglied.</summary>
+    public int? NeighborPort { get; set; }
+    /// <summary>Die Ports, die zu diesem IRF-Port gebunden sind, kommagetrennt (FortyGigE1/0/52); leer bei HPE.</summary>
+    public string? Interfaces { get; set; }
 }
 
 /// <summary>Der Weg vom Server zu einem Ziel (Traceroute), gemessen beim Gerätescan; zeigt, welche Router die Netze verbinden.</summary>

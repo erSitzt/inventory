@@ -499,7 +499,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         await db.SaveChangesAsync(ct);
 
         // LLDP-Nachbarn und MAC-Tabellen: je Gerät ersetzt, wenn es sie diesmal geliefert hat (erst jetzt haben neue Geräte eine Id).
-        foreach (var o in observations.Where(o => o.Snmp is { LldpRead: true } or { MacTableRead: true } or { PortsRead: true }))
+        foreach (var o in observations.Where(o => o.Snmp is { LldpRead: true } or { MacTableRead: true } or { PortsRead: true } or { StackRead: true }))
         {
             var device = byIp[o.IpAddress];
             var snmp = o.Snmp!;
@@ -525,6 +525,25 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
                 {
                     NetworkDeviceId = device.Id, Name = Clip(p.Name)!, IfIndex = p.IfIndex, Up = p.Up, SpeedMbps = p.SpeedMbps, Alias = Clip(p.Alias), Aggregate = p.Aggregate,
                 }));
+            }
+            if (snmp.StackRead)
+            {
+                await db.StackMembers.Where(m => m.NetworkDeviceId == device.Id).ExecuteDeleteAsync(ct);
+                await db.StackPorts.Where(p => p.NetworkDeviceId == device.Id).ExecuteDeleteAsync(ct);
+                device.StackKind = snmp.Stack?.Kind ?? StackKind.None;
+                if (snmp.Stack is { } stack)
+                {
+                    db.StackMembers.AddRange(stack.Members.Select(m => new StackMember
+                    {
+                        NetworkDeviceId = device.Id, Number = m.Number, Role = m.Role, Model = Clip(m.Model), SerialNumber = Clip(m.SerialNumber),
+                        Firmware = Clip(m.Firmware), MacAddress = m.MacAddress, Priority = m.Priority,
+                    }));
+                    db.StackPorts.AddRange(stack.Ports.Select(p => new StackPort
+                    {
+                        NetworkDeviceId = device.Id, Member = p.Member, Port = p.Port, Up = p.Up, NeighborMember = p.NeighborMember, NeighborPort = p.NeighborPort,
+                        Interfaces = Clip(p.Interfaces),
+                    }));
+                }
             }
         }
         await db.SaveChangesAsync(ct);
@@ -719,6 +738,18 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
     /// Die Ports eines Switches mit gelernten Adressen und LLDP-Nachbarn. An Ports, die nicht zu weiteren Switches führen, stehen
     /// die Adressen mit dem Gerät oder Rechner, zu dem sie gehören.
     /// </summary>
+    /// <summary>Mitglieder und Stacking-Kabel, wenn das Gerät ein Stack ist; sonst null.</summary>
+    public async Task<SwitchStack?> StackAsync(int deviceId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var kind = await db.NetworkDevices.Where(d => d.Id == deviceId).Select(d => d.StackKind).FirstOrDefaultAsync(ct);
+        var members = await db.StackMembers.AsNoTracking().Where(m => m.NetworkDeviceId == deviceId).ToListAsync(ct);
+        if (kind == StackKind.None || members.Count == 0)
+            return null;
+        var ports = await db.StackPorts.AsNoTracking().Where(p => p.NetworkDeviceId == deviceId).ToListAsync(ct);
+        return SwitchStacks.Build(kind, members, ports);
+    }
+
     public async Task<List<SwitchPort>> PortsAsync(int deviceId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);

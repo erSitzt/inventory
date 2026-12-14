@@ -11291,4 +11291,46 @@
   <data name="{0} has learned the address {1} at port {2}." xml:space="preserve">
     <value>{0} hat die Adresse {1} an Port {2} gelernt.</value>
   </data>
+  <data name="IRF with {0} members" xml:space="preserve">
+    <value>IRF mit {0} Mitgliedern</value>
+  </data>
+  <data name="Stack with {0} members" xml:space="preserve">
+    <value>Stack mit {0} Mitgliedern</value>
+  </data>
+  <data name="Priority" xml:space="preserve">
+    <value>Priorität</value>
+  </data>
+  <data name="Stacking cables" xml:space="preserve">
+    <value>Stacking-Kabel</value>
+  </data>
+  <data name="Stacking port" xml:space="preserve">
+    <value>Stacking-Port</value>
+  </data>
+  <data name="nothing connected" xml:space="preserve">
+    <value>nichts angeschlossen</value>
+  </data>
+  <data name="missing" xml:space="preserve">
+    <value>fehlt</value>
+  </data>
+  <data name="Ring: one cable may fail without splitting the stack." xml:space="preserve">
+    <value>Ring: Ein Kabel darf ausfallen, ohne dass der Stack zerfällt.</value>
+  </data>
+  <data name="Every member has more than one way to the others: one cable may fail without splitting the stack." xml:space="preserve">
+    <value>Jedes Mitglied hat mehr als einen Weg zu den anderen: Ein Kabel darf ausfallen, ohne dass der Stack zerfällt.</value>
+  </data>
+  <data name="Chain: if one of the cables fails, the stack splits. A cable between the two ends closes the ring." xml:space="preserve">
+    <value>Kette: Fällt eines der Kabel aus, zerfällt der Stack. Ein Kabel zwischen den beiden Enden schließt den Ring.</value>
+  </data>
+  <data name="Not all members are connected: the stack is split." xml:space="preserve">
+    <value>Nicht alle Mitglieder sind verbunden: Der Stack ist geteilt.</value>
+  </data>
+  <data name="Member {0}" xml:space="preserve">
+    <value>Mitglied {0}</value>
+  </data>
+  <data name="IRF port {0}/{1}" xml:space="preserve">
+    <value>IRF-Port {0}/{1}</value>
+  </data>
+  <data name="Member {0}, port {1}" xml:space="preserve">
+    <value>Mitglied {0}, Port {1}</value>
+  </data>
 </root>

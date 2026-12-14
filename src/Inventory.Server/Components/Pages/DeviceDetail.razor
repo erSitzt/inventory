@@ -149,6 +149,70 @@
         </MudPaper>
     </MudItem>
 
+    @if (_stack is { } stack)
+    {
+        <MudItem xs="12">
+            <MudPaper Outlined="true" Class="pa-3">
+                <MudText Typo="Typo.h6" Class="mb-1">@(stack.Kind == StackKind.Irf ? L["IRF with {0} members", stack.Members.Count] : L["Stack with {0} members", stack.Members.Count])</MudText>
+                @if (stack.Shape is StackShape.Chain or StackShape.Split)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@ShapeText(stack.Shape)</MudAlert>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Class="mb-2 mud-text-secondary">@ShapeText(stack.Shape)</MudText>
+                }
+                <MudSimpleTable Dense="true" Elevation="0" Hover="true">
+                    <thead>
+                        <tr><th>@L["Member"]</th><th>@L["Role"]</th><th>@L["Model"]</th><th>@L["Serial number"]</th><th>@L["Firmware"]</th><th>@L["Priority"]</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var member in stack.Members)
+                        {
+                            <tr>
+                                <td>@member.Number</td>
+                                <td>@RoleText(stack.Kind, member.Role)</td>
+                                <td>@(member.Model ?? "–")</td>
+                                <td>@(member.SerialNumber ?? "–")</td>
+                                <td>@(member.Firmware ?? "–")</td>
+                                <td>@(member.Priority?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "–")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+                <MudText Typo="Typo.subtitle2" Class="mt-3">@L["Stacking cables"]</MudText>
+                <MudSimpleTable Dense="true" Elevation="0" Hover="true">
+                    <thead>
+                        <tr><th>@L["Stacking port"]</th><th>@L["Connected to"]</th><th>@L["Link"]</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var cable in stack.Cables)
+                        {
+                            <tr>
+                                <td>@StackPortText(stack.Kind, cable.From.Member, cable.From.Port, cable.From.Interfaces)</td>
+                                <td>@(cable.ToMember is { } to ? StackPortText(stack.Kind, to, cable.ToPort, cable.To?.Interfaces) : "–")</td>
+                                <td>
+                                    @if (cable.ToMember is null)
+                                    {
+                                        <span class="mud-text-secondary">@L["nothing connected"]</span>
+                                    }
+                                    else if (cable.Up)
+                                    {
+                                        @L["up"]
+                                    }
+                                    else
+                                    {
+                                        <span class="mud-error-text">@L["down"]</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </MudItem>
+    }
+
     @if (_ports.Count > 0)
     {
         <MudItem xs="12">
@@ -250,6 +314,7 @@
 
     private SwitchPortLocation? _location;
     private List<SwitchPort> _ports = [];
+    private SwitchStack? _stack;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -258,8 +323,38 @@
         {
             _location = await DeviceService.LocateDeviceAsync(Id);
             _ports = await DeviceService.PortsAsync(Id);
+            _stack = await DeviceService.StackAsync(Id);
         }
         _loaded = true;
+    }
+
+    /// <summary>Was die Verkabelung für den Ausfall eines Kabels bedeutet.</summary>
+    private string ShapeText(StackShape shape) => shape switch
+    {
+        StackShape.Ring => L["Ring: one cable may fail without splitting the stack."],
+        StackShape.Mesh => L["Every member has more than one way to the others: one cable may fail without splitting the stack."],
+        StackShape.Chain => L["Chain: if one of the cables fails, the stack splits. A cable between the two ends closes the ring."],
+        _ => L["Not all members are connected: the stack is split."],
+    };
+
+    /// <summary>Rollen heißen wie in der CLI des Switches: Commander bei HPE-Stacking, Master bei IRF.</summary>
+    private string RoleText(StackKind kind, StackRole role) => role switch
+    {
+        StackRole.Master => kind == StackKind.Irf ? "Master" : "Commander",
+        StackRole.Standby => "Standby",
+        StackRole.Member => L["Member"],
+        StackRole.NotReady => L["not ready"],
+        StackRole.Missing => L["missing"],
+        _ => "–",
+    };
+
+    /// <summary>IRF-Port 1/2 mit den gebundenen Ports, bei HPE Mitglied und Port des Stacking-Moduls.</summary>
+    private string StackPortText(StackKind kind, int member, int? port, string? interfaces)
+    {
+        if (port is not { } number)
+            return L["Member {0}", member];
+        var text = kind == StackKind.Irf ? L["IRF port {0}/{1}", member, number] : L["Member {0}, port {1}", member, number];
+        return interfaces is { Length: > 0 } ? $"{text} · {interfaces.Replace(",", ", ", StringComparison.Ordinal)}" : text;
     }
 
     private string SnmpVersion(NetworkDevice device) => !device.SnmpResponded || device.SnmpVersion is not { } version ? ""

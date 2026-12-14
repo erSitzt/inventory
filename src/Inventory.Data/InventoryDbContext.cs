@@ -61,6 +61,8 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
     public DbSet<DeviceNeighbor> DeviceNeighbors => Set<DeviceNeighbor>();
     public DbSet<DevicePortMac> DevicePortMacs => Set<DevicePortMac>();
     public DbSet<DevicePort> DevicePorts => Set<DevicePort>();
+    public DbSet<StackMember> StackMembers => Set<StackMember>();
+    public DbSet<StackPort> StackPorts => Set<StackPort>();
     public DbSet<IpSubnet> IpSubnets => Set<IpSubnet>();
     public DbSet<ComputerCustomValue> CustomValues => Set<ComputerCustomValue>();
     public DbSet<ComputerCustomScriptRun> CustomScriptRuns => Set<ComputerCustomScriptRun>();
@@ -239,6 +241,16 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
             e.HasOne<NetworkDevice>().WithMany().HasForeignKey(m => m.NetworkDeviceId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<DevicePort>(e =>
+        {
+            e.HasIndex(p => p.NetworkDeviceId);
+            e.HasOne<NetworkDevice>().WithMany().HasForeignKey(p => p.NetworkDeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<StackMember>(e =>
+        {
+            e.HasIndex(m => m.NetworkDeviceId);
+            e.HasOne<NetworkDevice>().WithMany().HasForeignKey(m => m.NetworkDeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<StackPort>(e =>
         {
             e.HasIndex(p => p.NetworkDeviceId);
             e.HasOne<NetworkDevice>().WithMany().HasForeignKey(p => p.NetworkDeviceId).OnDelete(DeleteBehavior.Cascade);

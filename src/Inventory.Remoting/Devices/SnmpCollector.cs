@@ -61,6 +61,15 @@ public static class SnmpCollector
     private const string FdbStatus = "1.3.6.1.2.1.17.4.3.1.3";
     private const string QFdbPort = "1.3.6.1.2.1.17.7.1.2.2.1.2";
     private const string QFdbStatus = "1.3.6.1.2.1.17.7.1.2.2.1.3";
+    // HP-STACK-MIB (HPE 2920, Aruba 2930M): Mitglieder (Index Mitglied) und Stacking-Ports (Index Mitglied.Port.Typ).
+    private const string HpStackMembers = "1.3.6.1.4.1.11.2.14.11.5.1.69.1.3.1";
+    private const string HpStackPorts = "1.3.6.1.4.1.11.2.14.11.5.1.69.1.5.1";
+    // HH3C-STACK-MIB (Comware IRF): Mitglieder und Rollen je Gehäuse bzw. Board (Index entPhysicalIndex), IRF-Ports (Index
+    // Mitglied.IRF-Port) und je physischem Port der IRF-Port, zu dem er gebunden ist (Index entPhysicalIndex, 0 = keiner).
+    private const string IrfMembers = "1.3.6.1.4.1.25506.2.91.2.1";
+    private const string IrfBoards = "1.3.6.1.4.1.25506.2.91.3.1";
+    private const string IrfPorts = "1.3.6.1.4.1.25506.2.91.4.1";
+    private const string IrfBindings = "1.3.6.1.4.1.25506.2.91.5.1.1";
     /// <summary>So viele Einträge liest der Scan höchstens aus einer Tabelle; große Switches lernen einige Tausend Adressen.</summary>
     private const int MaxTableValues = 32768;
 
@@ -159,8 +168,165 @@ public static class SnmpCollector
             facts.InterfaceAddresses = await InterfacesAsync(client, ct);
         }
         await TopologyAsync(client, facts, ct);
+        if (facts.BridgePorts > 0)
+            await StackAsync(client, facts, enterprise, ct);
         return facts;
     }
+
+    /// <summary>
+    /// Mitglieder und Stacking-Ports, bei HPE/Aruba (Enterprise 11) aus der HP-STACK-MIB, bei Comware (25506) aus der HH3C-STACK-MIB.
+    /// Bricht ein Walk ab, gilt der Stack als nicht gelesen und das Gespeicherte bleibt.
+    /// </summary>
+    private static async Task StackAsync(SnmpClient client, SnmpFacts facts, int? enterprise, CancellationToken ct)
+    {
+        var (read, stack) = enterprise switch
+        {
+            11 => await BackplaneStackAsync(client, ct),
+            25506 => await IrfAsync(client, ct),
+            _ => (false, null),
+        };
+        facts.StackRead = read;
+        facts.Stack = stack;
+    }
+
+    private static async Task<(bool Read, StackFacts? Stack)> BackplaneStackAsync(SnmpClient client, CancellationToken ct)
+    {
+        if (await client.TryWalkAsync(HpStackMembers, 1024, ct) is not { } memberValues)
+            return (false, null);
+        var members = Columns(memberValues, HpStackMembers);
+        // Spalte 9 ist der Zustand; 0 = freie Nummer.
+        var states = members.GetValueOrDefault(9, []).Where(s => s.Value.AsNumber() is > 0 && Number(s.Key) is not null).ToList();
+        if (states.Count < 2)
+            return (true, null);
+        if (await client.TryWalkAsync(HpStackPorts, 1024, ct) is not { } portValues)
+            return (false, null);
+        string? Cell(int column, string index) => members.GetValueOrDefault(column)?.GetValueOrDefault(index)?.AsText() is { Length: > 0 } text ? text.Trim() : null;
+        var list = states.Select(s => new StackMemberFacts(Number(s.Key)!.Value, BackplaneRole(s.Value.AsNumber()), Cell(10, s.Key) ?? Cell(2, s.Key),
+            Cell(14, s.Key), Cell(19, s.Key), members.GetValueOrDefault(3)?.GetValueOrDefault(s.Key)?.AsBytes() is { Length: 6 } mac ? WakeOnLan.Format(mac) : null,
+            (int?)members.GetValueOrDefault(6)?.GetValueOrDefault(s.Key)?.AsNumber())).OrderBy(m => m.Number).ToList();
+
+        var ports = Columns(portValues, HpStackPorts);
+        var stackPorts = new List<StackPortFacts>();
+        foreach (var (index, status) in ports.GetValueOrDefault(3, []))
+        {
+            // Index Mitglied.Port.Typ; der Nachbar steht als "Mitglied.Port", "0" = nichts angeschlossen.
+            var parts = index.Split('.');
+            if (parts.Length < 2 || Number(parts[0]) is not { } member || Number(parts[1]) is not { } port)
+                continue;
+            var neighbor = ports.GetValueOrDefault(4)?.GetValueOrDefault(index)?.AsText()?.Trim().Split('.');
+            var (toMember, toPort) = neighbor is [var m, var p] && Number(m) is > 0 and var nm && Number(p) is > 0 and var np ? (nm, np) : ((int?)null, (int?)null);
+            stackPorts.Add(new StackPortFacts(member, port, status.AsNumber() switch { 1 => true, null => null, _ => false }, toMember, toPort, null));
+        }
+        return (true, new StackFacts(StackKind.Backplane, list, [.. stackPorts.OrderBy(p => p.Member).ThenBy(p => p.Port)]));
+    }
+
+    /// <summary>hpStackMemberState: missing(1), provision(2), commander(3), standby(4), member(5), shutdown(6), booting(7), …</summary>
+    private static StackRole BackplaneRole(long? state) => state switch
+    {
+        3 => StackRole.Master,
+        4 => StackRole.Standby,
+        5 => StackRole.Member,
+        1 or 2 => StackRole.Missing,
+        6 or 7 or 8 or 9 or 11 => StackRole.NotReady,
+        _ => StackRole.Unknown,
+    };
+
+    private static async Task<(bool Read, StackFacts? Stack)> IrfAsync(SnmpClient client, CancellationToken ct)
+    {
+        if (await client.TryWalkAsync(IrfMembers, 1024, ct) is not { } deviceValues)
+            return (false, null);
+        var devices = Columns(deviceValues, IrfMembers);
+        // Gehäuse (entPhysicalIndex) → Mitgliedsnummer.
+        var chassis = devices.GetValueOrDefault(1, []).Where(d => d.Value.AsNumber() is > 0).ToDictionary(d => d.Key, d => (int)d.Value.AsNumber()!.Value);
+        if (chassis.Count < 2)
+            return (true, null);
+        if (await client.TryWalkAsync(IrfBoards, 1024, ct) is not { } boardValues
+            || await client.TryWalkAsync(IrfPorts, 1024, ct) is not { } portValues
+            || await client.TryWalkAsync(IrfBindings, MaxTableValues, ct) is not { } bindingValues)
+            return (false, null);
+
+        // hh3cStackBoardRole: slave(1), master(2), loading(3), other(4); je Board, Spalte 2 nennt das Mitglied.
+        var boards = Columns(boardValues, IrfBoards);
+        var roles = new Dictionary<int, StackRole>();
+        foreach (var (index, role) in boards.GetValueOrDefault(1, []))
+        {
+            if (boards.GetValueOrDefault(2)?.GetValueOrDefault(index)?.AsNumber() is not { } member)
+                continue;
+            // Wie "display irf": außer dem Master sind alle Standby. Hat ein Mitglied mehrere Boards, zählt der Master.
+            var value = role.AsNumber() switch { 2 => StackRole.Master, 1 => StackRole.Standby, 3 => StackRole.NotReady, _ => StackRole.Unknown };
+            if (value == StackRole.Master || !roles.ContainsKey((int)member))
+                roles[(int)member] = value;
+        }
+
+        // Gebundene Ports: entPhysicalIndex → IRF-Port; Name und Mitglied aus entPhysicalName (FortyGigE3/0/51 gehört zu Mitglied 3).
+        var bound = bindingValues.Where(b => b.AsNumber() is > 0).ToDictionary(b => Index(b.Oid), b => (int)b.AsNumber()!.Value);
+        var entity = await GetChunkedAsync(client, [
+            .. chassis.Keys.SelectMany(i => new[] { $"{EntityTable}.13.{i}", $"{EntityTable}.11.{i}", $"{EntityTable}.10.{i}" }),
+            .. bound.Keys.Select(i => $"{EntityTable}.7.{i}")], ct);
+        if (entity is null)
+            return (false, null);
+        string? Entity(int column, string index) => Text(entity, $"{EntityTable}.{column}.{index}")?.Trim();
+        var interfaces = bound
+            .Select(b => (Name: Entity(7, b.Key), Port: b.Value))
+            .Where(b => b.Name is not null && IrfMember(b.Name) is not null)
+            .GroupBy(b => (Member: IrfMember(b.Name!)!.Value, b.Port))
+            .ToDictionary(g => g.Key, g => string.Join(",", g.Select(b => b.Name).Order(StringComparer.Ordinal)));
+
+        var members = chassis.Select(c => new StackMemberFacts(c.Value, roles.GetValueOrDefault(c.Value), Entity(13, c.Key), Entity(11, c.Key) is { Length: > 0 } serial ? serial : null,
+            Entity(10, c.Key) is { Length: > 0 } version ? version : null, null, (int?)devices.GetValueOrDefault(3)?.GetValueOrDefault(c.Key)?.AsNumber()))
+            .OrderBy(m => m.Number).ToList();
+
+        // hh3cStackPortStatus: up(1), down(2), silent(3), disabled(4); hh3cStackNeighbor: Mitglied am anderen Ende, 0 = keins.
+        var ports = Columns(portValues, IrfPorts);
+        var irfPorts = new List<StackPortFacts>();
+        foreach (var (index, status) in ports.GetValueOrDefault(3, []))
+        {
+            var parts = index.Split('.');
+            if (parts.Length != 2 || Number(parts[0]) is not { } member || Number(parts[1]) is not { } port)
+                continue;
+            var neighbor = ports.GetValueOrDefault(4)?.GetValueOrDefault(index)?.AsNumber() is > 0 and var n ? (int?)n : null;
+            irfPorts.Add(new StackPortFacts(member, port, status.AsNumber() switch { 1 => true, null => null, _ => false }, neighbor, null,
+                interfaces.GetValueOrDefault((member, port))));
+        }
+        return (true, new StackFacts(StackKind.Irf, members, [.. irfPorts.OrderBy(p => p.Member).ThenBy(p => p.Port)]));
+    }
+
+    /// <summary>Mitglied aus einem Comware-Portnamen im IRF: die erste Zahl von Typ{Mitglied}/{Steckplatz}/{Port}.</summary>
+    internal static int? IrfMember(string name) =>
+        System.Text.RegularExpressions.Regex.Match(name, @"(\d+)/\d+/\d+$") is { Success: true } match ? Number(match.Groups[1].Value) : null;
+
+    /// <summary>GET in Portionen, damit die Antwort in ein Paket passt; null, wenn eine Portion unbeantwortet blieb.</summary>
+    private static async Task<Dictionary<string, SnmpValue>?> GetChunkedAsync(SnmpClient client, IReadOnlyList<string> oids, CancellationToken ct)
+    {
+        var result = new Dictionary<string, SnmpValue>();
+        foreach (var chunk in oids.Chunk(16))
+        {
+            if (await client.GetAsync(chunk, ct) is not { } values)
+                return null;
+            foreach (var (oid, value) in values)
+                result[oid] = value;
+        }
+        return result;
+    }
+
+    /// <summary>Spalten einer Tabelle: Spaltennummer → Index (Rest der OID) → Wert.</summary>
+    private static Dictionary<int, Dictionary<string, SnmpValue>> Columns(List<SnmpValue> values, string root)
+    {
+        var columns = new Dictionary<int, Dictionary<string, SnmpValue>>();
+        foreach (var value in values)
+        {
+            var rest = value.Oid[(root.Length + 1)..];
+            var dot = rest.IndexOf('.');
+            if (dot <= 0 || Number(rest[..dot]) is not { } column)
+                continue;
+            if (!columns.TryGetValue(column, out var cells))
+                columns[column] = cells = [];
+            cells[rest[(dot + 1)..]] = value;
+        }
+        return columns;
+    }
+
+    private static int? Number(string text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
 
     /// <summary>
     /// LLDP-Nachbarn (alle Geräte, die die LLDP-MIB beantworten) und bei Switches die MAC-Tabelle. Ports heißen in beiden wie

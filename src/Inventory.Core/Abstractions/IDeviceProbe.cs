@@ -51,7 +51,23 @@ public sealed class SnmpFacts
     public bool PortsRead { get; set; }
     /// <summary>Ethernet-Ports und Port-Bündel des Switches (IF-MIB), auch die freien.</summary>
     public List<SwitchPortFacts> Ports { get; set; } = [];
+    /// <summary>Die Stack-Tabellen wurden gelesen (nur bei Switches); nur dann ersetzt <see cref="Stack"/> den gespeicherten Stack.</summary>
+    public bool StackRead { get; set; }
+    /// <summary>Mitglieder und Stacking-Ports, wenn der Switch ein Stack mit mindestens zwei Mitgliedern ist; null = kein Stack.</summary>
+    public StackFacts? Stack { get; set; }
 }
+
+/// <summary>Ein Stack (HPE-Stacking oder Comware-IRF) mit seinen Mitgliedern und Stacking-Ports.</summary>
+public sealed record StackFacts(StackKind Kind, List<StackMemberFacts> Members, List<StackPortFacts> Ports);
+
+/// <summary>Ein Mitglied eines Stacks.</summary>
+public sealed record StackMemberFacts(int Number, StackRole Role, string? Model, string? SerialNumber, string? Firmware, string? MacAddress, int? Priority);
+
+/// <summary>Ein Stacking- bzw. IRF-Port eines Mitglieds.</summary>
+/// <param name="NeighborMember">Mitglied am anderen Ende; null = nichts angeschlossen.</param>
+/// <param name="NeighborPort">Port am anderen Ende, wenn der Switch ihn nennt (HPE); IRF nennt nur das Mitglied.</param>
+/// <param name="Interfaces">Die zum IRF-Port gebundenen Ports, kommagetrennt; null bei HPE.</param>
+public sealed record StackPortFacts(int Member, int Port, bool? Up, int? NeighborMember, int? NeighborPort, string? Interfaces);
 
 /// <summary>Ein Port eines Switches.</summary>
 /// <param name="Up">ifOperStatus: true = Link aktiv; null = nicht gemeldet.</param>

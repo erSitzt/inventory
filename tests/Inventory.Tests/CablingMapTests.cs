@@ -277,7 +277,7 @@ public class CablingMapTests
         Assert.DoesNotContain(limited.Nodes, n => n.Type == CablingNodeType.Computers);
 
         // Das MCP-Werkzeug liefert dieselbe Verkabelung als Text, auf Wunsch für einen Knoten und seine Verbindungen.
-        var tools = new Inventory.Server.Mcp.NetworkTools(null!, null!, null!, null!, null!, new CablingMapService(db, new VirtualizationService(db)));
+        var tools = new Inventory.Server.Mcp.NetworkTools(service, null!, null!, null!, null!, new CablingMapService(db, new VirtualizationService(db)));
         var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
         System.Text.Json.Nodes.JsonNode Call(object result) => System.Text.Json.Nodes.JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(result, json))!;
         var all = Call(await tools.GetNetworkTopology());
@@ -310,6 +310,7 @@ public class CablingMapTests
         Assert.Equal("3", path["path"]![0]!["up"]!["nextPort"]!.GetValue<string>());
         await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() => tools.FindNetworkPath("no-such-thing"));
         var swPorts = Call(await tools.GetSwitchPorts("sw-02", port: "3"));
+        Assert.Null(swPorts["stack"]);
         var port = swPorts["ports"]!["items"]![0]!;
         Assert.Equal(("pc-01", "computer"), (port["connected"]!.GetValue<string>(), port["category"]!.GetValue<string>()));
         Assert.Equal("pc-01", port["macs"]![0]!["owner"]!.GetValue<string>());
