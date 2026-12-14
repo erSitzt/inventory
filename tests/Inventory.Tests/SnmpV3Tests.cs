@@ -224,8 +224,12 @@ public class SnmpV3Tests
             ["1.3.6.1.2.1.26.2.1.1.3.101.1"] = (SnmpValue.ObjectId, Ber.EncodeOid("1.3.6.1.2.1.26.4.30")),
             ["1.3.6.1.2.1.26.2.1.1.3.102.1"] = (SnmpValue.ObjectId, Ber.EncodeOid("1.3.6.1.2.1.26.4.16")),
             ["1.3.6.1.2.1.26.2.1.1.3.103.1"] = (SnmpValue.ObjectId, Ber.EncodeOid("0.0")),
-            ["1.3.6.1.2.1.26.2.1.1.3.105.1"] = (SnmpValue.ObjectId, Ber.EncodeOid("1.3.6.1.2.1.26.4.36")),
-            ["1.3.6.1.2.1.26.2.2.1.2.101.1.1"] = Number(2), ["1.3.6.1.2.1.26.2.2.1.2.105.1.1"] = Number(14),
+            ["1.3.6.1.2.1.26.2.1.1.3.105.2"] = (SnmpValue.ObjectId, Ber.EncodeOid("1.3.6.1.2.1.26.4.36")),
+            ["1.3.6.1.2.1.26.2.2.1.2.101.1.1"] = Number(2), ["1.3.6.1.2.1.26.2.2.1.2.105.2.1"] = Number(14),
+            // Te1/1/1 meldet zwei MAUs: zuerst einen abgeschalteten Kupfer-MAU (Status 5), aktiv ist der SFP-MAU (Status 3).
+            ["1.3.6.1.2.1.26.2.1.1.3.105.1"] = (SnmpValue.ObjectId, Ber.EncodeOid("1.3.6.1.2.1.26.4.54")),
+            ["1.3.6.1.2.1.26.2.2.1.2.105.1.1"] = Number(2),
+            ["1.3.6.1.2.1.26.2.1.1.4.105.1"] = Number(5), ["1.3.6.1.2.1.26.2.1.1.4.105.2"] = Number(3),
         };
         // MAC-Tabelle (Q-BRIDGE, Index fdbId.mac): gelernt, eigene (4), Multicast und Port 0 fallen weg.
         void Fdb(int vlan, string mac, int port, int status)

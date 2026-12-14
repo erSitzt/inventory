@@ -75,6 +75,8 @@ public static class SnmpCollector
     private const string ComwareErrorStatus = "1.3.6.1.4.1.25506.2.6.1.1.1.1.19";
     // MAU-MIB (RFC 4836): Ethernet-Typ je Port (Index ifIndex.MAU, Wert eine OID unter dot3MauType) und Art der Buchse (Index ifIndex.MAU.Buchse).
     private const string IfMauType = "1.3.6.1.2.1.26.2.1.1.3";
+    // ifMauStatus: operational(3) ist der aktive MAU eines Ports, wenn er mehrere meldet.
+    private const string IfMauStatus = "1.3.6.1.2.1.26.2.1.1.4";
     private const string IfJackType = "1.3.6.1.2.1.26.2.2.1.2";
     private const string MauTypes = "1.3.6.1.2.1.26.4";
     /// <summary>So viele Einträge liest der Scan höchstens aus einer Tabelle; große Switches lernen einige Tausend Adressen.</summary>
@@ -434,18 +436,25 @@ public static class SnmpCollector
         var result = new Dictionary<string, (PortMedium Medium, string? Type)>();
         if (await client.TryWalkAsync(IfMauType, MaxTableValues, ct) is not { Count: > 0 } types)
             return result;
+        // Je MAU (Index ifIndex.MAU) der Typ; die Buchse gehört zum selben MAU (Index ifIndex.MAU.Buchse).
+        var maus = types.Select(t => (Key: t.Oid[(IfMauType.Length + 1)..], Value: t)).Where(t => t.Key.Split('.').Length == 2).ToList();
         var jacks = new Dictionary<string, long>();
         foreach (var jack in await client.TryWalkAsync(IfJackType, MaxTableValues, ct) ?? [])
-            if (jack.Oid[(IfJackType.Length + 1)..].Split('.') is [var ifIndex, _, _] && jack.AsNumber() is { } kind)
-                jacks.TryAdd(ifIndex, kind);
-        foreach (var type in types)
+            if (jack.Oid[(IfJackType.Length + 1)..].Split('.') is [var ifIndex, var mau, _] && jack.AsNumber() is { } kind)
+                jacks.TryAdd($"{ifIndex}.{mau}", kind);
+        // Meldet ein Port mehrere MAUs (Kupfer und SFP getrennt), zählt der aktive; der Status wird nur dann gelesen.
+        var operational = new HashSet<string>();
+        if (maus.GroupBy(m => m.Key.Split('.')[0]).Any(g => g.Count() > 1))
+            foreach (var status in await client.TryWalkAsync(IfMauStatus, MaxTableValues, ct) ?? [])
+                if (status.AsNumber() == 3)
+                    operational.Add(status.Oid[(IfMauStatus.Length + 1)..]);
+        foreach (var port in maus.GroupBy(m => m.Key.Split('.')[0]))
         {
-            if (type.Oid[(IfMauType.Length + 1)..].Split('.') is not [var ifIndex, _] || result.ContainsKey(ifIndex))
-                continue;
+            var (key, type) = port.OrderByDescending(m => operational.Contains(m.Key)).ThenBy(m => Number(m.Key.Split('.')[1]) ?? int.MaxValue).First();
             var arc = type.AsText() is { } oid && oid.TrimStart('.').StartsWith(MauTypes + ".", StringComparison.Ordinal)
                 && Number(oid.TrimStart('.')[(MauTypes.Length + 1)..]) is { } number ? number : 0;
             var (name, byType) = Mau(arc);
-            var medium = jacks.GetValueOrDefault(ifIndex) switch
+            var medium = jacks.GetValueOrDefault(key) switch
             {
                 2 or 3 => PortMedium.Copper,
                 8 or 9 or 10 or 12 or 14 => PortMedium.Fiber,
@@ -453,7 +462,7 @@ public static class SnmpCollector
                 _ => byType,
             };
             if (name is not null || medium != PortMedium.Unknown)
-                result[ifIndex] = (medium, name);
+                result[port.Key] = (medium, name);
         }
         return result;
     }
