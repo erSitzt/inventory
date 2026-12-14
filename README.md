@@ -280,7 +280,10 @@ subnets and routers can be dragged (the arrangement is kept in the browser), and
 are assumed as /24 and drawn dashed. Under "Relevant networks", administrators define which networks belong to the
 organisation (CIDR of any size or `192.168.10.x`, e.g. the company network and the VPN pools). The map then draws only
 those; the home networks of notebooks are only counted under "Home and other networks", and traceroute and the gateway
-check stay inside these networks. A gateway that serves several subnets is simply called "Gateway"; operators can name it with a click. The diagram uses [Cytoscape.js](https://js.cytoscape.org/) (MIT licence), which
+check stay inside these networks. A gateway that serves several subnets is simply called "Gateway"; operators can name it with a click.
+Gateways that belong to one device but show none of the signs above (such as the VLAN interfaces of a firewall that
+does not answer SNMP and uses a different MAC address per VLAN) can be merged under "Merge gateways"; the merge is kept
+until it is separated again there, and both appear in the audit log. The diagram uses [Cytoscape.js](https://js.cytoscape.org/) (MIT licence), which
 ships with the server.
 
 The map has five views. **Cabling** (the default as soon as the device scan knows LLDP neighbors or MAC tables) draws

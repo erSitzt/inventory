@@ -39,6 +39,9 @@
     </Permitted>
     <Permitted Key="@Permissions.NetworkEdit">
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FilterAlt" OnClick="NetworksAsync">@L["Relevant networks"]</MudButton>
+        <MudTooltip Text="@L["Draw gateways that belong to one device, such as the VLAN interfaces of the firewall, as one node"]">
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.MergeType" OnClick="MergeGatewaysAsync">@L["Merge gateways"]</MudButton>
+        </MudTooltip>
     </Permitted>
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Image" OnClick="@(() => CallAsync("png"))">@L["Save as PNG"]</MudButton>
     }
@@ -180,6 +183,22 @@ else if (_map is not null)
     {
         var dialog = await Dialogs.ShowAsync<NetworkScopeDialog>(L["Relevant networks"], new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
         if ((await dialog.Result) is not { Canceled: false })
+            return;
+        await LoadAsync();
+        _rendered = false;
+        StateHasChanged();
+    }
+
+    /// <summary>Gateways, die zu einem Gerät gehören (die VLAN-Schnittstellen der Firewall), von Hand zu einem Knoten zusammenführen.</summary>
+    private async Task MergeGatewaysAsync()
+    {
+        if (_map is null || !await Access.DemandAsync(Permissions.NetworkEdit))
+            return;
+        var nodes = _map.Nodes.Where(n => n.Type is MapNodeType.Router or MapNodeType.Gateway)
+            .OrderBy(n => n.Label, StringComparer.OrdinalIgnoreCase).ToList();
+        var parameters = new DialogParameters<GatewayMergeDialog> { { d => d.Nodes, nodes } };
+        var dialog = await Dialogs.ShowAsync<GatewayMergeDialog>(L["Merge gateways"], parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
+        if (await dialog.Result is not { Canceled: false, Data: true })
             return;
         await LoadAsync();
         _rendered = false;

@@ -367,4 +367,46 @@ public class NetworkMapTests
         Assert.True(DeviceClassifier.IsVrrp("00-00-5e-00-02-01"));
         Assert.False(DeviceClassifier.IsVrrp("00:00:5E:00:03:01"));
     }
+
+    [Fact]
+    public void Gateways_merged_by_hand_are_one_node()
+    {
+        // Drei Netze, deren Gateways nichts verbindet (kein SNMP, keine gemeinsame MAC, kein Traceroute).
+        var computers = new[] { Pc(1, "PC-1", "10.0.0.10", gateway: "10.0.0.1"), Pc(2, "PC-2", "10.0.1.10", gateway: "10.0.1.1"), Pc(3, "PC-3", "10.20.0.5", gateway: "10.20.0.1") };
+        Assert.Equal(3, NetworkMapBuilder.Build(computers, [], []).Nodes.Count(n => n.Type == MapNodeType.Gateway));
+
+        // Von Hand zusammengeführt; eine Adresse, die die Karte nicht kennt, legt keinen Knoten an.
+        var merged = NetworkMapBuilder.Build(computers, [], [], gatewayGroups: [["10.0.0.1", "10.0.1.1", "10.99.0.1"]]);
+        var gateways = merged.Nodes.Where(n => n.Type == MapNodeType.Gateway).ToList();
+        Assert.Equal(2, gateways.Count);
+        var firewall = gateways.Single(n => n.Detail == "10.0.0.1, 10.0.1.1");
+        Assert.Equal(2, firewall.Count);
+        Assert.DoesNotContain(merged.Nodes, n => n.Detail?.Contains("10.99.0.1") == true);
+
+        // Mit einem gescannten Router zusammengeführt, wird der Router der Knoten und hängt in beiden Netzen.
+        var router = Device(7, "10.20.0.254", DeviceKind.Router, interfaces: "10.20.0.254/24");
+        var joined = NetworkMapBuilder.Build(computers, [router], [], gatewayGroups: [["10.0.0.1", "10.20.0.254"]]);
+        var node = joined.Nodes.Single(n => n.Id == "d7");
+        Assert.Contains("10.0.0.1", node.Detail);
+        Assert.Contains(joined.Edges, e => e.Source == "d7" && e.Target == "10.0.0.0/24");
+        Assert.DoesNotContain(joined.Nodes, n => n.Id == "g10.0.0.1");
+    }
+
+    [Fact]
+    public async Task Gateway_groups_are_stored_and_grow_together_when_they_overlap()
+    {
+        using var db = new TestDb();
+        var service = new NetworkMapService(db);
+        Assert.Equal(["10.0.0.1", "10.0.1.1"], await service.MergeGatewaysAsync(["10.0.1.1", "10.0.0.1"]));
+        Assert.Equal(["10.0.0.1", "10.0.1.1", "10.0.2.1"], await service.MergeGatewaysAsync(["10.0.2.1", "10.0.1.1"]));
+        await service.MergeGatewaysAsync(["10.20.0.1", "10.20.1.1"]);
+        Assert.Equal(2, (await service.ListGatewayGroupsAsync()).Count);
+
+        Assert.Equal(["10.0.0.1", "10.0.1.1", "10.0.2.1"], await service.SeparateGatewaysAsync("10.0.2.1"));
+        Assert.Equal([["10.20.0.1", "10.20.1.1"]], await service.ListGatewayGroupsAsync());
+        Assert.Empty(await service.SeparateGatewaysAsync("10.0.2.1"));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.MergeGatewaysAsync(["10.0.0.1"]));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.MergeGatewaysAsync(["10.0.0.1", "not-an-ip"]));
+    }
 }

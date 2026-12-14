@@ -3203,6 +3203,39 @@
   <data name="Gateway" xml:space="preserve">
     <value>Gateway</value>
   </data>
+  <data name="Merge gateways" xml:space="preserve">
+    <value>Gateways zusammenführen</value>
+  </data>
+  <data name="Draw gateways that belong to one device, such as the VLAN interfaces of the firewall, as one node" xml:space="preserve">
+    <value>Gateways, die zu einem Gerät gehören (etwa die VLAN-Schnittstellen der Firewall), als einen Knoten zeichnen</value>
+  </data>
+  <data name="Gateways that belong to one device, such as the VLAN interfaces of a central firewall, are drawn as one node. The map does that by itself when the device answers SNMP or shows the same MAC address in every network; otherwise merge them here." xml:space="preserve">
+    <value>Gateways, die zu einem Gerät gehören, etwa die VLAN-Schnittstellen einer zentralen Firewall, zeichnet die Karte als einen Knoten. Von selbst tut sie das, wenn das Gerät SNMP beantwortet oder in jedem Netz dieselbe MAC-Adresse zeigt; sonst hier zusammenführen.</value>
+  </data>
+  <data name="Gateways and routers" xml:space="preserve">
+    <value>Gateways und Router</value>
+  </data>
+  <data name="Pick at least two." xml:space="preserve">
+    <value>Mindestens zwei auswählen.</value>
+  </data>
+  <data name="Merge" xml:space="preserve">
+    <value>Zusammenführen</value>
+  </data>
+  <data name="Merged by hand" xml:space="preserve">
+    <value>Von Hand zusammengeführt</value>
+  </data>
+  <data name="Nothing merged by hand yet." xml:space="preserve">
+    <value>Noch nichts von Hand zusammengeführt.</value>
+  </data>
+  <data name="Separate" xml:space="preserve">
+    <value>Trennen</value>
+  </data>
+  <data name="Gateways merged" xml:space="preserve">
+    <value>Gateways zusammengeführt</value>
+  </data>
+  <data name="Gateways separated" xml:space="preserve">
+    <value>Gateways getrennt</value>
+  </data>
   <data name="Gateway renamed" xml:space="preserve">
     <value>Gateway umbenannt</value>
   </data>
