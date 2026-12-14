@@ -200,6 +200,10 @@
                                     {
                                         @L["up"]
                                     }
+                                    else if (cable.Disputed)
+                                    {
+                                        <span class="mud-warning-text">@L["the other end reports a different neighbor"]</span>
+                                    }
                                     else
                                     {
                                         <span class="mud-error-text">@L["down"]</span>

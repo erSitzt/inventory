@@ -173,7 +173,8 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         + "accesspoint, vms = VMs without a known host, many = many addresses without LLDP neighbor, unknown = not in the inventory, free), the LLDP neighbor, "
         + "link state, speed, description, VLANs and the MAC addresses connected there with their owner. The same as the Switch ports view of the network map. "
         + "For a stack (HPE stacking or Comware IRF) also its members with role, model, serial number and firmware, and the stacking cables with their link; "
-        + "shape ring or mesh means one cable may fail, chain means a single cable failure splits the stack, split means it is split already.")]
+        + "shape ring or mesh means one cable may fail, chain means a single cable failure splits the stack, split means it is split already; "
+        + "disputed means the other end reports a different neighbor (stale table), such a cable does not count as connected.")]
     public async Task<object> GetSwitchPorts([Description("Switch name, IP address or device id.")] string @switch,
         [Description("Only this port, with all its addresses.")] string? port = null,
         [Description("Only ports of this category.")] string? category = null, CancellationToken ct = default)
@@ -203,6 +204,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
                     from = $"{c.From.Member}/{c.From.Port}", fromPorts = c.From.Interfaces,
                     to = c.ToMember is { } to ? c.ToPort is { } toPort ? $"{to}/{toPort}" : $"{to}" : null, toPorts = c.To?.Interfaces,
                     up = c.ToMember is null ? (bool?)null : c.Up,
+                    disputed = c.Disputed ? true : (bool?)null,
                 }),
             },
             summary = map.Ports.Where(p => p.Switch == node.DeviceId).GroupBy(p => p.Category).ToDictionary(g => g.Key, g => g.Count()),

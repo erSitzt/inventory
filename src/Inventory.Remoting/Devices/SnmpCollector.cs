@@ -209,9 +209,9 @@ public static class SnmpCollector
         var stackPorts = new List<StackPortFacts>();
         foreach (var (index, status) in ports.GetValueOrDefault(3, []))
         {
-            // Index Mitglied.Port.Typ; der Nachbar steht als "Mitglied.Port", "0" = nichts angeschlossen.
+            // Index Mitglied.Port.Typ, nur Typ 1 (Backplane); der Nachbar steht als "Mitglied.Port", "0" = nichts angeschlossen.
             var parts = index.Split('.');
-            if (parts.Length < 2 || Number(parts[0]) is not { } member || Number(parts[1]) is not { } port)
+            if (parts is not [var memberText, var portText, "1"] || Number(memberText) is not { } member || Number(portText) is not { } port)
                 continue;
             var neighbor = ports.GetValueOrDefault(4)?.GetValueOrDefault(index)?.AsText()?.Trim().Split('.');
             var (toMember, toPort) = neighbor is [var m, var p] && Number(m) is > 0 and var nm && Number(p) is > 0 and var np ? (nm, np) : ((int?)null, (int?)null);

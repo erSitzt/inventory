@@ -7,15 +7,16 @@ public sealed record SwitchStack(StackKind Kind, IReadOnlyList<StackMember> Memb
 
 /// <summary>
 /// Ein Stacking-Kabel von <paramref name="From"/> zum Mitglied <paramref name="ToMember"/>; <paramref name="To"/> ist dessen Port, wenn er
-/// sich bestimmen ließ. Ohne <paramref name="ToMember"/> ein Port, an dem nichts angeschlossen ist.
+/// sich bestimmen ließ. Ohne <paramref name="ToMember"/> ein Port, an dem nichts angeschlossen ist. <paramref name="Disputed"/>: das
+/// andere Ende meldet einen anderen Nachbarn (veraltete oder widersprüchliche Tabelle); dann zählt das Kabel nicht als verbunden.
 /// </summary>
-public sealed record StackCable(StackPort From, int? ToMember, StackPort? To)
+public sealed record StackCable(StackPort From, int? ToMember, StackPort? To, bool Disputed = false)
 {
     /// <summary>Port am anderen Ende: gemeldet (HPE) oder gefunden (IRF).</summary>
     public int? ToPort => To?.Port ?? From.NeighborPort;
 
-    /// <summary>Beide Enden melden Link (oder sagen nichts dazu).</summary>
-    public bool Up => ToMember is not null && From.Up != false && To?.Up != false;
+    /// <summary>Beide Enden melden Link (oder sagen nichts dazu), und das andere Ende widerspricht nicht.</summary>
+    public bool Up => ToMember is not null && !Disputed && From.Up != false && To?.Up != false;
 }
 
 /// <summary>Wie die Mitglieder verkabelt sind. Entscheidend: ob der Ausfall eines Kabels den Stack teilt.</summary>
@@ -59,16 +60,22 @@ public static class SwitchStacks
             }
             StackPort? peer;
             if (port.NeighborPort is { } peerPort)
-                peer = byKey.GetValueOrDefault((other, peerPort));
+            {
+                // Gepaart wird nur, wenn der genannte Port zurückzeigt.
+                peer = byKey.GetValueOrDefault((other, peerPort)) is { } remote && remote.NeighborMember == port.Member && remote.NeighborPort == port.Port
+                    && !used.Contains((remote.Member, remote.Port)) ? remote : null;
+            }
             else
             {
                 var candidates = byKey.Values.Where(p => p.Member == other && p.NeighborMember == port.Member && !used.Contains((p.Member, p.Port)))
                     .OrderBy(p => p.Port).ToList();
                 peer = candidates.FirstOrDefault(p => p.Port != port.Port) ?? candidates.FirstOrDefault();
             }
-            if (peer is not null && !used.Add((peer.Member, peer.Port)))
-                peer = null;
-            cables.Add(new StackCable(port, other, peer));
+            if (peer is not null)
+                used.Add((peer.Member, peer.Port));
+            // Meldet das andere Mitglied Ports, aber keiner passt, widerspricht es; meldet es keine (fehlt), bleibt es offen.
+            var disputed = peer is null && (port.NeighborPort is { } named ? byKey.ContainsKey((other, named)) : byKey.Keys.Any(k => k.Member == other));
+            cables.Add(new StackCable(port, other, peer, disputed));
         }
         return cables;
     }

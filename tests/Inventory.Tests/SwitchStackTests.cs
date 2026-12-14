@@ -44,6 +44,9 @@ public class SwitchStackTests
             table[$"{ports}.4.{member}.{port}.1"] = Text(neighbor);
             table[$"{ports}.8.{member}.{port}.1"] = Number(1);
         }
+        // Eine Zeile mit Typ 2 (Front-Plane) für Port 1/1 zählt nicht und darf das Backplane-Kabel nicht verdoppeln.
+        table[$"{ports}.3.1.1.2"] = Number(1);
+        table[$"{ports}.4.1.1.2"] = Text("2.1");
         return table;
     }
 
@@ -185,6 +188,27 @@ public class SwitchStackTests
         // Ein Mitglied ohne Kabel mit Link: der Stack ist geteilt.
         var split = SwitchStacks.Build(StackKind.Backplane, [Member(1), Member(2), Member(3)], [Port(1, 1, 2, 2), Port(2, 2, 1, 1), Port(3, 1, 2, 1, up: false)]);
         Assert.Equal(StackShape.Split, split.Shape);
+    }
+
+    [Fact]
+    public void A_port_that_does_not_point_back_is_not_paired()
+    {
+        // 1/1 nennt 2/1, aber 2/1 nennt 3/2 (veraltete Tabelle): kein Kabel zwischen 1 und 2, und es zählt nicht als verbunden.
+        var stack = SwitchStacks.Build(StackKind.Backplane, [Member(1), Member(2), Member(3)],
+            [Port(1, 1, 2, 1), Port(2, 1, 3, 2), Port(3, 2, 2, 1), Port(2, 2, 3, 1), Port(3, 1, 2, 2)]);
+        var disputed = stack.Cables[0];
+        Assert.Equal((1, 1, 2, 1, true, false), (disputed.From.Member, disputed.From.Port, disputed.ToMember!.Value, disputed.ToPort!.Value, disputed.Disputed, disputed.Up));
+        Assert.Null(disputed.To);
+        Assert.Equal("1/1-2/1! 2/1-3/2 2/2-3/1", Describe(stack));
+        Assert.Equal(StackShape.Split, stack.Shape);
+
+        // Fehlt das andere Mitglied in der Tabelle ganz, widerspricht niemand: das Kabel zählt, wie der Port es meldet.
+        var unknown = SwitchStacks.Build(StackKind.Backplane, [Member(1), Member(2)], [Port(1, 1, 2, 1)]);
+        Assert.Equal((false, true), (unknown.Cables[0].Disputed, unknown.Cables[0].Up));
+
+        // IRF: das andere Mitglied meldet Ports, aber keiner nennt Mitglied 1.
+        var irf = SwitchStacks.Build(StackKind.Irf, [Member(1), Member(2), Member(3)], [Port(1, 1, 2), Port(2, 1, 3), Port(2, 2, 3), Port(3, 1, 2), Port(3, 2, 2)]);
+        Assert.True(irf.Cables[0].Disputed);
     }
 
     [Fact]

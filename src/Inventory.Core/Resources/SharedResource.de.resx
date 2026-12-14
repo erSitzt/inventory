@@ -11333,4 +11333,7 @@
   <data name="Member {0}, port {1}" xml:space="preserve">
     <value>Mitglied {0}, Port {1}</value>
   </data>
+  <data name="the other end reports a different neighbor" xml:space="preserve">
+    <value>das andere Ende meldet einen anderen Nachbarn</value>
+  </data>
 </root>
