@@ -78,8 +78,12 @@ public sealed record CablingFinding(string Code, CablingSeverity Severity, IRead
 /// <summary>Was ein Gerät mit Ports über seine Hardware meldet.</summary>
 /// <param name="Members">Mitglieder eines Stacks mit ihrem Modell; leer = einzelnes Gerät.</param>
 /// <param name="Stack">Der Stack mit seinen Kabeln, wenn das Gerät einer ist: bestimmt die Reihenfolge der Mitglieder und die Kabel der Zeichnung.</param>
+/// <param name="Places">Standorte der Stack-Mitglieder, in Inventory gepflegt, mit oberster Höheneinheit.</param>
+/// <param name="SysLocation">Der Standort, den der Switch meldet (bei Stacks einer für alle Mitglieder).</param>
+/// <param name="Platform">Betriebssystem, für den Befehl, der die sysLocation setzt.</param>
 public sealed record CablingHardware(string? Model, IReadOnlyList<(int Number, string? Model)> Members, IReadOnlyList<SwitchPartInfo> Parts,
-    SwitchStack? Stack = null);
+    SwitchStack? Stack = null, IReadOnlyDictionary<int, (string Location, int? RackUnit)>? Places = null, string? SysLocation = null,
+    SwitchPlatform Platform = SwitchPlatform.Unknown);
 
 public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges, Dictionary<string, List<CablingMember>> Members,
     List<CablingFinding> Findings, int OccupiedPorts, int Hosts = 0, int VirtualMachines = 0, int VmsWithoutHost = 0)
@@ -96,7 +100,10 @@ public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges
     public IReadOnlyDictionary<int, CablingHardware> Hardware { get; init; } = new Dictionary<int, CablingHardware>();
 
     /// <summary>Vorder- und Rückseite eines Switches nach den Vorlagen seiner Modelle; leer = keine Vorlage passt.</summary>
-    /// <remarks>Stack-Mitglieder in der Reihenfolge ihres Rings (<see cref="SwitchStacks.Order"/>), sonst nach Nummer.</remarks>
+    /// <remarks>
+    /// Stack-Mitglieder in der Reihenfolge ihres Rings (<see cref="SwitchStacks.Order"/>), die eines Standorts nach Höheneinheit
+    /// (<see cref="SwitchStacks.Arrange"/>); sonst nach Nummer.
+    /// </remarks>
     public SwitchFront Front(int device, IReadOnlyList<SwitchLayout>? layouts = null)
     {
         if (Hardware.GetValueOrDefault(device) is not { } hardware)
@@ -104,7 +111,8 @@ public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges
         var members = hardware.Members;
         if (hardware.Stack is { } stack)
         {
-            var order = SwitchStacks.Order(stack).Select((number, index) => (number, index)).ToDictionary(x => x.number, x => x.index);
+            var ring = SwitchStacks.Arrange(SwitchStacks.Order(stack), hardware.Places ?? new Dictionary<int, (string, int?)>());
+            var order = ring.Select((number, index) => (number, index)).ToDictionary(x => x.number, x => x.index);
             members = [.. members.OrderBy(m => order.GetValueOrDefault(m.Number, int.MaxValue)).ThenBy(m => m.Number)];
         }
         return SwitchFaces.Build(hardware.Model, members, Ports.Where(p => p.Switch == device).Select(p => p.Name), hardware.Parts, layouts);

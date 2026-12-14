@@ -1,0 +1,242 @@
+@* Standort eines Switches pflegen. Stack-Mitglieder speichert Inventory selbst (der Switch hat nur eine sysLocation für alle); für einzelne
+   Switches und für die sysLocation eines Stacks baut das Formular den Befehl, der sie auf dem Switch setzt. *@
+@inject DeviceService DeviceService
+@inject Auditor Audit
+@inject Access Access
+@inject IJSRuntime JS
+@inject IStringLocalizer<SharedResource> L
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <div>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">@Context()</MudText>
+                <MudText Typo="Typo.body2">@ReportedText()</MudText>
+            </div>
+
+            <div>
+                <MudTextField T="string" Label="@L["Building or site"]" @bind-Value="_building" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              HelperText="@L["Abbreviations are written out: {0}", AbbreviationList()]" />
+                <div class="loc-chips">
+                    @foreach (var (value, label) in Buildings())
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(Same(value, _building) ? Color.Primary : Color.Default)" OnClick="@(() => _building = value)">@label</MudChip>
+                    }
+                </div>
+            </div>
+            <div>
+                <MudTextField T="string" Label="@L["Room"]" @bind-Value="_room" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="@L["for example DV1 or server room"]" />
+                <div class="loc-chips">
+                    @foreach (var room in Known(p => p.Room))
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(Same(room, _room) ? Color.Primary : Color.Default)" OnClick="@(() => _room = room)">@room</MudChip>
+                    }
+                </div>
+            </div>
+            <div>
+                <MudTextField T="string" Label="@L["Rack (optional)"]" @bind-Value="_rack" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="@L["as labeled on the rack, for example S03"]" />
+                <div class="loc-chips">
+                    @foreach (var rack in Known(p => p.Rack))
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(Same(rack, _rack) ? Color.Primary : Color.Default)" OnClick="@(() => _rack = rack)">@rack</MudChip>
+                    }
+                </div>
+            </div>
+            @if (Member is not null)
+            {
+                <MudNumericField T="int?" Label="@L["Rack unit (optional)"]" @bind-Value="_rackUnit" Min="1" Max="99" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                 HelperText="@L["The topmost unit of the device in the rack."]" />
+            }
+
+            <div class="loc-preview">
+                <span>@L["Shown as"] <b>@(Locations.Display(Raw, Abbreviations) ?? "–")</b></span>
+                <span>@L["Stored as"] <code>@(Raw.Length > 0 ? Raw : "–")</code></span>
+                @if (Check() is { } check)
+                {
+                    <span class="@(check.Warn ? "loc-warn" : "loc-ok")">@check.Text</span>
+                }
+            </div>
+
+            @if (Command() is { } command)
+            {
+                <div>
+                    <MudText Typo="Typo.subtitle2">@command.Label</MudText>
+                    <pre class="loc-command">@command.Text</pre>
+                    @if (Member is not null)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(command.Text))">@(_copied ? L["Command copied"] : L["Copy command"])</MudButton>
+                    }
+                </div>
+            }
+
+            <MudExpansionPanels Outlined="true" Dense="true">
+                <MudExpansionPanel Text="@L["How we keep locations"]">
+                    <ul class="loc-help">
+                        @foreach (var line in Help())
+                        {
+                            <li>@line</li>
+                        }
+                    </ul>
+                </MudExpansionPanel>
+            </MudExpansionPanels>
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">@_error</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Cancel())">@(Member is null ? L["Close"] : L["Cancel"])</MudButton>
+        @if (Member is not null)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_saving" OnClick="SaveAsync">@L["Save"]</MudButton>
+        }
+        else if (Command() is { } single)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(single.Text))">@(_copied ? L["Command copied"] : L["Copy command"])</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public int DeviceId { get; set; }
+    [Parameter] public string Switch { get; set; } = "";
+    /// <summary>Das Stack-Mitglied; null = einzelner Switch (sein Standort kommt vom Switch, hier wird nur der Befehl gebaut).</summary>
+    [Parameter] public int? Member { get; set; }
+    [Parameter] public StackKind Kind { get; set; }
+    /// <summary>Der Leiter des Stacks (Commander, Master) und sein gepflegter Standort: Der gehört in die sysLocation des Stacks.</summary>
+    [Parameter] public int? Lead { get; set; }
+    [Parameter] public string? LeadLocation { get; set; }
+    /// <summary>Die sysLocation, die der Switch meldet.</summary>
+    [Parameter] public string? Reported { get; set; }
+    [Parameter] public string? Location { get; set; }
+    [Parameter] public int? RackUnit { get; set; }
+    [Parameter] public SwitchPlatform Platform { get; set; }
+    /// <summary>Andere Mitglieder bzw. Switches mit ihrem Standort, für „am selben Standort“.</summary>
+    [Parameter] public IReadOnlyList<(string Name, string Location)> Others { get; set; } = [];
+    [Parameter] public IReadOnlyDictionary<string, string> Abbreviations { get; set; } = new Dictionary<string, string>();
+
+    private string _building = "";
+    private string _room = "";
+    private string _rack = "";
+    private int? _rackUnit;
+    private List<LocationParts> _known = [];
+    private bool _copied;
+    private bool _saving;
+    private string? _error;
+
+    private string Raw => Locations.Compose(_building, _room, _rack);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var parts = Locations.Split(Location ?? (Member is null ? Reported : null));
+        (_building, _room, _rack, _rackUnit) = (parts.Building, parts.Room, parts.Rack, RackUnit);
+        _known = [.. (await DeviceService.KnownLocationsAsync()).Select(Locations.Split)];
+    }
+
+    private string Context() => Member is { } member
+        ? L["{0} · member {1} · kept in Inventory", Switch, member]
+        : L["{0} · the location comes from the switch (sysLocation)", Switch];
+
+    private string ReportedText()
+    {
+        var stack = Kind == StackKind.Irf ? "IRF" : "Stack";
+        return Member is { } member
+            ? Reported is { Length: > 0 } reported
+                ? L["The {0} reports \"{1}\" for all members. What you enter here applies to member {2} only.", stack, reported, member]
+                : L["The {0} reports no location (sysLocation empty). What you enter here applies to member {1} only.", stack, member]
+            : Reported is { Length: > 0 } single
+                ? L["The switch reports \"{0}\".", single]
+                : L["The switch reports no location: sysLocation is empty."];
+    }
+
+    private string AbbreviationList() => Abbreviations.Count == 0 ? L["none set yet (Settings → Locations of switches)"]
+        : string.Join(", ", Abbreviations.OrderBy(a => a.Key, StringComparer.OrdinalIgnoreCase).Select(a => $"{a.Key} = {a.Value}"));
+
+    /// <summary>Die Kürzel und die Gebäude, die in Standortangaben schon vorkommen.</summary>
+    private IEnumerable<(string Value, string Label)> Buildings() =>
+        Abbreviations.OrderBy(a => a.Key, StringComparer.OrdinalIgnoreCase).Select(a => (a.Key, $"{a.Key} · {a.Value}"))
+            .Concat(Known(p => p.Building).Where(b => !Abbreviations.ContainsKey(b)).Select(b => (b, b)));
+
+    private IEnumerable<string> Known(Func<LocationParts, string> part) =>
+        _known.Select(part).Where(p => p.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.OrdinalIgnoreCase);
+
+    private static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.Ordinal);
+
+    /// <summary>Was zur Eingabe zu sagen ist: Schreibvarianten und Richtungswörter warnen, sonst wer schon dort steht.</summary>
+    private (string Text, bool Warn)? Check()
+    {
+        if (Raw.Length == 0)
+            return Member is null ? null : (L["Saving without a location removes the stored one."], false);
+        var variant = Locations.Variant(Known(p => p.Building), _building) ?? Locations.Variant(Known(p => p.Room), _room) ?? Locations.Variant(Known(p => p.Rack), _rack);
+        if (variant is not null)
+            return (L["Exists already as \"{0}\": please write it the same way, otherwise Inventory shows two locations.", variant], true);
+        if (Locations.RelativeWord($"{_room} {_rack}") is { } relative)
+            return (L["\"{0}\" depends on the direction you look from. Better use the label on the rack, such as \"S03\".", relative], true);
+        if (_room.Trim().Length == 0)
+            return (L["Without a room the location is incomplete."], true);
+        var shown = Locations.Display(Raw, Abbreviations);
+        var same = Others.Where(o => Locations.Display(o.Location, Abbreviations) == shown).Select(o => o.Name).ToList();
+        return same.Count > 0 ? (L["At the same location: {0}", string.Join(", ", same)], false)
+            : Member is not null ? (Kind == StackKind.Irf ? L["New location in this IRF."] : L["New location in this stack."], false)
+            : (L["No other switch at this location yet."], false);
+    }
+
+    /// <summary>Der Befehl für die sysLocation: beim einzelnen Switch die Eingabe, beim Stack der Standort seines Leiters.</summary>
+    private (string Label, string Text)? Command()
+    {
+        var value = Member is null || Member == Lead ? Raw : LeadLocation ?? "";
+        if (value.Length == 0)
+            return null;
+        var platform = Platform switch
+        {
+            SwitchPlatform.ProCurve => "ArubaOS-Switch / ProCurve",
+            SwitchPlatform.Comware => "Comware",
+            SwitchPlatform.ArubaCx => "Aruba CX",
+            SwitchPlatform.CiscoIos => "Cisco IOS",
+            _ => null,
+        };
+        var label = Member is null ? (platform is null ? L["sysLocation to set on the switch"] : L["Command for {0}", platform])
+            : L["sysLocation for the {0}: the location of member {1} ({2})", Kind == StackKind.Irf ? "IRF" : "Stack", Lead ?? 0, Kind == StackKind.Irf ? "Master" : "Commander"];
+        return (label, Locations.Command(Platform, value) ?? value);
+    }
+
+    private IEnumerable<string> Help()
+    {
+        yield return L["Format: building or site / room / rack, for example \"AB / Server room / S03\". Administrators set abbreviations for buildings and sites under Settings → Locations of switches; Inventory writes them out."];
+        yield return L["Write room and rack the same way every time; the suggestions are the locations that exist already."];
+        yield return L["Rack: the label on the rack or in the rack plan, such as \"S03\" or \"Row B, rack 7\". No words like left or right: they depend on whether you look from the front or the rear."];
+        if (Member is null)
+            yield return L["A single switch reports its location as sysLocation: set it on the switch with the command. Inventory reads it with the next device scan; nothing is stored here."];
+        else
+        {
+            yield return L["A stack has one sysLocation for all members. The location of each member is kept here in Inventory; as sysLocation of the stack set the location of the member that is {0}.", Kind == StackKind.Irf ? "Master" : "Commander"];
+            yield return L["Rack unit: the topmost unit of the device in the rack. Members at the same location are drawn in that order; without it the order follows the stacking ring."];
+        }
+    }
+
+    private async Task CopyAsync(string text) => _copied = await JS.InvokeAsync<bool>("inventoryCopy", text);
+
+    private async Task SaveAsync()
+    {
+        if (Member is not { } member || !await Access.DemandAsync(Permissions.DevicesEdit))
+            return;
+        _saving = true;
+        _error = null;
+        try
+        {
+            await DeviceService.SetMemberLocationAsync(DeviceId, member, Raw, _rackUnit);
+            await Audit.LogAsync(L["Location changed"], $"{Switch}, {L["Member {0}", member]}: {(Raw.Length > 0 ? Raw : "–")}{(_rackUnit is { } unit ? $", {L["rack unit {0}", unit]}" : "")}");
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (ArgumentException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

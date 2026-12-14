@@ -2,6 +2,8 @@
 @inject IStringLocalizer<SharedResource> L
 @inject Display Display
 @inject IJSRuntime JS
+@inject IDialogService Dialogs
+@inject DeviceService DeviceService
 @implements IAsyncDisposable
 
 @if (_switches.Count == 0)
@@ -42,6 +44,16 @@
                 <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.AccountTree" OnClick="@(() => OnShowInMap.InvokeAsync(CablingMapBuilder.DeviceNode(current.Id)))">@L["Show in the map"]</MudButton>
             </MudStack>
 
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Wrap="Wrap.Wrap" Class="mb-2">
+                <MudText Typo="Typo.body2">@L["Location"]: @LocationText(current.Id)</MudText>
+                @if (_stack is null)
+                {
+                    <Permitted Key="@Permissions.DevicesEdit">
+                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.EditLocationAlt" OnClick="@(() => EditLocationAsync(null))">@L["Change location"]</MudButton>
+                    </Permitted>
+                }
+            </MudStack>
+
             @if (current.Listed == 0)
             {
                 <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@L["The full port list comes with the next device scan; until then only ports with addresses or neighbors are shown."]</MudAlert>
@@ -80,7 +92,16 @@
                     @foreach (var panel in _front.Panels)
                     {
                         var rear = _rear && panel.Rear.Count > 0;
-                        <div class="cp-block-label">@PanelLabel(panel)</div>
+                        <div class="cp-block-label">
+                            @PanelLabel(panel)@(MemberPlace(current.Id, panel.Member) is { } place ? " · " + place : "")
+                            @if (panel.Member is { } member && _stack is not null)
+                            {
+                                <Permitted Key="@Permissions.DevicesEdit">
+                                    <MudIconButton Icon="@Icons.Material.Filled.EditLocationAlt" Size="Size.Small" Class="cp-place-edit"
+                                                   aria-label="@L["Location of member {0}", member]" title="@L["Location of member {0}", member]" OnClick="@(() => EditLocationAsync(member))" />
+                                </Permitted>
+                            }
+                        </div>
                         @* Vorder- und Rückseite liegen in derselben Zelle: so sind beide gleich groß, die verdeckte bleibt unsichtbar. *@
                         <div class="cp-faces">
                             <div class="@("cp-ports cp-face" + (rear ? " off" : ""))" aria-hidden="@(rear ? "true" : null)">@Face(current.Id, panel.Member, panel.Front)</div>
@@ -227,6 +248,8 @@
     [Parameter] public string? Port { get; set; }
     [Parameter] public EventCallback<(int Switch, string? Port)> OnSelect { get; set; }
     [Parameter] public EventCallback<string> OnShowInMap { get; set; }
+    /// <summary>Etwas wurde gespeichert (ein Standort): Die Seite baut die Karte neu.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
 
     private const int MaxMacs = 60;
     private static readonly Dictionary<string, string> Paths = global::Inventory.Server.Components.Display.MapIconPaths();
@@ -253,6 +276,8 @@
     private HashSet<string> _ends = [];
     /// <summary>Ports der Stacking-Module je Mitglied (HPE-Stacking), als Buchsen im Kasten „Stacking“ gezeichnet.</summary>
     private Dictionary<int, List<int>> _modulePorts = [];
+    /// <summary>Kürzel für Gebäude und Standorte, aus den Einstellungen.</summary>
+    private IReadOnlyDictionary<string, string> _abbreviations = new Dictionary<string, string>();
     private ElementReference _panels;
     private ElementReference _cables;
     /// <summary>Die zuletzt dem Skript übergebenen Linien: neu gezeichnet wird nur, wenn sich etwas geändert hat.</summary>
@@ -263,6 +288,8 @@
     private int? _switch;
     private string? _port;
     private CablingMap? _built;
+
+    protected override async Task OnInitializedAsync() => _abbreviations = await DeviceService.GetLocationAbbreviationsAsync();
 
     protected override void OnParametersSet()
     {
@@ -548,6 +575,61 @@
             _ => L["layout from the data sheet, not yet checked"].Value,
         },
     }.OfType<string>());
+
+    /// <summary>
+    /// Standort des Switches: bei einem Stack mit gepflegten Mitgliedern deren Zahl, sonst die sysLocation (bei einem Stack für alle Mitglieder).
+    /// </summary>
+    private string LocationText(int switchId)
+    {
+        var hardware = Map.Hardware.GetValueOrDefault(switchId);
+        if (_stack is not null && hardware?.Places is { Count: > 0 } places)
+        {
+            var count = places.Values.Select(p => Locations.Display(p.Location, _abbreviations)).Distinct().Count();
+            return count == 1 ? L["1 location, kept per member in Inventory"] : L["{0} locations, kept per member in Inventory", count];
+        }
+        return Locations.Display(hardware?.SysLocation, _abbreviations) is { } shown
+            ? _stack is null ? shown : L["{0} (sysLocation, for all members)", shown]
+            : L["not kept: sysLocation is empty"];
+    }
+
+    /// <summary>„Altbau · Serverraum, S03 · HE 38“: der gepflegte Standort eines Stack-Mitglieds.</summary>
+    private string? MemberPlace(int switchId, int? member) =>
+        member is { } number && Map.Hardware.GetValueOrDefault(switchId)?.Places?.GetValueOrDefault(number) is { Location.Length: > 0 } place
+            ? Locations.Display(place.Location, _abbreviations) + (place.RackUnit is { } unit ? " · " + L["rack unit {0}", unit] : "")
+            : null;
+
+    /// <summary>Öffnet das Formular: für ein Stack-Mitglied zum Speichern, für einen einzelnen Switch für den sysLocation-Befehl.</summary>
+    private async Task EditLocationAsync(int? member)
+    {
+        if (_current is not { } current)
+            return;
+        var hardware = Map.Hardware.GetValueOrDefault(current.Id);
+        var places = hardware?.Places ?? new Dictionary<int, (string Location, int? RackUnit)>();
+        var lead = _stack?.Members.FirstOrDefault(m => m.Role == StackRole.Master)?.Number;
+        var names = _switches.ToDictionary(s => s.Id, s => s.Name);
+        IReadOnlyList<(string Name, string Location)> others = member is { } own
+            ? [.. places.Where(p => p.Key != own).OrderBy(p => p.Key).Select(p => (L["Member {0}", p.Key].Value, p.Value.Location))]
+            : [.. Map.Hardware.Where(h => h.Key != current.Id && h.Value.SysLocation is { Length: > 0 }).Select(h => (names.GetValueOrDefault(h.Key, "#" + h.Key), h.Value.SysLocation!))];
+        var parameters = new DialogParameters<LocationDialog>
+        {
+            { d => d.DeviceId, current.Id },
+            { d => d.Switch, current.Name },
+            { d => d.Member, member },
+            { d => d.Kind, _stack?.Kind ?? StackKind.None },
+            { d => d.Lead, lead },
+            { d => d.LeadLocation, lead is { } number ? places.GetValueOrDefault(number).Location : null },
+            { d => d.Reported, hardware?.SysLocation },
+            { d => d.Location, member is { } m ? places.GetValueOrDefault(m).Location : null },
+            { d => d.RackUnit, member is { } n ? places.GetValueOrDefault(n).RackUnit : null },
+            { d => d.Platform, hardware?.Platform ?? SwitchPlatform.Unknown },
+            { d => d.Others, others },
+            { d => d.Abbreviations, _abbreviations },
+        };
+        var title = member is { } shown ? L["Location of member {0}", shown] : L["Location of {0}", current.Name];
+        var dialog = await Dialogs.ShowAsync<LocationDialog>(title, parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
+        if (await dialog.Result is { Canceled: false, Data: true })
+            await OnChanged.InvokeAsync();
+    }
 
     /// <summary>Wo die Stacking-Kabel zu sehen sind und was die Linien bedeuten.</summary>
     private string CablesCaption()

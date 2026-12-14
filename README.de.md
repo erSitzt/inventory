@@ -326,7 +326,13 @@ Ohne Layout sind die Kacheln nach den Portnamen gruppiert (etwa ein Block je Sta
 zwei Reihen mit den ungeraden Ports oben, in Zwölfergruppen, die Uplink-Ports am Ende (24+4, 48+4) abgesetzt. Ein
 Stack zeigt seine Mitglieder untereinander in der Reihenfolge ihres Rings, sodass Nachbarn übereinander liegen, mit den
 Stacking-Kabeln von Port zu Port: vorne bei IRF über QSFP+-Ports, hinten zwischen den Stacking-Modulen; ein Kabel ohne
-Link ist rot gestrichelt. Ein Stack mit offenem oder geteiltem Ring steht als Befund in der Liste. Ein Klick auf einen Port zeigt LLDP-Nachbarn, Link-Status, Geschwindigkeit, Beschreibung, VLANs und jede
+Link ist rot gestrichelt. Ein Stack mit offenem oder geteiltem Ring steht als Befund in der Liste. Die Ansicht zeigt
+den Standort des Switches (seine sysLocation, geschrieben als „Gebäude / Raum / Schrank“). Weil ein Stack nur eine
+sysLocation hat, pflegen Operatoren den Standort je Mitglied in Inventory, auf Wunsch mit Höheneinheit: Mitglieder an
+einem Standort stehen dann von oben nach unten nach HE. Für einen einzelnen Switch baut das Formular den Befehl, der
+die sysLocation auf dem Switch setzt (ProCurve, Comware, Aruba CX, Cisco). Kürzel für Gebäude und Standorte legen
+Administratoren unter Einstellungen → Standorte der Switches fest; das Formular warnt vor Schreibvarianten eines
+bekannten Standorts und vor Wörtern wie „links“, die von der Blickrichtung abhängen. Ein Klick auf einen Port zeigt LLDP-Nachbarn, Link-Status, Geschwindigkeit, Beschreibung, VLANs und jede
 dort gelernte Adresse mit ihrem Besitzer; auffällige Ports stehen unter der Front. **Pfad** beantwortet „Wo hängt
 das?“ für einen Rechner, ein Gerät, einen Host, eine VM oder eine MAC-Adresse: den Switch-Port mit VLAN, das Telefon
 oder den Access Point dazwischen oder den Host einer VM, den Weg von dort über die Switches bis zum Gateway (Firewall

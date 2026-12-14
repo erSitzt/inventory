@@ -63,6 +63,7 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
     public DbSet<DevicePort> DevicePorts => Set<DevicePort>();
     public DbSet<StackMember> StackMembers => Set<StackMember>();
     public DbSet<StackPort> StackPorts => Set<StackPort>();
+    public DbSet<StackMemberLocation> StackMemberLocations => Set<StackMemberLocation>();
     public DbSet<DevicePart> DeviceParts => Set<DevicePart>();
     public DbSet<IpSubnet> IpSubnets => Set<IpSubnet>();
     public DbSet<ComputerCustomValue> CustomValues => Set<ComputerCustomValue>();
@@ -250,6 +251,11 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
         {
             e.HasIndex(m => m.NetworkDeviceId);
             e.HasOne<NetworkDevice>().WithMany().HasForeignKey(m => m.NetworkDeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<StackMemberLocation>(e =>
+        {
+            e.HasIndex(l => new { l.NetworkDeviceId, l.Member }).IsUnique();
+            e.HasOne<NetworkDevice>().WithMany().HasForeignKey(l => l.NetworkDeviceId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<StackPort>(e =>
         {

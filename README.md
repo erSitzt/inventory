@@ -314,6 +314,12 @@ an estimate: two rows with the odd ports on top, in groups of twelve, and the up
 apart. A stack shows its members one below the other in the order of their ring, so neighbors sit on top of each
 other, with the stacking cables drawn from port to port: on the front for IRF over QSFP+ ports, on the rear between
 the stacking modules; a cable without link is dashed red. A stack whose ring is open or split is listed as a finding.
+The view shows the location of the switch (its sysLocation, written as "building / room / rack"). Since a stack has
+only one sysLocation, Operators keep the location of each member in Inventory, with the rack unit if they like:
+members at one location are then drawn top to bottom by rack unit. For a single switch the form builds the command
+that sets the sysLocation on the switch (ProCurve, Comware, Aruba CX, Cisco). Administrators set abbreviations for
+buildings and sites under Settings → Locations of switches; the form warns about spelling variants of a known location
+and about words like "left" that depend on the view.
 A click on a port lists the LLDP neighbor,
 link state, speed, description, VLANs and every address the switch learned there with its owner; ports worth a look
 are listed below the front. **Path** answers "where is it connected?" for a computer, device, host, VM or MAC address:

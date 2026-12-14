@@ -87,6 +87,26 @@ public static class SwitchStacks
     }
 
     /// <summary>
+    /// Ordnet die Mitglieder eines Standorts nach ihrer Höheneinheit, die oberste zuerst, wie sie im Schrank hängen. Sie tauschen dabei nur
+    /// untereinander die Plätze, die sie in <paramref name="order"/> haben; Mitglieder ohne Standort oder ohne Höheneinheit bleiben, wo sie sind.
+    /// </summary>
+    public static IReadOnlyList<int> Arrange(IReadOnlyList<int> order, IReadOnlyDictionary<int, (string Location, int? RackUnit)> places)
+    {
+        var result = order.ToArray();
+        var placed = order.Select((member, index) => (member, index))
+            .Where(x => places.TryGetValue(x.member, out var place) && place.RackUnit is not null)
+            .GroupBy(x => places[x.member].Location.Trim(), StringComparer.OrdinalIgnoreCase);
+        foreach (var location in placed)
+        {
+            var slots = location.Select(x => x.index).ToList();
+            var members = location.Select(x => x.member).OrderByDescending(m => places[m].RackUnit).ToList();
+            for (var i = 0; i < slots.Count; i++)
+                result[slots[i]] = members[i];
+        }
+        return result;
+    }
+
+    /// <summary>
     /// Die Linien der Kabel mit einem Mitglied am anderen Ende. Bei IRF verbinden sie die gebundenen Front-Ports; sind einem IRF-Port mehrere
     /// gebunden, werden sie der Reihe nach gepaart (welches Kabel genau welche zwei verbindet, meldet der Switch nicht). Ohne bekannte Ports am
     /// anderen Ende bleibt das Kabel ohne Linie; es steht weiter in der Tabelle der Geräteseite.

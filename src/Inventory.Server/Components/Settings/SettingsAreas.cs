@@ -8,6 +8,7 @@ public static class SettingsAreas
     public const string Scanning = "scanning";
     public const string Deployment = "deployment";
     public const string Agents = "agents";
+    public const string Locations = "locations";
     public const string EndpointProtection = "endpoint-protection";
     public const string SignIn = "sign-in";
     public const string Https = "https";
@@ -30,6 +31,7 @@ public static class SettingsAreas
         new(Scanning, Operation, "Scanning and reachability"),
         new(Deployment, Operation, "Software deployment"),
         new(Agents, Operation, "Agents"),
+        new(Locations, Operation, "Locations of switches"),
         new(EndpointProtection, Security, "Endpoint protection"),
         new(SignIn, Security, "Sign-in and roles"),
         new(Https, Security, "HTTPS"),

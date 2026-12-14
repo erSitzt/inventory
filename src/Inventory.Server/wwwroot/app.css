@@ -626,6 +626,17 @@ a:hover > .kpi {
 .cp-box.stk { flex-direction: row; gap: 10px; }
 .cp-stk-ports { display: flex; gap: 6px; }
 .cp-stk.free { border-style: dashed; color: var(--mud-palette-text-secondary); }
+.cp-place-edit { margin: -6px 0 -6px 2px; }
+/* Standort pflegen (LocationDialog): Vorschläge unter den Feldern, Vorschau, Befehl für den Switch. */
+.loc-chips { display: flex; flex-wrap: wrap; gap: 2px 4px; margin-top: 4px; }
+.loc-preview { display: flex; flex-direction: column; gap: 2px; font-size: .8125rem; }
+.loc-preview code { font-size: .8125rem; }
+.loc-warn { color: var(--mud-palette-warning-darken); }
+.loc-ok { color: var(--mud-palette-success-darken); }
+.loc-command { margin: 4px 0 0; padding: 8px 10px; border-radius: 6px; font-size: .8125rem; white-space: pre-wrap;
+    background: color-mix(in srgb, var(--mud-palette-text-primary) 6%, var(--mud-palette-surface)); }
+.loc-help { margin: 0; padding-left: 18px; font-size: .8125rem; }
+.loc-help li { margin-bottom: 4px; }
 .cp-stk { min-width: 22px; height: 16px; padding: 0 3px; box-sizing: border-box; border-radius: 3px; border: 1px solid var(--mud-palette-text-secondary);
     background: var(--mud-palette-surface); font-size: .65rem; line-height: 14px; text-align: center; }
 .cp-section.join { margin-left: -6px; }

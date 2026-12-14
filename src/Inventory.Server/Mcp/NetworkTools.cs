@@ -176,8 +176,11 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         + "parts = power supplies, fans and modules with stack member and state (ok, faulty, empty bay, unknown when the switch does not report it). "
         + "layouts = the port layout template that draws the front and rear, per stack member in drawing order, with its source (photo, snmp, datasheet = not yet checked); "
         + "missing when no template fits the model and the arrangement is estimated. "
-        + "For a stack (HPE stacking or Comware IRF) also its members with role, model, serial number and firmware, the order in which the drawing stacks them "
-        + "(following the ring, so neighbors are drawn one below the other), and the stacking cables with their link; "
+        + "location = the sysLocation the switch reports (building / room / rack). "
+        + "For a stack (HPE stacking or Comware IRF) also its members with role, model, serial number, firmware and the location kept per member in Inventory "
+        + "(with rackUnit = topmost unit in the rack), the order in which the drawing stacks them "
+        + "(following the ring, so neighbors are drawn one below the other; members at one location with a rack unit top to bottom), "
+        + "and the stacking cables with their link; "
         + "shape ring or mesh means one cable may fail, chain means a single cable failure splits the stack, split means it is split already; "
         + "disputed means the other end reports a different neighbor (stale table), such a cable does not count as connected.")]
     public async Task<object> GetSwitchPorts([Description("Switch name, IP address or device id.")] string @switch,
@@ -198,16 +201,24 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         var stack = await devices.StackAsync(node.DeviceId!.Value, ct);
         var parts = await devices.PartsAsync(node.DeviceId!.Value, ct);
         var front = map.Front(node.DeviceId!.Value);
+        var hardware = map.Hardware.GetValueOrDefault(node.DeviceId!.Value);
+        var places = hardware?.Places ?? new Dictionary<int, (string Location, int? RackUnit)>();
         return new
         {
-            @switch = new { name = node.Label, node.Address, snmp = node.SnmpVersion is { } v ? CablingMapBuilder.SnmpLabel(v) : null, node = node.Id },
+            @switch = new { name = node.Label, node.Address, snmp = node.SnmpVersion is { } v ? CablingMapBuilder.SnmpLabel(v) : null, node = node.Id,
+                location = hardware?.SysLocation },
             layouts = front.Panels.Count == 0 ? null : front.Panels.Select(p => new { p.Member, name = p.Layout.Name, p.Layout.Source }),
             stack = stack is null ? null : new
             {
                 kind = stack.Kind == StackKind.Irf ? "irf" : "stacking",
                 shape = stack.Shape.ToString().ToLowerInvariant(),
-                order = SwitchStacks.Order(stack),
-                members = stack.Members.Select(m => new { m.Number, role = m.Role.ToString().ToLowerInvariant(), m.Model, m.SerialNumber, m.Firmware, m.Priority }),
+                order = SwitchStacks.Arrange(SwitchStacks.Order(stack), places),
+                members = stack.Members.Select(m => new
+                {
+                    m.Number, role = m.Role.ToString().ToLowerInvariant(), m.Model, m.SerialNumber, m.Firmware, m.Priority,
+                    location = places.TryGetValue(m.Number, out var place) ? place.Location : null,
+                    rackUnit = places.TryGetValue(m.Number, out var unit) ? unit.RackUnit : null,
+                }),
                 cables = stack.Cables.Select(c => new
                 {
                     from = $"{c.From.Member}/{c.From.Port}", fromPorts = c.From.Interfaces,

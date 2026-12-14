@@ -125,6 +125,66 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>Kürzel für Gebäude oder Standorte (AB = Altbau), mit denen Standortangaben ausgeschrieben werden.</summary>
+    public async Task<Dictionary<string, string>> GetLocationAbbreviationsAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var value = await db.Settings.AsNoTracking().Where(s => s.Key == SettingKeys.LocationAbbreviations).Select(s => s.Value).FirstOrDefaultAsync(ct);
+        return Locations.ParseAbbreviations(value);
+    }
+
+    public async Task SetLocationAbbreviationsAsync(IReadOnlyDictionary<string, string> abbreviations, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var setting = await db.Settings.FindAsync([SettingKeys.LocationAbbreviations], ct);
+        var value = abbreviations.Count == 0 ? null : Locations.FormatAbbreviations(abbreviations);
+        if (setting is null)
+            db.Settings.Add(new Setting { Key = SettingKeys.LocationAbbreviations, Value = value });
+        else
+            setting.Value = value;
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Die in Inventory gepflegten Standorte der Mitglieder eines Stacks, je Mitgliedsnummer.</summary>
+    public async Task<Dictionary<int, StackMemberLocation>> MemberLocationsAsync(int deviceId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.StackMemberLocations.AsNoTracking().Where(l => l.NetworkDeviceId == deviceId).ToDictionaryAsync(l => l.Member, ct);
+    }
+
+    /// <summary>Setzt den Standort eines Stack-Mitglieds; ohne Angabe wird er gelöscht. Höheneinheit 1 bis 99, optional.</summary>
+    public async Task SetMemberLocationAsync(int deviceId, int member, string? location, int? rackUnit, CancellationToken ct = default)
+    {
+        if (rackUnit is < 1 or > 99)
+            throw new ArgumentOutOfRangeException(nameof(rackUnit), rackUnit, L["The rack unit must be between 1 and 99."]);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var stored = await db.StackMemberLocations.FirstOrDefaultAsync(l => l.NetworkDeviceId == deviceId && l.Member == member, ct);
+        var text = location?.Trim() ?? "";
+        if (text.Length == 0)
+        {
+            if (stored is not null)
+                db.StackMemberLocations.Remove(stored);
+        }
+        else if (stored is null)
+            db.StackMemberLocations.Add(new StackMemberLocation { NetworkDeviceId = deviceId, Member = member, Location = text, RackUnit = rackUnit });
+        else
+        {
+            stored.Location = text;
+            stored.RackUnit = rackUnit;
+            stored.ChangedUtc = DateTime.UtcNow;
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Alle Standortangaben, die es schon gibt: die sysLocation der Geräte und die gepflegten der Stack-Mitglieder; für Vorschläge.</summary>
+    public async Task<List<string>> KnownLocationsAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var reported = await db.NetworkDevices.AsNoTracking().Where(d => d.SysLocation != null && d.SysLocation != "").Select(d => d.SysLocation!).ToListAsync(ct);
+        var kept = await db.StackMemberLocations.AsNoTracking().Select(l => l.Location).ToListAsync(ct);
+        return [.. reported.Concat(kept).Select(l => l.Trim()).Distinct(StringComparer.Ordinal).Order(StringComparer.OrdinalIgnoreCase)];
+    }
+
     private static async Task<TimeSpan> SnmpTimeoutAsync(InventoryDbContext db, CancellationToken ct)
     {
         var stored = await db.Settings.Where(s => s.Key == SettingKeys.DeviceSnmpTimeout).Select(s => s.Value).FirstOrDefaultAsync(ct);

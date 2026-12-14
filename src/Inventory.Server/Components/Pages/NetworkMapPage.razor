@@ -64,7 +64,7 @@ else if (_view == PortsView)
     <MudText Typo="Typo.body2" Class="mb-3">@L["What is connected to each port, from LLDP, the MAC tables and the hypervisors. Click a port to see the addresses behind it."]</MudText>
     @if (_cabling is { } cabling && cabling.Ports.Count > 0)
     {
-        <CablingPortsView Map="cabling" Switch="@Switch" Port="@Port" OnSelect="PortAsync" OnShowInMap="ShowInMapAsync" />
+        <CablingPortsView Map="cabling" Switch="@Switch" Port="@Port" OnSelect="PortAsync" OnShowInMap="ShowInMapAsync" OnChanged="ReloadCablingAsync" />
     }
     else if (_cabling is not null)
     {
@@ -330,6 +330,9 @@ else if (_map is not null)
         }
         _focused = Focus;
     }
+
+    /// <summary>Nach einer Änderung in der Port-Ansicht (Standort): nur die Verkabelung neu.</summary>
+    private async Task ReloadCablingAsync() => _cabling = await CablingService.BuildAsync(await Access.AllowedComputersForDisplayAsync());
 
     private async Task LoadAsync()
     {

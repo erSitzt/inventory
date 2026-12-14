@@ -3168,6 +3168,36 @@ namespace Inventory.Data.Migrations
                     b.ToTable("StackMembers");
                 });
 
+            modelBuilder.Entity("Inventory.Core.Model.StackMemberLocation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("ChangedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Member")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("NetworkDeviceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("RackUnit")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NetworkDeviceId", "Member")
+                        .IsUnique();
+
+                    b.ToTable("StackMemberLocations");
+                });
+
             modelBuilder.Entity("Inventory.Core.Model.StackPort", b =>
                 {
                     b.Property<int>("Id")
@@ -3795,6 +3825,15 @@ namespace Inventory.Data.Migrations
                 });
 
             modelBuilder.Entity("Inventory.Core.Model.StackMember", b =>
+                {
+                    b.HasOne("Inventory.Core.Model.NetworkDevice", null)
+                        .WithMany()
+                        .HasForeignKey("NetworkDeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.StackMemberLocation", b =>
                 {
                     b.HasOne("Inventory.Core.Model.NetworkDevice", null)
                         .WithMany()

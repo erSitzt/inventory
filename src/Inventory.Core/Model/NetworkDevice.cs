@@ -164,6 +164,23 @@ public class StackMember
 }
 
 /// <summary>
+/// Standort eines Stack-Mitglieds, in Inventory gepflegt: Der Switch meldet nur eine sysLocation für den ganzen Stack, die Mitglieder können
+/// aber in verschiedenen Räumen stehen. Anders als <see cref="StackMember"/> bleibt er über Scans erhalten.
+/// </summary>
+public class StackMemberLocation
+{
+    public int Id { get; set; }
+    public int NetworkDeviceId { get; set; }
+    /// <summary>Mitgliedsnummer wie in <see cref="StackMember.Number"/>.</summary>
+    public int Member { get; set; }
+    /// <summary>„Gebäude / Raum / Schrank“ wie eine sysLocation, z. B. „AB / Serverraum / S03“ (siehe <see cref="Locations"/>).</summary>
+    public required string Location { get; set; }
+    /// <summary>Oberste Höheneinheit im Schrank; ordnet die Mitglieder eines Standorts.</summary>
+    public int? RackUnit { get; set; }
+    public DateTime ChangedUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
 /// Ein Stacking-Port eines Mitglieds (HPE: Port 1 oder 2 des Stacking-Moduls; IRF: IRF-Port 1 oder 2). Je Scan des Stacks neu
 /// geschrieben; zwei Ports, die einander als Nachbarn nennen, sind ein Stacking-Kabel.
 /// </summary>

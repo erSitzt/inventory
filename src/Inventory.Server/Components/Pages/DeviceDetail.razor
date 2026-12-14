@@ -164,7 +164,7 @@
                 }
                 <MudSimpleTable Dense="true" Elevation="0" Hover="true">
                     <thead>
-                        <tr><th>@L["Member"]</th><th>@L["Role"]</th><th>@L["Model"]</th><th>@L["Serial number"]</th><th>@L["Firmware"]</th><th>@L["Priority"]</th></tr>
+                        <tr><th>@L["Member"]</th><th>@L["Role"]</th><th>@L["Model"]</th><th>@L["Serial number"]</th><th>@L["Firmware"]</th><th>@L["Priority"]</th><th>@L["Location"]</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var member in stack.Members)
@@ -176,6 +176,7 @@
                                 <td>@(member.SerialNumber ?? "–")</td>
                                 <td>@(member.Firmware ?? "–")</td>
                                 <td>@(member.Priority?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "–")</td>
+                                <td>@(_memberLocations.GetValueOrDefault(member.Number) is { } place ? Locations.Display(place.Location, _abbreviations) + (place.RackUnit is { } unit ? " · " + L["rack unit {0}", unit] : "") : "–")</td>
                             </tr>
                         }
                     </tbody>
@@ -349,6 +350,9 @@
     private SwitchPortLocation? _location;
     private List<SwitchPort> _ports = [];
     private SwitchStack? _stack;
+    /// <summary>In Inventory gepflegte Standorte der Stack-Mitglieder (gepflegt in der Port-Ansicht der Netzwerkkarte).</summary>
+    private Dictionary<int, StackMemberLocation> _memberLocations = [];
+    private IReadOnlyDictionary<string, string> _abbreviations = new Dictionary<string, string>();
     private List<DevicePart> _parts = [];
 
     protected override async Task OnParametersSetAsync()
@@ -359,6 +363,11 @@
             _location = await DeviceService.LocateDeviceAsync(Id);
             _ports = await DeviceService.PortsAsync(Id);
             _stack = await DeviceService.StackAsync(Id);
+            if (_stack is not null)
+            {
+                _memberLocations = await DeviceService.MemberLocationsAsync(Id);
+                _abbreviations = await DeviceService.GetLocationAbbreviationsAsync();
+            }
             _parts = await DeviceService.PartsAsync(Id);
         }
         _loaded = true;

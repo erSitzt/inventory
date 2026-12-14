@@ -57,6 +57,8 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
         var parts = (await db.DeviceParts.AsNoTracking().Where(p => withPorts.Contains(p.NetworkDeviceId)).ToListAsync(ct)).ToLookup(p => p.NetworkDeviceId);
         var stacked = rawDevices.Where(d => withPorts.Contains(d.Id) && d.StackKind != StackKind.None && members[d.Id].Any()).Select(d => d.Id).ToHashSet();
         var stackPorts = (await db.StackPorts.AsNoTracking().Where(p => stacked.Contains(p.NetworkDeviceId)).ToListAsync(ct)).ToLookup(p => p.NetworkDeviceId);
+        var places = (await db.StackMemberLocations.AsNoTracking().Where(l => stacked.Contains(l.NetworkDeviceId)).ToListAsync(ct))
+            .ToLookup(l => l.NetworkDeviceId);
         var stacks = rawDevices.Where(d => stacked.Contains(d.Id))
             .ToDictionary(d => d.Id, d => SwitchStacks.Build(d.StackKind, [.. members[d.Id]], [.. stackPorts[d.Id]]));
         // Offene oder geteilte Stacks sind Befunde der Verkabelung, am Switch und in der Liste.
@@ -67,7 +69,8 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
         {
             Hardware = rawDevices.Where(d => withPorts.Contains(d.Id)).ToDictionary(d => d.Id, d => new CablingHardware(d.Model,
                 [.. members[d.Id].OrderBy(m => m.Number).Select(m => (m.Number, m.Model))],
-                [.. parts[d.Id].Select(p => new SwitchPartInfo(p.Member, p.Kind, p.Name, p.Model, p.State))], stacks.GetValueOrDefault(d.Id))),
+                [.. parts[d.Id].Select(p => new SwitchPartInfo(p.Member, p.Kind, p.Name, p.Model, p.State))], stacks.GetValueOrDefault(d.Id),
+                places[d.Id].ToDictionary(l => l.Member, l => (l.Location, l.RackUnit)), d.SysLocation, Locations.PlatformOf(d.SysObjectId, d.SysDescr))),
         };
     }
 

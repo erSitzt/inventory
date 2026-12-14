@@ -11516,4 +11516,169 @@
   <data name="Without link: {0}." xml:space="preserve">
     <value>Ohne Link: {0}.</value>
   </data>
+  <data name="Building or site" xml:space="preserve">
+    <value>Gebäude oder Standort</value>
+  </data>
+  <data name="Abbreviations are written out: {0}" xml:space="preserve">
+    <value>Kürzel werden ausgeschrieben: {0}</value>
+  </data>
+  <data name="Room" xml:space="preserve">
+    <value>Raum</value>
+  </data>
+  <data name="for example DV1 or server room" xml:space="preserve">
+    <value>z. B. DV1 oder Serverraum</value>
+  </data>
+  <data name="Rack (optional)" xml:space="preserve">
+    <value>Schrank (optional)</value>
+  </data>
+  <data name="as labeled on the rack, for example S03" xml:space="preserve">
+    <value>wie am Schrank beschriftet, z. B. S03</value>
+  </data>
+  <data name="Rack unit (optional)" xml:space="preserve">
+    <value>Höheneinheit (optional)</value>
+  </data>
+  <data name="The topmost unit of the device in the rack." xml:space="preserve">
+    <value>Die oberste HE des Geräts im Schrank.</value>
+  </data>
+  <data name="Shown as" xml:space="preserve">
+    <value>Angezeigt als</value>
+  </data>
+  <data name="Stored as" xml:space="preserve">
+    <value>Gespeichert als</value>
+  </data>
+  <data name="Command copied" xml:space="preserve">
+    <value>Befehl kopiert</value>
+  </data>
+  <data name="Copy command" xml:space="preserve">
+    <value>Befehl kopieren</value>
+  </data>
+  <data name="How we keep locations" xml:space="preserve">
+    <value>So pflegen wir Standorte</value>
+  </data>
+  <data name="{0} · member {1} · kept in Inventory" xml:space="preserve">
+    <value>{0} · Mitglied {1} · in Inventory gespeichert</value>
+  </data>
+  <data name="{0} · the location comes from the switch (sysLocation)" xml:space="preserve">
+    <value>{0} · Standort kommt vom Switch (sysLocation)</value>
+  </data>
+  <data name="The {0} reports &quot;{1}&quot; for all members. What you enter here applies to member {2} only." xml:space="preserve">
+    <value>Der {0} meldet „{1}“ für alle Mitglieder. Was hier steht, gilt nur für Mitglied {2}.</value>
+  </data>
+  <data name="The {0} reports no location (sysLocation empty). What you enter here applies to member {1} only." xml:space="preserve">
+    <value>Der {0} meldet keinen Standort (sysLocation leer). Was hier steht, gilt nur für Mitglied {1}.</value>
+  </data>
+  <data name="The switch reports &quot;{0}&quot;." xml:space="preserve">
+    <value>Der Switch meldet „{0}“.</value>
+  </data>
+  <data name="The switch reports no location: sysLocation is empty." xml:space="preserve">
+    <value>Der Switch meldet keinen Standort: sysLocation ist leer.</value>
+  </data>
+  <data name="none set yet (Settings → Locations of switches)" xml:space="preserve">
+    <value>noch keine (Einstellungen → Standorte der Switches)</value>
+  </data>
+  <data name="Saving without a location removes the stored one." xml:space="preserve">
+    <value>Ohne Angabe gespeichert, wird der Standort gelöscht.</value>
+  </data>
+  <data name="Exists already as &quot;{0}&quot;: please write it the same way, otherwise Inventory shows two locations." xml:space="preserve">
+    <value>Gibt es schon als „{0}“: bitte genauso schreiben, sonst zeigt Inventory zwei Standorte.</value>
+  </data>
+  <data name="&quot;{0}&quot; depends on the direction you look from. Better use the label on the rack, such as &quot;S03&quot;." xml:space="preserve">
+    <value>„{0}“ hängt von der Blickrichtung ab. Besser die Bezeichnung am Schrank, etwa „S03“.</value>
+  </data>
+  <data name="Without a room the location is incomplete." xml:space="preserve">
+    <value>Ohne Raum ist der Standort unvollständig.</value>
+  </data>
+  <data name="At the same location: {0}" xml:space="preserve">
+    <value>Am selben Standort: {0}</value>
+  </data>
+  <data name="New location in this IRF." xml:space="preserve">
+    <value>Neuer Standort in diesem IRF.</value>
+  </data>
+  <data name="New location in this stack." xml:space="preserve">
+    <value>Neuer Standort in diesem Stack.</value>
+  </data>
+  <data name="No other switch at this location yet." xml:space="preserve">
+    <value>Noch kein anderer Switch an diesem Standort.</value>
+  </data>
+  <data name="sysLocation to set on the switch" xml:space="preserve">
+    <value>sysLocation für den Switch</value>
+  </data>
+  <data name="Command for {0}" xml:space="preserve">
+    <value>Befehl für {0}</value>
+  </data>
+  <data name="sysLocation for the {0}: the location of member {1} ({2})" xml:space="preserve">
+    <value>sysLocation für den {0}: der Standort von Mitglied {1} ({2})</value>
+  </data>
+  <data name="Format: building or site / room / rack, for example &quot;AB / Server room / S03&quot;. Administrators set abbreviations for buildings and sites under Settings → Locations of switches; Inventory writes them out." xml:space="preserve">
+    <value>Format: Gebäude oder Standort / Raum / Schrank, zum Beispiel „AB / Serverraum / S03“. Kürzel für Gebäude und Standorte legen Administratoren unter Einstellungen → Standorte der Switches fest; Inventory schreibt sie aus.</value>
+  </data>
+  <data name="Write room and rack the same way every time; the suggestions are the locations that exist already." xml:space="preserve">
+    <value>Raum und Schrank immer gleich schreiben; die Vorschläge sind die Standorte, die es schon gibt.</value>
+  </data>
+  <data name="Rack: the label on the rack or in the rack plan, such as &quot;S03&quot; or &quot;Row B, rack 7&quot;. No words like left or right: they depend on whether you look from the front or the rear." xml:space="preserve">
+    <value>Schrank: die Bezeichnung am Schrank oder im Schrankplan, etwa „S03“ oder „Reihe B, Schrank 7“. Keine Angaben wie links oder rechts: Die hängen davon ab, ob man von vorne oder hinten schaut.</value>
+  </data>
+  <data name="A single switch reports its location as sysLocation: set it on the switch with the command. Inventory reads it with the next device scan; nothing is stored here." xml:space="preserve">
+    <value>Ein einzelner Switch meldet seinen Standort als sysLocation: mit dem Befehl auf dem Switch eintragen. Inventory liest ihn beim nächsten Gerätescan; hier wird nichts gespeichert.</value>
+  </data>
+  <data name="A stack has one sysLocation for all members. The location of each member is kept here in Inventory; as sysLocation of the stack set the location of the member that is {0}." xml:space="preserve">
+    <value>Ein Stack hat eine sysLocation für alle Mitglieder. Den Standort je Mitglied pflegen Sie hier in Inventory; als sysLocation des Stacks tragen Sie den Standort des Mitglieds ein, das {0} ist.</value>
+  </data>
+  <data name="Rack unit: the topmost unit of the device in the rack. Members at the same location are drawn in that order; without it the order follows the stacking ring." xml:space="preserve">
+    <value>Höheneinheit: die oberste HE des Geräts im Schrank. Danach ordnet Inventory die Mitglieder eines Standorts; ohne HE folgt die Reihenfolge dem Stacking-Ring.</value>
+  </data>
+  <data name="Location changed" xml:space="preserve">
+    <value>Standort geändert</value>
+  </data>
+  <data name="rack unit {0}" xml:space="preserve">
+    <value>HE {0}</value>
+  </data>
+  <data name="Locations of switches" xml:space="preserve">
+    <value>Standorte der Switches</value>
+  </data>
+  <data name="Locations are written like a sysLocation: building or site / room / rack, for example &quot;AB / Server room / S03&quot;. The first part may be an abbreviation; Inventory writes it out and offers it in the location form of the switch ports view." xml:space="preserve">
+    <value>Standorte werden wie eine sysLocation geschrieben: Gebäude oder Standort / Raum / Schrank, zum Beispiel „AB / Serverraum / S03“. Der erste Teil darf ein Kürzel sein; Inventory schreibt es aus und bietet es im Standort-Formular der Port-Ansicht an.</value>
+  </data>
+  <data name="Abbreviations" xml:space="preserve">
+    <value>Kürzel</value>
+  </data>
+  <data name="One per line: abbreviation = name, for example &quot;AB = Old building&quot;. Also for further sites or a data center." xml:space="preserve">
+    <value>Eins pro Zeile: Kürzel = Name, zum Beispiel „AB = Altbau“. Auch für weitere Standorte oder ein Rechenzentrum.</value>
+  </data>
+  <data name="AB = Old building" xml:space="preserve">
+    <value>AB = Altbau</value>
+  </data>
+  <data name="No abbreviations" xml:space="preserve">
+    <value>Keine Kürzel</value>
+  </data>
+  <data name="{0} abbreviations" xml:space="preserve">
+    <value>{0} Kürzel</value>
+  </data>
+  <data name="&quot;{0}&quot; is not a line &quot;abbreviation = name&quot;, or the abbreviation appears twice or contains a slash." xml:space="preserve">
+    <value>„{0}“ ist keine Zeile „Kürzel = Name“, oder das Kürzel kommt doppelt vor oder enthält einen Schrägstrich.</value>
+  </data>
+  <data name="Change location" xml:space="preserve">
+    <value>Standort ändern</value>
+  </data>
+  <data name="Location of member {0}" xml:space="preserve">
+    <value>Standort von Mitglied {0}</value>
+  </data>
+  <data name="1 location, kept per member in Inventory" xml:space="preserve">
+    <value>1 Standort, je Mitglied in Inventory gepflegt</value>
+  </data>
+  <data name="{0} locations, kept per member in Inventory" xml:space="preserve">
+    <value>{0} Standorte, je Mitglied in Inventory gepflegt</value>
+  </data>
+  <data name="{0} (sysLocation, for all members)" xml:space="preserve">
+    <value>{0} (sysLocation, für alle Mitglieder)</value>
+  </data>
+  <data name="not kept: sysLocation is empty" xml:space="preserve">
+    <value>nicht gepflegt: sysLocation ist leer</value>
+  </data>
+  <data name="Location of {0}" xml:space="preserve">
+    <value>Standort von {0}</value>
+  </data>
+  <data name="The rack unit must be between 1 and 99." xml:space="preserve">
+    <value>Die Höheneinheit muss zwischen 1 und 99 liegen.</value>
+  </data>
 </root>

@@ -1,0 +1,68 @@
+@inherits SettingsArea
+@inject DeviceService DeviceService
+@inject Auditor Audit
+@inject IStringLocalizer<SharedResource> L
+
+@* Kürzel für Gebäude oder Standorte in Standortangaben („AB / Serverraum / S03“): Inventory schreibt sie aus, das Formular bietet sie an. *@
+<SettingsCard Title="@L["Locations of switches"]"
+              Note="@L["Locations are written like a sysLocation: building or site / room / rack, for example \"AB / Server room / S03\". The first part may be an abbreviation; Inventory writes it out and offers it in the location form of the switch ports view."]">
+    <SettingRow Label="@L["Abbreviations"]" For="set-location-abbreviations" Changed="@(Normalized() != _saved)"
+                Help="@L["One per line: abbreviation = name, for example \"AB = Old building\". Also for further sites or a data center."]">
+        <MudTextField T="string" InputId="set-location-abbreviations" @bind-Value="_text" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Lines="4" Sizing="InputSizing.Auto" Placeholder="@L["AB = Old building"]" Error="@(_error is not null)" ErrorText="@_error" />
+    </SettingRow>
+</SettingsCard>
+
+@code {
+    public override string Id => SettingsAreas.Locations;
+
+    private string _text = "";
+    private string _saved = "";
+    private string? _error;
+
+    public override int Changes => Count(Normalized() != _saved);
+
+    public override string? Status => _saved.Length == 0 ? L["No abbreviations"] : L["{0} abbreviations", _saved.Split('\n').Length];
+
+    public override IEnumerable<string> SearchTerms => [L["Locations of switches"], L["Abbreviations"], "sysLocation"];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _saved = _text = Locations.ToLines(await DeviceService.GetLocationAbbreviationsAsync());
+        Edited();
+    }
+
+    /// <summary>Der Text so, wie er gespeichert würde: sortiert, eine Zeile je Kürzel; ungültig bleibt er, wie er ist.</summary>
+    private string Normalized()
+    {
+        var parsed = Locations.ParseLines(_text, out var error);
+        return error is null ? Locations.ToLines(parsed) : _text;
+    }
+
+    public override async Task<bool> SaveAsync()
+    {
+        var abbreviations = Locations.ParseLines(_text, out var invalid);
+        if (invalid is not null)
+        {
+            _error = L["\"{0}\" is not a line \"abbreviation = name\", or the abbreviation appears twice or contains a slash.", invalid];
+            StateHasChanged();
+            return false;
+        }
+        _error = null;
+        if (Locations.ToLines(abbreviations) != _saved)
+        {
+            await DeviceService.SetLocationAbbreviationsAsync(abbreviations);
+            await Audit.LogAsync(L["Setting changed"], $"{L["Abbreviations"]}: {string.Join(", ", abbreviations.Select(a => $"{a.Key} = {a.Value}"))}");
+        }
+        _saved = _text = Locations.ToLines(abbreviations);
+        StateHasChanged();
+        return true;
+    }
+
+    public override void Discard()
+    {
+        _text = _saved;
+        _error = null;
+        StateHasChanged();
+    }
+}
