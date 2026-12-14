@@ -583,7 +583,7 @@ a:hover > .kpi {
 .cp-block { margin-bottom: 12px; }
 .cp-block-label { font-size: .75rem; color: var(--mud-palette-text-secondary); margin-bottom: 4px; }
 /* Wie an der Front: Gruppen nebeneinander (umbrechend), in jeder Gruppe spaltenweise gefüllt, also 1 oben, 2 darunter. */
-.cp-ports { --tile: clamp(26px, calc((100cqw - 16px - (var(--groups, 1) - 1) * 10px - var(--cols, 12) * 4px) / var(--cols, 12)), 36px);
+.cp-ports { --tile: clamp(26px, calc((100cqw - 16px - var(--cable-room, 0px) - (var(--groups, 1) - 1) * 10px - var(--cols, 12) * 4px) / var(--cols, 12)), 36px);
     display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; padding: 8px; width: fit-content; max-width: 100%;
     box-sizing: border-box; border-radius: 8px; background: color-mix(in srgb, var(--mud-palette-text-primary) 8%, var(--mud-palette-surface)); }
 .cp-section { display: grid; grid-auto-flow: column; grid-template-rows: auto; grid-auto-columns: var(--tile, 36px); gap: 4px; }
@@ -610,6 +610,24 @@ a:hover > .kpi {
 .cp-faces > .cp-face { grid-area: 1 / 1; width: auto; max-width: none; }
 .cp-face.off { visibility: hidden; }
 .cp-face.rear { flex-wrap: nowrap; align-items: stretch; }
+/* Stacking-Kabel (stack.js): eine Ebene über den Mitgliedern; rechts Platz für die Bahnen außen herum, die Beschriftungen liegen darüber. */
+.cp-panels { position: relative; }
+.cp-panels.cabled { --cable-room: 32px; padding: 10px var(--cable-room) 0 0; }
+.cp-panels.cabled > .cp-faces { margin-bottom: 18px; }
+.cp-panels > .cp-block-label { position: relative; z-index: 2; width: fit-content; padding-right: 6px; background: var(--mud-palette-surface); }
+.cp-cables { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.cp-cables svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.cp-cables path { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; pointer-events: visibleStroke; }
+.cp-cables path.halo { stroke: var(--mud-palette-surface); stroke-width: 6; pointer-events: none; }
+.cp-cables path.up { stroke: var(--mud-palette-primary); }
+.cp-cables path.down { stroke: var(--mud-palette-error); stroke-dasharray: 5 4; }
+.cp-cables path.disputed { stroke: var(--mud-palette-warning); stroke-dasharray: 5 4; }
+.cp-panels:not(.rear) .cp-cables .rear, .cp-panels.rear .cp-cables .front { display: none; }
+.cp-box.stk { flex-direction: row; gap: 10px; }
+.cp-stk-ports { display: flex; gap: 6px; }
+.cp-stk.free { border-style: dashed; color: var(--mud-palette-text-secondary); }
+.cp-stk { min-width: 22px; height: 16px; padding: 0 3px; box-sizing: border-box; border-radius: 3px; border: 1px solid var(--mud-palette-text-secondary);
+    background: var(--mud-palette-surface); font-size: .65rem; line-height: 14px; text-align: center; }
 .cp-section.join { margin-left: -6px; }
 .cp-section.wide { grid-auto-columns: calc(var(--tile, 36px) * 1.5); }
 /* Form nach Bauart: Käfige eckig, QSFP breiter; die Farbe sagt weiter, was angeschlossen ist. */

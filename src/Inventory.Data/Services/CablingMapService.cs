@@ -55,11 +55,19 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
         var withPorts = map.Ports.Select(p => p.Switch).ToHashSet();
         var members = (await db.StackMembers.AsNoTracking().Where(m => withPorts.Contains(m.NetworkDeviceId)).ToListAsync(ct)).ToLookup(m => m.NetworkDeviceId);
         var parts = (await db.DeviceParts.AsNoTracking().Where(p => withPorts.Contains(p.NetworkDeviceId)).ToListAsync(ct)).ToLookup(p => p.NetworkDeviceId);
+        var stacked = rawDevices.Where(d => withPorts.Contains(d.Id) && d.StackKind != StackKind.None && members[d.Id].Any()).Select(d => d.Id).ToHashSet();
+        var stackPorts = (await db.StackPorts.AsNoTracking().Where(p => stacked.Contains(p.NetworkDeviceId)).ToListAsync(ct)).ToLookup(p => p.NetworkDeviceId);
+        var stacks = rawDevices.Where(d => stacked.Contains(d.Id))
+            .ToDictionary(d => d.Id, d => SwitchStacks.Build(d.StackKind, [.. members[d.Id]], [.. stackPorts[d.Id]]));
+        // Offene oder geteilte Stacks sind Befunde der Verkabelung, am Switch und in der Liste.
+        foreach (var device in rawDevices.Where(d => stacks.ContainsKey(d.Id)))
+            if (CablingMap.StackFinding(device.Id, device.DisplayName, stacks[device.Id]) is { } finding)
+                map.Findings.Add(finding);
         return map with
         {
             Hardware = rawDevices.Where(d => withPorts.Contains(d.Id)).ToDictionary(d => d.Id, d => new CablingHardware(d.Model,
                 [.. members[d.Id].OrderBy(m => m.Number).Select(m => (m.Number, m.Model))],
-                [.. parts[d.Id].Select(p => new SwitchPartInfo(p.Member, p.Kind, p.Name, p.Model, p.State))])),
+                [.. parts[d.Id].Select(p => new SwitchPartInfo(p.Member, p.Kind, p.Name, p.Model, p.State))], stacks.GetValueOrDefault(d.Id))),
         };
     }
 

@@ -174,9 +174,10 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         + "link state, speed, medium (copper, fiber, dac: the active half of a dual-personality port) with the Ethernet type such as 1000BASE-SX, description, "
         + "VLANs and the MAC addresses connected there with their owner. The same as the Switch ports view of the network map. "
         + "parts = power supplies, fans and modules with stack member and state (ok, faulty, empty bay, unknown when the switch does not report it). "
-        + "layouts = the port layout template that draws the front and rear, per stack member, with its source (photo, snmp, datasheet = not yet checked); "
+        + "layouts = the port layout template that draws the front and rear, per stack member in drawing order, with its source (photo, snmp, datasheet = not yet checked); "
         + "missing when no template fits the model and the arrangement is estimated. "
-        + "For a stack (HPE stacking or Comware IRF) also its members with role, model, serial number and firmware, and the stacking cables with their link; "
+        + "For a stack (HPE stacking or Comware IRF) also its members with role, model, serial number and firmware, the order in which the drawing stacks them "
+        + "(following the ring, so neighbors are drawn one below the other), and the stacking cables with their link; "
         + "shape ring or mesh means one cable may fail, chain means a single cable failure splits the stack, split means it is split already; "
         + "disputed means the other end reports a different neighbor (stale table), such a cable does not count as connected.")]
     public async Task<object> GetSwitchPorts([Description("Switch name, IP address or device id.")] string @switch,
@@ -205,6 +206,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
             {
                 kind = stack.Kind == StackKind.Irf ? "irf" : "stacking",
                 shape = stack.Shape.ToString().ToLowerInvariant(),
+                order = SwitchStacks.Order(stack),
                 members = stack.Members.Select(m => new { m.Number, role = m.Role.ToString().ToLowerInvariant(), m.Model, m.SerialNumber, m.Firmware, m.Priority }),
                 cables = stack.Cables.Select(c => new
                 {

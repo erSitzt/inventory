@@ -323,7 +323,10 @@ schraffiert; Ports, die kein Layout verortet (Trunks, der Management-Port), steh
 JSON-Dateien in [`layouts/switches`](layouts/switches), je Modell eine, erkannt an Produktnummer oder Modellname; neue
 kommen per Pull Request, und die Quelle sagt, ob ein Layout an Fotos, über SNMP oder nur nach Datenblatt geprüft ist.
 Ohne Layout sind die Kacheln nach den Portnamen gruppiert (etwa ein Block je Stack-Mitglied) und geschätzt angeordnet:
-zwei Reihen mit den ungeraden Ports oben, in Zwölfergruppen, die Uplink-Ports am Ende (24+4, 48+4) abgesetzt. Ein Klick auf einen Port zeigt LLDP-Nachbarn, Link-Status, Geschwindigkeit, Beschreibung, VLANs und jede
+zwei Reihen mit den ungeraden Ports oben, in Zwölfergruppen, die Uplink-Ports am Ende (24+4, 48+4) abgesetzt. Ein
+Stack zeigt seine Mitglieder untereinander in der Reihenfolge ihres Rings, sodass Nachbarn übereinander liegen, mit den
+Stacking-Kabeln von Port zu Port: vorne bei IRF über QSFP+-Ports, hinten zwischen den Stacking-Modulen; ein Kabel ohne
+Link ist rot gestrichelt. Ein Stack mit offenem oder geteiltem Ring steht als Befund in der Liste. Ein Klick auf einen Port zeigt LLDP-Nachbarn, Link-Status, Geschwindigkeit, Beschreibung, VLANs und jede
 dort gelernte Adresse mit ihrem Besitzer; auffällige Ports stehen unter der Front. **Pfad** beantwortet „Wo hängt
 das?“ für einen Rechner, ein Gerät, einen Host, eine VM oder eine MAC-Adresse: den Switch-Port mit VLAN, das Telefon
 oder den Access Point dazwischen oder den Host einer VM, den Weg von dort über die Switches bis zum Gateway (Firewall

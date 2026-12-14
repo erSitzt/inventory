@@ -19,6 +19,13 @@ public sealed record StackCable(StackPort From, int? ToMember, StackPort? To, bo
     public bool Up => ToMember is not null && !Disputed && From.Up != false && To?.Up != false;
 }
 
+/// <summary>
+/// Ein Stacking-Kabel als Linie in der Port-Ansicht, von Anschluss zu Anschluss: bei IRF zwischen den Front-Ports, die zu IRF-Ports gebunden
+/// sind, sonst hinten zwischen den Ports der Stacking-Module.
+/// </summary>
+/// <param name="From">Anschluss, siehe <see cref="SwitchStacks.PortEnd"/> und <see cref="SwitchStacks.ModuleEnd"/>.</param>
+public sealed record StackLine(bool Rear, string From, string To, StackCable Cable);
+
 /// <summary>Wie die Mitglieder verkabelt sind. Entscheidend: ob der Ausfall eines Kabels den Stack teilt.</summary>
 public enum StackShape
 {
@@ -39,6 +46,73 @@ public static class SwitchStacks
         var cables = Cables(ports);
         return new SwitchStack(kind, [.. members.OrderBy(m => m.Number)], cables, ShapeOf(members, cables));
     }
+
+    /// <summary>Anschluss an einem Front-Port (IRF), wie der Switch ihn nennt.</summary>
+    public static string PortEnd(string port) => "port:" + port;
+
+    /// <summary>Anschluss am Stacking-Modul: Port <paramref name="port"/> des Mitglieds <paramref name="member"/>.</summary>
+    public static string ModuleEnd(int member, int port) => FormattableString.Invariant($"stk:{member}.{port}");
+
+    /// <summary>
+    /// Reihenfolge zum Zeichnen: dem Ring folgen, damit verbundene Mitglieder untereinander liegen und ihre Kabel gerade nach unten gehen; nur
+    /// das Kabel, das den Ring schließt, läuft außen herum. Begonnen wird beim kleinsten Mitglied, bei einer Kette an ihrem Ende, und zuerst
+    /// über Port 1. Kabel ohne Link zählen mit: Sie liegen ja noch. Mitglieder ohne Kabel folgen nach Nummer.
+    /// </summary>
+    public static IReadOnlyList<int> Order(SwitchStack stack)
+    {
+        var numbers = stack.Members.Select(m => m.Number).Distinct().Order().ToList();
+        var known = numbers.ToHashSet();
+        var ends = new List<(int Member, int Port, int Other)>();
+        foreach (var cable in stack.Cables)
+            if (cable.ToMember is { } to && to != cable.From.Member && !cable.Disputed && known.Contains(cable.From.Member) && known.Contains(to))
+            {
+                ends.Add((cable.From.Member, cable.From.Port, to));
+                ends.Add((to, cable.ToPort ?? int.MaxValue, cable.From.Member));
+            }
+        var neighbors = numbers.ToDictionary(n => n, n => ends.Where(e => e.Member == n).OrderBy(e => e.Port).Select(e => e.Other).Distinct().ToList());
+        var order = new List<int>();
+        var seen = new HashSet<int>();
+        while (order.Count < numbers.Count)
+        {
+            var rest = numbers.Where(n => !seen.Contains(n)).ToList();
+            // Eine Kette beginnt an einem Ende (nur ein Nachbar unter den übrigen), ein Ring beim kleinsten Mitglied.
+            var current = rest.FirstOrDefault(n => neighbors[n].Count(o => !seen.Contains(o)) == 1, rest[0]);
+            while (seen.Add(current))
+            {
+                order.Add(current);
+                current = neighbors[current].FirstOrDefault(o => !seen.Contains(o), current);
+            }
+        }
+        return order;
+    }
+
+    /// <summary>
+    /// Die Linien der Kabel mit einem Mitglied am anderen Ende. Bei IRF verbinden sie die gebundenen Front-Ports; sind einem IRF-Port mehrere
+    /// gebunden, werden sie der Reihe nach gepaart (welches Kabel genau welche zwei verbindet, meldet der Switch nicht). Ohne bekannte Ports am
+    /// anderen Ende bleibt das Kabel ohne Linie; es steht weiter in der Tabelle der Geräteseite.
+    /// </summary>
+    public static IReadOnlyList<StackLine> Lines(SwitchStack stack)
+    {
+        var lines = new List<StackLine>();
+        foreach (var cable in stack.Cables)
+        {
+            if (cable.ToMember is not { } to)
+                continue;
+            if (stack.Kind == StackKind.Irf)
+            {
+                var from = Bound(cable.From.Interfaces);
+                var other = Bound(cable.To?.Interfaces);
+                for (var i = 0; i < Math.Min(from.Length, other.Length); i++)
+                    lines.Add(new StackLine(false, PortEnd(from[i]), PortEnd(other[i]), cable));
+            }
+            else if (cable.ToPort is { } port)
+                lines.Add(new StackLine(true, ModuleEnd(cable.From.Member, cable.From.Port), ModuleEnd(to, port), cable));
+        }
+        return lines;
+    }
+
+    private static string[] Bound(string? interfaces) =>
+        interfaces is { Length: > 0 } ? interfaces.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : [];
 
     /// <summary>
     /// Fasst die Ports zu Kabeln zusammen: zwei Ports, die einander als Nachbarn nennen, sind ein Kabel. HPE nennt Mitglied und Port am

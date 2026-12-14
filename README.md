@@ -311,7 +311,10 @@ are JSON files in [`layouts/switches`](layouts/switches), one per model, matched
 ones come by pull request, and the source says whether a layout was checked on photos, over SNMP or only taken from the
 data sheet. Without a layout the tiles are grouped by the port names (e.g. one block per stack member) and laid out by
 an estimate: two rows with the odd ports on top, in groups of twelve, and the uplink ports at the end (24+4, 48+4) set
-apart. A click on a port lists the LLDP neighbor,
+apart. A stack shows its members one below the other in the order of their ring, so neighbors sit on top of each
+other, with the stacking cables drawn from port to port: on the front for IRF over QSFP+ ports, on the rear between
+the stacking modules; a cable without link is dashed red. A stack whose ring is open or split is listed as a finding.
+A click on a port lists the LLDP neighbor,
 link state, speed, description, VLANs and every address the switch learned there with its owner; ports worth a look
 are listed below the front. **Path** answers "where is it connected?" for a computer, device, host, VM or MAC address:
 the switch port with VLAN, the phone or access point in between or the host of a VM, the way from there over the

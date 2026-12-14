@@ -11495,4 +11495,25 @@
   <data name="Member {0} is arranged by estimate: its model is not known." xml:space="preserve">
     <value>Mitglied {0} ist geschätzt angeordnet: Sein Modell ist nicht bekannt.</value>
   </data>
+  <data name="Stacking cables on the rear" xml:space="preserve">
+    <value>Stacking-Kabel auf der Rückseite</value>
+  </data>
+  <data name="Stacking cables on the front" xml:space="preserve">
+    <value>Stacking-Kabel auf der Vorderseite</value>
+  </data>
+  <data name="solid = link, dashed red = no link, dashed orange = the other end reports a different neighbor." xml:space="preserve">
+    <value>durchgezogen = Link, rot gestrichelt = kein Link, orange gestrichelt = das andere Ende meldet einen anderen Nachbarn.</value>
+  </data>
+  <data name="{0}: the stack is split" xml:space="preserve">
+    <value>{0}: Der Stack ist geteilt</value>
+  </data>
+  <data name="{0}: a stacking cable has no link, the ring is open" xml:space="preserve">
+    <value>{0}: Ein Stacking-Kabel hat keinen Link, der Ring ist offen</value>
+  </data>
+  <data name="{0}: stack cabled as a chain" xml:space="preserve">
+    <value>{0}: Stack als Kette verkabelt</value>
+  </data>
+  <data name="Without link: {0}." xml:space="preserve">
+    <value>Ohne Link: {0}.</value>
+  </data>
 </root>

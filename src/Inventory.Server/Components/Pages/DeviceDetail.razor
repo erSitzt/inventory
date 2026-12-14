@@ -424,13 +424,7 @@
     };
 
     /// <summary>Was die Verkabelung für den Ausfall eines Kabels bedeutet.</summary>
-    private string ShapeText(StackShape shape) => shape switch
-    {
-        StackShape.Ring => L["Ring: one cable may fail without splitting the stack."],
-        StackShape.Mesh => L["Every member has more than one way to the others: one cable may fail without splitting the stack."],
-        StackShape.Chain => L["Chain: if one of the cables fails, the stack splits. A cable between the two ends closes the ring."],
-        _ => L["Not all members are connected: the stack is split."],
-    };
+    private string ShapeText(StackShape shape) => CablingTexts.StackShape(shape, L);
 
     /// <summary>Rollen heißen wie in der CLI des Switches: Commander bei HPE-Stacking, Master bei IRF.</summary>
     private string RoleText(StackKind kind, StackRole role) => role switch

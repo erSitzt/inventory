@@ -48,6 +48,8 @@ public static class CablingFindingCode
     public const string LegacySnmp = "legacy-snmp";
     /// <summary>Args: Anzahl, Namen (bis zu fünf).</summary>
     public const string NoMacTable = "no-mac-table";
+    /// <summary>Args: Switch, Form (chain, split), Kabel ohne Link als „Mitglied.Port-Mitglied.Port“, mit „;“ getrennt (Port leer = unbekannt).</summary>
+    public const string StackCabling = "stack-cabling";
 }
 
 /// <param name="Icon">Art des Geräts (<see cref="DeviceKind"/>), "Hypervisor", "Desktop" für Rechner, "VirtualMachine" für VMs.</param>
@@ -75,7 +77,9 @@ public sealed record CablingFinding(string Code, CablingSeverity Severity, IRead
 /// <param name="VmsWithoutHost">Inventarisierte VMs ohne bekannten Host, mit oder ohne Port.</param>
 /// <summary>Was ein Gerät mit Ports über seine Hardware meldet.</summary>
 /// <param name="Members">Mitglieder eines Stacks mit ihrem Modell; leer = einzelnes Gerät.</param>
-public sealed record CablingHardware(string? Model, IReadOnlyList<(int Number, string? Model)> Members, IReadOnlyList<SwitchPartInfo> Parts);
+/// <param name="Stack">Der Stack mit seinen Kabeln, wenn das Gerät einer ist: bestimmt die Reihenfolge der Mitglieder und die Kabel der Zeichnung.</param>
+public sealed record CablingHardware(string? Model, IReadOnlyList<(int Number, string? Model)> Members, IReadOnlyList<SwitchPartInfo> Parts,
+    SwitchStack? Stack = null);
 
 public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges, Dictionary<string, List<CablingMember>> Members,
     List<CablingFinding> Findings, int OccupiedPorts, int Hosts = 0, int VirtualMachines = 0, int VmsWithoutHost = 0)
@@ -92,10 +96,34 @@ public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges
     public IReadOnlyDictionary<int, CablingHardware> Hardware { get; init; } = new Dictionary<int, CablingHardware>();
 
     /// <summary>Vorder- und Rückseite eines Switches nach den Vorlagen seiner Modelle; leer = keine Vorlage passt.</summary>
-    public SwitchFront Front(int device, IReadOnlyList<SwitchLayout>? layouts = null) =>
-        Hardware.GetValueOrDefault(device) is { } hardware
-            ? SwitchFaces.Build(hardware.Model, hardware.Members, Ports.Where(p => p.Switch == device).Select(p => p.Name), hardware.Parts, layouts)
-            : SwitchFront.None;
+    /// <remarks>Stack-Mitglieder in der Reihenfolge ihres Rings (<see cref="SwitchStacks.Order"/>), sonst nach Nummer.</remarks>
+    public SwitchFront Front(int device, IReadOnlyList<SwitchLayout>? layouts = null)
+    {
+        if (Hardware.GetValueOrDefault(device) is not { } hardware)
+            return SwitchFront.None;
+        var members = hardware.Members;
+        if (hardware.Stack is { } stack)
+        {
+            var order = SwitchStacks.Order(stack).Select((number, index) => (number, index)).ToDictionary(x => x.number, x => x.index);
+            members = [.. members.OrderBy(m => order.GetValueOrDefault(m.Number, int.MaxValue)).ThenBy(m => m.Number)];
+        }
+        return SwitchFaces.Build(hardware.Model, members, Ports.Where(p => p.Switch == device).Select(p => p.Name), hardware.Parts, layouts);
+    }
+
+    /// <summary>
+    /// Befund zu einem Stack, dessen Verkabelung den Ausfall eines Kabels nicht mehr verkraftet: geteilt (wichtig), eine Kette mit einem Kabel
+    /// ohne Link, also ein offener Ring (wichtig), oder als Kette verkabelt (Hinweis). Ring und Masche ergeben keinen.
+    /// </summary>
+    public static CablingFinding? StackFinding(int device, string name, SwitchStack stack)
+    {
+        if (stack.Shape is StackShape.Ring or StackShape.Mesh)
+            return null;
+        var down = stack.Cables.Where(c => c.ToMember is not null && !c.Up)
+            .Select(c => FormattableString.Invariant($"{c.From.Member}.{c.From.Port}-{c.ToMember}.{c.ToPort}")).ToList();
+        var severity = stack.Shape == StackShape.Split || down.Count > 0 ? CablingSeverity.Important : CablingSeverity.Hint;
+        return new CablingFinding(CablingFindingCode.StackCabling, severity, [CablingMapBuilder.DeviceNode(device)],
+            [name, stack.Shape == StackShape.Split ? "split" : "chain", string.Join(";", down)]);
+    }
 
     public int Switches => Nodes.Count(n => n.Type == CablingNodeType.Device && n.Icon == nameof(DeviceKind.Switch));
     public int Computers => Nodes.Where(n => n.Type == CablingNodeType.Computers).Sum(n => n.Count);

@@ -74,7 +74,7 @@ public sealed record SwitchPartInfo(int? Member, DevicePartKind Kind, string Nam
 public static partial class SwitchFaces
 {
     /// <param name="model">Modell des Switches; bei Stacks gilt das des Mitglieds, sonst dieses.</param>
-    /// <param name="members">Die Mitglieder eines Stacks; leer = einzelner Switch.</param>
+    /// <param name="members">Die Mitglieder eines Stacks in der Reihenfolge der Zeichnung; leer = einzelner Switch.</param>
     /// <param name="ports">Die Ports, die der Switch meldet (Portliste, MAC-Tabelle, LLDP).</param>
     public static SwitchFront Build(string? model, IReadOnlyList<(int Number, string? Model)> members, IEnumerable<string> ports,
         IReadOnlyList<SwitchPartInfo> parts, IReadOnlyList<SwitchLayout>? layouts = null)
@@ -85,7 +85,7 @@ public static partial class SwitchFaces
         var placed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var panels = new List<SwitchPanel>();
         var units = members.Count > 0
-            ? members.OrderBy(m => m.Number).Select(m => ((int?)m.Number, m.Model ?? model))
+            ? members.Select(m => ((int?)m.Number, m.Model ?? model))
             : [((int?)null, model)];
         foreach (var (member, unitModel) in units)
         {

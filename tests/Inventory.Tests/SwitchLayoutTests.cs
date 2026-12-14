@@ -129,8 +129,9 @@ public class SwitchLayoutTests
         };
         var front = SwitchFaces.Build("HPE 5900AF-48XG-4QSFP+ Switch", [(2, "JG336A"), (1, "JC772A"), (3, "Something else")], ports, parts);
 
-        Assert.Equal([1, 2], front.Panels.Select(p => p.Member!.Value));
-        var (first, second) = (front.Panels[0], front.Panels[1]);
+        // In der übergebenen Reihenfolge (der des Rings), nicht nach Nummer.
+        Assert.Equal([2, 1], front.Panels.Select(p => p.Member!.Value));
+        var (first, second) = (front.Panels[1], front.Panels[0]);
         Assert.Equal(SwitchLayoutKind.SfpPlus, first.Front[0].Groups[0].Slots[0].Kind);
         Assert.Equal(SwitchLayoutKind.Rj45, second.Front[0].Groups[0].Slots[0].Kind);
         Assert.Equal("Ten-GigabitEthernet2/0/1", second.Front[0].Groups[0].Slots[0].Port);

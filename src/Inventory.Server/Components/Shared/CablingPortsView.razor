@@ -1,6 +1,8 @@
 @* Die Ports eines Switches als Frontansicht: was an jedem hängt (LLDP, MAC-Tabelle, Hypervisoren), ein Klick zeigt die Adressen dahinter. *@
 @inject IStringLocalizer<SharedResource> L
 @inject Display Display
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 @if (_switches.Count == 0)
 {
@@ -45,6 +47,20 @@
                 <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@L["The full port list comes with the next device scan; until then only ports with addresses or neighbors are shown."]</MudAlert>
             }
 
+            @if (_stack is { } stack)
+            {
+                var summary = (stack.Kind == StackKind.Irf ? L["IRF with {0} members", stack.Members.Count] : L["Stack with {0} members", stack.Members.Count])
+                    + ": " + CablingTexts.StackShape(stack.Shape, L);
+                @if (stack.Shape is StackShape.Chain or StackShape.Split)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@summary</MudAlert>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">@summary</MudText>
+                }
+            }
+
             @if (_front.Panels.Count > 0)
             {
                 @if (_front.Panels.Any(p => p.Rear.Count > 0))
@@ -54,17 +70,23 @@
                         <MudToggleItem Value="true" Text="@L["Rear"]" />
                     </MudToggleGroup>
                 }
-                <div class="cp-panels" style="@PanelsStyle(_front)">
+                @if (_lines.Count > 0)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-1">@CablesCaption()</MudText>
+                }
+                <div class="@("cp-panels" + (_lines.Count > 0 ? " cabled" : "") + (_rear ? " rear" : ""))" style="@PanelsStyle(_front)" @ref="_panels">
+                    @* Die Stacking-Kabel zeichnet stack.js hier hinein, nach den gemessenen Lagen der Anschlüsse. *@
+                    <div class="cp-cables" @ref="_cables" aria-hidden="true"></div>
                     @foreach (var panel in _front.Panels)
                     {
                         var rear = _rear && panel.Rear.Count > 0;
                         <div class="cp-block-label">@PanelLabel(panel)</div>
                         @* Vorder- und Rückseite liegen in derselben Zelle: so sind beide gleich groß, die verdeckte bleibt unsichtbar. *@
                         <div class="cp-faces">
-                            <div class="@("cp-ports cp-face" + (rear ? " off" : ""))" aria-hidden="@(rear ? "true" : null)">@Face(current.Id, panel.Front)</div>
+                            <div class="@("cp-ports cp-face" + (rear ? " off" : ""))" aria-hidden="@(rear ? "true" : null)">@Face(current.Id, panel.Member, panel.Front)</div>
                             @if (panel.Rear.Count > 0)
                             {
-                                <div class="@("cp-ports cp-face rear" + (rear ? "" : " off"))" aria-hidden="@(rear ? null : "true")">@Face(current.Id, panel.Rear)</div>
+                                <div class="@("cp-ports cp-face rear" + (rear ? "" : " off"))" aria-hidden="@(rear ? null : "true")">@Face(current.Id, panel.Member, panel.Rear)</div>
                             }
                         </div>
                     }
@@ -225,6 +247,19 @@
     /// <summary>Vorder- und Rückseite des gewählten Switches nach Vorlage; leer = geschätzte Anordnung.</summary>
     private SwitchFront _front = SwitchFront.None;
     private bool _rear;
+    /// <summary>Der Stack des gewählten Switches, die Linien seiner Kabel und deren Anschlüsse (siehe <see cref="SwitchStacks.Lines"/>).</summary>
+    private SwitchStack? _stack;
+    private IReadOnlyList<StackLine> _lines = [];
+    private HashSet<string> _ends = [];
+    /// <summary>Ports der Stacking-Module je Mitglied (HPE-Stacking), als Buchsen im Kasten „Stacking“ gezeichnet.</summary>
+    private Dictionary<int, List<int>> _modulePorts = [];
+    private ElementReference _panels;
+    private ElementReference _cables;
+    /// <summary>Die zuletzt dem Skript übergebenen Linien: neu gezeichnet wird nur, wenn sich etwas geändert hat.</summary>
+    private IReadOnlyList<StackLine>? _drawn;
+    /// <summary>Für welchen Switch und welche Karte <see cref="Arrange"/> zuletzt gerechnet hat.</summary>
+    private int? _arranged;
+    private CablingMap? _arrangedMap;
     private int? _switch;
     private string? _port;
     private CablingMap? _built;
@@ -245,15 +280,61 @@
         }
         _switch = Switch is { } wanted && _switches.Any(s => s.Id == wanted) ? wanted : _switches.FirstOrDefault()?.Id;
         _current = _switches.FirstOrDefault(s => s.Id == _switch);
-        _front = _current is null ? SwitchFront.None : Map.Front(_current.Id);
+        if (!ReferenceEquals(_arrangedMap, Map) || _arranged != _current?.Id)
+            Arrange();
         _port = Port is { } name && _current?.Ports.Any(p => p.Name == name) == true ? name : null;
+    }
+
+    /// <summary>Vorder- und Rückseite des gewählten Switches nach Vorlage, bei einem Stack mit seinen Kabeln.</summary>
+    private void Arrange()
+    {
+        _arrangedMap = Map;
+        _arranged = _current?.Id;
+        _front = _current is null ? SwitchFront.None : Map.Front(_current.Id);
+        _stack = _current is null ? null : Map.Hardware.GetValueOrDefault(_current.Id)?.Stack;
+        _lines = _stack is { } stack && _front.Panels.Count > 0 ? SwitchStacks.Lines(stack) : [];
+        _ends = [.. _lines.SelectMany(l => new[] { l.From, l.To })];
+        _modulePorts = _stack is { Kind: StackKind.Backplane } backplane
+            ? backplane.Cables.Select(c => c.From).Concat(backplane.Cables.Select(c => c.To).OfType<StackPort>())
+                .GroupBy(p => p.Member).ToDictionary(g => g.Key, g => g.Select(p => p.Port).Distinct().Order().ToList())
+            : [];
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (ReferenceEquals(_drawn, _lines) || _front.Panels.Count == 0)
+            return;
+        _drawn = _lines;
+        await JS.InvokeVoidAsync("inventoryStack.draw", _panels, _cables, _lines.Select(l => new
+        {
+            rear = l.Rear,
+            from = l.From,
+            to = l.To,
+            state = l.Cable.Up ? "up" : l.Cable.Disputed ? "disputed" : "down",
+            title = CableTitle(l.Cable),
+        }));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_drawn is null)
+            return;
+        try
+        {
+            await JS.InvokeVoidAsync("inventoryStack.clear", _panels);
+        }
+        catch (JSDisconnectedException)
+        {
+            // Die Verbindung ist schon weg, und mit ihr die Seite.
+        }
     }
 
     private async Task SwitchAsync(int id, string? port)
     {
         _switch = id;
         _current = _switches.FirstOrDefault(s => s.Id == id);
-        _front = _current is null ? SwitchFront.None : Map.Front(_current.Id);
+        if (_arranged != _current?.Id)
+            Arrange();
         _port = port;
         await OnSelect.InvokeAsync((id, port));
     }
@@ -306,7 +387,8 @@
         var title = half == ComboHalf.None ? L["Port {0}: {1}", port.Name, who].Value
             : L["Port {0} ({1}): {2}", port.Name, HalfText(half, idle), who].Value;
         return @<button type="button" class="@($"cp-port cp-{port.Category}" + (kind is null ? "" : $" cp-k-{kind}") + (on ? " on" : "") + (port.Up == true ? " up" : "") + (idle ? " idle" : ""))"
-                        aria-pressed="@(on ? "true" : "false")" aria-label="@title" title="@title" @onclick="@(() => SwitchAsync(switchId, port.Name))">
+                        aria-pressed="@(on ? "true" : "false")" aria-label="@title" title="@title" @onclick="@(() => SwitchAsync(switchId, port.Name))"
+                        data-end="@(_ends.Contains(SwitchStacks.PortEnd(port.Name)) ? SwitchStacks.PortEnd(port.Name) : null)">
             @if (port.Category == CablingPortCategory.Many)
             {
                 <span class="cp-port-text">@port.Macs.Count</span>
@@ -349,7 +431,8 @@
     </text>;
 
     /// <summary>Eine Seite nach Vorlage: Portgruppen, Modulschächte mit ihren Ports, Teile wie Netzteile und Lüfter.</summary>
-    private RenderFragment Face(int switchId, IReadOnlyList<SwitchFaceItem> items) => @<text>
+    /// <param name="member">Das Stack-Mitglied; null = einzelner Switch.</param>
+    private RenderFragment Face(int switchId, int? member, IReadOnlyList<SwitchFaceItem> items) => @<text>
         @foreach (var item in items)
         {
             @if (item.Type == SwitchItemType.Ports)
@@ -361,11 +444,25 @@
                 // Leer nur, wenn der Switch den Schacht ausdrücklich leer meldet: Fehlen bloß Ports und Modul (Teile nicht gelesen,
                 // Portliste unvollständig), bleiben die Ports schraffiert statt den Schacht für leer zu erklären.
                 var empty = item.State == DevicePartState.Missing;
+                // Die Ports des Stacking-Moduls, an denen die Kabel enden: neben der Beschriftung, damit keine Linie durch den Text läuft.
+                var sockets = item.Name == SwitchLayoutPart.Stacking && member is { } stackMember ? _modulePorts.GetValueOrDefault(stackMember) : null;
                 var css = (item.Type == SwitchItemType.Bay ? "cp-bay" : "cp-box") + (empty ? " empty" : "") + (item.State == DevicePartState.Faulty ? " faulty" : "")
-                    + (item.Gap == SwitchGap.Apart ? " apart" : "");
+                    + (item.Gap == SwitchGap.Apart ? " apart" : "") + (sockets is { Count: > 0 } ? " stk" : "");
                 <div class="@css" title="@ItemTitle(item, empty)">
                     <span class="cp-box-label">@ItemLabel(item)</span>
-                    @if (item.Type == SwitchItemType.Bay && !empty && item.Groups.Count > 0)
+                    @if (sockets is { Count: > 0 } && member is { } number)
+                    {
+                        <div class="cp-stk-ports">
+                            @foreach (var socket in sockets)
+                            {
+                                var end = SwitchStacks.ModuleEnd(number, socket);
+                                var used = _ends.Contains(end);
+                                var label = L["Member {0}, port {1}", number, socket].Value + (used ? "" : " · " + L["nothing connected"].Value);
+                                <span class="@("cp-stk" + (used ? "" : " free"))" data-end="@end" title="@label" aria-label="@label" role="img">@socket</span>
+                            }
+                        </div>
+                    }
+                    else if (item.Type == SwitchItemType.Bay && !empty && item.Groups.Count > 0)
                     {
                         <div class="cp-bay-ports">@Groups(switchId, item.Groups)</div>
                     }
@@ -451,6 +548,27 @@
             _ => L["layout from the data sheet, not yet checked"].Value,
         },
     }.OfType<string>());
+
+    /// <summary>Wo die Stacking-Kabel zu sehen sind und was die Linien bedeuten.</summary>
+    private string CablesCaption()
+    {
+        var where = _lines.All(l => l.Rear) ? L["Stacking cables on the rear"].Value : _lines.All(l => !l.Rear) ? L["Stacking cables on the front"].Value : L["Stacking cables"].Value;
+        return $"{where}: {L["solid = link, dashed red = no link, dashed orange = the other end reports a different neighbor."]}";
+    }
+
+    /// <summary>„IRF-Port 1/1 · FortyGigE1/0/52 – IRF-Port 2/2 · FortyGigE2/0/51: aktiv“ für den Tooltip einer Linie.</summary>
+    private string CableTitle(StackCable cable)
+    {
+        string End(int member, int? port, string? interfaces)
+        {
+            if (port is not { } number)
+                return L["Member {0}", member].Value;
+            var text = _stack?.Kind == StackKind.Irf ? L["IRF port {0}/{1}", member, number].Value : L["Member {0}, port {1}", member, number].Value;
+            return interfaces is { Length: > 0 } ? $"{text} · {interfaces.Replace(",", ", ", StringComparison.Ordinal)}" : text;
+        }
+        var state = cable.Up ? L["up"].Value : cable.Disputed ? L["the other end reports a different neighbor"].Value : L["down"].Value;
+        return $"{End(cable.From.Member, cable.From.Port, cable.From.Interfaces)} – {End(cable.ToMember!.Value, cable.ToPort, cable.To?.Interfaces)}: {state}";
+    }
 
     /// <summary>Alle Mitglieder mit derselben Kachelgröße: nach der breitesten Vorderseite.</summary>
     private static string PanelsStyle(SwitchFront front) => FormattableString.Invariant(

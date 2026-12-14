@@ -17,6 +17,9 @@ public static class CablingTexts
             CablingFindingCode.UnmanagedSwitch => L["{0} port {1}: {2} addresses, no LLDP neighbor", a[0], a[1], a[2]],
             CablingFindingCode.LegacySnmp => a[0] == "1" ? L["A device answers only SNMP v1/v2c"] : L["{0} devices answer only SNMP v1/v2c", a[0]],
             CablingFindingCode.NoMacTable => a[0] == "1" ? L["A switch without a MAC table"] : L["{0} switches without a MAC table", a[0]],
+            CablingFindingCode.StackCabling => a[1] == "split" ? L["{0}: the stack is split", a[0]]
+                : a[2].Length > 0 ? L["{0}: a stacking cable has no link, the ring is open", a[0]]
+                : L["{0}: stack cabled as a chain", a[0]],
             _ => finding.Code,
         };
     }
@@ -37,9 +40,29 @@ public static class CablingTexts
             CablingFindingCode.UnmanagedSwitch => L["Probably an unmanaged switch or a hub behind this port: the devices there share it."],
             CablingFindingCode.LegacySnmp => L["{0}. SNMPv3 users are configured, but these devices still answer the community, which travels in clear text.", a[1]],
             CablingFindingCode.NoMacTable => L["{0}. They answer SNMP but return no forwarding table (BRIDGE-MIB), so the devices at their ports are missing.", a[1]],
+            CablingFindingCode.StackCabling => a[2].Length > 0
+                ? StackShape(a[1] == "split" ? Inventory.Core.StackShape.Split : Inventory.Core.StackShape.Chain, L) + " " + L["Without link: {0}.", DownCables(a[2], L)]
+                : StackShape(a[1] == "split" ? Inventory.Core.StackShape.Split : Inventory.Core.StackShape.Chain, L),
             _ => string.Join(", ", a),
         };
     }
+
+    /// <summary>Was die Verkabelung eines Stacks für den Ausfall eines Kabels bedeutet.</summary>
+    public static string StackShape(StackShape shape, IStringLocalizer L) => shape switch
+    {
+        Inventory.Core.StackShape.Ring => L["Ring: one cable may fail without splitting the stack."],
+        Inventory.Core.StackShape.Mesh => L["Every member has more than one way to the others: one cable may fail without splitting the stack."],
+        Inventory.Core.StackShape.Chain => L["Chain: if one of the cables fails, the stack splits. A cable between the two ends closes the ring."],
+        _ => L["Not all members are connected: the stack is split."],
+    };
+
+    /// <summary>„Mitglied 2, Port 1 – Mitglied 3, Port 2“ aus „2.1-3.2“ (Port leer = unbekannt), mehrere mit „;“ getrennt.</summary>
+    private static string DownCables(string list, IStringLocalizer L) => string.Join(", ", list.Split(';').Select(cable =>
+    {
+        var ends = cable.Split('-').Select(end => end.Split('.') is [var member, { Length: > 0 } port] ? L["Member {0}, port {1}", member, port].Value
+            : L["Member {0}", end.Split('.')[0]].Value);
+        return string.Join(" – ", ends);
+    }));
 
     public static string Severity(CablingSeverity severity, IStringLocalizer L) => severity switch
     {
