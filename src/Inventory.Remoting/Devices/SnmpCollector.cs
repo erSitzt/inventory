@@ -442,7 +442,8 @@ public static class SnmpCollector
         foreach (var jack in await client.TryWalkAsync(IfJackType, MaxTableValues, ct) ?? [])
             if (jack.Oid[(IfJackType.Length + 1)..].Split('.') is [var ifIndex, var mau, _] && jack.AsNumber() is { } kind)
                 jacks.TryAdd($"{ifIndex}.{mau}", kind);
-        // Meldet ein Port mehrere MAUs (Kupfer und SFP getrennt), zählt der aktive; der Status wird nur dann gelesen.
+        // Meldet ein Port mehrere MAUs (Kupfer und SFP getrennt), zählt der aktive; der Status wird nur dann gelesen. Ist keiner
+        // als aktiv gemeldet (oder kam der Status nicht), bleibt das Medium unbekannt statt geraten.
         var operational = new HashSet<string>();
         if (maus.GroupBy(m => m.Key.Split('.')[0]).Any(g => g.Count() > 1))
             foreach (var status in await client.TryWalkAsync(IfMauStatus, MaxTableValues, ct) ?? [])
@@ -450,7 +451,10 @@ public static class SnmpCollector
                     operational.Add(status.Oid[(IfMauStatus.Length + 1)..]);
         foreach (var port in maus.GroupBy(m => m.Key.Split('.')[0]))
         {
-            var (key, type) = port.OrderByDescending(m => operational.Contains(m.Key)).ThenBy(m => Number(m.Key.Split('.')[1]) ?? int.MaxValue).First();
+            var candidates = port.Count() == 1 ? port.ToList() : port.Where(m => operational.Contains(m.Key)).ToList();
+            if (candidates.Count != 1)
+                continue;
+            var (key, type) = candidates[0];
             var arc = type.AsText() is { } oid && oid.TrimStart('.').StartsWith(MauTypes + ".", StringComparison.Ordinal)
                 && Number(oid.TrimStart('.')[(MauTypes.Length + 1)..]) is { } number ? number : 0;
             var (name, byType) = Mau(arc);

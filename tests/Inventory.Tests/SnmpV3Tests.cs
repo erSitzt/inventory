@@ -307,6 +307,12 @@ public class SnmpV3Tests
         using var noAddresses = new FakeSnmpAgent("public", SwitchTable(), dropBelow: "1.0.8802.1.1.2.1.4.2.1.3");
         facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, noAddresses.Port);
         Assert.Equal((false, true), (facts?.LldpRead, facts?.MacTableRead));
+        // Kommt der MAU-Status nicht, bleibt das Medium des Ports mit zwei MAUs unbekannt; die übrigen Ports behalten ihres.
+        using var noMauStatus = new FakeSnmpAgent("public", SwitchTable(), dropBelow: "1.3.6.1.2.1.26.2.1.1.4");
+        facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, noMauStatus.Port);
+        Assert.True(facts?.PortsRead);
+        Assert.Equal([("Gi1/0/1", PortMedium.Copper), ("Te1/1/1", PortMedium.Unknown)],
+            facts!.Ports.Where(p => p.IfIndex is 101 or 105).OrderBy(p => p.IfIndex).Select(p => (p.Name, p.Medium)));
         using var noNames = new FakeSnmpAgent("public", SwitchTable(), dropBelow: "1.3.6.1.2.1.31.1.1.1.1");
         facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, noNames.Port);
         Assert.Equal((false, false), (facts?.LldpRead, facts?.MacTableRead));
