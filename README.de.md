@@ -229,14 +229,21 @@ Bereich) und stellt fest, was antwortet – ohne Anmeldung an den Geräten und o
   zeigt den **Switch-Port**, an dem er hängt (aus LLDP, sonst aus den MAC-Tabellen; mit dem Telefon oder Access Point
   dazwischen, falls vorhanden), und das MCP-Werkzeug `get_computer` liefert ihn ebenfalls. Der Scan liest auch die
   **Portliste** jedes Switches (Ethernet-Ports und Portbündel aus der IF-MIB mit Link-Status, Geschwindigkeit und der am
-  Switch eingetragenen Beschreibung), damit auch freie Ports zu sehen sind. Bei großen Switches kostet das je Scan
-  einige SNMP-Anfragen mehr (ab v2c mit GETBULK).
+  Switch eingetragenen Beschreibung), damit auch freie Ports zu sehen sind. Aus der MAU-MIB kommt das genutzte Medium
+  dazu (Kupfer, Glasfaser oder Direct-Attach-Kabel) mit dem Ethernet-Typ wie `1000BASE-SX`; bei einem
+  Dual-Personality-Port ist das die gerade aktive Hälfte. Bei großen Switches kostet das je Scan einige SNMP-Anfragen
+  mehr (ab v2c mit GETBULK).
 - **Stacks**: Bei HPE/Aruba-Stacking (HP-Stack-MIB, z. B. 2920 und 2930M) und Comware-IRF (HH3C-Stack-MIB) zeigt die
   Detailseite die Mitglieder mit Rolle, Modell, Seriennummer, Firmware und Priorität und die Stacking-Kabel mit ihrem
   Link, bei IRF mit den Ports, die zu jedem IRF-Port gebunden sind (z. B. `FortyGigE1/0/52`). Sie sagt auch, ob ein
   Kabel ausfallen darf (Ring) oder ob der Ausfall eines einzelnen Kabels den Stack teilen würde (Kette). Die Mitglieder
   eines IRF dürfen verschiedene Modelle sein. Das MCP-Werkzeug `get_switch_ports` liefert den Stack mit. Aruba VSF und
   CX VSX werden noch nicht gelesen.
+- **Hardware**: Netzteile, Lüfter und Module eines Switches (ENTITY-MIB) mit Modell, Seriennummer, dem Stack-Mitglied,
+  in dem sie stecken, und ihrem Zustand, auch leere Schächte. Der Zustand kommt aus den Alarmen der ENTITY-STATE-MIB,
+  bei Comware aus dessen eigenem Fehlerstatus; Switches, die keins von beiden melden, zeigen ihn als unbekannt. Ein
+  Lüfter, der bei kühlem Switch steht, gilt als in Ordnung: HPE meldet ihn als „disabled“ ohne Alarm.
+  `get_switch_ports` liefert die Teile mit.
 - **Banner und Weboberfläche**: das SSH-Banner (verrät Ubuntu, Debian, RouterOS …), Titel und Server-Kopfzeile der
   Webseite, der Realm ihrer Anmeldung und das Subjekt ihres TLS-Zertifikats.
 - **MAC-Hersteller** aus dem öffentlichen IEEE-Register, für Geräte im eigenen Subnetz des Servers oder hinter einem

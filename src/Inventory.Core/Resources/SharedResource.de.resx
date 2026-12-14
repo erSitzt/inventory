@@ -11336,4 +11336,43 @@
   <data name="the other end reports a different neighbor" xml:space="preserve">
     <value>das andere Ende meldet einen anderen Nachbarn</value>
   </data>
+  <data name="OK" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="Part" xml:space="preserve">
+    <value>Teil</value>
+  </data>
+  <data name="Fan" xml:space="preserve">
+    <value>Lüfter</value>
+  </data>
+  <data name="Module" xml:space="preserve">
+    <value>Modul</value>
+  </data>
+  <data name="Power supply" xml:space="preserve">
+    <value>Netzteil</value>
+  </data>
+  <data name="empty" xml:space="preserve">
+    <value>leer</value>
+  </data>
+  <data name="fault reported" xml:space="preserve">
+    <value>Fehler gemeldet</value>
+  </data>
+  <data name="{0} reports a fault." xml:space="preserve">
+    <value>{0} meldet einen Fehler.</value>
+  </data>
+  <data name="All {0} parts" xml:space="preserve">
+    <value>Alle {0} Teile</value>
+  </data>
+  <data name="Power supplies, fans and modules as the switch reports them, including empty bays." xml:space="preserve">
+    <value>Netzteile, Lüfter und Module, wie der Switch sie meldet, auch leere Schächte.</value>
+  </data>
+  <data name="copper" xml:space="preserve">
+    <value>Kupfer</value>
+  </data>
+  <data name="fiber" xml:space="preserve">
+    <value>Glasfaser</value>
+  </data>
+  <data name="direct attach cable" xml:space="preserve">
+    <value>Direct-Attach-Kabel</value>
+  </data>
 </root>

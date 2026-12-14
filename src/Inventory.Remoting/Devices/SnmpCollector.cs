@@ -70,6 +70,13 @@ public static class SnmpCollector
     private const string IrfBoards = "1.3.6.1.4.1.25506.2.91.3.1";
     private const string IrfPorts = "1.3.6.1.4.1.25506.2.91.4.1";
     private const string IrfBindings = "1.3.6.1.4.1.25506.2.91.5.1.1";
+    // Zustand der Hardware-Teile: ENTITY-STATE-MIB (RFC 4268) entStateAlarm, bei Comware hh3cEntityExtErrorStatus (Index entPhysicalIndex).
+    private const string EntityStateAlarm = "1.3.6.1.2.1.131.1.1.1.5";
+    private const string ComwareErrorStatus = "1.3.6.1.4.1.25506.2.6.1.1.1.1.19";
+    // MAU-MIB (RFC 4836): Ethernet-Typ je Port (Index ifIndex.MAU, Wert eine OID unter dot3MauType) und Art der Buchse (Index ifIndex.MAU.Buchse).
+    private const string IfMauType = "1.3.6.1.2.1.26.2.1.1.3";
+    private const string IfJackType = "1.3.6.1.2.1.26.2.2.1.2";
+    private const string MauTypes = "1.3.6.1.2.1.26.4";
     /// <summary>So viele Einträge liest der Scan höchstens aus einer Tabelle; große Switches lernen einige Tausend Adressen.</summary>
     private const int MaxTableValues = 32768;
 
@@ -169,7 +176,10 @@ public static class SnmpCollector
         }
         await TopologyAsync(client, facts, ct);
         if (facts.BridgePorts > 0)
-            await StackAsync(client, facts, enterprise, ct);
+        {
+            var chassis = await StackAsync(client, facts, enterprise, ct);
+            await PartsAsync(client, facts, enterprise, chassis, ct);
+        }
         return facts;
     }
 
@@ -177,29 +187,33 @@ public static class SnmpCollector
     /// Mitglieder und Stacking-Ports, bei HPE/Aruba (Enterprise 11) aus der HP-STACK-MIB, bei Comware (25506) aus der HH3C-STACK-MIB.
     /// Bricht ein Walk ab, gilt der Stack als nicht gelesen und das Gespeicherte bleibt.
     /// </summary>
-    private static async Task StackAsync(SnmpClient client, SnmpFacts facts, int? enterprise, CancellationToken ct)
+    /// <returns>Gehäuse (entPhysicalIndex) → Mitgliedsnummer; leer ohne Stack.</returns>
+    private static async Task<IReadOnlyDictionary<string, int>> StackAsync(SnmpClient client, SnmpFacts facts, int? enterprise, CancellationToken ct)
     {
-        var (read, stack) = enterprise switch
+        var (read, stack, chassis) = enterprise switch
         {
             11 => await BackplaneStackAsync(client, ct),
             25506 => await IrfAsync(client, ct),
-            _ => (false, null),
+            _ => (false, null, NoChassis),
         };
         facts.StackRead = read;
         facts.Stack = stack;
+        return chassis;
     }
 
-    private static async Task<(bool Read, StackFacts? Stack)> BackplaneStackAsync(SnmpClient client, CancellationToken ct)
+    private static readonly IReadOnlyDictionary<string, int> NoChassis = new Dictionary<string, int>();
+
+    private static async Task<(bool Read, StackFacts? Stack, IReadOnlyDictionary<string, int> Chassis)> BackplaneStackAsync(SnmpClient client, CancellationToken ct)
     {
         if (await client.TryWalkAsync(HpStackMembers, 1024, ct) is not { } memberValues)
-            return (false, null);
+            return (false, null, NoChassis);
         var members = Columns(memberValues, HpStackMembers);
         // Spalte 9 ist der Zustand; 0 = freie Nummer.
         var states = members.GetValueOrDefault(9, []).Where(s => s.Value.AsNumber() is > 0 && Number(s.Key) is not null).ToList();
         if (states.Count < 2)
-            return (true, null);
+            return (true, null, NoChassis);
         if (await client.TryWalkAsync(HpStackPorts, 1024, ct) is not { } portValues)
-            return (false, null);
+            return (false, null, NoChassis);
         string? Cell(int column, string index) => members.GetValueOrDefault(column)?.GetValueOrDefault(index)?.AsText() is { Length: > 0 } text ? text.Trim() : null;
         var list = states.Select(s => new StackMemberFacts(Number(s.Key)!.Value, BackplaneRole(s.Value.AsNumber()), Cell(10, s.Key) ?? Cell(2, s.Key),
             Cell(14, s.Key), Cell(19, s.Key), members.GetValueOrDefault(3)?.GetValueOrDefault(s.Key)?.AsBytes() is { Length: 6 } mac ? WakeOnLan.Format(mac) : null,
@@ -217,7 +231,12 @@ public static class SnmpCollector
             var (toMember, toPort) = neighbor is [var m, var p] && Number(m) is > 0 and var nm && Number(p) is > 0 and var np ? (nm, np) : ((int?)null, (int?)null);
             stackPorts.Add(new StackPortFacts(member, port, status.AsNumber() switch { 1 => true, null => null, _ => false }, toMember, toPort, null));
         }
-        return (true, new StackFacts(StackKind.Backplane, list, [.. stackPorts.OrderBy(p => p.Member).ThenBy(p => p.Port)]));
+        // Spalte 8 nennt das Gehäuse des Mitglieds in der ENTITY-MIB.
+        var chassis = new Dictionary<string, int>();
+        foreach (var member in list)
+            if (members.GetValueOrDefault(8)?.GetValueOrDefault(member.Number.ToString(CultureInfo.InvariantCulture))?.AsNumber() is > 0 and var index)
+                chassis[index.ToString(CultureInfo.InvariantCulture)] = member.Number;
+        return (true, new StackFacts(StackKind.Backplane, list, [.. stackPorts.OrderBy(p => p.Member).ThenBy(p => p.Port)]), chassis);
     }
 
     /// <summary>hpStackMemberState: missing(1), provision(2), commander(3), standby(4), member(5), shutdown(6), booting(7), …</summary>
@@ -231,19 +250,19 @@ public static class SnmpCollector
         _ => StackRole.Unknown,
     };
 
-    private static async Task<(bool Read, StackFacts? Stack)> IrfAsync(SnmpClient client, CancellationToken ct)
+    private static async Task<(bool Read, StackFacts? Stack, IReadOnlyDictionary<string, int> Chassis)> IrfAsync(SnmpClient client, CancellationToken ct)
     {
         if (await client.TryWalkAsync(IrfMembers, 1024, ct) is not { } deviceValues)
-            return (false, null);
+            return (false, null, NoChassis);
         var devices = Columns(deviceValues, IrfMembers);
         // Gehäuse (entPhysicalIndex) → Mitgliedsnummer.
         var chassis = devices.GetValueOrDefault(1, []).Where(d => d.Value.AsNumber() is > 0).ToDictionary(d => d.Key, d => (int)d.Value.AsNumber()!.Value);
         if (chassis.Count < 2)
-            return (true, null);
+            return (true, null, NoChassis);
         if (await client.TryWalkAsync(IrfBoards, 1024, ct) is not { } boardValues
             || await client.TryWalkAsync(IrfPorts, 1024, ct) is not { } portValues
             || await client.TryWalkAsync(IrfBindings, MaxTableValues, ct) is not { } bindingValues)
-            return (false, null);
+            return (false, null, NoChassis);
 
         // hh3cStackBoardRole: slave(1), master(2), loading(3), other(4); je Board, Spalte 2 nennt das Mitglied.
         var boards = Columns(boardValues, IrfBoards);
@@ -264,7 +283,7 @@ public static class SnmpCollector
             .. chassis.Keys.SelectMany(i => new[] { $"{EntityTable}.13.{i}", $"{EntityTable}.11.{i}", $"{EntityTable}.10.{i}" }),
             .. bound.Keys.Select(i => $"{EntityTable}.7.{i}")], ct);
         if (entity is null)
-            return (false, null);
+            return (false, null, NoChassis);
         string? Entity(int column, string index) => Text(entity, $"{EntityTable}.{column}.{index}")?.Trim();
         var interfaces = bound
             .Select(b => (Name: Entity(7, b.Key), Port: b.Value))
@@ -288,7 +307,7 @@ public static class SnmpCollector
             irfPorts.Add(new StackPortFacts(member, port, status.AsNumber() switch { 1 => true, null => null, _ => false }, neighbor, null,
                 interfaces.GetValueOrDefault((member, port))));
         }
-        return (true, new StackFacts(StackKind.Irf, members, [.. irfPorts.OrderBy(p => p.Member).ThenBy(p => p.Port)]));
+        return (true, new StackFacts(StackKind.Irf, members, [.. irfPorts.OrderBy(p => p.Member).ThenBy(p => p.Port)]), chassis);
     }
 
     /// <summary>Mitglied aus einem Comware-Portnamen im IRF: die erste Zahl von Typ{Mitglied}/{Steckplatz}/{Port}.</summary>
@@ -392,6 +411,7 @@ public static class SnmpCollector
             foreach (var bit in bits.Where(b => Missing(Index(b.Oid))))
                 speed[Index(bit.Oid)] = bit.AsNumber() / 1_000_000;
         var alias = aliases.ToDictionary(v => Index(v.Oid), v => v.AsText());
+        var media = await MediaAsync(client, ct);
         return [.. types
             .Select(t => (Index: Index(t.Oid), Type: t.AsNumber() ?? 0))
             .Where(t => PortTypes.Contains(t.Type) && names.Interfaces.TryGetValue(t.Index, out var name) && name.Length > 0
@@ -400,8 +420,176 @@ public static class SnmpCollector
                 state.GetValueOrDefault(t.Index) switch { 1 => true, null => null, _ => false },
                 speed.GetValueOrDefault(t.Index) is > 0 and < int.MaxValue and var mbps ? (int)mbps : null,
                 alias.GetValueOrDefault(t.Index) is { Length: > 0 } text ? text.Trim() : null,
-                t.Type is 161 or 54))];
+                t.Type is 161 or 54, media.GetValueOrDefault(t.Index).Medium, media.GetValueOrDefault(t.Index).Type))];
     }
+
+    /// <summary>
+    /// Aktives Medium je ifIndex aus der MAU-MIB: die Art der Buchse (RJ45, LC …), sonst der Ethernet-Typ. Bei einem Dual-Personality-Port
+    /// meldet der Switch die gerade aktive Hälfte. Ohne MAU-MIB oder bei Abbruch leer: das Medium bleibt dann unbekannt.
+    /// </summary>
+    private static async Task<Dictionary<string, (PortMedium Medium, string? Type)>> MediaAsync(SnmpClient client, CancellationToken ct)
+    {
+        var result = new Dictionary<string, (PortMedium Medium, string? Type)>();
+        if (await client.TryWalkAsync(IfMauType, MaxTableValues, ct) is not { Count: > 0 } types)
+            return result;
+        var jacks = new Dictionary<string, long>();
+        foreach (var jack in await client.TryWalkAsync(IfJackType, MaxTableValues, ct) ?? [])
+            if (jack.Oid[(IfJackType.Length + 1)..].Split('.') is [var ifIndex, _, _] && jack.AsNumber() is { } kind)
+                jacks.TryAdd(ifIndex, kind);
+        foreach (var type in types)
+        {
+            if (type.Oid[(IfMauType.Length + 1)..].Split('.') is not [var ifIndex, _] || result.ContainsKey(ifIndex))
+                continue;
+            var arc = type.AsText() is { } oid && oid.TrimStart('.').StartsWith(MauTypes + ".", StringComparison.Ordinal)
+                && Number(oid.TrimStart('.')[(MauTypes.Length + 1)..]) is { } number ? number : 0;
+            var (name, byType) = Mau(arc);
+            var medium = jacks.GetValueOrDefault(ifIndex) switch
+            {
+                2 or 3 => PortMedium.Copper,
+                8 or 9 or 10 or 12 or 14 => PortMedium.Fiber,
+                15 or 16 => PortMedium.DirectAttach,
+                _ => byType,
+            };
+            if (name is not null || medium != PortMedium.Unknown)
+                result[ifIndex] = (medium, name);
+        }
+        return result;
+    }
+
+    /// <summary>Name und Medium der gängigen dot3MauType-Werte (IANA-MAU-MIB); halb und voll duplex heißen gleich.</summary>
+    internal static (string? Name, PortMedium Medium) Mau(int arc) => arc switch
+    {
+        5 or 10 or 11 => ("10BASE-T", PortMedium.Copper),
+        15 or 16 => ("100BASE-TX", PortMedium.Copper),
+        17 or 18 => ("100BASE-FX", PortMedium.Fiber),
+        21 or 22 => ("1000BASE-X", PortMedium.Unknown),
+        23 or 24 => ("1000BASE-LX", PortMedium.Fiber),
+        25 or 26 => ("1000BASE-SX", PortMedium.Fiber),
+        27 or 28 => ("1000BASE-CX", PortMedium.DirectAttach),
+        29 or 30 => ("1000BASE-T", PortMedium.Copper),
+        31 => ("10GBASE-X", PortMedium.Unknown),
+        33 => ("10GBASE-R", PortMedium.Unknown),
+        34 => ("10GBASE-ER", PortMedium.Fiber),
+        35 => ("10GBASE-LR", PortMedium.Fiber),
+        36 => ("10GBASE-SR", PortMedium.Fiber),
+        41 => ("10GBASE-CX4", PortMedium.DirectAttach),
+        46 => ("100BASE-LX10", PortMedium.Fiber),
+        47 or 48 => ("1000BASE-BX10", PortMedium.Fiber),
+        49 => ("1000BASE-LX10", PortMedium.Fiber),
+        54 => ("10GBASE-T", PortMedium.Copper),
+        55 => ("10GBASE-LRM", PortMedium.Fiber),
+        71 => ("40GBASE-CR4", PortMedium.DirectAttach),
+        72 => ("40GBASE-SR4", PortMedium.Fiber),
+        73 => ("40GBASE-FR", PortMedium.Fiber),
+        74 => ("40GBASE-LR4", PortMedium.Fiber),
+        _ => (null, PortMedium.Unknown),
+    };
+
+    /// <summary>
+    /// Netzteile, Lüfter und Module aus der ENTITY-MIB mit dem Mitglied, in dessen Gehäuse sie stecken, dazu leere Schächte (HPE nennt sie
+    /// "Power Supply Bay 1" usw.). Zustand bei Comware aus hh3cEntityExtErrorStatus, sonst aus den Alarmen der ENTITY-STATE-MIB; deren
+    /// Betriebszustand zählt nicht, weil HPE einen stehenden, aber gesunden Lüfter als "disabled" meldet.
+    /// </summary>
+    private static async Task PartsAsync(SnmpClient client, SnmpFacts facts, int? enterprise, IReadOnlyDictionary<string, int> chassisMembers, CancellationToken ct)
+    {
+        // entPhysicalClass: chassis(3), container(5), powerSupply(6), fan(7), module(9).
+        if (await client.TryWalkAsync(EntityTable + ".5", MaxTableValues, ct) is not { } classValues)
+            return;
+        var classes = classValues.ToDictionary(v => Index(v.Oid), v => v.AsNumber() ?? 0);
+        var parts = classes.Where(c => c.Value is 6 or 7 or 9).Select(c => c.Key).OrderBy(i => Number(i) ?? int.MaxValue).ToList();
+        var containers = classes.Where(c => c.Value == 5).Select(c => c.Key).ToList();
+        var values = await GetChunkedAsync(client, [
+            .. parts.SelectMany(i => new[] { $"{EntityTable}.7.{i}", $"{EntityTable}.13.{i}", $"{EntityTable}.11.{i}", $"{EntityTable}.4.{i}" }),
+            .. containers.Select(i => $"{EntityTable}.7.{i}")], ct);
+        if (values is null)
+            return;
+        string? Cell(int column, string index) => Text(values, $"{EntityTable}.{column}.{index}")?.Trim() is { Length: > 0 } text ? text : null;
+
+        // Namenlose Teile heißen wie ihre Beschreibung (entPhysicalDescr).
+        var unnamed = parts.Where(i => Cell(7, i) is null).ToList();
+        if (unnamed.Count > 0 && await GetChunkedAsync(client, [.. unnamed.Select(i => $"{EntityTable}.2.{i}")], ct) is { } descriptions)
+            foreach (var (oid, value) in descriptions)
+                values[oid] = value;
+        string Name(string index) => Cell(7, index) ?? Cell(2, index) ?? $"#{index}";
+
+        var parent = new Dictionary<string, string>();
+        foreach (var part in parts)
+            if (values.GetValueOrDefault($"{EntityTable}.4.{part}")?.AsNumber() is > 0 and var up)
+                parent[part] = up.ToString(CultureInfo.InvariantCulture);
+        var candidates = containers.Where(c => Cell(7, c) is { } name && BayKind(name) is not null).ToList();
+
+        // Wo jedes Teil steckt: entPhysicalContainedIn bis zum Gehäuse, je Runde die Eltern der noch offenen Einträge.
+        var open = candidates.Concat(parent.Values).Where(i => classes.GetValueOrDefault(i) != 3 && !parent.ContainsKey(i)).Distinct().ToList();
+        for (var round = 0; round < 8 && open.Count > 0; round++)
+        {
+            if (await GetChunkedAsync(client, [.. open.Select(i => $"{EntityTable}.4.{i}")], ct) is not { } more)
+                return;
+            var next = new List<string>();
+            foreach (var index in open)
+                if (more.GetValueOrDefault($"{EntityTable}.4.{index}")?.AsNumber() is > 0 and var up)
+                {
+                    var key = up.ToString(CultureInfo.InvariantCulture);
+                    parent[index] = key;
+                    if (classes.GetValueOrDefault(key) != 3 && !parent.ContainsKey(key))
+                        next.Add(key);
+                }
+            open = [.. next.Distinct()];
+        }
+        // Ein Schacht ist leer, wenn nichts in ihm steckt; der "Power supply bay pseudocontainer" enthält die Schächte selbst.
+        var filled = parent.Values.ToHashSet();
+        var bays = candidates.Where(c => !filled.Contains(c)).ToList();
+        int? Member(string index)
+        {
+            for (var depth = 0; depth < 10; depth++)
+            {
+                if (classes.GetValueOrDefault(index) == 3)
+                    return chassisMembers.TryGetValue(index, out var member) ? member : null;
+                if (!classes.ContainsKey(index))
+                    return SchemeMember(index, chassisMembers);
+                if (parent.GetValueOrDefault(index) is not { } up)
+                    return null;
+                index = up;
+            }
+            return null;
+        }
+
+        var stateRoot = enterprise == 25506 ? ComwareErrorStatus : EntityStateAlarm;
+        if (await GetChunkedAsync(client, [.. parts.Select(i => $"{stateRoot}.{i}")], ct) is not { } states)
+            return;
+        DevicePartState State(string index) => states.GetValueOrDefault($"{stateRoot}.{index}") is not { } value ? DevicePartState.Unknown
+            : enterprise == 25506 ? value.AsNumber() switch { 2 => DevicePartState.Ok, 4 => DevicePartState.Missing, 1 or null => DevicePartState.Unknown, _ => DevicePartState.Faulty }
+            : Alarmed(value.AsBytes()) ? DevicePartState.Faulty : DevicePartState.Ok;
+
+        facts.Parts = [.. parts.Select(i => new DevicePartFacts(Member(i), classes[i] switch { 6 => DevicePartKind.PowerSupply, 7 => DevicePartKind.Fan, _ => DevicePartKind.Module },
+                Name(i), Cell(13, i), Cell(11, i), State(i)))
+            .Concat(bays.Select(b => new DevicePartFacts(Member(b), BayKind(Cell(7, b)!)!.Value, Cell(7, b)!, null, null, DevicePartState.Missing)))
+            .OrderBy(p => p.Member ?? 0).ThenBy(p => p.Kind)];
+        facts.PartsRead = true;
+    }
+
+    /// <summary>
+    /// Mitglied zu einem Eintrag, den die ENTITY-MIB als Elternteil nennt, aber nicht enthält (die 2920 nennt für Modul A den Schacht
+    /// 121001, den sie nicht meldet). HPE zählt die Einträge je Mitglied als Mitglied·100000 + Typ·1000 + Nummer, das Gehäuse von
+    /// Mitglied 1 ist 101001: gleiche Stellen vor den letzten fünf, gleiche Länge.
+    /// </summary>
+    internal static int? SchemeMember(string index, IReadOnlyDictionary<string, int> chassisMembers)
+    {
+        if (index.Length <= 5)
+            return null;
+        var matches = chassisMembers.Where(c => c.Key.Length == index.Length && c.Key[..^5] == index[..^5]).ToList();
+        return matches.Count == 1 ? matches[0].Value : null;
+    }
+
+    /// <summary>Was in einen leeren Schacht gehört, nach seinem Namen ("Power Supply Bay 1", "Expansion Module A Bay").</summary>
+    internal static DevicePartKind? BayKind(string name) =>
+        !name.Contains("Bay", StringComparison.OrdinalIgnoreCase) ? null
+        : name.Contains("Power", StringComparison.OrdinalIgnoreCase) ? DevicePartKind.PowerSupply
+        : name.Contains("Fan", StringComparison.OrdinalIgnoreCase) ? DevicePartKind.Fan
+        : name.Contains("Module", StringComparison.OrdinalIgnoreCase) ? DevicePartKind.Module
+        : null;
+
+    /// <summary>entStateAlarm (BITS, Bit 0 = höchstes Bit des ersten Bytes): critical(2), major(3), minor(4) oder warning(5) gesetzt.</summary>
+    internal static bool Alarmed(byte[] bits) => bits.Length > 0 && (bits[0] & 0x3C) != 0;
 
     /// <summary>Namen der Ports: Bridge-Port bzw. LLDP-Portnummer → ifIndex → ifName (sonst ifDescr).</summary>
     private sealed record PortNames(Func<int, string?> Bridge, Func<int, string?> Lldp, IReadOnlyDictionary<string, string> Interfaces);

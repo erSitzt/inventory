@@ -139,7 +139,7 @@
                     @if (port.Listed)
                     {
                         <span>@L["Link"]</span>
-                        <span>@(port.Up switch { true => L["up"], false => L["down"], _ => L["unknown"] })@(port.SpeedMbps is { } speed ? " · " + Speed(speed) : "")@(port.Aggregate ? " · " + L["link aggregation"] : "")</span>
+                        <span>@(port.Up switch { true => L["up"], false => L["down"], _ => L["unknown"] })@(port.SpeedMbps is { } speed ? " · " + Speed(speed) : "")@(MediumText(port) is { } medium ? " · " + medium : "")@(port.Aggregate ? " · " + L["link aggregation"] : "")</span>
                     }
                     @if (port.Alias is { } alias)
                     {
@@ -261,6 +261,19 @@
     private string PortTitle(string name) => L["port {0}", name].Value is { Length: > 0 } text ? char.ToUpperInvariant(text[0]) + text[1..] : name;
 
     private static string Speed(int mbps) => mbps >= 1000 && mbps % 1000 == 0 ? $"{mbps / 1000} Gbit/s" : $"{mbps} Mbit/s";
+
+    /// <summary>„Glasfaser (1000BASE-SX)“: das Medium, das der Port gerade nutzt; bei Dual-Personality-Ports die aktive Hälfte.</summary>
+    private string? MediumText(CablingPort port)
+    {
+        string? medium = port.Medium switch
+        {
+            PortMedium.Copper => L["copper"].Value,
+            PortMedium.Fiber => L["fiber"].Value,
+            PortMedium.DirectAttach => L["direct attach cable"].Value,
+            _ => null,
+        };
+        return medium is null ? port.MauType : port.MauType is { } type ? $"{medium} ({type})" : medium;
+    }
 
     private static string? TileIcon(CablingPort port) => port.Category switch
     {

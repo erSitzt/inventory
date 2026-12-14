@@ -171,7 +171,9 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
     [McpServerTool(Name = "get_switch_ports", Title = "Ports of a switch", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Every port of a switch (also the free ones, from its port list) with what is connected: category (uplink, host, computer, phone, device, "
         + "accesspoint, vms = VMs without a known host, many = many addresses without LLDP neighbor, unknown = not in the inventory, free), the LLDP neighbor, "
-        + "link state, speed, description, VLANs and the MAC addresses connected there with their owner. The same as the Switch ports view of the network map. "
+        + "link state, speed, medium (copper, fiber, dac: the active half of a dual-personality port) with the Ethernet type such as 1000BASE-SX, description, "
+        + "VLANs and the MAC addresses connected there with their owner. The same as the Switch ports view of the network map. "
+        + "parts = power supplies, fans and modules with stack member and state (ok, faulty, empty bay, unknown when the switch does not report it). "
         + "For a stack (HPE stacking or Comware IRF) also its members with role, model, serial number and firmware, and the stacking cables with their link; "
         + "shape ring or mesh means one cable may fail, chain means a single cable failure splits the stack, split means it is split already; "
         + "disputed means the other end reports a different neighbor (stale table), such a cable does not count as connected.")]
@@ -191,6 +193,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
             ports = [.. ports.Where(p => string.Equals(p.Category, category.Trim(), StringComparison.OrdinalIgnoreCase))];
         var single = ports.Count == 1 && !string.IsNullOrWhiteSpace(port);
         var stack = await devices.StackAsync(node.DeviceId!.Value, ct);
+        var parts = await devices.PartsAsync(node.DeviceId!.Value, ct);
         return new
         {
             @switch = new { name = node.Label, node.Address, snmp = node.SnmpVersion is { } v ? CablingMapBuilder.SnmpLabel(v) : null, node = node.Id },
@@ -207,10 +210,16 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
                     disputed = c.Disputed ? true : (bool?)null,
                 }),
             },
+            parts = parts.Count == 0 ? null : parts.Select(p => new
+            {
+                p.Member, kind = p.Kind switch { DevicePartKind.PowerSupply => "powerSupply", DevicePartKind.Fan => "fan", _ => "module" }, p.Name, p.Model, p.SerialNumber,
+                state = p.State switch { DevicePartState.Ok => "ok", DevicePartState.Faulty => "faulty", DevicePartState.Missing => "empty", _ => "unknown" },
+            }),
             summary = map.Ports.Where(p => p.Switch == node.DeviceId).GroupBy(p => p.Category).ToDictionary(g => g.Key, g => g.Count()),
             ports = McpCaller.Page(ports.Select(p => new
             {
                 p.Name, p.Category, connected = CablingTexts.Who(p, PassthroughLocalizer.Instance), up = p.Up, speedMbps = p.SpeedMbps, description = p.Alias,
+                medium = p.Medium == PortMedium.Unknown ? null : p.Medium switch { PortMedium.Copper => "copper", PortMedium.Fiber => "fiber", _ => "dac" }, mauType = p.MauType,
                 aggregate = p.Aggregate ? true : (bool?)null, vlans = p.Vlans.Count > 0 ? p.Vlans : null,
                 lldp = p.Neighbor is { } n ? new { n.Name, n.Port, kind = n.Icon, inInventory = n.Known, n.Address } : null,
                 addresses = p.Macs.Count, passingThrough = p.Transit > 0 ? p.Transit : (int?)null,

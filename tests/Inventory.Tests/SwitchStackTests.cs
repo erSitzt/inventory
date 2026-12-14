@@ -10,10 +10,10 @@ namespace Inventory.Tests;
 
 public class SwitchStackTests
 {
-    private static (byte, byte[]) Text(string text) => (SnmpValue.OctetString, System.Text.Encoding.UTF8.GetBytes(text));
-    private static (byte, byte[]) Number(long value) => (SnmpValue.Integer, Ber.EncodeInteger(value));
+    internal static (byte, byte[]) Text(string text) => (SnmpValue.OctetString, System.Text.Encoding.UTF8.GetBytes(text));
+    internal static (byte, byte[]) Number(long value) => (SnmpValue.Integer, Ber.EncodeInteger(value));
 
-    private static Dictionary<string, (byte Type, byte[] Data)> Switch(string sysObjectId) => new()
+    internal static Dictionary<string, (byte Type, byte[] Data)> Switch(string sysObjectId) => new()
     {
         ["1.3.6.1.2.1.1.1.0"] = Text("Test switch"),
         ["1.3.6.1.2.1.1.2.0"] = (SnmpValue.ObjectId, Ber.EncodeOid(sysObjectId)),
@@ -22,7 +22,7 @@ public class SwitchStackTests
     };
 
     /// <summary>HPE-Stacking mit drei Nummern: 1 Commander, 2 Standby, 3 eingetragen, aber nicht da; 4 ist frei.</summary>
-    private static Dictionary<string, (byte Type, byte[] Data)> Backplane()
+    internal static Dictionary<string, (byte Type, byte[] Data)> Backplane()
     {
         const string members = "1.3.6.1.4.1.11.2.14.11.5.1.69.1.3.1";
         const string ports = "1.3.6.1.4.1.11.2.14.11.5.1.69.1.5.1";
@@ -51,7 +51,7 @@ public class SwitchStackTests
     }
 
     /// <summary>IRF aus drei Comware-Switches im Ring 1 – 3 – 2; IRF-Port 1 von Mitglied 1 hat zwei gebundene Ports.</summary>
-    private static Dictionary<string, (byte Type, byte[] Data)> Irf()
+    internal static Dictionary<string, (byte Type, byte[] Data)> Irf()
     {
         const string irf = "1.3.6.1.4.1.25506.2.91";
         const string entity = "1.3.6.1.2.1.47.1.1.1.1";

@@ -745,7 +745,7 @@ public static class CablingMapBuilder
 
                 var listedMacs = listMacs ? here : [];
                 result.Add(new CablingPort(switchId, name, category, info is not null, info?.Up, info?.SpeedMbps, info?.Alias, info?.Aggregate ?? false,
-                    title, others, listedMacs, macs - listedMacs.Count, vlans, neighbor, node, href));
+                    title, others, listedMacs, macs - listedMacs.Count, vlans, neighbor, node, href, info?.Medium ?? PortMedium.Unknown, info?.MauType));
             }
         }
         return result;

@@ -217,6 +217,36 @@
         </MudItem>
     }
 
+    @if (_parts.Count > 0)
+    {
+        var faulty = _parts.Where(p => p.State == DevicePartState.Faulty).ToList();
+        <MudItem xs="12">
+            <MudPaper Outlined="true" Class="pa-3">
+                <MudText Typo="Typo.h6" Class="mb-1">@L["Hardware"]</MudText>
+                @if (faulty.Count > 0)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">
+                        @foreach (var part in faulty)
+                        {
+                            <div>@L["{0} reports a fault.", PartLabel(part)]</div>
+                        }
+                    </MudAlert>
+                }
+                <MudText Typo="Typo.body2" Class="mb-2 mud-text-secondary">@L["Power supplies, fans and modules as the switch reports them, including empty bays."]</MudText>
+                @if (_parts.Count > 12)
+                {
+                    <MudExpansionPanels Elevation="0" Outlined="true">
+                        <MudExpansionPanel Text="@L["All {0} parts", _parts.Count]" Dense="true">@PartsTable</MudExpansionPanel>
+                    </MudExpansionPanels>
+                }
+                else
+                {
+                    @PartsTable
+                }
+            </MudPaper>
+        </MudItem>
+    }
+
     @if (_ports.Count > 0)
     {
         <MudItem xs="12">
@@ -319,6 +349,7 @@
     private SwitchPortLocation? _location;
     private List<SwitchPort> _ports = [];
     private SwitchStack? _stack;
+    private List<DevicePart> _parts = [];
 
     protected override async Task OnParametersSetAsync()
     {
@@ -328,9 +359,69 @@
             _location = await DeviceService.LocateDeviceAsync(Id);
             _ports = await DeviceService.PortsAsync(Id);
             _stack = await DeviceService.StackAsync(Id);
+            _parts = await DeviceService.PartsAsync(Id);
         }
         _loaded = true;
     }
+
+    /// <summary>„Mitglied 4 · PSU 2 (Netzteil)“; ohne Stack nur Name und Art.</summary>
+    private string PartLabel(DevicePart part) =>
+        (part.Member is { } member ? L["Member {0}", member] + " · " : "") + $"{part.Name} ({PartKindText(part.Kind)})";
+
+    private RenderFragment PartsTable => __builder =>
+    {
+        var members = _parts.Any(p => p.Member is not null);
+        <MudSimpleTable Dense="true" Elevation="0" Hover="true">
+            <thead>
+                <tr>
+                    @if (members)
+                    {
+                        <th>@L["Member"]</th>
+                    }
+                    <th>@L["Part"]</th><th>@L["Name"]</th><th>@L["Model"]</th><th>@L["Serial number"]</th><th>@L["State"]</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var part in _parts)
+                {
+                    <tr>
+                        @if (members)
+                        {
+                            <td>@(part.Member?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "–")</td>
+                        }
+                        <td>@PartKindText(part.Kind)</td>
+                        <td>@part.Name</td>
+                        <td>@(part.Model ?? "–")</td>
+                        <td>@(part.SerialNumber ?? "–")</td>
+                        <td>
+                            @switch (part.State)
+                            {
+                                case DevicePartState.Ok:
+                                    @L["OK"]
+                                    break;
+                                case DevicePartState.Faulty:
+                                    <span class="mud-error-text">@L["fault reported"]</span>
+                                    break;
+                                case DevicePartState.Missing:
+                                    <span class="mud-text-secondary">@L["empty"]</span>
+                                    break;
+                                default:
+                                    <span class="mud-text-secondary">@L["unknown"]</span>
+                                    break;
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    };
+
+    private string PartKindText(DevicePartKind kind) => kind switch
+    {
+        DevicePartKind.PowerSupply => L["Power supply"],
+        DevicePartKind.Fan => L["Fan"],
+        _ => L["Module"],
+    };
 
     /// <summary>Was die Verkabelung für den Ausfall eines Kabels bedeutet.</summary>
     private string ShapeText(StackShape shape) => shape switch

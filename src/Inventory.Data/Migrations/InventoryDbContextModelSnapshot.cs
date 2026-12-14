@@ -1858,6 +1858,41 @@ namespace Inventory.Data.Migrations
                     b.ToTable("DeviceNeighbors");
                 });
 
+            modelBuilder.Entity("Inventory.Core.Model.DevicePart", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Member")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Model")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("NetworkDeviceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SerialNumber")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("State")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NetworkDeviceId");
+
+                    b.ToTable("DeviceParts");
+                });
+
             modelBuilder.Entity("Inventory.Core.Model.DevicePort", b =>
                 {
                     b.Property<int>("Id")
@@ -1871,6 +1906,12 @@ namespace Inventory.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<int>("IfIndex")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MauType")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Medium")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")
@@ -3517,6 +3558,15 @@ namespace Inventory.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("NeighborDevice");
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.DevicePart", b =>
+                {
+                    b.HasOne("Inventory.Core.Model.NetworkDevice", null)
+                        .WithMany()
+                        .HasForeignKey("NetworkDeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Inventory.Core.Model.DevicePort", b =>

@@ -54,8 +54,14 @@ public sealed class SnmpFacts
     /// <summary>Die Stack-Tabellen wurden gelesen (nur bei Switches); nur dann ersetzt <see cref="Stack"/> den gespeicherten Stack.</summary>
     public bool StackRead { get; set; }
     /// <summary>Mitglieder und Stacking-Ports, wenn der Switch ein Stack mit mindestens zwei Mitgliedern ist; null = kein Stack.</summary>
-    public StackFacts? Stack { get; set; }
+    public StackFacts? Stack { get; set; }    /// <summary>Die Hardware-Teile wurden gelesen (nur bei Switches); nur dann ersetzt <see cref="Parts"/> die gespeicherten.</summary>
+    public bool PartsRead { get; set; }
+    /// <summary>Netzteile, Lüfter und Module (ENTITY-MIB), auch leere Schächte.</summary>
+    public List<DevicePartFacts> Parts { get; set; } = [];
 }
+
+/// <summary>Ein Netzteil, Lüfter oder Modul; <paramref name="Member"/> ist das Stack-Mitglied, null bei einem einzelnen Switch.</summary>
+public sealed record DevicePartFacts(int? Member, DevicePartKind Kind, string Name, string? Model, string? SerialNumber, DevicePartState State);
 
 /// <summary>Ein Stack (HPE-Stacking oder Comware-IRF) mit seinen Mitgliedern und Stacking-Ports.</summary>
 public sealed record StackFacts(StackKind Kind, List<StackMemberFacts> Members, List<StackPortFacts> Ports);
@@ -73,7 +79,10 @@ public sealed record StackPortFacts(int Member, int Port, bool? Up, int? Neighbo
 /// <param name="Up">ifOperStatus: true = Link aktiv; null = nicht gemeldet.</param>
 /// <param name="Alias">ifAlias, die am Switch eingetragene Beschreibung.</param>
 /// <param name="Aggregate">Ein Bündel (LACP, Trunk) statt eines einzelnen Ports.</param>
-public sealed record SwitchPortFacts(string Name, int IfIndex, bool? Up, int? SpeedMbps, string? Alias, bool Aggregate);
+/// <param name="Medium">Aktives Medium laut MAU-MIB.</param>
+/// <param name="MauType">Ethernet-Typ laut MAU-MIB (1000BASE-T, 10GBASE-SR).</param>
+public sealed record SwitchPortFacts(string Name, int IfIndex, bool? Up, int? SpeedMbps, string? Alias, bool Aggregate,
+    PortMedium Medium = PortMedium.Unknown, string? MauType = null);
 
 /// <summary>Ein LLDP-Nachbar an einem eigenen Port.</summary>
 /// <param name="LocalPort">Name des eigenen Ports.</param>

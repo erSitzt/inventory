@@ -66,9 +66,11 @@ public sealed record CablingPortNeighbor(string Name, string? Port, string Icon,
 /// <param name="Transit">Adressen, die nur durchziehen (Uplink) oder an einem anderen Port näher angeschlossen sind.</param>
 /// <param name="Node">Der Knoten der Karte, der zeigt, was hier hängt.</param>
 /// <param name="Href">Seite dessen, was hier hängt.</param>
+/// <param name="Medium">Aktives Medium laut MAU-MIB (Kupfer, Glasfaser, DAC).</param>
+/// <param name="MauType">Ethernet-Typ laut MAU-MIB, z. B. 1000BASE-SX.</param>
 public sealed record CablingPort(int Switch, string Name, string Category, bool Listed, bool? Up, int? SpeedMbps, string? Alias, bool Aggregate,
     string? Title, IReadOnlyList<string> Others, IReadOnlyList<CablingPortMac> Macs, int Transit, IReadOnlyList<int> Vlans,
-    CablingPortNeighbor? Neighbor, string? Node, string? Href);
+    CablingPortNeighbor? Neighbor, string? Node, string? Href, PortMedium Medium = PortMedium.Unknown, string? MauType = null);
 
 /// <summary>Wo ein Rechner, Gerät, Host oder LLDP-Nachbar angeschlossen ist; Grundlage der Pfadsuche.</summary>
 /// <param name="Key">"c12" Rechner, "d5" Gerät, "h:v7" Host, "vm:v7:name" VM ohne Inventar, "n:…" LLDP-Nachbar, "mac:…" bloße Adresse.</param>

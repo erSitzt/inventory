@@ -220,13 +220,19 @@ finds out what answers – without signing in to the devices and without an agen
   Every device and every network adapter on the computer page shows the **switch port** it is connected to (from LLDP,
   otherwise from the MAC tables; with the phone or access point in between, if any), and the MCP tool `get_computer`
   returns it too. The scan also reads the **port list** of each switch (Ethernet ports and link aggregations from the IF
-  MIB with link state, speed and the description configured on the switch), so free ports show up as well. On large
-  switches this adds a few SNMP requests per scan (GETBULK from v2c on).
+  MIB with link state, speed and the description configured on the switch), so free ports show up as well. From the
+  MAU MIB it adds the medium in use (copper, fiber or direct attach cable) with the Ethernet type such as `1000BASE-SX`;
+  on a dual-personality port that is the half currently active. On large switches this adds a few SNMP requests per
+  scan (GETBULK from v2c on).
 - **Stacks**: for HPE/Aruba stacking (HP stack MIB, e.g. 2920 and 2930M) and Comware IRF (HH3C stack MIB) the detail
   page lists the members with role, model, serial number, firmware and priority, and the stacking cables with their
   link: for IRF with the ports bound to each IRF port (e.g. `FortyGigE1/0/52`). It also says whether one cable may fail
   (ring) or whether a single cable failure would split the stack (chain). Members of an IRF may be different models.
   The MCP tool `get_switch_ports` returns the stack too. Aruba VSF and CX VSX are not read yet.
+- **Hardware**: power supplies, fans and modules of a switch (ENTITY MIB) with model, serial number, the stack member
+  they sit in and their state, including empty bays. The state comes from the alarms of the ENTITY-STATE MIB, on Comware
+  from its own error status; switches that report neither show it as unknown. A fan that stands still while the
+  switch is cool counts as fine: HPE reports it as disabled without an alarm. `get_switch_ports` returns the parts too.
 - **Banners and web interface**: the SSH banner (gives away Ubuntu, Debian, RouterOS …), the title and server header of
   the web page, the realm of its sign-in prompt and the subject of its TLS certificate.
 - **MAC vendor** from the public IEEE registry, for devices in the server's own subnet or behind a router that answers

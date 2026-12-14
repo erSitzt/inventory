@@ -272,6 +272,57 @@ public class DevicePort
     public string? Alias { get; set; }
     /// <summary>Ein Bündel mehrerer Ports (LACP, Trunk).</summary>
     public bool Aggregate { get; set; }
+    /// <summary>Was gerade aktiv ist (MAU-MIB): bei Dual-Personality-Ports die Buchse oder der SFP-Schacht.</summary>
+    public PortMedium Medium { get; set; }
+    /// <summary>Ethernet-Typ laut MAU-MIB, z. B. 1000BASE-T oder 10GBASE-SR; zeigt bei SFP-Ports das eingesteckte Modul.</summary>
+    public string? MauType { get; set; }
+}
+
+/// <summary>Medium eines Ports. Werte nur anhängen.</summary>
+public enum PortMedium
+{
+    Unknown = 0,
+    /// <summary>Kupfer: RJ45-Buchse.</summary>
+    Copper = 1,
+    /// <summary>Glasfaser: ein Transceiver im SFP-/QSFP-Schacht.</summary>
+    Fiber = 2,
+    /// <summary>Direct-Attach-Kupferkabel im SFP-/QSFP-Schacht.</summary>
+    DirectAttach = 3,
+}
+
+/// <summary>Art eines Hardware-Teils. Werte nur anhängen.</summary>
+public enum DevicePartKind
+{
+    PowerSupply = 1,
+    Fan = 2,
+    /// <summary>Steckmodul (Erweiterungs-, Stacking- oder Port-Modul).</summary>
+    Module = 3,
+}
+
+/// <summary>Zustand eines Hardware-Teils. Werte nur anhängen.</summary>
+public enum DevicePartState
+{
+    Unknown = 0,
+    Ok = 1,
+    /// <summary>Der Switch meldet einen Fehler oder Alarm.</summary>
+    Faulty = 2,
+    /// <summary>Schacht leer bzw. Teil nicht vorhanden.</summary>
+    Missing = 3,
+}
+
+/// <summary>Netzteil, Lüfter oder Modul eines Switches (ENTITY-MIB), auch leere Schächte. Je Scan des Switches neu geschrieben.</summary>
+public class DevicePart
+{
+    public int Id { get; set; }
+    public int NetworkDeviceId { get; set; }
+    /// <summary>Stack-Mitglied, in dem das Teil steckt; null bei einem einzelnen Switch.</summary>
+    public int? Member { get; set; }
+    public DevicePartKind Kind { get; set; }
+    /// <summary>Name, den der Switch nennt (Power Supply 2, FAN 1, A, STK); bei einem leeren Schacht der Name des Schachts.</summary>
+    public required string Name { get; set; }
+    public string? Model { get; set; }
+    public string? SerialNumber { get; set; }
+    public DevicePartState State { get; set; }
 }
 
 /// <summary>Verbrauchsmaterial eines Druckers (Toner, Trommel, Resttonerbehälter) aus der Drucker-MIB.</summary>

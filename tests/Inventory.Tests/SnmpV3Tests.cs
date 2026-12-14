@@ -220,6 +220,12 @@ public class SnmpV3Tests
             // ifSpeed: Gi1/0/2 meldet keine ifHighSpeed, aber 100 Mbit/s hier; der inaktive Gi1/0/3 bleibt ohne Geschwindigkeit.
             ["1.3.6.1.2.1.2.2.1.5.102"] = (SnmpValue.Gauge32, Ber.EncodeInteger(100_000_000)), ["1.3.6.1.2.1.2.2.1.5.103"] = (SnmpValue.Gauge32, Ber.EncodeInteger(1_000_000_000)),
             ["1.3.6.1.2.1.31.1.1.1.18.101"] = Text("Uplink core "), ["1.3.6.1.2.1.31.1.1.1.18.102"] = Text(""),
+            // MAU-MIB (Index ifIndex.MAU): 1000BASE-T an RJ45, 10GBASE-SR an LC, 100BASE-TX ohne Angabe der Buchse, ohne Link kein Typ (0.0).
+            ["1.3.6.1.2.1.26.2.1.1.3.101.1"] = (SnmpValue.ObjectId, Ber.EncodeOid("1.3.6.1.2.1.26.4.30")),
+            ["1.3.6.1.2.1.26.2.1.1.3.102.1"] = (SnmpValue.ObjectId, Ber.EncodeOid("1.3.6.1.2.1.26.4.16")),
+            ["1.3.6.1.2.1.26.2.1.1.3.103.1"] = (SnmpValue.ObjectId, Ber.EncodeOid("0.0")),
+            ["1.3.6.1.2.1.26.2.1.1.3.105.1"] = (SnmpValue.ObjectId, Ber.EncodeOid("1.3.6.1.2.1.26.4.36")),
+            ["1.3.6.1.2.1.26.2.2.1.2.101.1.1"] = Number(2), ["1.3.6.1.2.1.26.2.2.1.2.105.1.1"] = Number(14),
         };
         // MAC-Tabelle (Q-BRIDGE, Index fdbId.mac): gelernt, eigene (4), Multicast und Port 0 fallen weg.
         void Fdb(int vlan, string mac, int port, int status)
@@ -263,8 +269,9 @@ public class SnmpV3Tests
             facts.MacTable.Select(e => (e.Port, e.MacAddress, e.Vlan ?? 0)).OrderBy(e => e.Item1));
         Assert.True(facts.PortsRead);
         Assert.Equal(
-            [new SwitchPortFacts("Gi1/0/1", 101, true, 1000, "Uplink core", false), new SwitchPortFacts("Gi1/0/2", 102, true, 100, null, false),
-             new SwitchPortFacts("Gi1/0/3", 103, false, null, null, false), new SwitchPortFacts("Te1/1/1", 105, true, 10000, null, false),
+            [new SwitchPortFacts("Gi1/0/1", 101, true, 1000, "Uplink core", false, PortMedium.Copper, "1000BASE-T"),
+             new SwitchPortFacts("Gi1/0/2", 102, true, 100, null, false, PortMedium.Copper, "100BASE-TX"),
+             new SwitchPortFacts("Gi1/0/3", 103, false, null, null, false), new SwitchPortFacts("Te1/1/1", 105, true, 10000, null, false, PortMedium.Fiber, "10GBASE-SR"),
              new SwitchPortFacts("Po1", 200, false, null, null, true)],
             facts.Ports.OrderBy(p => p.IfIndex));
     }

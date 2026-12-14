@@ -499,7 +499,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         await db.SaveChangesAsync(ct);
 
         // LLDP-Nachbarn und MAC-Tabellen: je Gerät ersetzt, wenn es sie diesmal geliefert hat (erst jetzt haben neue Geräte eine Id).
-        foreach (var o in observations.Where(o => o.Snmp is { LldpRead: true } or { MacTableRead: true } or { PortsRead: true } or { StackRead: true }))
+        foreach (var o in observations.Where(o => o.Snmp is { LldpRead: true } or { MacTableRead: true } or { PortsRead: true } or { StackRead: true } or { PartsRead: true }))
         {
             var device = byIp[o.IpAddress];
             var snmp = o.Snmp!;
@@ -524,6 +524,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
                 db.DevicePorts.AddRange(snmp.Ports.Select(p => new DevicePort
                 {
                     NetworkDeviceId = device.Id, Name = Clip(p.Name)!, IfIndex = p.IfIndex, Up = p.Up, SpeedMbps = p.SpeedMbps, Alias = Clip(p.Alias), Aggregate = p.Aggregate,
+                    Medium = p.Medium, MauType = Clip(p.MauType),
                 }));
             }
             if (snmp.StackRead)
@@ -544,6 +545,15 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
                         Interfaces = Clip(p.Interfaces),
                     }));
                 }
+            }
+            if (snmp.PartsRead)
+            {
+                await db.DeviceParts.Where(p => p.NetworkDeviceId == device.Id).ExecuteDeleteAsync(ct);
+                db.DeviceParts.AddRange(snmp.Parts.Select(p => new DevicePart
+                {
+                    NetworkDeviceId = device.Id, Member = p.Member, Kind = p.Kind, Name = Clip(p.Name)!, Model = Clip(p.Model), SerialNumber = Clip(p.SerialNumber),
+                    State = p.State,
+                }));
             }
         }
         await db.SaveChangesAsync(ct);
@@ -734,10 +744,6 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         return [.. neighbors.OrderBy(n => n.LocalPort, PortNameComparer.Instance)];
     }
 
-    /// <summary>
-    /// Die Ports eines Switches mit gelernten Adressen und LLDP-Nachbarn. An Ports, die nicht zu weiteren Switches führen, stehen
-    /// die Adressen mit dem Gerät oder Rechner, zu dem sie gehören.
-    /// </summary>
     /// <summary>Mitglieder und Stacking-Kabel, wenn das Gerät ein Stack ist; sonst null.</summary>
     public async Task<SwitchStack?> StackAsync(int deviceId, CancellationToken ct = default)
     {
@@ -750,6 +756,18 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         return SwitchStacks.Build(kind, members, ports);
     }
 
+    /// <summary>Netzteile, Lüfter und Module des Switches, nach Mitglied und Art.</summary>
+    public async Task<List<DevicePart>> PartsAsync(int deviceId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.DeviceParts.AsNoTracking().Where(p => p.NetworkDeviceId == deviceId)
+            .OrderBy(p => p.Member).ThenBy(p => p.Kind).ThenBy(p => p.Id).ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// Die Ports eines Switches mit gelernten Adressen und LLDP-Nachbarn. An Ports, die nicht zu weiteren Switches führen, stehen
+    /// die Adressen mit dem Gerät oder Rechner, zu dem sie gehören.
+    /// </summary>
     public async Task<List<SwitchPort>> PortsAsync(int deviceId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
