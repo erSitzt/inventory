@@ -67,9 +67,9 @@ public static class SwitchStacks
             }
             else
             {
-                var candidates = byKey.Values.Where(p => p.Member == other && p.NeighborMember == port.Member && !used.Contains((p.Member, p.Port)))
-                    .OrderBy(p => p.Port).ToList();
-                peer = candidates.FirstOrDefault(p => p.Port != port.Port) ?? candidates.FirstOrDefault();
+                // IRF verbindet immer IRF-Port 1 mit IRF-Port 2 des Nachbarn; ein gleichnamiger Port am anderen Ende passt nicht.
+                peer = byKey.GetValueOrDefault((other, 3 - port.Port)) is { } remote && remote.NeighborMember == port.Member
+                    && !used.Contains((remote.Member, remote.Port)) ? remote : null;
             }
             if (peer is not null)
                 used.Add((peer.Member, peer.Port));

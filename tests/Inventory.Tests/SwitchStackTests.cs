@@ -209,6 +209,11 @@ public class SwitchStackTests
         // IRF: das andere Mitglied meldet Ports, aber keiner nennt Mitglied 1.
         var irf = SwitchStacks.Build(StackKind.Irf, [Member(1), Member(2), Member(3)], [Port(1, 1, 2), Port(2, 1, 3), Port(2, 2, 3), Port(3, 1, 2), Port(3, 2, 2)]);
         Assert.True(irf.Cables[0].Disputed);
+
+        // IRF: nur der gleichnamige Port am anderen Ende nennt Mitglied 1. IRF-Port 1 gehört an IRF-Port 2, also kein Kabel.
+        var same = SwitchStacks.Build(StackKind.Irf, [Member(1), Member(2)], [Port(1, 1, 2), Port(2, 1, 1), Port(1, 2, null, up: false), Port(2, 2, null, up: false)]);
+        Assert.Equal("1/1-2/?! 1/2-none! 2/1-1/?! 2/2-none!", Describe(same));
+        Assert.Equal(StackShape.Split, same.Shape);
     }
 
     [Fact]
