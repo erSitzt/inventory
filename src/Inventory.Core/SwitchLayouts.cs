@@ -113,7 +113,8 @@ public static partial class SwitchLayouts
     public static IReadOnlyList<string> Numbers(string ports)
     {
         var numbers = new List<string>();
-        foreach (var part in ports.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        // Leere Stücke ("1,,2", "") bleiben drin: Sie passen auf kein Muster, so fällt eine kaputte Angabe auf, statt Ports wegzulassen.
+        foreach (var part in ports.Split(',', StringSplitOptions.TrimEntries))
         {
             var match = Range().Match(part);
             if (!match.Success)
@@ -161,13 +162,23 @@ public static partial class SwitchLayouts
             Check(item.Number is null or > 0, $"{what}: number must be positive.");
             Check(item.Part is not null || item.Bay is not null || item.Ports is not null, "an item needs ports, a bay or a part.");
             Check(item.Bay is null || item.Bay.Trim().Length > 0, "bay needs a label.");
-            Check(item.Names is null || item.Names.All(n => n.Contains("{n}", StringComparison.Ordinal)), $"{what}: every name pattern needs {{n}}.");
+            Check(item.Names is null || item.Names.Count > 0 && item.Names.All(n => n.Contains("{n}", StringComparison.Ordinal)),
+                $"{what}: names needs at least one pattern, and every name pattern needs {{n}}.");
             if (item.Ports is null)
                 continue;
             Check(item.Kind is not null && SwitchLayoutKind.All.Contains(item.Kind), $"{what}: kind must be one of {string.Join(", ", SwitchLayoutKind.All)}.");
             Check(item.Rows is 1 or 2, $"{what}: rows must be 1 or 2.");
             Check(item.Columns >= 0, $"{what}: columns must not be negative.");
-            foreach (var number in Numbers(item.Ports))
+            IReadOnlyList<string> numbers;
+            try
+            {
+                numbers = Numbers(item.Ports);
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new InvalidDataException($"{file}: {ex.Message}", ex);
+            }
+            foreach (var number in numbers)
                 Check(seen.Add(number), $"port {number} appears twice.");
         }
         return new SwitchLayout

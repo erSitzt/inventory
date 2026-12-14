@@ -74,6 +74,10 @@
                     <MudText Typo="Typo.subtitle2" Class="mt-2 mb-1">@L["Other ports"]</MudText>
                     @Blocks(current.Id, others)
                 }
+                @foreach (var note in Unplaced(current.Id))
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">@note</MudText>
+                }
             }
             else
             {
@@ -417,9 +421,11 @@
         _ => item.Name ?? "",
     };
 
+    /// <summary>Was im Kasten unter der Bezeichnung steht; ohne gemeldetes Teil (RPS-Anschluss) nichts.</summary>
     private string? StateText(SwitchFaceItem item, bool empty) =>
         empty ? L["empty"].Value
         : item.State == DevicePartState.Faulty ? L["fault reported"].Value
+        : item.State == DevicePartState.Unknown ? string.Join(" · ", new[] { item.Model, L["state unknown"].Value }.OfType<string>())
         : item.Model ?? (item.State == DevicePartState.Ok ? L["OK"].Value : null);
 
     private string ItemTitle(SwitchFaceItem item, bool empty) =>
@@ -427,6 +433,7 @@
         {
             DevicePartState.Ok => L["OK"].Value,
             DevicePartState.Faulty => L["fault reported"].Value,
+            DevicePartState.Unknown => L["state unknown"].Value,
             _ => null,
         } }.OfType<string>());
 
@@ -446,6 +453,12 @@
     /// <summary>Alle Mitglieder mit derselben Kachelgröße: nach der breitesten Vorderseite.</summary>
     private static string PanelsStyle(SwitchFront front) => FormattableString.Invariant(
         $"--cols: {Math.Ceiling(front.Panels.Max(p => p.Columns))}; --groups: {front.Panels.Max(p => p.Gaps)}");
+
+    /// <summary>Stack-Mitglieder ohne Vorlage, wenn andere eine haben: Ihre Ports stehen geschätzt unter „Weitere Ports“.</summary>
+    private IEnumerable<string> Unplaced(int switchId) =>
+        (Map.Hardware.GetValueOrDefault(switchId)?.Members ?? []).Where(m => _front.Panels.All(p => p.Member != m.Number)).Select(m => m.Model is { Length: > 0 } model
+            ? L["Member {0} is arranged by estimate: there is no layout for {1} yet.", m.Number, model].Value
+            : L["Member {0} is arranged by estimate: its model is not known.", m.Number].Value);
 
     private string Estimated(int switchId) => Map.Hardware.GetValueOrDefault(switchId)?.Model is { Length: > 0 } model
         ? L["Arrangement estimated: there is no layout for {0} yet.", model].Value

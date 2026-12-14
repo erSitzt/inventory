@@ -11453,4 +11453,13 @@
   <data name="Arrangement estimated: the model of this switch is not known." xml:space="preserve">
     <value>Anordnung geschätzt: Das Modell dieses Switches ist nicht bekannt.</value>
   </data>
+  <data name="state unknown" xml:space="preserve">
+    <value>Zustand unbekannt</value>
+  </data>
+  <data name="Member {0} is arranged by estimate: there is no layout for {1} yet." xml:space="preserve">
+    <value>Mitglied {0} ist geschätzt angeordnet: Für {1} gibt es noch kein Layout.</value>
+  </data>
+  <data name="Member {0} is arranged by estimate: its model is not known." xml:space="preserve">
+    <value>Mitglied {0} ist geschätzt angeordnet: Sein Modell ist nicht bekannt.</value>
+  </data>
 </root>

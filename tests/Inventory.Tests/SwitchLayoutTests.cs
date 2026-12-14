@@ -38,7 +38,7 @@ public class SwitchLayoutTests
     {
         Assert.Equal(["1", "2", "3", "A1", "A2", "49"], SwitchLayouts.Numbers("1-3, A1-A2,49"));
         Assert.Equal(["A1", "A2"], SwitchLayouts.Numbers("A1-2"));
-        foreach (var bad in new[] { "A1-B2", "x", "5-3", "1-", "" + "1-999" })
+        foreach (var bad in new[] { "A1-B2", "x", "5-3", "1-", "1-999", "1,,2", "", "1-4," })
             Assert.Throws<InvalidDataException>(() => SwitchLayouts.Numbers(bad));
     }
 
@@ -53,6 +53,8 @@ public class SwitchLayoutTests
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "part": "toaster" } ] }""", "part must be")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "names": ["port"], "front": [ { "ports": "1", "kind": "rj45" } ] }""", "{n}")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [] }""", "front is empty")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45", "names": [] } ] }""", "at least one pattern")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1,,4", "kind": "rj45" } ] }""", "not a port number")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1", "kind": "rj45", } ] """, "")]
     public void Broken_layouts_are_refused_with_a_reason(string json, string reason)
     {
