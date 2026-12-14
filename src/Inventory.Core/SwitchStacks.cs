@@ -75,8 +75,10 @@ public static class SwitchStacks
         while (order.Count < numbers.Count)
         {
             var rest = numbers.Where(n => !seen.Contains(n)).ToList();
-            // Eine Kette beginnt an einem Ende (nur ein Nachbar unter den übrigen), ein Ring beim kleinsten Mitglied.
-            var current = rest.FirstOrDefault(n => neighbors[n].Count(o => !seen.Contains(o)) == 1, rest[0]);
+            // Eine Kette beginnt an einem Ende (nur ein Nachbar unter den übrigen), ein Ring beim kleinsten verkabelten Mitglied;
+            // Mitglieder ohne Kabel kommen erst, wenn kein verkabeltes mehr übrig ist.
+            var current = rest.FirstOrDefault(n => neighbors[n].Count(o => !seen.Contains(o)) == 1,
+                rest.FirstOrDefault(n => neighbors[n].Count > 0, rest[0]));
             while (seen.Add(current))
             {
                 order.Add(current);

@@ -86,7 +86,7 @@
                 {
                     <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-1">@CablesCaption()</MudText>
                 }
-                <div class="@("cp-panels" + (_lines.Count > 0 ? " cabled" : "") + (_rear ? " rear" : ""))" style="@PanelsStyle(_front)" @ref="_panels">
+                <div class="@("cp-panels" + (_lines.Count > 0 ? " cabled" : "") + (ShowsRear ? " rear" : ""))" style="@PanelsStyle(_front)" @ref="_panels">
                     @* Die Stacking-Kabel zeichnet stack.js hier hinein, nach den gemessenen Lagen der Anschlüsse. *@
                     <div class="cp-cables" @ref="_cables" aria-hidden="true"></div>
                     @foreach (var panel in _front.Panels)
@@ -270,6 +270,12 @@
     /// <summary>Vorder- und Rückseite des gewählten Switches nach Vorlage; leer = geschätzte Anordnung.</summary>
     private SwitchFront _front = SwitchFront.None;
     private bool _rear;
+
+    /// <summary>
+    /// Die Rückseite ist zu sehen: gewählt und vorhanden. Die Wahl bleibt beim Wechsel des Switches stehen; hat der neue keine Rückseite, zeigt er
+    /// die Front, und ihre Kabel dürfen dann nicht als Rückseiten-Ansicht ausgeblendet werden.
+    /// </summary>
+    private bool ShowsRear => _rear && _front.Panels.Any(p => p.Rear.Count > 0);
     /// <summary>Der Stack des gewählten Switches, die Linien seiner Kabel und deren Anschlüsse (siehe <see cref="SwitchStacks.Lines"/>).</summary>
     private SwitchStack? _stack;
     private IReadOnlyList<StackLine> _lines = [];
