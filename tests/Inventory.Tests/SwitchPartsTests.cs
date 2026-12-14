@@ -111,6 +111,12 @@ public class SwitchPartsTests
         Assert.False(facts.PartsRead);
         Assert.True(facts.StackRead);
 
+        // Bricht die Stack-Tabelle ab, fehlt die Zuordnung zu den Mitgliedern: die Teile gelten dann auch als nicht gelesen.
+        using var noStack = new FakeSnmpAgent("public", BackplaneParts(), dropBelow: "1.3.6.1.4.1.11.2.14.11.5.1.69.1.5.1");
+        facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, noStack.Port);
+        Assert.NotNull(facts);
+        Assert.Equal((false, false), (facts.StackRead, facts.PartsRead));
+
         // Ein einzelner Switch ohne ENTITY-STATE-MIB (ältere ProCurve): Teile ohne Mitglied, Zustand unbekannt.
         var single = SwitchStackTests.Switch("1.3.6.1.4.1.11.2.3.7.11.181");
         Add(single, 1, 3, "Chassis", 0);

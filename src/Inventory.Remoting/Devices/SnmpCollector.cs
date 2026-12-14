@@ -178,7 +178,9 @@ public static class SnmpCollector
         if (facts.BridgePorts > 0)
         {
             var chassis = await StackAsync(client, facts, enterprise, ct);
-            await PartsAsync(client, facts, enterprise, chassis, ct);
+            // Ohne vollständige Stack-Tabellen fehlt die Zuordnung zu den Mitgliedern: dann bleiben die gespeicherten Teile stehen.
+            if (facts.StackRead || enterprise is not (11 or 25506))
+                await PartsAsync(client, facts, enterprise, chassis, ct);
         }
         return facts;
     }
