@@ -212,7 +212,9 @@ finds out what answers – without signing in to the devices and without an agen
   `AES256C`); they differ only with MD5 and SHA-1. Passwords need at least 8 characters. SNMPv3 users apply to all
   ranges; a range can have its own communities. A user with a wrong password or unknown name costs a few milliseconds
   (the device says so), a wrong privacy password or AES variant costs a timeout per device, because the device
-  drops what it cannot decrypt.
+  drops what it cannot decrypt. The **timeout** per SNMP request (each is tried twice) is 1.2 s by default and can be
+  set from 0.5 to 10 s under *SNMP access*, and per range in the range dialog: large stacks or a busy core switch may
+  need more, but every address in the range that does not answer SNMP then takes longer as well.
 - **LLDP neighbors and MAC tables** of switches (LLDP MIB, Q-BRIDGE or BRIDGE MIB, port names from the IF MIB): the
   detail page of a switch lists its ports with the neighbor each one reports and the computers and devices learned
   there; ports that lead to another switch or router only show how many addresses pass through. A port counts as such

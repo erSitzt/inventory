@@ -1,4 +1,5 @@
 @page "/devices"
+@using Inventory.Core.Abstractions
 @implements IDisposable
 @inject DeviceService DeviceService
 @inject ComputerService ComputerService
@@ -125,7 +126,7 @@
 
     <MudTabPanel Text="@L["Address ranges ({0})", _ranges.Count]">
         <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Wrap="Wrap.Wrap">
-            <MudText Typo="Typo.body2">@L["The server scans these ranges itself. SNMP communities: {0}, SNMPv3 users: {1}.", _customCommunities ? L["custom"] : "public", _snmpUsers]</MudText>
+            <MudText Typo="Typo.body2">@L["The server scans these ranges itself. SNMP communities: {0}, SNMPv3 users: {1}, timeout: {2} s.", _customCommunities ? L["custom"] : "public", _snmpUsers, Seconds(_snmpTimeout)]</MudText>
             <MudSpacer />
             <AdminOnly>
                 <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Key" OnClick="EditCommunitiesAsync">@L["SNMP access"]</MudButton>
@@ -142,7 +143,7 @@
                     <CellTemplate><MudIcon Icon="@(context.Item.Enabled ? Icons.Material.Filled.Check : Icons.Material.Filled.Remove)" Size="Size.Small" /></CellTemplate>
                 </TemplateColumn>
                 <TemplateColumn Title="@L["SNMP"]">
-                    <CellTemplate>@(context.Item.ProtectedCommunities is null ? L["general"] : L["own"])</CellTemplate>
+                    <CellTemplate>@(context.Item.ProtectedCommunities is null ? L["general"] : L["own"])@(context.Item.SnmpTimeoutMs is { } ms ? " · " + L["timeout {0} s", Seconds(TimeSpan.FromMilliseconds(ms))] : "")</CellTemplate>
                 </TemplateColumn>
                 <TemplateColumn Title="@L["Last scan"]">
                     <CellTemplate>
@@ -175,6 +176,10 @@
     private List<NetworkRange> _ranges = [];
     private bool _customCommunities;
     private int _snmpUsers;
+    private TimeSpan _snmpTimeout = SnmpCredentials.DefaultTimeout;
+
+    /// <summary>"1,2" bzw. "1.2": Sekunden mit höchstens einer Nachkommastelle in der Sprache der Oberfläche.</summary>
+    private static string Seconds(TimeSpan timeout) => timeout.TotalSeconds.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture);
     private DeviceScanProgress? _progress;
     private DeviceKind? _kind;
     private HashSet<NetworkDevice> _selected = [];
@@ -293,6 +298,7 @@
         _ranges = await DeviceService.ListRangesAsync();
         _customCommunities = await DeviceService.HasDefaultCommunitiesAsync();
         _snmpUsers = (await DeviceService.ListSnmpUsersAsync()).Count;
+        _snmpTimeout = await DeviceService.GetSnmpTimeoutAsync();
         // Ohne Bereiche gibt es nichts zu sehen: gleich dorthin, wo man einen anlegt (außer die Adresse sagt etwas anderes).
         if (_ranges.Count == 0 && Tab is null)
             _tab = 1;

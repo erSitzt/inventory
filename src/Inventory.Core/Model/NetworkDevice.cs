@@ -34,6 +34,8 @@ public class NetworkRange
     public bool Enabled { get; set; } = true;
     /// <summary>Über <see cref="Abstractions.ISecretProtector"/> verschlüsselte SNMP-Communities (eine je Zeile); null = die allgemeine Einstellung.</summary>
     public string? ProtectedCommunities { get; set; }
+    /// <summary>Eigenes Zeitlimit je SNMP-Anfrage in Millisekunden; null = die allgemeine Einstellung.</summary>
+    public int? SnmpTimeoutMs { get; set; }
     public string? Notes { get; set; }
     public DateTime? LastScanUtc { get; set; }
     public string? LastResult { get; set; }

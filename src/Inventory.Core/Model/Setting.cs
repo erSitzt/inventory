@@ -72,6 +72,8 @@ public static class SettingKeys
     public const string DeviceSnmpCommunities = "Devices.SnmpCommunities";
     /// <summary>SNMPv3-Benutzer für den Gerätescan als JSON-Liste, verschlüsselt über <see cref="Abstractions.ISecretProtector"/>.</summary>
     public const string DeviceSnmpV3Users = "Devices.SnmpV3Users";
+    /// <summary>Zeitlimit je SNMP-Anfrage in Millisekunden; fehlt = <see cref="Abstractions.SnmpCredentials.DefaultTimeout"/>.</summary>
+    public const string DeviceSnmpTimeout = "Devices.SnmpTimeoutMs";
     /// <summary>Relevante Netze (CIDR, kommagetrennt): Netzwerkkarte, Traceroute und Gateway-Prüfung beschränken sich darauf; leer = alle.</summary>
     public const string NetworkMapNetworks = "NetworkMap.Networks";
     /// <summary>Namen von Gateways ohne gescanntes Gerät (JSON: Adresse → Name).</summary>

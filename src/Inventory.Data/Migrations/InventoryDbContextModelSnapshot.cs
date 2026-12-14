@@ -2650,6 +2650,9 @@ namespace Inventory.Data.Migrations
                     b.Property<string>("ProtectedCommunities")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("SnmpTimeoutMs")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Name")

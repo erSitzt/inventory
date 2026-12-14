@@ -220,7 +220,10 @@ Bereich) und stellt fest, was antwortet – ohne Anmeldung an den Geräten und o
   brauchen mindestens 8 Zeichen. SNMPv3-Benutzer gelten für alle Bereiche; ein Bereich kann eigene Communities haben.
   Ein Benutzer mit falschem Passwort oder unbekanntem Namen kostet wenige Millisekunden (das Gerät meldet es), ein
   falsches Passwort für die Verschlüsselung oder die falsche AES-Variante einen Timeout je Gerät, weil das Gerät
-  verwirft, was es nicht entschlüsseln kann.
+  verwirft, was es nicht entschlüsseln kann. Das **Zeitlimit** je SNMP-Anfrage (jede wird zweimal versucht) liegt
+  standardmäßig bei 1,2 s und lässt sich unter *SNMP-Zugang* zwischen 0,5 und 10 s einstellen, außerdem je Bereich im
+  Bereichsdialog: Große Stacks oder ein ausgelasteter Core-Switch brauchen eventuell mehr, dafür dauert dann auch jede
+  Adresse des Bereichs länger, die nicht auf SNMP antwortet.
 - **LLDP-Nachbarn und MAC-Tabellen** von Switches (LLDP-MIB, Q-BRIDGE- oder BRIDGE-MIB, Portnamen aus der IF-MIB): Die
   Detailseite eines Switches listet seine Ports mit dem Nachbarn, den jeder meldet, und den Rechnern und Geräten, die
   dort gelernt sind; Ports, die zu einem weiteren Switch oder Router führen, zeigen nur, wie viele Adressen

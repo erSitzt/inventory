@@ -82,8 +82,6 @@ public static class SnmpCollector
     /// <summary>So viele Einträge liest der Scan höchstens aus einer Tabelle; große Switches lernen einige Tausend Adressen.</summary>
     private const int MaxTableValues = 32768;
 
-    private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(1200);
-
     /// <summary>
     /// Versucht erst die SNMPv3-Benutzer, dann die Communities (v2c, dann v1); null, wenn keine Antwort kommt. Antwortet an der
     /// Adresse niemand auf die Entdeckung von SNMPv3, entfallen die übrigen Benutzer.
@@ -93,7 +91,7 @@ public static class SnmpCollector
         SnmpClient? engine = null;
         foreach (var user in credentials.Users.Where(Usable))
         {
-            var client = new SnmpClient(address, user, Timeout, port);
+            var client = new SnmpClient(address, user, credentials.Timeout, port);
             if (engine is null)
             {
                 if (!await client.DiscoverAsync(ct))
@@ -112,7 +110,7 @@ public static class SnmpCollector
         {
             foreach (var version in new[] { SnmpClient.V2c, SnmpClient.V1 })
             {
-                var client = new SnmpClient(address, community, version, Timeout, port);
+                var client = new SnmpClient(address, community, version, credentials.Timeout, port);
                 var system = await client.GetAsync([SysDescr, SysObjectId, SysUpTime, SysContact, SysName, SysLocation], ct);
                 if (system is null || system.Count == 0)
                     continue;

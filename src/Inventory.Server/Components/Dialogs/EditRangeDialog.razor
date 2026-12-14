@@ -1,3 +1,4 @@
+@using Inventory.Core.Abstractions
 @inject DeviceService Devices
 @inject Auditor Audit
 @inject IStringLocalizer<SharedResource> L
@@ -17,6 +18,9 @@
             {
                 <MudCheckBox T="bool" @bind-Value="_resetCommunities" Label="@L["Use the general communities again"]" Dense="true" />
             }
+            <MudNumericField T="double?" @bind-Value="_timeoutSeconds" Label="@L["SNMP timeout for this range (seconds)"]" Variant="Variant.Outlined"
+                             Min="@SnmpCredentials.MinTimeout.TotalSeconds" Max="@SnmpCredentials.MaxTimeout.TotalSeconds" Step="0.1" Format="0.0#" Clearable="true"
+                             HelperText="@L["Empty = the general setting ({0} s). More helps slow devices such as large stacks.", _generalTimeout.TotalSeconds.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)]" />
             <MudTextField @bind-Value="_notes" Label="@L["Notes"]" Variant="Variant.Outlined" Lines="2" Sizing="InputSizing.Auto" MaxLines="12" />
             @if (_error is not null)
             {
@@ -43,6 +47,8 @@
     private bool _resetCommunities;
     private string? _notes;
     private string? _error;
+    private double? _timeoutSeconds;
+    private TimeSpan _generalTimeout = SnmpCredentials.DefaultTimeout;
 
     private (int Count, string? Error) _check
     {
@@ -61,12 +67,14 @@
         }
     }
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        _generalTimeout = await Devices.GetSnmpTimeoutAsync();
         if (Range is null)
             return;
         (_name, _addresses, _enabled, _notes) = (Range.Name, Range.Addresses, Range.Enabled, Range.Notes);
         _hasOwn = Range.ProtectedCommunities is not null;
+        _timeoutSeconds = Range.SnmpTimeoutMs is { } ms ? ms / 1000.0 : null;
     }
 
     private async Task SaveAsync()
@@ -77,7 +85,8 @@
         var communities = _resetCommunities ? "" : string.IsNullOrWhiteSpace(_communities) ? (_hasOwn ? null : "") : _communities;
         try
         {
-            var saved = await Devices.SaveRangeAsync(Range?.Id, _name, _addresses, _enabled, communities, _notes);
+            var saved = await Devices.SaveRangeAsync(Range?.Id, _name, _addresses, _enabled, communities, _notes,
+                _timeoutSeconds is { } seconds ? TimeSpan.FromSeconds(Math.Round(seconds, 1)) : TimeSpan.Zero);
             await Audit.LogAsync(Range is null ? L["Address range created"] : L["Address range changed"], $"{saved.Name}: {saved.Addresses}");
             MudDialog.Close(DialogResult.Ok(true));
         }

@@ -10751,9 +10751,6 @@
   <data name="The privacy password of &quot;{0}&quot; needs at least 8 characters." xml:space="preserve">
     <value>Das Passwort für die Verschlüsselung von „{0}“ braucht mindestens 8 Zeichen.</value>
   </data>
-  <data name="The server scans these ranges itself. SNMP communities: {0}, SNMPv3 users: {1}." xml:space="preserve">
-    <value>Der Server durchsucht diese Bereiche selbst. SNMP-Communities: {0}, SNMPv3-Benutzer: {1}.</value>
-  </data>
   <data name="Use &quot;public&quot; again" xml:space="preserve">
     <value>Wieder „public“ verwenden</value>
   </data>
@@ -11374,5 +11371,29 @@
   </data>
   <data name="direct attach cable" xml:space="preserve">
     <value>Direct-Attach-Kabel</value>
+  </data>
+  <data name="The server scans these ranges itself. SNMP communities: {0}, SNMPv3 users: {1}, timeout: {2} s." xml:space="preserve">
+    <value>Der Server durchsucht diese Bereiche selbst. SNMP-Communities: {0}, SNMPv3-Benutzer: {1}, Zeitlimit: {2} s.</value>
+  </data>
+  <data name="timeout {0} s" xml:space="preserve">
+    <value>Zeitlimit {0} s</value>
+  </data>
+  <data name="Timeout" xml:space="preserve">
+    <value>Zeitlimit</value>
+  </data>
+  <data name="Seconds per SNMP request" xml:space="preserve">
+    <value>Sekunden je SNMP-Anfrage</value>
+  </data>
+  <data name="Each request is tried twice. Default {0} s. Large stacks or a busy core switch may need more; every address that does not answer SNMP then takes longer too. Ranges can have their own." xml:space="preserve">
+    <value>Jede Anfrage wird zweimal versucht. Standard {0} s. Große Stacks oder ein ausgelasteter Core-Switch brauchen eventuell mehr; dann dauert aber auch jede Adresse länger, die nicht auf SNMP antwortet. Bereiche können ein eigenes haben.</value>
+  </data>
+  <data name="SNMP timeout for this range (seconds)" xml:space="preserve">
+    <value>SNMP-Zeitlimit für diesen Bereich (Sekunden)</value>
+  </data>
+  <data name="Empty = the general setting ({0} s). More helps slow devices such as large stacks." xml:space="preserve">
+    <value>Leer = die allgemeine Einstellung ({0} s). Mehr hilft langsamen Geräten wie großen Stacks.</value>
+  </data>
+  <data name="The SNMP timeout must be between {0} and {1} seconds." xml:space="preserve">
+    <value>Das SNMP-Zeitlimit muss zwischen {0} und {1} Sekunden liegen.</value>
   </data>
 </root>

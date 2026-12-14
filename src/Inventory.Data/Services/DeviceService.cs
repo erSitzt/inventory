@@ -68,8 +68,12 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
     }
 
     /// <param name="communities">null = unverändert lassen; leer = die allgemeine Einstellung verwenden; sonst eine je Zeile.</param>
-    public async Task<NetworkRange> SaveRangeAsync(int? id, string name, string addresses, bool enabled, string? communities, string? notes, CancellationToken ct = default)
+    /// <param name="snmpTimeout">null = unverändert lassen; <see cref="TimeSpan.Zero"/> = die allgemeine Einstellung; sonst das Zeitlimit je SNMP-Anfrage.</param>
+    public async Task<NetworkRange> SaveRangeAsync(int? id, string name, string addresses, bool enabled, string? communities, string? notes,
+        TimeSpan? snmpTimeout = null, CancellationToken ct = default)
     {
+        if (snmpTimeout is { } limit && limit != TimeSpan.Zero)
+            CheckSnmpTimeout(limit);
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException(L["A name is required."], nameof(name));
         if (IpRanges.Validate(addresses) is { } error)
@@ -93,8 +97,49 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         range.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         if (communities is not null)
             range.ProtectedCommunities = Lines(communities) is { Count: > 0 } list ? protector.Protect(string.Join("\n", list)) : null;
+        if (snmpTimeout is { } timeout)
+            range.SnmpTimeoutMs = timeout == TimeSpan.Zero ? null : (int)timeout.TotalMilliseconds;
         await db.SaveChangesAsync(ct);
         return range;
+    }
+
+    /// <summary>Das allgemeine Zeitlimit je SNMP-Anfrage.</summary>
+    public async Task<TimeSpan> GetSnmpTimeoutAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await SnmpTimeoutAsync(db, ct);
+    }
+
+    /// <summary>Speichert das allgemeine Zeitlimit je SNMP-Anfrage; null = wieder der Standard.</summary>
+    public async Task SetSnmpTimeoutAsync(TimeSpan? timeout, CancellationToken ct = default)
+    {
+        if (timeout is { } limit)
+            CheckSnmpTimeout(limit);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var setting = await db.Settings.FindAsync([SettingKeys.DeviceSnmpTimeout], ct);
+        var value = timeout is { } t ? ((int)t.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+        if (setting is null)
+            db.Settings.Add(new Setting { Key = SettingKeys.DeviceSnmpTimeout, Value = value });
+        else
+            setting.Value = value;
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static async Task<TimeSpan> SnmpTimeoutAsync(InventoryDbContext db, CancellationToken ct)
+    {
+        var stored = await db.Settings.Where(s => s.Key == SettingKeys.DeviceSnmpTimeout).Select(s => s.Value).FirstOrDefaultAsync(ct);
+        return int.TryParse(stored, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ms)
+            ? Clamp(TimeSpan.FromMilliseconds(ms)) : SnmpCredentials.DefaultTimeout;
+    }
+
+    private static TimeSpan Clamp(TimeSpan timeout) =>
+        timeout < SnmpCredentials.MinTimeout ? SnmpCredentials.MinTimeout : timeout > SnmpCredentials.MaxTimeout ? SnmpCredentials.MaxTimeout : timeout;
+
+    private void CheckSnmpTimeout(TimeSpan timeout)
+    {
+        if (timeout < SnmpCredentials.MinTimeout || timeout > SnmpCredentials.MaxTimeout)
+            throw new ArgumentException(L["The SNMP timeout must be between {0} and {1} seconds.",
+                SnmpCredentials.MinTimeout.TotalSeconds, SnmpCredentials.MaxTimeout.TotalSeconds], nameof(timeout));
     }
 
     public async Task DeleteRangeAsync(int id, CancellationToken ct = default)
@@ -206,7 +251,10 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
             {
                 ranges = await db.NetworkRanges.AsNoTracking().Where(r => rangeId == null ? r.Enabled : r.Id == rangeId).OrderBy(r => r.Name).ToListAsync(ct);
                 var stored = await db.Settings.Where(s => s.Key == SettingKeys.DeviceSnmpCommunities).Select(s => s.Value).FirstOrDefaultAsync(ct);
-                defaults = new SnmpCredentials(stored is null ? DefaultCommunities : [.. Lines(protector.Unprotect(stored))], await LoadSnmpUsersAsync(db, ct));
+                defaults = new SnmpCredentials(stored is null ? DefaultCommunities : [.. Lines(protector.Unprotect(stored))], await LoadSnmpUsersAsync(db, ct))
+                {
+                    Timeout = await SnmpTimeoutAsync(db, ct),
+                };
                 // Beim Scan aller Bereiche kommen die Standard-Gateways der Rechner dazu: erst sie zeigen, welche Router die Netze verbinden.
                 gateways = rangeId is not null ? [] : (await db.NetworkAdapters.AsNoTracking().Where(a => a.Gateways != null).Select(a => a.Gateways!).ToListAsync(ct))
                     .SelectMany(g => g.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Where(IpRanges.IsUsable).Distinct().ToList();
@@ -261,8 +309,10 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         {
             return await FinishRangeAsync(range.Id, L["{0}: invalid addresses ({1})", range.Name, ex.Message], ct);
         }
-        // Eigene Communities eines Bereichs ersetzen die allgemeinen; die SNMPv3-Benutzer gelten überall.
+        // Eigene Communities und ein eigenes Zeitlimit eines Bereichs ersetzen die allgemeinen; die SNMPv3-Benutzer gelten überall.
         var credentials = range.ProtectedCommunities is null ? defaults : defaults with { Communities = [.. Lines(protector.Unprotect(range.ProtectedCommunities))] };
+        if (range.SnmpTimeoutMs is { } ms)
+            credentials = credentials with { Timeout = Clamp(TimeSpan.FromMilliseconds(ms)) };
 
         var found = await ProbeAllAsync(range.Name, addresses, credentials, ct);
         var added = await StoreAsync(range.Id, found, ct);

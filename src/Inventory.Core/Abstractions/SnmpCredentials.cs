@@ -71,4 +71,11 @@ public sealed record SnmpCredentials(IReadOnlyList<string> Communities, IReadOnl
     public static SnmpCredentials FromCommunities(params string[] communities) => new(communities, []);
 
     public bool Any => Communities.Any(c => c.Length > 0) || Users.Count > 0;
+
+    /// <summary>So lange wartet der Scan auf jede SNMP-Antwort (zwei Versuche je Anfrage).</summary>
+    public TimeSpan Timeout { get; init; } = DefaultTimeout;
+
+    public static TimeSpan DefaultTimeout { get; } = TimeSpan.FromMilliseconds(1200);
+    public static TimeSpan MinTimeout { get; } = TimeSpan.FromMilliseconds(500);
+    public static TimeSpan MaxTimeout { get; } = TimeSpan.FromSeconds(10);
 }

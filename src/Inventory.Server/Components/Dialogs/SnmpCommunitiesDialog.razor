@@ -18,6 +18,12 @@
             }
 
             <MudDivider />
+            <MudText Typo="Typo.subtitle2">@L["Timeout"]</MudText>
+            <MudNumericField T="double" @bind-Value="_timeoutSeconds" Label="@L["Seconds per SNMP request"]" Variant="Variant.Outlined" Margin="Margin.Dense"
+                             Min="@SnmpCredentials.MinTimeout.TotalSeconds" Max="@SnmpCredentials.MaxTimeout.TotalSeconds" Step="0.1" Format="0.0#"
+                             HelperText="@L["Each request is tried twice. Default {0} s. Large stacks or a busy core switch may need more; every address that does not answer SNMP then takes longer too. Ranges can have their own.", SnmpCredentials.DefaultTimeout.TotalSeconds]" />
+
+            <MudDivider />
             <MudText Typo="Typo.subtitle2">@L["SNMPv3 users"]</MudText>
             <MudText Typo="Typo.body2">@L["The device scan tries these users first, then the communities. Passwords are stored encrypted and never shown again."]</MudText>
             @if (_users.Count == 0)
@@ -106,11 +112,13 @@
     private SnmpPrivProtocol _privacy = SnmpPrivProtocol.Aes128;
     private string? _privacyPassword;
     private string? _error;
+    private double _timeoutSeconds = SnmpCredentials.DefaultTimeout.TotalSeconds;
 
     protected override async Task OnInitializedAsync()
     {
         _stored = await Devices.HasDefaultCommunitiesAsync();
         _users = await Devices.ListSnmpUsersAsync();
+        _timeoutSeconds = (await Devices.GetSnmpTimeoutAsync()).TotalSeconds;
     }
 
     private static string AuthName(SnmpAuthProtocol auth) => SnmpProtocolNames.Of(auth);
@@ -144,8 +152,10 @@
         if (!await Access.DemandAdminAsync())
             return;
         _error = null;
+        var timeout = TimeSpan.FromSeconds(Math.Round(_timeoutSeconds, 1));
         try
         {
+            await Devices.SetSnmpTimeoutAsync(timeout == SnmpCredentials.DefaultTimeout ? null : timeout);
             await Devices.SetSnmpUsersAsync(_users);
         }
         catch (ArgumentException ex)
@@ -156,7 +166,8 @@
         // Leer gelassen behält die gespeicherten Communities; nur das Häkchen oder neue Einträge ändern sie.
         if (_resetCommunities || !string.IsNullOrWhiteSpace(_communities) || !_stored)
             await Devices.SetDefaultCommunitiesAsync(_resetCommunities ? null : _communities);
-        await Audit.LogAsync(L["SNMP access changed"], string.Join(", ", _users.Select(u => u.Describe())));
+        await Audit.LogAsync(L["SNMP access changed"],
+            string.Join(", ", _users.Select(u => u.Describe()).Append(L["timeout {0} s", timeout.TotalSeconds.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)])));
         MudDialog.Close(DialogResult.Ok(true));
     }
 }
