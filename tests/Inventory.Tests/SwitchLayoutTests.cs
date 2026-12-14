@@ -55,6 +55,8 @@ public class SwitchLayoutTests
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [] }""", "front is empty")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45", "names": [] } ] }""", "at least one pattern")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1,,4", "kind": "rj45" } ] }""", "not a port number")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45", "rows": 2, "columns": 2147483647 } ] }""", "columns")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45", "columns": -1 } ] }""", "columns")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1", "kind": "rj45", } ] """, "")]
     public void Broken_layouts_are_refused_with_a_reason(string json, string reason)
     {

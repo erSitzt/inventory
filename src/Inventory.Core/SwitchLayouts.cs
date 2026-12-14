@@ -168,7 +168,8 @@ public static partial class SwitchLayouts
                 continue;
             Check(item.Kind is not null && SwitchLayoutKind.All.Contains(item.Kind), $"{what}: kind must be one of {string.Join(", ", SwitchLayoutKind.All)}.");
             Check(item.Rows is 1 or 2, $"{what}: rows must be 1 or 2.");
-            Check(item.Columns >= 0, $"{what}: columns must not be negative.");
+            // Begrenzt, damit Spalten × Reihen nicht überlaufen kann; so breit ist keine Front.
+            Check(item.Columns is >= 0 and <= 128, $"{what}: columns must be between 0 and 128.");
             IReadOnlyList<string> numbers;
             try
             {
