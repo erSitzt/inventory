@@ -96,6 +96,13 @@ public class StackViewTests
         var chain = SwitchStacks.Build(StackKind.Backplane, [Member(1), Member(2)], [Port(1, 1, 2, 2), Port(2, 2, 1, 1), Port(1, 2, null, up: false), Port(2, 1, null, up: false)]);
         Assert.Equal(CablingSeverity.Hint, CablingMap.StackFinding(7, "sw-core", chain)!.Severity);
 
+        // Widersprochene Nachbarn (1.2 nennt 2, 3.1 nennt 1) sind keine Kabel ohne Link: Kette 1–2–3, nur ein Hinweis.
+        var stale = SwitchStacks.Build(StackKind.Backplane, [Member(1), Member(2), Member(3)],
+            [Port(1, 1, 2, 2), Port(2, 2, 1, 1), Port(2, 1, 3, 2), Port(3, 2, 2, 1), Port(3, 1, 1, 2), Port(1, 2, 2, 1)]);
+        Assert.Contains(stale.Cables, c => c.Disputed);
+        var hint = CablingMap.StackFinding(7, "sw-core", stale)!;
+        Assert.Equal((CablingSeverity.Hint, "chain", ""), (hint.Severity, hint.Args[1], hint.Args[2]));
+
         // So steht der Befund in der Liste (englisch wie im MCP-Werkzeug).
         var L = PassthroughLocalizer.Instance;
         Assert.Equal("sw-core: a stacking cable has no link, the ring is open", Inventory.Server.Components.CablingTexts.Title(finding, L));

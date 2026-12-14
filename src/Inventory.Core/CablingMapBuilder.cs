@@ -126,7 +126,8 @@ public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges
     {
         if (stack.Shape is StackShape.Ring or StackShape.Mesh)
             return null;
-        var down = stack.Cables.Where(c => c.ToMember is not null && !c.Up)
+        // Nur Kabel ohne Link; ein widersprochenes (veraltete Nachbartabelle) ist kein gezogenes Kabel und steht orange in der Ansicht.
+        var down = stack.Cables.Where(c => c.ToMember is not null && !c.Disputed && !c.Up)
             .Select(c => FormattableString.Invariant($"{c.From.Member}.{c.From.Port}-{c.ToMember}.{c.ToPort}")).ToList();
         var severity = stack.Shape == StackShape.Split || down.Count > 0 ? CablingSeverity.Important : CablingSeverity.Hint;
         return new CablingFinding(CablingFindingCode.StackCabling, severity, [CablingMapBuilder.DeviceNode(device)],
