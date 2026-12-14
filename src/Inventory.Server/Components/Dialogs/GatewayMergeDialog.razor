@@ -1,0 +1,106 @@
+@inject NetworkMapService MapService
+@inject Auditor Audit
+@inject IStringLocalizer<SharedResource> L
+@inject Access Access
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudText Typo="Typo.body2">@L["Gateways that belong to one device, such as the VLAN interfaces of a central firewall, are drawn as one node. The map does that by itself when the device answers SNMP or shows the same MAC address in every network; otherwise merge them here."]</MudText>
+            <MudSelect T="string" Label="@L["Gateways and routers"]" MultiSelection="true" @bind-SelectedValues="_selected" Variant="Variant.Outlined"
+                       MultiSelectionTextFunc="@(ids => string.Join(", ", ids.Select(Label)))" HelperText="@L["Pick at least two."]">
+                @foreach (var node in Nodes)
+                {
+                    <MudSelectItem T="string" Value="@node.Id">@Describe(node)</MudSelectItem>
+                }
+            </MudSelect>
+            <div>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.MergeType" Disabled="@(_selected.Count() < 2)" OnClick="MergeAsync">@L["Merge"]</MudButton>
+            </div>
+
+            <MudDivider />
+            <MudText Typo="Typo.subtitle2">@L["Merged by hand"]</MudText>
+            @if (_groups.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["Nothing merged by hand yet."]</MudText>
+            }
+            else
+            {
+                <MudSimpleTable Dense="true" Outlined="true" Elevation="0">
+                    <tbody>
+                        @foreach (var group in _groups)
+                        {
+                            <tr>
+                                <td>@string.Join(", ", group)</td>
+                                <td style="text-align: right">
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.CallSplit" OnClick="@(() => SeparateAsync(group))">@L["Separate"]</MudButton>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">@_error</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Color="Color.Primary" OnClick="@(() => MudDialog.Close(DialogResult.Ok(_changed)))">@L["Close"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    /// <summary>Die Gateways und Router der Karte, wie sie gerade gezeichnet sind.</summary>
+    [Parameter] public IReadOnlyList<MapNode> Nodes { get; set; } = [];
+
+    private IReadOnlyCollection<string> _selected = [];
+    private List<List<string>> _groups = [];
+    private bool _changed;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync() => _groups = await MapService.ListGatewayGroupsAsync();
+
+    /// <summary>Die Adressen eines Knotens: die Karte führt sie im Detail, durch Komma getrennt.</summary>
+    private static IEnumerable<string> Addresses(MapNode node) =>
+        (node.Detail ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private string Label(string id) => Nodes.FirstOrDefault(n => n.Id == id)?.Label ?? id;
+
+    private static string Describe(MapNode node) =>
+        node.Detail is { Length: > 0 } detail && detail != node.Label ? $"{node.Label} ({detail})" : node.Label;
+
+    private async Task MergeAsync()
+    {
+        if (!await Access.DemandAsync(Permissions.NetworkEdit))
+            return;
+        _error = null;
+        var addresses = Nodes.Where(n => _selected.Contains(n.Id)).SelectMany(Addresses).Distinct().ToList();
+        try
+        {
+            var merged = await MapService.MergeGatewaysAsync(addresses);
+            await Audit.LogAsync(L["Gateways merged"], string.Join(", ", merged));
+        }
+        catch (ArgumentException ex)
+        {
+            _error = ex.Message;
+            return;
+        }
+        _selected = [];
+        _changed = true;
+        _groups = await MapService.ListGatewayGroupsAsync();
+    }
+
+    private async Task SeparateAsync(List<string> group)
+    {
+        if (!await Access.DemandAsync(Permissions.NetworkEdit))
+            return;
+        var separated = await MapService.SeparateGatewaysAsync(group[0]);
+        if (separated.Count > 0)
+            await Audit.LogAsync(L["Gateways separated"], string.Join(", ", separated));
+        _changed = true;
+        _groups = await MapService.ListGatewayGroupsAsync();
+    }
+}

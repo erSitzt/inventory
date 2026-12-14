@@ -58,7 +58,8 @@ public static class NetworkMapBuilder
 
     public static NetworkMap Build(IReadOnlyList<MapComputer> computers, IReadOnlyList<NetworkDevice> devices, IReadOnlyList<(string Name, string Addresses)> ranges,
         IReadOnlyList<NetworkTrace>? traces = null, IReadOnlyList<string>? networks = null, IReadOnlyDictionary<string, string>? gatewayNames = null,
-        IReadOnlyList<(string Ip, int Prefix)>? serverAddresses = null, IReadOnlyList<DeviceNeighbor>? links = null)
+        IReadOnlyList<(string Ip, int Prefix)>? serverAddresses = null, IReadOnlyList<DeviceNeighbor>? links = null,
+        IReadOnlyList<IReadOnlyList<string>>? gatewayGroups = null)
     {
         gatewayNames ??= new Dictionary<string, string>();
         networks ??= [];
@@ -167,6 +168,14 @@ public static class NetworkMapBuilder
             Find(gateway);
         foreach (var hop in hopAddresses)
             Find(hop);
+        // Von Hand zusammengeführt (z. B. die VLAN-Schnittstellen der zentralen Firewall, die kein SNMP beantwortet): gilt vor
+        // dem Traceroute, damit dessen Kandidaten eindeutig werden. Adressen, die die Karte nicht mehr kennt, bleiben außen vor.
+        foreach (var group in gatewayGroups ?? [])
+        {
+            var known = group.Where(root.ContainsKey).ToList();
+            for (var i = 1; i < known.Count; i++)
+                Union(known[i], known[0]);
+        }
         // Der erste Router der Wege: in der Regel das Gateway des Servers, das auch die direkt antwortenden Adressen trägt.
         if (traces.Select(t => t.HopList.FirstOrDefault()).OfType<string>().GroupBy(h => h).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key is { } firstRouter)
             foreach (var address in adjacent)

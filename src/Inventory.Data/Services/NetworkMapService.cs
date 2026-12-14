@@ -8,6 +8,12 @@ namespace Inventory.Data.Services;
 /// <summary>Lädt Rechner, Netzwerkgeräte und Bereiche und baut daraus die Netzwerkkarte (<see cref="NetworkMapBuilder"/>).</summary>
 public sealed class NetworkMapService(IDbContextFactory<InventoryDbContext> dbFactory)
 {
+    /// <summary>
+    /// Namen und Gruppen der Gateways stehen je in einer Einstellung, die gelesen, geändert und ganz zurückgeschrieben wird:
+    /// ohne Sperre überschreibt die zweite von zwei gleichzeitigen Änderungen die erste.
+    /// </summary>
+    private static readonly SemaphoreSlim GatewayLock = new(1, 1);
+
     /// <param name="allowedComputers">Rechner, die der Benutzer sehen darf; null = alle.</param>
     public async Task<NetworkMap> BuildAsync(IReadOnlySet<int>? allowedComputers = null, CancellationToken ct = default)
     {
@@ -21,6 +27,7 @@ public sealed class NetworkMapService(IDbContextFactory<InventoryDbContext> dbFa
         var links = await db.DeviceNeighbors.AsNoTracking().Where(n => n.NeighborDeviceId != null).ToListAsync(ct);
         var networks = await NetworksAsync(db, ct);
         var names = await GatewayNamesAsync(db, ct);
+        var groups = await GatewayGroupsAsync(db, ct);
         var own = (await db.Settings.Where(s => s.Key == SettingKeys.NetworkMapServerAddresses).Select(s => s.Value).FirstOrDefaultAsync(ct) ?? "")
             .Split(',', StringSplitOptions.RemoveEmptyEntries).Select(a => a.Split('/'))
             .Where(p => p.Length == 2 && IpRanges.IsUsable(p[0]) && int.TryParse(p[1], out _)).Select(p => (p[0], int.Parse(p[1]))).ToList();
@@ -40,7 +47,7 @@ public sealed class NetworkMapService(IDbContextFactory<InventoryDbContext> dbFa
         }).ToList();
         // Geräte, die zu einem nicht sichtbaren Rechner gehören, bleiben ebenfalls weg.
         var visibleDevices = devices.Where(d => d.ComputerId is not { } id || allowedComputers is null || allowedComputers.Contains(id)).ToList();
-        return NetworkMapBuilder.Build(mapComputers, visibleDevices, [.. ranges.Select(r => (r.Name, r.Addresses))], traces, networks, names, own, links);
+        return NetworkMapBuilder.Build(mapComputers, visibleDevices, [.. ranges.Select(r => (r.Name, r.Addresses))], traces, networks, names, own, links, groups);
     }
 
     /// <summary>Benennt ein Gateway ohne gescanntes Gerät; leer = wieder die Adresse.</summary>
@@ -49,19 +56,110 @@ public sealed class NetworkMapService(IDbContextFactory<InventoryDbContext> dbFa
     {
         if (!IpRanges.IsUsable(address))
             throw new ArgumentException("Not an IPv4 address.", nameof(address));
+        await GatewayLock.WaitAsync(ct);
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            var names = await GatewayNamesAsync(db, ct);
+            if (string.IsNullOrWhiteSpace(name))
+                names.Remove(address);
+            else
+                names[address] = name.Trim();
+            var setting = await db.Settings.FindAsync([SettingKeys.NetworkMapGatewayNames], ct);
+            var value = names.Count > 0 ? JsonSerializer.Serialize(names) : null;
+            if (setting is null)
+                db.Settings.Add(new Setting { Key = SettingKeys.NetworkMapGatewayNames, Value = value });
+            else
+                setting.Value = value;
+            await db.SaveChangesAsync(ct);
+        }
+        finally
+        {
+            GatewayLock.Release();
+        }
+    }
+
+    /// <summary>Die von Hand zusammengeführten Gateways, je Gerät seine Adressen.</summary>
+    public async Task<List<List<string>>> ListGatewayGroupsAsync(CancellationToken ct = default)
+    {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var names = await GatewayNamesAsync(db, ct);
-        if (string.IsNullOrWhiteSpace(name))
-            names.Remove(address);
-        else
-            names[address] = name.Trim();
-        var setting = await db.Settings.FindAsync([SettingKeys.NetworkMapGatewayNames], ct);
-        var value = names.Count > 0 ? JsonSerializer.Serialize(names) : null;
+        return await GatewayGroupsAsync(db, ct);
+    }
+
+    /// <summary>
+    /// Führt Gateways und Router zu einem Gerät zusammen. Gehört eine der Adressen schon zu einer Gruppe, wächst diese
+    /// (Gruppen, die sich überschneiden, werden eins).
+    /// </summary>
+    /// <returns>Die Adressen der Gruppe nach dem Zusammenführen.</returns>
+    public async Task<List<string>> MergeGatewaysAsync(IEnumerable<string> addresses, CancellationToken ct = default)
+    {
+        var wanted = addresses.Select(a => a.Trim()).Distinct().ToList();
+        if (wanted.Any(a => !IpRanges.IsUsable(a)))
+            throw new ArgumentException("Not an IPv4 address.", nameof(addresses));
+        if (wanted.Count < 2)
+            throw new ArgumentException("At least two addresses are needed.", nameof(addresses));
+        await GatewayLock.WaitAsync(ct);
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            var groups = await GatewayGroupsAsync(db, ct);
+            var touched = groups.Where(g => g.Any(wanted.Contains)).ToList();
+            var merged = touched.SelectMany(g => g).Concat(wanted).Distinct().OrderBy(IpRanges.SortKey).ToList();
+            groups.RemoveAll(touched.Contains);
+            groups.Add(merged);
+            await SaveGatewayGroupsAsync(db, groups, ct);
+            return merged;
+        }
+        finally
+        {
+            GatewayLock.Release();
+        }
+    }
+
+    /// <summary>Löst die Gruppe auf, zu der die Adresse gehört; die Karte verbindet ihre Adressen danach wieder nur aus eigenen Belegen.</summary>
+    /// <returns>Die Adressen der aufgelösten Gruppe; leer, wenn die Adresse zu keiner gehörte.</returns>
+    public async Task<List<string>> SeparateGatewaysAsync(string address, CancellationToken ct = default)
+    {
+        await GatewayLock.WaitAsync(ct);
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            var groups = await GatewayGroupsAsync(db, ct);
+            var group = groups.FirstOrDefault(g => g.Contains(address.Trim()));
+            if (group is null)
+                return [];
+            groups.Remove(group);
+            await SaveGatewayGroupsAsync(db, groups, ct);
+            return group;
+        }
+        finally
+        {
+            GatewayLock.Release();
+        }
+    }
+
+    private static async Task SaveGatewayGroupsAsync(InventoryDbContext db, List<List<string>> groups, CancellationToken ct)
+    {
+        var setting = await db.Settings.FindAsync([SettingKeys.NetworkMapGatewayGroups], ct);
+        var value = groups.Count > 0 ? JsonSerializer.Serialize(groups) : null;
         if (setting is null)
-            db.Settings.Add(new Setting { Key = SettingKeys.NetworkMapGatewayNames, Value = value });
+            db.Settings.Add(new Setting { Key = SettingKeys.NetworkMapGatewayGroups, Value = value });
         else
             setting.Value = value;
         await db.SaveChangesAsync(ct);
+    }
+
+    private static async Task<List<List<string>>> GatewayGroupsAsync(InventoryDbContext db, CancellationToken ct)
+    {
+        var stored = await db.Settings.Where(s => s.Key == SettingKeys.NetworkMapGatewayGroups).Select(s => s.Value).FirstOrDefaultAsync(ct);
+        try
+        {
+            return stored is null ? [] : JsonSerializer.Deserialize<List<List<string>>>(stored) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 
     private static async Task<Dictionary<string, string>> GatewayNamesAsync(InventoryDbContext db, CancellationToken ct)
