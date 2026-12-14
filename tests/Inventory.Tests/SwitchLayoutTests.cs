@@ -38,7 +38,7 @@ public class SwitchLayoutTests
     {
         Assert.Equal(["1", "2", "3", "A1", "A2", "49"], SwitchLayouts.Numbers("1-3, A1-A2,49"));
         Assert.Equal(["A1", "A2"], SwitchLayouts.Numbers("A1-2"));
-        foreach (var bad in new[] { "A1-B2", "x", "5-3", "1-", "1-999", "1,,2", "", "1-4," })
+        foreach (var bad in new[] { "A1-B2", "x", "5-3", "1-", "1-999", "1,,2", "", "1-4,", "2147483647", "99999999999", "1-2147483647" })
             Assert.Throws<InvalidDataException>(() => SwitchLayouts.Numbers(bad));
     }
 

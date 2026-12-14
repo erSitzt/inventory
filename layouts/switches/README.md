@@ -36,14 +36,14 @@ Items:
 
 | Field | Meaning |
 | --- | --- |
-| `ports` | Port numbers: `1-44`, `49`, `A1-A4`, several separated by commas. |
+| `ports` | Port numbers of at most four digits: `1-44`, `49`, `A1-A4`, several separated by commas. |
 | `kind` | `rj45`, `sfp`, `sfpp` (SFP+), `sfp28`, `qsfp` (QSFP+), `qsfp28`, or `combo` for dual-personality ports: an RJ45 jack and an SFP cage of the same number side by side, only one active. |
 | `rows` | 1 or 2. With two rows the odd ports are on top and the even ones below. |
 | `columns` | Columns per group; the ports continue in the next group. 0 or missing: one group. |
 | `names` | Own name patterns for this block, e.g. `["FortyGigE{m}/0/{n}"]` for QSFP+ ports. |
 | `apart` | A wider gap before the item. |
 | `join` | No gap: the item continues the group before it (e.g. 45-48 completing the last group of twelve). |
-| `bay` | A module bay with its label (`A`); its `ports` are those of the module. A bay without a module is drawn empty. |
+| `bay` | A module bay with its label (`A`); its `ports` are those of the module. A bay the switch reports as empty is drawn empty; otherwise ports it does not report stay hatched. |
 | `part` | A part without ports: `psu`, `rps`, `fans`, `stacking`. With `number` when there are several (power supply 1 and 2); the state comes from the parts the switch reports. |
 
 Which ports carry stacking or IRF does not belong in a layout: the switch reports that itself.

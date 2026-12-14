@@ -358,7 +358,9 @@
             }
             else
             {
-                var empty = item.State == DevicePartState.Missing || item.Type == SwitchItemType.Bay && item.State is null && item.Groups.SelectMany(g => g.Slots).All(s => s.Port is null);
+                // Leer nur, wenn der Switch den Schacht ausdrücklich leer meldet: Fehlen bloß Ports und Modul (Teile nicht gelesen,
+                // Portliste unvollständig), bleiben die Ports schraffiert statt den Schacht für leer zu erklären.
+                var empty = item.State == DevicePartState.Missing;
                 var css = (item.Type == SwitchItemType.Bay ? "cp-bay" : "cp-box") + (empty ? " empty" : "") + (item.State == DevicePartState.Faulty ? " faulty" : "")
                     + (item.Gap == SwitchGap.Apart ? " apart" : "");
                 <div class="@css" title="@ItemTitle(item, empty)">

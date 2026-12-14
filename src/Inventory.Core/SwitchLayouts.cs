@@ -204,6 +204,7 @@ public static partial class SwitchLayouts
     [GeneratedRegex(@"[\s,;()]+")]
     private static partial Regex Words();
 
-    [GeneratedRegex(@"^([A-Za-z]*)(\d+)(?:-([A-Za-z]*)(\d+))?$")]
+    /// <summary>Höchstens vierstellige Nummern: Kein Switch hat mehr Ports, und so kann die Schleife nicht überlaufen.</summary>
+    [GeneratedRegex(@"^([A-Za-z]*)(\d{1,4})(?:-([A-Za-z]*)(\d{1,4}))?$")]
     private static partial Regex Range();
 }
