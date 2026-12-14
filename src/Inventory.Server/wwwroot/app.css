@@ -605,6 +605,30 @@ a:hover > .kpi {
 .cp-unknown { background: var(--mud-palette-surface); color: var(--mud-palette-text-primary); border: 1.5px dashed var(--mud-palette-text-secondary); }
 .cp-free { background: color-mix(in srgb, var(--mud-palette-text-primary) 62%, var(--mud-palette-surface)); color: var(--mud-palette-surface); }
 .cp-port.cp-free.up::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--mud-palette-success); }
+/* Port-Layouts nach Vorlage. Vorder- und Rückseite liegen in derselben Rasterzelle, so sind beide gleich groß; die verdeckte bleibt unsichtbar. */
+.cp-faces { display: grid; width: fit-content; max-width: 100%; margin-bottom: 12px; }
+.cp-faces > .cp-face { grid-area: 1 / 1; width: auto; max-width: none; }
+.cp-face.off { visibility: hidden; }
+.cp-face.rear { flex-wrap: nowrap; align-items: stretch; }
+.cp-section.join { margin-left: -6px; }
+.cp-section.wide { grid-auto-columns: calc(var(--tile, 36px) * 1.5); }
+/* Form nach Bauart: Käfige eckig, QSFP breiter; die Farbe sagt weiter, was angeschlossen ist. */
+.cp-port.cp-k-sfp, .cp-port.cp-k-sfpp, .cp-port.cp-k-sfp28, .cp-port.cp-k-qsfp, .cp-port.cp-k-qsfp28 { border-radius: 2px; }
+.cp-port.cp-k-qsfp, .cp-port.cp-k-qsfp28 { width: calc(var(--tile, 36px) * 1.5); }
+/* Käfige sind flacher als RJ45-Buchsen: so unterscheidet man SFP+- und 10GBASE-T-Switche auf einen Blick. */
+.cp-port.cp-k-sfp, .cp-port.cp-k-sfpp, .cp-port.cp-k-sfp28, .cp-port.cp-k-qsfp, .cp-port.cp-k-qsfp28 { height: var(--tile, 36px); padding: 2px 2px 2px; }
+.cp-port.idle { opacity: .35; }
+.cp-missing { cursor: default; color: var(--mud-palette-text-secondary); border: 1px dashed var(--mud-palette-text-secondary);
+    background: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--mud-palette-text-primary) 16%, transparent) 4px 6px); }
+.cp-bay, .cp-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 4px 8px; box-sizing: border-box;
+    border-radius: 6px; border: 1px solid var(--mud-palette-lines-default); background: var(--mud-palette-surface); font-size: .75rem; line-height: 1.2; text-align: center; }
+.cp-box { flex: 1 1 0; min-width: 64px; }
+.cp-bay.empty, .cp-box.empty { border-style: dashed; background: transparent; color: var(--mud-palette-text-secondary); }
+.cp-bay.faulty, .cp-box.faulty { border: 2px solid var(--mud-palette-error); color: var(--mud-palette-error); }
+.cp-bay.apart, .cp-box.apart { margin-left: 10px; }
+.cp-bay-ports { display: flex; gap: 4px; }
+.cp-box-label { font-weight: 600; }
+.cp-box-state { color: var(--mud-palette-text-secondary); overflow-wrap: anywhere; }
 .cp-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .8125rem; margin-top: 8px; }
 .cp-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .cp-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; box-sizing: border-box; border: 1px solid var(--mud-palette-lines-default); }

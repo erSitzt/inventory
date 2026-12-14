@@ -1,0 +1,49 @@
+# Switch port layouts
+
+One JSON file per switch model. Inventory draws the front and rear of a switch after the layout of its model in the
+*Switch ports* view of the network map; in a stack every member gets the layout of its own model. Without a layout the
+arrangement is estimated. The files are embedded into the server at build time; new or corrected layouts come by pull
+request, and the test `SwitchLayoutTests` checks every file.
+
+```json
+{
+  "name": "HPE 2920-48G, 2920-48G-PoE+",
+  "models": ["J9728A", "J9729A", "2920-48G", "2920-48G-PoE+"],
+  "source": "snmp",
+  "note": "For maintainers: what was checked, what is still open.",
+  "front": [
+    { "ports": "1-44", "kind": "rj45", "rows": 2, "columns": 6 },
+    { "ports": "45-48", "kind": "combo", "rows": 2, "columns": 2, "join": true }
+  ],
+  "rear": [
+    { "bay": "A", "ports": "A1-A2", "kind": "sfpp" },
+    { "part": "stacking" },
+    { "part": "psu", "apart": true },
+    { "part": "fans" }
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Shown above the drawing. |
+| `models` | Product numbers and model names, one word each. A layout applies when the model the switch reports (e.g. `HP J9729A 2920-48G-POE+ Switch`) contains one of them as a whole word. Every model may appear in one file only. |
+| `source` | `photo` (arrangement checked on photos), `snmp` (ports, modules and power supplies checked on switches over SNMP) or `datasheet` (from the vendor's data, groups not yet checked). Shown next to the name. |
+| `names` | How the switch names its ports: `{m}` is the stack member (1 for a single switch), `{n}` the port number. The first pattern the switch reports wins. Default `["{n}", "{m}/{n}"]` (ProCurve/ArubaOS-Switch); Comware uses `Ten-GigabitEthernet{m}/0/{n}`, AOS-CX `{m}/1/{n}`. |
+| `front`, `rear` | The items from left to right as seen from that side. |
+
+Items:
+
+| Field | Meaning |
+| --- | --- |
+| `ports` | Port numbers: `1-44`, `49`, `A1-A4`, several separated by commas. |
+| `kind` | `rj45`, `sfp`, `sfpp` (SFP+), `sfp28`, `qsfp` (QSFP+), `qsfp28`, or `combo` for dual-personality ports: an RJ45 jack and an SFP cage of the same number side by side, only one active. |
+| `rows` | 1 or 2. With two rows the odd ports are on top and the even ones below. |
+| `columns` | Columns per group; the ports continue in the next group. 0 or missing: one group. |
+| `names` | Own name patterns for this block, e.g. `["FortyGigE{m}/0/{n}"]` for QSFP+ ports. |
+| `apart` | A wider gap before the item. |
+| `join` | No gap: the item continues the group before it (e.g. 45-48 completing the last group of twelve). |
+| `bay` | A module bay with its label (`A`); its `ports` are those of the module. A bay without a module is drawn empty. |
+| `part` | A part without ports: `psu`, `rps`, `fans`, `stacking`. With `number` when there are several (power supply 1 and 2); the state comes from the parts the switch reports. |
+
+Which ports carry stacking or IRF does not belong in a layout: the switch reports that itself.

@@ -174,6 +174,8 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         + "link state, speed, medium (copper, fiber, dac: the active half of a dual-personality port) with the Ethernet type such as 1000BASE-SX, description, "
         + "VLANs and the MAC addresses connected there with their owner. The same as the Switch ports view of the network map. "
         + "parts = power supplies, fans and modules with stack member and state (ok, faulty, empty bay, unknown when the switch does not report it). "
+        + "layouts = the port layout template that draws the front and rear, per stack member, with its source (photo, snmp, datasheet = not yet checked); "
+        + "missing when no template fits the model and the arrangement is estimated. "
         + "For a stack (HPE stacking or Comware IRF) also its members with role, model, serial number and firmware, and the stacking cables with their link; "
         + "shape ring or mesh means one cable may fail, chain means a single cable failure splits the stack, split means it is split already; "
         + "disputed means the other end reports a different neighbor (stale table), such a cable does not count as connected.")]
@@ -194,9 +196,11 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         var single = ports.Count == 1 && !string.IsNullOrWhiteSpace(port);
         var stack = await devices.StackAsync(node.DeviceId!.Value, ct);
         var parts = await devices.PartsAsync(node.DeviceId!.Value, ct);
+        var front = map.Front(node.DeviceId!.Value);
         return new
         {
             @switch = new { name = node.Label, node.Address, snmp = node.SnmpVersion is { } v ? CablingMapBuilder.SnmpLabel(v) : null, node = node.Id },
+            layouts = front.Panels.Count == 0 ? null : front.Panels.Select(p => new { p.Member, name = p.Layout.Name, p.Layout.Source }),
             stack = stack is null ? null : new
             {
                 kind = stack.Kind == StackKind.Irf ? "irf" : "stacking",

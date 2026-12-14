@@ -311,9 +311,16 @@ Adressen ohne LLDP-Nachbarn (vermutlich ein Switch ohne Verwaltung), Geräte, di
 SNMPv3-Benutzer eingerichtet sind, und Switches ohne MAC-Tabelle. Ein Klick auf einen Befund hebt seine Knoten hervor.
 **Switch-Ports** zeigt die Front jedes Switches: jeden Port als Kachel, gefärbt nach dem, was daran hängt (Uplink,
 Hypervisor-Host, Rechner, Telefon, Gerät, Access Point, VMs ohne bekannten Host, viele Adressen ohne LLDP-Nachbarn,
-etwas außerhalb des Inventars, frei), gruppiert nach den Portnamen (etwa ein Block je Stack-Mitglied und einer für die
-SFP-Ports) und angeordnet wie an der Front: zwei Reihen mit den ungeraden Ports oben, in Zwölfergruppen, die
-Uplink-Ports am Ende (24+4, 48+4) abgesetzt. Ein Klick auf einen Port zeigt LLDP-Nachbarn, Link-Status, Geschwindigkeit, Beschreibung, VLANs und jede
+etwas außerhalb des Inventars, frei). Gibt es für das Modell ein **Port-Layout**, sind Vorder- und Rückseite danach
+gezeichnet, je Stack-Mitglied untereinander (jedes nach seinem eigenen Modell, auch ein gemischter IRF):
+RJ45-Buchsen, SFP-Käfige und breitere QSFP-Käfige in ihren echten Gruppen, Dual-Personality-Ports als Buchse und Käfig
+nebeneinander mit gedimmter ungenutzter Hälfte (aus der MAU-MIB), Modulschächte mit den Ports ihres Moduls oder als
+leer markiert, dazu Netzteile, Lüfter und Stacking-Modul mit ihrem Zustand. Ports, die der Switch nicht meldet, sind
+schraffiert; Ports, die kein Layout verortet (Trunks, der Management-Port), stehen darunter. Die Layouts sind
+JSON-Dateien in [`layouts/switches`](layouts/switches), je Modell eine, erkannt an Produktnummer oder Modellname; neue
+kommen per Pull Request, und die Quelle sagt, ob ein Layout an Fotos, über SNMP oder nur nach Datenblatt geprüft ist.
+Ohne Layout sind die Kacheln nach den Portnamen gruppiert (etwa ein Block je Stack-Mitglied) und geschätzt angeordnet:
+zwei Reihen mit den ungeraden Ports oben, in Zwölfergruppen, die Uplink-Ports am Ende (24+4, 48+4) abgesetzt. Ein Klick auf einen Port zeigt LLDP-Nachbarn, Link-Status, Geschwindigkeit, Beschreibung, VLANs und jede
 dort gelernte Adresse mit ihrem Besitzer; auffällige Ports stehen unter der Front. **Pfad** beantwortet „Wo hängt
 das?“ für einen Rechner, ein Gerät, einen Host, eine VM oder eine MAC-Adresse: den Switch-Port mit VLAN, das Telefon
 oder den Access Point dazwischen oder den Host einer VM, den Weg von dort über die Switches bis zum Gateway (Firewall

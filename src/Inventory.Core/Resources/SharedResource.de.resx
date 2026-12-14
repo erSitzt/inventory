@@ -11396,4 +11396,61 @@
   <data name="The SNMP timeout must be between {0} and {1} seconds." xml:space="preserve">
     <value>Das SNMP-Zeitlimit muss zwischen {0} und {1} Sekunden liegen.</value>
   </data>
+  <data name="Front" xml:space="preserve">
+    <value>Vorderseite</value>
+  </data>
+  <data name="Rear" xml:space="preserve">
+    <value>Rückseite</value>
+  </data>
+  <data name="Other ports" xml:space="preserve">
+    <value>Weitere Ports</value>
+  </data>
+  <data name="Port {0} ({1}): {2}" xml:space="preserve">
+    <value>Port {0} ({1}): {2}</value>
+  </data>
+  <data name="RJ45 jack" xml:space="preserve">
+    <value>RJ45-Buchse</value>
+  </data>
+  <data name="RJ45 jack, not in use" xml:space="preserve">
+    <value>RJ45-Buchse, nicht genutzt</value>
+  </data>
+  <data name="SFP cage" xml:space="preserve">
+    <value>SFP-Käfig</value>
+  </data>
+  <data name="SFP cage, not in use" xml:space="preserve">
+    <value>SFP-Käfig, nicht genutzt</value>
+  </data>
+  <data name="Port {0}: the switch does not report it" xml:space="preserve">
+    <value>Port {0}: meldet der Switch nicht</value>
+  </data>
+  <data name="Module bay {0}" xml:space="preserve">
+    <value>Modulschacht {0}</value>
+  </data>
+  <data name="Power supply {0}" xml:space="preserve">
+    <value>Netzteil {0}</value>
+  </data>
+  <data name="Fans {0}" xml:space="preserve">
+    <value>Lüfter {0}</value>
+  </data>
+  <data name="Fans" xml:space="preserve">
+    <value>Lüfter</value>
+  </data>
+  <data name="Stacking" xml:space="preserve">
+    <value>Stacking</value>
+  </data>
+  <data name="layout checked on photos" xml:space="preserve">
+    <value>Layout an Fotos geprüft</value>
+  </data>
+  <data name="layout checked over SNMP" xml:space="preserve">
+    <value>Layout über SNMP geprüft</value>
+  </data>
+  <data name="layout from the data sheet, not yet checked" xml:space="preserve">
+    <value>Layout nach Datenblatt, noch ungeprüft</value>
+  </data>
+  <data name="Arrangement estimated: there is no layout for {0} yet." xml:space="preserve">
+    <value>Anordnung geschätzt: Für {0} gibt es noch kein Layout.</value>
+  </data>
+  <data name="Arrangement estimated: the model of this switch is not known." xml:space="preserve">
+    <value>Anordnung geschätzt: Das Modell dieses Switches ist nicht bekannt.</value>
+  </data>
 </root>

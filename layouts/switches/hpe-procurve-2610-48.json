@@ -1,0 +1,15 @@
+{
+  "name": "HP ProCurve 2610-48",
+  "models": ["J9088A", "2610-48"],
+  "source": "datasheet",
+  "note": "48 x 10/100, then 49-50 as 10/100/1000 jacks and 51-52 as mini-GBIC (SFP) slots with their own numbers. How 49-52 are arranged is still to be checked on a photo.",
+  "front": [
+    { "ports": "1-48", "kind": "rj45", "rows": 2, "columns": 6 },
+    { "ports": "49-50", "kind": "rj45", "rows": 2, "apart": true },
+    { "ports": "51-52", "kind": "sfp", "rows": 2 }
+  ],
+  "rear": [
+    { "part": "rps" },
+    { "part": "psu" }
+  ]
+}

@@ -298,9 +298,17 @@ neighbors that are not in the inventory, VMs without a known host, ports with fi
 neighbor (probably an unmanaged switch), devices that still answer SNMP v1/v2c although SNMPv3 users are configured,
 and switches without a MAC table. A click on a finding highlights its nodes. **Switch ports** shows the front of each
 switch: every port as a tile, colored by what is connected (uplink, hypervisor host, computer, phone, device, access
-point, VMs without a known host, many addresses without LLDP neighbor, something not in the inventory, free), grouped by
-the port names (e.g. one block per stack member and one for the SFP ports) and laid out like the front: two rows with the
-odd ports on top, in groups of twelve, and the uplink ports at the end (24+4, 48+4) set apart. A click on a port lists the LLDP neighbor,
+point, VMs without a known host, many addresses without LLDP neighbor, something not in the inventory, free). Where a
+**port layout** exists for the model, the front and the rear are drawn after it, one below the other per stack member
+(each member after its own model, so a mixed IRF works too): RJ45 jacks, SFP cages and wider QSFP cages in their real
+groups, dual-personality ports as jack and cage side by side with the unused half dimmed (from the MAU-MIB), module bays
+with the ports of their module or marked empty, and power supplies, fans and stacking module with their state. Ports
+the switch does not report are hatched; ports no layout places (trunks, the management port) follow below. The layouts
+are JSON files in [`layouts/switches`](layouts/switches), one per model, matched by product number or model name; new
+ones come by pull request, and the source says whether a layout was checked on photos, over SNMP or only taken from the
+data sheet. Without a layout the tiles are grouped by the port names (e.g. one block per stack member) and laid out by
+an estimate: two rows with the odd ports on top, in groups of twelve, and the uplink ports at the end (24+4, 48+4) set
+apart. A click on a port lists the LLDP neighbor,
 link state, speed, description, VLANs and every address the switch learned there with its owner; ports worth a look
 are listed below the front. **Path** answers "where is it connected?" for a computer, device, host, VM or MAC address:
 the switch port with VLAN, the phone or access point in between or the host of a VM, the way from there over the

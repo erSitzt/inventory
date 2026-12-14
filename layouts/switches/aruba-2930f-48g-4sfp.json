@@ -1,0 +1,13 @@
+{
+  "name": "Aruba 2930F-48G-4SFP, 2930F-48G-PoE+-4SFP",
+  "models": ["JL260A", "JL262A", "2930F-48G-4SFP", "2930F-48G-PoE+-4SFP"],
+  "source": "datasheet",
+  "note": "Like the 4SFP+ models, with 1G SFP slots. In a VSF stack the ports are called 1/1 to 2/52; the layout applies per member.",
+  "front": [
+    { "ports": "1-48", "kind": "rj45", "rows": 2, "columns": 6 },
+    { "ports": "49-52", "kind": "sfp", "rows": 2, "apart": true }
+  ],
+  "rear": [
+    { "part": "psu" }
+  ]
+}

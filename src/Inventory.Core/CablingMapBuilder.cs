@@ -73,6 +73,10 @@ public sealed record CablingFinding(string Code, CablingSeverity Severity, IRead
 /// <param name="Hosts">Alle bekannten Hypervisor-Hosts, auch die ohne Port in der Karte.</param>
 /// <param name="VirtualMachines">Alle VMs: die der Hosts und die inventarisierten ohne bekannten Host, auch ohne Port.</param>
 /// <param name="VmsWithoutHost">Inventarisierte VMs ohne bekannten Host, mit oder ohne Port.</param>
+/// <summary>Was ein Gerät mit Ports über seine Hardware meldet.</summary>
+/// <param name="Members">Mitglieder eines Stacks mit ihrem Modell; leer = einzelnes Gerät.</param>
+public sealed record CablingHardware(string? Model, IReadOnlyList<(int Number, string? Model)> Members, IReadOnlyList<SwitchPartInfo> Parts);
+
 public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges, Dictionary<string, List<CablingMember>> Members,
     List<CablingFinding> Findings, int OccupiedPorts, int Hosts = 0, int VirtualMachines = 0, int VmsWithoutHost = 0)
 {
@@ -83,6 +87,15 @@ public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges
 
     /// <summary>Wo jeder Rechner, jedes Gerät, jeder Host und jeder LLDP-Nachbar außerhalb des Inventars angeschlossen ist.</summary>
     public IReadOnlyList<CablingLocation> Locations { get; init; } = [];
+
+    /// <summary>Modell, Stack-Mitglieder und Teile der Geräte mit Ports, je Geräte-Id: Grundlage der Port-Layouts.</summary>
+    public IReadOnlyDictionary<int, CablingHardware> Hardware { get; init; } = new Dictionary<int, CablingHardware>();
+
+    /// <summary>Vorder- und Rückseite eines Switches nach den Vorlagen seiner Modelle; leer = keine Vorlage passt.</summary>
+    public SwitchFront Front(int device, IReadOnlyList<SwitchLayout>? layouts = null) =>
+        Hardware.GetValueOrDefault(device) is { } hardware
+            ? SwitchFaces.Build(hardware.Model, hardware.Members, Ports.Where(p => p.Switch == device).Select(p => p.Name), hardware.Parts, layouts)
+            : SwitchFront.None;
 
     public int Switches => Nodes.Count(n => n.Type == CablingNodeType.Device && n.Icon == nameof(DeviceKind.Switch));
     public int Computers => Nodes.Where(n => n.Type == CablingNodeType.Computers).Sum(n => n.Count);

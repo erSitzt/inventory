@@ -1,0 +1,17 @@
+{
+  "name": "HPE FlexFabric 5900AF-48XG-4QSFP+",
+  "models": ["JC772A", "5900AF-48XG-4QSFP+"],
+  "source": "snmp",
+  "names": ["Ten-GigabitEthernet{m}/0/{n}"],
+  "note": "Only SFP+ cages; the QSFP+ ports are called FortyGigE{m}/0/49-52. Which of them carry IRF the switch reports itself. Members of one IRF may be different models (XG and XGT); each gets the layout of its own model.",
+  "front": [
+    { "ports": "1-48", "kind": "sfpp", "rows": 2, "columns": 6 },
+    { "ports": "49-52", "kind": "qsfp", "rows": 2, "names": ["FortyGigE{m}/0/{n}"], "apart": true }
+  ],
+  "rear": [
+    { "part": "psu", "number": 1 },
+    { "part": "psu", "number": 2 },
+    { "part": "fans", "number": 1, "apart": true },
+    { "part": "fans", "number": 2 }
+  ]
+}

@@ -45,44 +45,40 @@
                 <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@L["The full port list comes with the next device scan; until then only ports with addresses or neighbors are shown."]</MudAlert>
             }
 
-            @foreach (var block in Blocks(current.Ports))
+            @if (_front.Panels.Count > 0)
             {
-                <div class="cp-block">
-                    <div class="cp-block-label">@block.Label</div>
-                    <div class="cp-ports" style="@block.Style">
-                        @foreach (var section in block.Sections)
-                        {
-                        <div class="@("cp-section" + (section.TwoRows ? " two" : "") + (section.Apart ? " apart" : ""))">
-                        @foreach (var port in section.Ports)
-                        {
-                            var on = port.Name == _port;
-                            var who = CablingTexts.Who(port, L);
-                            <button type="button" class="@($"cp-port cp-{port.Category}" + (on ? " on" : "") + (port.Up == true ? " up" : ""))"
-                                    aria-pressed="@(on ? "true" : "false")" aria-label="@L["Port {0}: {1}", port.Name, who]" title="@L["Port {0}: {1}", port.Name, who]"
-                                    @onclick="@(() => SwitchAsync(current.Id, port.Name))">
-                                @if (port.Category == CablingPortCategory.Many)
-                                {
-                                    <span class="cp-port-text">@port.Macs.Count</span>
-                                }
-                                else if (port.Category == CablingPortCategory.Unknown)
-                                {
-                                    <span class="cp-port-text">?</span>
-                                }
-                                else if (TileIcon(port) is { } icon)
-                                {
-                                    <MudIcon Icon="@icon" Style="font-size: 16px" />
-                                }
-                                else
-                                {
-                                    <span class="cp-port-text"></span>
-                                }
-                                <span class="cp-port-number">@block.Number(port.Name)</span>
-                            </button>
-                        }
+                @if (_front.Panels.Any(p => p.Rear.Count > 0))
+                {
+                    <MudToggleGroup T="bool" Value="_rear" ValueChanged="@(rear => _rear = rear)" Color="Color.Primary" Size="Size.Small" Class="mb-2" Style="width: fit-content">
+                        <MudToggleItem Value="false" Text="@L["Front"]" />
+                        <MudToggleItem Value="true" Text="@L["Rear"]" />
+                    </MudToggleGroup>
+                }
+                <div class="cp-panels" style="@PanelsStyle(_front)">
+                    @foreach (var panel in _front.Panels)
+                    {
+                        var rear = _rear && panel.Rear.Count > 0;
+                        <div class="cp-block-label">@PanelLabel(panel)</div>
+                        @* Vorder- und Rückseite liegen in derselben Zelle: so sind beide gleich groß, die verdeckte bleibt unsichtbar. *@
+                        <div class="cp-faces">
+                            <div class="@("cp-ports cp-face" + (rear ? " off" : ""))" aria-hidden="@(rear ? "true" : null)">@Face(current.Id, panel.Front)</div>
+                            @if (panel.Rear.Count > 0)
+                            {
+                                <div class="@("cp-ports cp-face rear" + (rear ? "" : " off"))" aria-hidden="@(rear ? null : "true")">@Face(current.Id, panel.Rear)</div>
+                            }
                         </div>
-                        }
-                    </div>
+                    }
                 </div>
+                @if (current.Ports.Where(p => !_front.Placed.Contains(p.Name)).ToList() is { Count: > 0 } others)
+                {
+                    <MudText Typo="Typo.subtitle2" Class="mt-2 mb-1">@L["Other ports"]</MudText>
+                    @Blocks(current.Id, others)
+                }
+            }
+            else
+            {
+                @Blocks(current.Id, current.Ports)
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">@Estimated(current.Id)</MudText>
             }
 
             <div class="cp-legend">
@@ -222,6 +218,9 @@
 
     private List<SwitchInfo> _switches = [];
     private SwitchInfo? _current;
+    /// <summary>Vorder- und Rückseite des gewählten Switches nach Vorlage; leer = geschätzte Anordnung.</summary>
+    private SwitchFront _front = SwitchFront.None;
+    private bool _rear;
     private int? _switch;
     private string? _port;
     private CablingMap? _built;
@@ -242,6 +241,7 @@
         }
         _switch = Switch is { } wanted && _switches.Any(s => s.Id == wanted) ? wanted : _switches.FirstOrDefault()?.Id;
         _current = _switches.FirstOrDefault(s => s.Id == _switch);
+        _front = _current is null ? SwitchFront.None : Map.Front(_current.Id);
         _port = Port is { } name && _current?.Ports.Any(p => p.Name == name) == true ? name : null;
     }
 
@@ -249,6 +249,7 @@
     {
         _switch = id;
         _current = _switches.FirstOrDefault(s => s.Id == id);
+        _front = _current is null ? SwitchFront.None : Map.Front(_current.Id);
         _port = port;
         await OnSelect.InvokeAsync((id, port));
     }
@@ -292,11 +293,169 @@
         p.Category is CablingPortCategory.Many or CablingPortCategory.Unknown or CablingPortCategory.Vms
         || p.Category == CablingPortCategory.Host && p.Macs.Any(m => m.Guess));
 
+    /// <summary>Eine Kachel: Farbe nach dem, was am Port hängt; Form nach Buchse oder Käfig.</summary>
+    /// <param name="idle">Bei Dual-Personality-Ports die Hälfte, die gerade nicht genutzt wird.</param>
+    private RenderFragment Tile(int switchId, CablingPort port, string number, string? kind = null, ComboHalf half = ComboHalf.None, bool idle = false)
+    {
+        var on = port.Name == _port;
+        var who = CablingTexts.Who(port, L);
+        var title = half == ComboHalf.None ? L["Port {0}: {1}", port.Name, who].Value
+            : L["Port {0} ({1}): {2}", port.Name, HalfText(half, idle), who].Value;
+        return @<button type="button" class="@($"cp-port cp-{port.Category}" + (kind is null ? "" : $" cp-k-{kind}") + (on ? " on" : "") + (port.Up == true ? " up" : "") + (idle ? " idle" : ""))"
+                        aria-pressed="@(on ? "true" : "false")" aria-label="@title" title="@title" @onclick="@(() => SwitchAsync(switchId, port.Name))">
+            @if (port.Category == CablingPortCategory.Many)
+            {
+                <span class="cp-port-text">@port.Macs.Count</span>
+            }
+            else if (port.Category == CablingPortCategory.Unknown)
+            {
+                <span class="cp-port-text">?</span>
+            }
+            else if (TileIcon(port) is { } icon)
+            {
+                <MudIcon Icon="@icon" Style="font-size: 16px" />
+            }
+            else
+            {
+                <span class="cp-port-text"></span>
+            }
+            <span class="cp-port-number">@number</span>
+        </button>;
+    }
+
+    /// <summary>Geschätzte Anordnung: Blöcke nach Namensstamm (siehe <see cref="BlockList"/>).</summary>
+    private RenderFragment Blocks(int switchId, List<CablingPort> ports) => @<text>
+        @foreach (var block in BlockList(ports))
+        {
+            <div class="cp-block">
+                <div class="cp-block-label">@block.Label</div>
+                <div class="cp-ports" style="@block.Style">
+                    @foreach (var section in block.Sections)
+                    {
+                        <div class="@("cp-section" + (section.TwoRows ? " two" : "") + (section.Apart ? " apart" : ""))">
+                            @foreach (var port in section.Ports)
+                            {
+                                @Tile(switchId, port, block.Number(port.Name))
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </text>;
+
+    /// <summary>Eine Seite nach Vorlage: Portgruppen, Modulschächte mit ihren Ports, Teile wie Netzteile und Lüfter.</summary>
+    private RenderFragment Face(int switchId, IReadOnlyList<SwitchFaceItem> items) => @<text>
+        @foreach (var item in items)
+        {
+            @if (item.Type == SwitchItemType.Ports)
+            {
+                @Groups(switchId, item.Groups)
+            }
+            else
+            {
+                var empty = item.State == DevicePartState.Missing || item.Type == SwitchItemType.Bay && item.State is null && item.Groups.SelectMany(g => g.Slots).All(s => s.Port is null);
+                var css = (item.Type == SwitchItemType.Bay ? "cp-bay" : "cp-box") + (empty ? " empty" : "") + (item.State == DevicePartState.Faulty ? " faulty" : "")
+                    + (item.Gap == SwitchGap.Apart ? " apart" : "");
+                <div class="@css" title="@ItemTitle(item, empty)">
+                    <span class="cp-box-label">@ItemLabel(item)</span>
+                    @if (item.Type == SwitchItemType.Bay && !empty && item.Groups.Count > 0)
+                    {
+                        <div class="cp-bay-ports">@Groups(switchId, item.Groups)</div>
+                    }
+                    else if (StateText(item, empty) is { Length: > 0 } state)
+                    {
+                        <span class="cp-box-state">@state</span>
+                    }
+                </div>
+            }
+        }
+    </text>;
+
+    private RenderFragment Groups(int switchId, IReadOnlyList<SwitchSlotGroup> groups) => @<text>
+        @foreach (var group in groups)
+        {
+            var wide = group.Slots.FirstOrDefault()?.Kind is SwitchLayoutKind.Qsfp or SwitchLayoutKind.Qsfp28;
+            <div class="@("cp-section" + (group.Rows == 2 ? " two" : "") + (group.Gap == SwitchGap.Join ? " join" : group.Gap == SwitchGap.Apart ? " apart" : "") + (wide ? " wide" : ""))">
+                @foreach (var slot in group.Slots)
+                {
+                    @if (slot.Port is { } name && _current?.Ports.FirstOrDefault(p => p.Name == name) is { } port)
+                    {
+                        @Tile(switchId, port, slot.Number, slot.Kind, slot.Half, Idle(slot.Half, port.Medium))
+                    }
+                    else
+                    {
+                        var title = L["Port {0}: the switch does not report it", slot.Number].Value;
+                        <span class="@($"cp-port cp-missing cp-k-{slot.Kind}")" title="@title" aria-label="@title" role="img">
+                            <span class="cp-port-text"></span>
+                            <span class="cp-port-number">@slot.Number</span>
+                        </span>
+                    }
+                }
+            </div>
+        }
+    </text>;
+
+    /// <summary>Die ungenutzte Hälfte eines Dual-Personality-Ports, soweit das aktive Medium bekannt ist.</summary>
+    private static bool Idle(ComboHalf half, PortMedium medium) =>
+        half == ComboHalf.Jack && medium is PortMedium.Fiber or PortMedium.DirectAttach || half == ComboHalf.Cage && medium == PortMedium.Copper;
+
+    private string HalfText(ComboHalf half, bool idle) => (half, idle) switch
+    {
+        (ComboHalf.Jack, false) => L["RJ45 jack"].Value,
+        (ComboHalf.Jack, true) => L["RJ45 jack, not in use"].Value,
+        (_, false) => L["SFP cage"].Value,
+        _ => L["SFP cage, not in use"].Value,
+    };
+
+    private string ItemLabel(SwitchFaceItem item) => item.Type == SwitchItemType.Bay ? L["Module bay {0}", item.Name ?? ""].Value : item.Name switch
+    {
+        SwitchLayoutPart.PowerSupply => item.Number is { } n ? L["Power supply {0}", n].Value : L["Power supply"].Value,
+        SwitchLayoutPart.Fans => item.Number is { } n ? L["Fans {0}", n].Value : L["Fans"].Value,
+        SwitchLayoutPart.Stacking => L["Stacking"].Value,
+        SwitchLayoutPart.Rps => "RPS",
+        _ => item.Name ?? "",
+    };
+
+    private string? StateText(SwitchFaceItem item, bool empty) =>
+        empty ? L["empty"].Value
+        : item.State == DevicePartState.Faulty ? L["fault reported"].Value
+        : item.Model ?? (item.State == DevicePartState.Ok ? L["OK"].Value : null);
+
+    private string ItemTitle(SwitchFaceItem item, bool empty) =>
+        string.Join(" · ", new[] { ItemLabel(item), item.Model, empty ? L["empty"].Value : item.State switch
+        {
+            DevicePartState.Ok => L["OK"].Value,
+            DevicePartState.Faulty => L["fault reported"].Value,
+            _ => null,
+        } }.OfType<string>());
+
+    /// <summary>„Mitglied 2 · HPE 2920-48G … · Layout über SNMP geprüft“.</summary>
+    private string PanelLabel(SwitchPanel panel) => string.Join(" · ", new[]
+    {
+        panel.Member is { } member ? L["Member {0}", member].Value : null,
+        panel.Layout.Name,
+        panel.Layout.Source switch
+        {
+            SwitchLayoutSource.Photo => L["layout checked on photos"].Value,
+            SwitchLayoutSource.Snmp => L["layout checked over SNMP"].Value,
+            _ => L["layout from the data sheet, not yet checked"].Value,
+        },
+    }.OfType<string>());
+
+    /// <summary>Alle Mitglieder mit derselben Kachelgröße: nach der breitesten Vorderseite.</summary>
+    private static string PanelsStyle(SwitchFront front) => FormattableString.Invariant(
+        $"--cols: {Math.Ceiling(front.Panels.Max(p => p.Columns))}; --groups: {front.Panels.Max(p => p.Gaps)}");
+
+    private string Estimated(int switchId) => Map.Hardware.GetValueOrDefault(switchId)?.Model is { Length: > 0 } model
+        ? L["Arrangement estimated: there is no layout for {0} yet.", model].Value
+        : L["Arrangement estimated: the model of this switch is not known."].Value;
+
     /// <summary>
     /// Ports nach Namensstamm in Blöcke (GigabitEthernet1/0/…, Ten-GigabitEthernet1/0/…, Trk…); die Kachel zeigt die Nummer am Ende.
     /// Angeordnet wie an der Front: zwei Reihen in Gruppen zu 12 (bzw. 8), die Uplink-Ports am Ende (24+4, 48+4, 8+2) abgesetzt daneben.
     /// </summary>
-    private IEnumerable<Block> Blocks(List<CablingPort> ports)
+    private IEnumerable<Block> BlockList(List<CablingPort> ports)
     {
         foreach (var group in ports.GroupBy(p => Stem(p.Name).Prefix))
         {

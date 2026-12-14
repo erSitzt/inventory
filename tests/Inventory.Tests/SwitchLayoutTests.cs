@@ -1,0 +1,204 @@
+using Inventory.Core;
+using Inventory.Core.Model;
+using Inventory.Data.Services;
+using Inventory.Remoting;
+
+namespace Inventory.Tests;
+
+public class SwitchLayoutTests
+{
+    private const string Hpe2920 = "HP J9729A 2920-48G-POE+ Switch";
+
+    [Fact]
+    public void Every_shipped_layout_is_valid_and_each_model_belongs_to_one_layout()
+    {
+        var layouts = SwitchLayouts.All;
+        Assert.True(layouts.Count >= 10, $"only {layouts.Count} layouts are embedded");
+        Assert.All(layouts, l => Assert.EndsWith(".json", l.File));
+        var models = layouts.SelectMany(l => l.Models.Select(m => (Model: m, l.File))).ToList();
+        var twice = models.GroupBy(m => m.Model, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+        Assert.True(twice.Count == 0, "in several layouts: " + string.Join(", ", twice));
+    }
+
+    [Theory]
+    [InlineData(Hpe2920, "hpe-2920-48g.json")]
+    [InlineData("J9728A", "hpe-2920-48g.json")]
+    [InlineData("HPE 5900AF-48XG-4QSFP+ Switch", "hpe-5900af-48xg-4qsfpp.json")]
+    [InlineData("HPE 5900AF-48XGT-4QSFP+ Switch", "hpe-5900af-48xgt-4qsfpp.json")]
+    [InlineData("Aruba JL259A 2930F-24G-4SFP Switch", "aruba-2930f-24g-4sfp.json")]
+    [InlineData("Aruba JL253A 2930F-24G-4SFP+ Switch", "aruba-2930f-24g-4sfpp.json")]
+    [InlineData("J9729", null)]
+    [InlineData("HP 2530-8G-PoE+", null)]
+    [InlineData(null, null)]
+    public void Layouts_are_found_by_a_whole_word_of_the_model(string? model, string? file) =>
+        Assert.Equal(file, SwitchLayouts.Find(model)?.File);
+
+    [Fact]
+    public void Port_numbers_and_ranges()
+    {
+        Assert.Equal(["1", "2", "3", "A1", "A2", "49"], SwitchLayouts.Numbers("1-3, A1-A2,49"));
+        Assert.Equal(["A1", "A2"], SwitchLayouts.Numbers("A1-2"));
+        foreach (var bad in new[] { "A1-B2", "x", "5-3", "1-", "" + "1-999" })
+            Assert.Throws<InvalidDataException>(() => SwitchLayouts.Numbers(bad));
+    }
+
+    [Theory]
+    [InlineData("""{ "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "name")]
+    [InlineData("""{ "name": "X", "models": ["X 1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "single words")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "rumour", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "source")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj11" } ] }""", "kind")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45", "rows": 3 } ] }""", "rows")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" }, { "ports": "4-5", "kind": "sfp" } ] }""", "twice")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "part": "psu", "ports": "1" } ] }""", "no ports")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "part": "toaster" } ] }""", "part must be")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "names": ["port"], "front": [ { "ports": "1", "kind": "rj45" } ] }""", "{n}")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [] }""", "front is empty")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1", "kind": "rj45", } ] """, "")]
+    public void Broken_layouts_are_refused_with_a_reason(string json, string reason)
+    {
+        var error = Assert.Throws<InvalidDataException>(() => SwitchLayouts.Parse(json, "test.json"));
+        Assert.Contains(reason, error.Message);
+        Assert.StartsWith("test.json", error.Message);
+    }
+
+    private static IEnumerable<string> Range(string prefix, int from, int to) => Enumerable.Range(from, to - from + 1).Select(n => prefix + n);
+
+    [Fact]
+    public void A_single_switch_gets_front_and_rear_from_its_layout()
+    {
+        var ports = Range("", 1, 48).Concat(["A1", "A2", "Trk1"]);
+        var parts = new List<SwitchPartInfo>
+        {
+            new(null, DevicePartKind.PowerSupply, "Power Supply", null, DevicePartState.Ok),
+            new(null, DevicePartKind.Fan, "Fan 1", null, DevicePartState.Ok),
+            new(null, DevicePartKind.Fan, "Fan 2", null, DevicePartState.Faulty),
+            new(null, DevicePartKind.Module, "1/1-48", "J9729x", DevicePartState.Ok),
+            new(null, DevicePartKind.Module, "A", "J9731A", DevicePartState.Ok),
+            new(null, DevicePartKind.Module, "STK", "J9733A", DevicePartState.Ok),
+        };
+        var front = SwitchFaces.Build(Hpe2920, [], ports, parts);
+        var panel = Assert.Single(front.Panels);
+        Assert.Null(panel.Member);
+        Assert.Equal("hpe-2920-48g.json", panel.Layout.File);
+
+        // Vorne: Gruppen zu 12 in zwei Reihen, die ungeraden oben (spaltenweise gefüllt); 45–48 als Buchse und Käfig.
+        var groups = panel.Front.SelectMany(i => i.Groups).ToList();
+        Assert.Equal(["1", "2", "3", "4"], groups[0].Slots.Take(4).Select(s => s.Port));
+        Assert.Equal((2, 12, 6), (groups[0].Rows, groups[0].Slots.Count, groups[0].Columns));
+        Assert.Equal(["37", "38", "39", "40", "41", "42", "43", "44"], groups[3].Slots.Select(s => s.Number));
+        var jacks = groups[4];
+        var cages = groups[5];
+        Assert.Equal((SwitchGap.Join, ComboHalf.Jack, SwitchLayoutKind.Rj45), (jacks.Gap, jacks.Slots[0].Half, jacks.Slots[0].Kind));
+        Assert.Equal((ComboHalf.Cage, SwitchLayoutKind.Sfp, "45"), (cages.Slots[0].Half, cages.Slots[0].Kind, cages.Slots[0].Port));
+        Assert.Equal(26, panel.Columns);
+
+        // Hinten: Schacht A mit Modul und Ports, Schacht B leer, Stacking-Modul, Netzteil, Lüfter zusammengefasst.
+        var bayA = panel.Rear.Single(i => i is { Type: SwitchItemType.Bay, Name: "A" });
+        Assert.Equal((DevicePartState.Ok, "J9731A"), (bayA.State!.Value, bayA.Model));
+        Assert.Equal(["A1", "A2"], bayA.Groups.SelectMany(g => g.Slots).Select(s => s.Port));
+        var bayB = panel.Rear.Single(i => i is { Type: SwitchItemType.Bay, Name: "B" });
+        Assert.Null(bayB.State);
+        Assert.All(bayB.Groups.SelectMany(g => g.Slots), s => Assert.Null(s.Port));
+        Assert.Equal("J9733A", panel.Rear.Single(i => i.Name == SwitchLayoutPart.Stacking).Model);
+        Assert.Equal(DevicePartState.Ok, panel.Rear.Single(i => i.Name == SwitchLayoutPart.PowerSupply).State);
+        var fans = panel.Rear.Single(i => i.Name == SwitchLayoutPart.Fans);
+        Assert.Equal((DevicePartState.Faulty, 2), (fans.State!.Value, fans.Count));
+        Assert.Null(panel.Rear.Single(i => i.Name == SwitchLayoutPart.Rps).State);
+
+        // Was keine Vorlage verortet (Trunks), zeigt die Oberfläche wie bisher.
+        Assert.Equal(50, front.Placed.Count);
+        Assert.DoesNotContain("Trk1", front.Placed);
+    }
+
+    [Fact]
+    public void Each_stack_member_gets_the_layout_of_its_own_model()
+    {
+        // Gemischter IRF wie am Core: Mitglied 1 mit SFP+-Käfigen (XG), Mitglied 2 mit RJ45 (XGT), Mitglied 3 ohne Vorlage.
+        var ports = Range("Ten-GigabitEthernet1/0/", 1, 48).Concat(Range("FortyGigE1/0/", 49, 52))
+            .Concat(Range("Ten-GigabitEthernet2/0/", 1, 48)).Concat(["FortyGigE2/0/51", "Ten-GigabitEthernet3/0/1", "M-GigabitEthernet0/0/0"]);
+        var parts = new List<SwitchPartInfo>
+        {
+            new(1, DevicePartKind.PowerSupply, "PSU 2", null, DevicePartState.Faulty),
+            new(1, DevicePartKind.PowerSupply, "PSU 1", null, DevicePartState.Ok),
+            new(2, DevicePartKind.PowerSupply, "PSU 1", null, DevicePartState.Ok),
+            new(2, DevicePartKind.PowerSupply, "PSU 2", null, DevicePartState.Missing),
+        };
+        var front = SwitchFaces.Build("HPE 5900AF-48XG-4QSFP+ Switch", [(2, "JG336A"), (1, "JC772A"), (3, "Something else")], ports, parts);
+
+        Assert.Equal([1, 2], front.Panels.Select(p => p.Member!.Value));
+        var (first, second) = (front.Panels[0], front.Panels[1]);
+        Assert.Equal(SwitchLayoutKind.SfpPlus, first.Front[0].Groups[0].Slots[0].Kind);
+        Assert.Equal(SwitchLayoutKind.Rj45, second.Front[0].Groups[0].Slots[0].Kind);
+        Assert.Equal("Ten-GigabitEthernet2/0/1", second.Front[0].Groups[0].Slots[0].Port);
+        // Die QSFP+-Ports haben ein eigenes Namensmuster; was der Switch nicht meldet, bleibt ohne Port.
+        Assert.Equal(["FortyGigE1/0/49", "FortyGigE1/0/50", "FortyGigE1/0/51", "FortyGigE1/0/52"], first.Front[1].Groups.SelectMany(g => g.Slots).Select(s => s.Port));
+        Assert.Equal([null, null, "FortyGigE2/0/51", null], second.Front[1].Groups.SelectMany(g => g.Slots).Select(s => s.Port));
+        // Netzteil 1 und 2 nach der Nummer im Namen, nicht nach der Reihenfolge der Liste.
+        Assert.Equal([DevicePartState.Ok, DevicePartState.Faulty], first.Rear.Where(i => i.Name == SwitchLayoutPart.PowerSupply).Select(i => i.State!.Value));
+        Assert.Equal([DevicePartState.Ok, DevicePartState.Missing], second.Rear.Where(i => i.Name == SwitchLayoutPart.PowerSupply).Select(i => i.State!.Value));
+        // Mitglied 3 und der Management-Port bleiben für die geschätzte Anordnung.
+        Assert.DoesNotContain("Ten-GigabitEthernet3/0/1", front.Placed);
+        Assert.DoesNotContain("M-GigabitEthernet0/0/0", front.Placed);
+    }
+
+    [Fact]
+    public void Stacked_procurve_ports_and_empty_bays()
+    {
+        // 2930M-Stack: Ports 1/1 …, je Mitglied ein Netzteilschacht leer ("Bay 1"), Erweiterungsschacht A leer.
+        var ports = Range("1/", 1, 48).Concat(Range("2/", 1, 48)).Concat(["1/A1", "1/A2", "1/A3", "1/A4"]);
+        var parts = new List<SwitchPartInfo>
+        {
+            new(1, DevicePartKind.PowerSupply, "Power Supply 2", "JL085A", DevicePartState.Ok),
+            new(1, DevicePartKind.PowerSupply, "Bay 1", null, DevicePartState.Missing),
+            new(1, DevicePartKind.Module, "A", "JL083A", DevicePartState.Ok),
+            new(2, DevicePartKind.Module, "Expansion Module A Bay", null, DevicePartState.Missing),
+            new(2, DevicePartKind.Module, "STK", "JL325A", DevicePartState.Ok),
+        };
+        var front = SwitchFaces.Build(null, [(1, "Aruba JL322A 2930M-48G-PoE+ Switch"), (2, "Aruba JL322A 2930M-48G-PoE+ Switch")], ports, parts);
+
+        var (first, second) = (front.Panels[0], front.Panels[1]);
+        Assert.Equal("1/1", first.Front[0].Groups[0].Slots[0].Port);
+        Assert.Equal("2/48", second.Front[1].Groups[0].Slots[^1].Port);
+        Assert.Equal([DevicePartState.Missing, DevicePartState.Ok], first.Rear.Where(i => i.Name == SwitchLayoutPart.PowerSupply).Select(i => i.State!.Value));
+        Assert.Equal("JL085A", first.Rear.Where(i => i.Name == SwitchLayoutPart.PowerSupply).Last().Model);
+        var bay1 = first.Front.Single(i => i.Type == SwitchItemType.Bay);
+        Assert.Equal(("JL083A", "1/A4"), (bay1.Model, bay1.Groups.SelectMany(g => g.Slots).Last().Port));
+        var bay2 = second.Front.Single(i => i.Type == SwitchItemType.Bay);
+        Assert.Equal(DevicePartState.Missing, bay2.State);
+        // Das Stacking-Modul gehört zum Mitglied, das es meldet.
+        Assert.Null(first.Rear.Single(i => i.Name == SwitchLayoutPart.Stacking).Model);
+        Assert.Equal("JL325A", second.Rear.Single(i => i.Name == SwitchLayoutPart.Stacking).Model);
+        Assert.Equal(100, front.Placed.Count);
+    }
+
+    [Fact]
+    public void Without_a_layout_nothing_is_placed()
+    {
+        var front = SwitchFaces.Build("HP J9774A 2530-8G-PoE+ Switch", [], Range("", 1, 10), []);
+        Assert.Same(SwitchFront.None, front);
+        Assert.Empty(front.Placed);
+    }
+
+    [Fact]
+    public async Task The_cabling_map_carries_model_members_and_parts_of_the_simulated_switches()
+    {
+        using var db = new TestDb();
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        var range = await service.SaveRangeAsync(null, "Office", "10.0.0.1-100", true, null, null);
+        await service.ScanAsync(range.Id);
+        var sw = (await service.ListAsync()).Single(d => d.IpAddress == "10.0.0.2");
+
+        var map = await new CablingMapService(db, new VirtualizationService(db)).BuildAsync();
+        Assert.Contains("JL259A", map.Hardware[sw.Id].Model);
+        var panel = Assert.Single(map.Front(sw.Id).Panels);
+        Assert.Equal("aruba-2930f-24g-4sfp.json", panel.Layout.File);
+        Assert.Equal("25", panel.Front[1].Groups[0].Slots[0].Port);
+
+        // Das MCP-Werkzeug nennt die Vorlage, nach der die Ports angeordnet sind.
+        var tools = new Inventory.Server.Mcp.NetworkTools(service, null!, null!, null!, null!, new CablingMapService(db, new VirtualizationService(db)));
+        var json = System.Text.Json.Nodes.JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(await tools.GetSwitchPorts("10.0.0.2"),
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)))!;
+        var layout = Assert.Single(json["layouts"]!.AsArray())!;
+        Assert.Equal((null, panel.Layout.Name, "datasheet"), ((int?)layout["member"], (string?)layout["name"], (string?)layout["source"]));
+    }
+}
