@@ -409,4 +409,14 @@ public class NetworkMapTests
         await Assert.ThrowsAsync<ArgumentException>(() => service.MergeGatewaysAsync(["10.0.0.1"]));
         await Assert.ThrowsAsync<ArgumentException>(() => service.MergeGatewaysAsync(["10.0.0.1", "not-an-ip"]));
     }
+
+    [Fact]
+    public async Task Gateway_merges_at_the_same_time_do_not_overwrite_each_other()
+    {
+        using var db = new TestDb();
+        var service = new NetworkMapService(db);
+        // Jede Änderung liest die ganze Liste und schreibt sie zurück: gleichzeitig dürfen keine Gruppen verloren gehen.
+        await Task.WhenAll(Enumerable.Range(1, 12).Select(i => Task.Run(() => service.MergeGatewaysAsync([$"10.{i}.0.1", $"10.{i}.1.1"]))));
+        Assert.Equal(12, (await service.ListGatewayGroupsAsync()).Count);
+    }
 }

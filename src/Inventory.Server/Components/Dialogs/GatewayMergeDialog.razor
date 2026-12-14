@@ -11,7 +11,7 @@
                        MultiSelectionTextFunc="@(ids => string.Join(", ", ids.Select(Label)))" HelperText="@L["Pick at least two."]">
                 @foreach (var node in Nodes)
                 {
-                    <MudSelectItem T="string" Value="node.Id">@Describe(node)</MudSelectItem>
+                    <MudSelectItem T="string" Value="@node.Id">@Describe(node)</MudSelectItem>
                 }
             </MudSelect>
             <div>
