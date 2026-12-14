@@ -53,6 +53,11 @@ public class StackViewTests
             [Port(1, 1, 2, 2), Port(2, 2, 1, 1), Port(2, 1, 3, 2), Port(3, 2, 2, 1), Port(3, 1, 1, 2, up: false), Port(1, 2, 3, 1, up: false)]);
         Assert.Equal(StackShape.Chain, down.Shape);
         Assert.Equal([1, 2, 3], SwitchStacks.Order(down));
+
+        // Ein Mitglied ohne Kabel steht hinten, auch mit der kleinsten Nummer: Der Ring 2–3–4 beginnt bei 2.
+        var loose = SwitchStacks.Build(StackKind.Backplane, [Member(1, StackRole.Missing), Member(2), Member(3), Member(4)],
+            [Port(2, 1, 3, 2), Port(3, 2, 2, 1), Port(3, 1, 4, 2), Port(4, 2, 3, 1), Port(4, 1, 2, 2), Port(2, 2, 4, 1)]);
+        Assert.Equal([2, 3, 4, 1], SwitchStacks.Order(loose));
     }
 
     [Fact]
