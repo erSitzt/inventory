@@ -134,6 +134,12 @@ public class DeviceModelTests
         Check(generic.Model, null, null);
         Check(generic.PartNumber, "WS-C2960X-48FPD-L", DeviceFactSource.EntityMib);
 
+        // Auch mit Nummer ist "Chassis 1" kein Modell: Es verdeckt nicht den Namen aus der sysObjectID-Tabelle.
+        var numbered = DeviceModels.Resolve(new SnmpFacts { SysObjectId = Oid1810, Entity = new EntityFacts("Chassis 1", null, null, null, null) }, Table);
+        Check(numbered.Model, "HP 1810-24G v2", DeviceFactSource.SysObjectId);
+        Assert.Null(DeviceModels.Resolve(new SnmpFacts { Entity = new EntityFacts("Unit #2", null, null, null, null) }, []).Model);
+        Assert.Equal("Catalyst 9300-48P", DeviceModels.Resolve(new SnmpFacts { Entity = new EntityFacts("Catalyst 9300-48P", null, null, null, null) }, []).Model?.Value);
+
         var printer = DeviceModels.Resolve(new SnmpFacts
         {
             Model = "HP LaserJet MFP M426fdn", SerialNumber = "PHB0TEST04", IsPrinter = true,
