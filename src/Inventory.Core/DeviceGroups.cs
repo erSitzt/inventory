@@ -71,7 +71,10 @@ public static class DeviceGroups
         .ThenBy(d => IpRanges.SortKey(d.IpAddress))
         .ThenBy(d => d.Id);
 
-    /// <summary>Die Gruppen mit wenigstens zwei Geräten.</summary>
+    /// <summary>
+    /// Die Gruppen mit wenigstens zwei Geräten, dazu ein Gerät, dem von Hand Adressen ohne gescanntes Gerät zugeordnet sind
+    /// (ein gescanntes Gateway mit einem, das nur die Rechner melden).
+    /// </summary>
     /// <param name="manual">Von Hand zusammengeführt: je Gerät seine Adressen.</param>
     public static List<DeviceGroup> Build(IReadOnlyList<NetworkDevice> devices, IReadOnlyList<IReadOnlyList<string>>? manual = null)
     {
@@ -118,16 +121,39 @@ public static class DeviceGroups
 
         var byId = devices.ToDictionary(d => d.Id);
         var groups = new List<DeviceGroup>();
-        foreach (var members in devices.GroupBy(d => Find(d.Id)).Where(g => g.Count() > 1))
+        foreach (var members in devices.GroupBy(d => Find(d.Id)))
         {
             var ranked = Ranked(members).ToList();
             var ids = ranked.Select(d => d.Id).ToHashSet();
-            var addresses = ranked.SelectMany(d => Interfaces(d).Select(i => i.Ip).Prepend(d.IpAddress))
-                .Concat(ids.SelectMany(id => extra.GetValueOrDefault(id) ?? []))
-                .Where(IpRanges.IsUsable).Distinct().OrderBy(IpRanges.SortKey).ToList();
-            var reasons = links.Where(l => ids.Contains(l.A)).Select(l => l.Reason).Distinct().Order().ToList();
+            var own = ranked.SelectMany(Addresses).ToHashSet();
+            var manualOnly = ids.SelectMany(id => extra.GetValueOrDefault(id) ?? []).Where(a => IpRanges.IsUsable(a) && !own.Contains(a)).ToList();
+            if (ranked.Count < 2 && manualOnly.Count == 0)
+                continue;
+            var addresses = own.Concat(manualOnly).Where(IpRanges.IsUsable).Distinct().OrderBy(IpRanges.SortKey).ToList();
+            var reasons = links.Where(l => ids.Contains(l.A)).Select(l => l.Reason)
+                .Concat(manualOnly.Count > 0 ? [SameDeviceReason.Manual] : []).Distinct().Order().ToList();
             groups.Add(new DeviceGroup(ranked[0].Id, [.. ranked.Select(d => d.Id)], addresses, reasons));
         }
         return [.. groups.OrderBy(g => IpRanges.SortKey(byId[g.Primary].IpAddress))];
     }
+
+    /// <summary>
+    /// Die Gruppe, wie ein Benutzer sie sieht: nur die Geräte, die er sehen darf (das erste steht für alle), und keine Adresse, die
+    /// nur von den anderen stammt. Gebildet wird sie über alle Geräte, damit sie für jeden gleich zusammenhängt.
+    /// </summary>
+    /// <returns>null, wenn er keines ihrer Geräte sehen darf.</returns>
+    public static DeviceGroup? Restrict(DeviceGroup group, IReadOnlyDictionary<int, NetworkDevice> devices, Func<int, bool> visible)
+    {
+        var members = group.Members.Where(visible).ToList();
+        if (members.Count == group.Members.Count)
+            return group;
+        if (members.Count == 0)
+            return null;
+        var own = members.SelectMany(m => Addresses(devices[m])).ToHashSet();
+        var hidden = group.Members.Where(m => !visible(m)).SelectMany(m => Addresses(devices[m])).ToHashSet();
+        return group with { Primary = members[0], Members = members, Addresses = [.. group.Addresses.Where(a => own.Contains(a) || !hidden.Contains(a))] };
+    }
+
+    /// <summary>Die Adresse eines Geräts und die seiner Schnittstellen.</summary>
+    private static IEnumerable<string> Addresses(NetworkDevice device) => Interfaces(device).Select(i => i.Ip).Prepend(device.IpAddress);
 }

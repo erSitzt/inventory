@@ -408,7 +408,7 @@
         if (_device is not null)
         {
             _location = await DeviceService.LocateDeviceAsync(Id);
-            _same = await DeviceService.SameDeviceAsync(Id);
+            _same = await DeviceService.SameDeviceAsync(Id, await Access.AllowedComputersForDisplayAsync());
             _ports = await DeviceService.PortsAsync(Id);
             _stack = await DeviceService.StackAsync(Id);
             if (_stack is not null)
@@ -435,7 +435,7 @@
         var parameters = new DialogParameters<GatewayMergeDialog> { { d => d.Nodes, nodes }, { d => d.Selected, own } };
         var dialog = await Dialogs.ShowAsync<GatewayMergeDialog>(L["Merge gateways"], parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
         if (await dialog.Result is { Canceled: false, Data: true })
-            _same = await DeviceService.SameDeviceAsync(Id);
+            _same = await DeviceService.SameDeviceAsync(Id, await Access.AllowedComputersForDisplayAsync());
     }
 
     /// <summary>„Mitglied 4 · PSU 2 (Netzteil)“; ohne Stack nur Name und Art.</summary>

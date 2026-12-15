@@ -71,6 +71,50 @@ public class DeviceGroupTests
     }
 
     [Fact]
+    public void A_scanned_gateway_merged_with_one_only_the_computers_report_keeps_that_address()
+    {
+        var devices = new[] { Device(1, "10.0.1.1", DeviceKind.Firewall), Device(2, "10.0.9.9") };
+        var group = Assert.Single(DeviceGroups.Build(devices, [["10.0.1.1", "10.0.2.1"]]));
+        Assert.Equal([1], group.Members);
+        Assert.Equal(["10.0.1.1", "10.0.2.1"], group.Addresses);
+        Assert.Equal(SameDeviceReason.Manual, group.Reasons.Single());
+
+        // In der Verkabelung kein Zusammenlegen, aber die zweite Adresse am Knoten und in der Suche.
+        var sw = Device(10, "10.0.1.2", DeviceKind.Switch, snmpName: "sw-core");
+        var map = CablingMapBuilder.Build([Cabling(devices[0]), Cabling(sw)],
+            [new() { NetworkDeviceId = 10, LocalPort = "24", NeighborDeviceId = 1, Capabilities = LldpCapabilities.Router }], [], [], [], false, sameDevice: [group]);
+        Assert.Equal(["10.0.2.1"], Assert.Single(map.Nodes, n => n.Id == "d1").Aliases);
+        Assert.Empty(map.SameAs);
+        Assert.Equal("d1", Assert.Single(CablingPaths.Find(map, "10.0.2.1")).Key);
+    }
+
+    [Fact]
+    public void Devices_and_addresses_of_hidden_computers_stay_out_of_the_group()
+    {
+        // Ein Gerät gehört zu einem Rechner, den der Benutzer nicht sehen darf: Die Gruppe hängt trotzdem zusammen, nennt es aber nicht.
+        var devices = new[]
+        {
+            Device(1, "10.0.1.1", DeviceKind.Firewall, "10.0.1.1/24,10.0.2.1/24,10.0.7.1/24", snmpName: "fw-01"),
+            Device(2, "10.0.2.1"),
+            Device(3, "10.0.7.1"),
+        };
+        var group = Assert.Single(DeviceGroups.Build(devices, [["10.0.2.1", "10.0.5.1"]]));
+        var byId = devices.ToDictionary(d => d.Id);
+        Assert.Same(group, DeviceGroups.Restrict(group, byId, _ => true));
+        Assert.Null(DeviceGroups.Restrict(group, byId, _ => false));
+
+        // Ohne das Gerät 10.0.2.1: Die Adresse bleibt, der sichtbare Router meldet sie selbst.
+        var seen = DeviceGroups.Restrict(group, byId, id => id != 2)!;
+        Assert.Equal([1, 3], seen.Members);
+        Assert.Equal(["10.0.1.1", "10.0.2.1", "10.0.5.1", "10.0.7.1"], seen.Addresses);
+        // Ohne den Router: Seine eigene Adresse fehlt, es bleiben die der sichtbaren Geräte und die von Hand.
+        var withoutRouter = DeviceGroups.Restrict(group, byId, id => id != 1)!;
+        Assert.Equal(2, withoutRouter.Primary);
+        Assert.Equal([2, 3], withoutRouter.Members);
+        Assert.Equal(["10.0.2.1", "10.0.5.1", "10.0.7.1"], withoutRouter.Addresses);
+    }
+
+    [Fact]
     public void The_cabling_shows_one_firewall_under_all_its_addresses()
     {
         var devices = new[]

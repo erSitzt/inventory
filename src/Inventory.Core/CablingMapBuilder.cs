@@ -199,7 +199,8 @@ public static class CablingMapBuilder
 
     /// <param name="switchPorts">Die Portlisten der Switches (auch freie Ports).</param>
     /// <param name="hiddenMacs">Adressen von Rechnern, die der Benutzer nicht sehen darf: an den Ports ohne Namen.</param>
-    /// <param name="sameDevice">Geräte unter mehreren Adressen (<see cref="DeviceGroups.Build"/>): je Gruppe ein Knoten.</param>
+    /// <param name="sameDevice">Geräte unter mehreren Adressen (<see cref="DeviceGroups.Build"/>): je Gruppe ein Knoten. Die Adressen
+    /// der Gruppe stehen am Knoten; nicht sichtbare Geräte vorher mit <see cref="DeviceGroups.Restrict"/> herausnehmen.</param>
     public static CablingMap Build(IReadOnlyList<CablingDevice> devices, IReadOnlyList<DeviceNeighbor> neighbors, IReadOnlyList<DevicePortMac> portMacs,
         IReadOnlyList<CablingComputer> computers, IReadOnlyList<CablingHost> hosts, bool v3Configured,
         IReadOnlyList<DevicePort>? switchPorts = null, IReadOnlySet<string>? hiddenMacs = null, IReadOnlyList<DeviceGroup>? sameDevice = null)
@@ -680,8 +681,9 @@ public static class CablingMapBuilder
         foreach (var group in groups)
         {
             // Nur was in dieser Karte ist (Geräte eines nicht sichtbaren Rechners fehlen); das Hauptgerät ist das erste davon.
+            // Ein Gerät allein kann von Hand weitere Adressen haben: kein Zusammenlegen, nur die Adressen.
             var present = group.Members.Where(byId.ContainsKey).ToList();
-            if (present.Count < 2)
+            if (present.Count == 0)
                 continue;
             var primary = byId[present[0]];
             foreach (var id in present)
@@ -695,7 +697,10 @@ public static class CablingMapBuilder
             shown[primary.Id] = primary with { Aliases = [.. group.Addresses.Where(a => a != primary.IpAddress)], AliasMacs = macs.Count > 0 ? macs : null };
         }
         if (primaryOf.Count == 0)
+        {
+            devices = [.. devices.Select(d => shown.GetValueOrDefault(d.Id, d))];
             return primaryOf;
+        }
 
         int To(int id) => primaryOf.GetValueOrDefault(id, id);
         // Je Gruppe meldet nur ein Mitglied: das erste mit Daten dieser Art.

@@ -21,8 +21,12 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
 
         var allDevices = await db.NetworkDevices.AsNoTracking().ToListAsync(ct);
         var rawDevices = allDevices.Where(d => Allowed(d.ComputerId)).ToList();
-        // Dasselbe Gerät unter mehreren Adressen: über alle Geräte bestimmt, damit die Gruppen für jeden Benutzer gleich sind.
-        var groups = DeviceGroups.Build(allDevices, await NetworkMapService.GatewayGroupsAsync(db, ct));
+        // Dasselbe Gerät unter mehreren Adressen: über alle Geräte bestimmt, damit die Gruppen für jeden Benutzer gleich zusammenhängen,
+        // aber ohne die Geräte und Adressen, die der Benutzer nicht sehen darf.
+        var byId = allDevices.ToDictionary(d => d.Id);
+        var visible = rawDevices.Select(d => d.Id).ToHashSet();
+        var groups = DeviceGroups.Build(allDevices, await NetworkMapService.GatewayGroupsAsync(db, ct))
+            .Select(g => DeviceGroups.Restrict(g, byId, visible.Contains)).OfType<DeviceGroup>().ToList();
         var devices = rawDevices.Select(d => new CablingDevice(d.Id, d.DisplayName, d.Kind, d.IpAddress, WakeOnLan.NormalizeMac(d.MacAddress), d.LldpChassisId,
                 d.PingReply || d.SnmpResponded, d.SnmpResponded, d.SnmpVersion, d.SnmpUser, d.ComputerId))
             .ToList();
