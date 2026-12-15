@@ -38,11 +38,13 @@ Items:
 | --- | --- |
 | `ports` | Port numbers of at most four digits: `1-44`, `49`, `A1-A4`, several separated by commas. |
 | `kind` | `rj45`, `sfp`, `sfpp` (SFP+), `sfp28`, `qsfp` (QSFP+), `qsfp28`, or `combo` for dual-personality ports: an RJ45 jack and an SFP cage of the same number side by side, only one active. |
-| `rows` | 1 or 2. With two rows the odd ports are on top and the even ones below. |
+| `rows` | 1, 2 or 3, numbered down each column: with two rows the odd ports are on top and the even ones below, with three rows 1, 2, 3 are one column (Aruba CX 8325). |
 | `columns` | Columns per group (up to 128); the ports continue in the next group. 0 or missing: one group. |
 | `names` | Own name patterns for this block, e.g. `["FortyGigE{m}/0/{n}"]` for QSFP+ ports. |
 | `apart` | A wider gap before the item. |
 | `join` | No gap: the item continues the group before it (e.g. 45-48 completing the last group of twelve). |
+| `below` | The ports form a second row under the item before it, numbered row by row: on the ProCurve 2610, 49-50 (RJ45) on top and 51-52 (SFP) below. Both items have one row and as many ports. |
+| `bottom` | An item with one row sits at the height of the lower row instead of the upper one, e.g. the 10GBASE-T ports of the HPE 1950 beside a column of SFP+ ports. |
 | `bay` | A module bay with its label (`A`); its `ports` are those of the module. A bay the switch reports as empty is drawn empty; otherwise ports it does not report stay hatched. |
 | `part` | A part without ports: `psu`, `rps`, `fans`, `stacking`. With `number` when there are several (power supply 1 and 2); the state comes from the parts the switch reports. |
 

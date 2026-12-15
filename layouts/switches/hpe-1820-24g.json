@@ -1,0 +1,13 @@
+{
+  "name": "HP 1820-24G",
+  "models": ["J9980A"],
+  "source": "photo",
+  "note": "Checked on the vendor's front drawing: the ports as on the 1810-24G v2 (1-24 in two groups of twelve, SFP 25 above 26), left of them the LED matrix. Only the power connector at the rear. No ENTITY-MIB: the model comes from the sysObjectID table (models/hpe.json). Port names not yet checked on a device.",
+  "front": [
+    { "ports": "1-24", "kind": "rj45", "rows": 2, "columns": 6 },
+    { "ports": "25-26", "kind": "sfp", "rows": 2, "apart": true }
+  ],
+  "rear": [
+    { "part": "psu" }
+  ]
+}

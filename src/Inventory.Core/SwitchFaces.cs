@@ -36,8 +36,11 @@ public enum SwitchItemType
 /// <param name="Kind"><see cref="SwitchLayoutKind"/> ohne combo.</param>
 public sealed record SwitchSlot(string Number, string? Port, string Kind, ComboHalf Half = ComboHalf.None);
 
-/// <summary>Nebeneinanderliegende Plätze; in zwei Reihen die ungeraden oben.</summary>
-public sealed record SwitchSlotGroup(int Rows, IReadOnlyList<SwitchSlot> Slots, SwitchGap Gap)
+/// <summary>
+/// Nebeneinanderliegende Plätze, je Spalte von oben gezählt (in zwei Reihen die ungeraden oben); <paramref name="ByRow"/>:
+/// zeilenweise gezählt. <paramref name="Bottom"/>: eine Reihe auf Höhe der unteren.
+/// </summary>
+public sealed record SwitchSlotGroup(int Rows, IReadOnlyList<SwitchSlot> Slots, SwitchGap Gap, bool ByRow = false, bool Bottom = false)
 {
     public int Columns => (Slots.Count + Rows - 1) / Rows;
 }
@@ -93,9 +96,24 @@ public static partial class SwitchFaces
                 continue;
             var own = parts.Where(p => member is null || p.Member == member).ToList();
             var context = new Unit(layout, member ?? 1, known, placed, own);
-            panels.Add(new SwitchPanel(member, unitModel, layout, [.. layout.Front.Select(context.Item)], [.. layout.Rear.Select(context.Item)]));
+            panels.Add(new SwitchPanel(member, unitModel, layout, Side(layout.Front, context), Side(layout.Rear, context)));
         }
         return panels.Count == 0 ? SwitchFront.None : new SwitchFront(panels, placed);
+    }
+
+    /// <summary>Die Elemente einer Seite; ein Block unter dem vorigen wird mit ihm eine Gruppe, zeilenweise gezählt.</summary>
+    private static List<SwitchFaceItem> Side(IReadOnlyList<SwitchLayoutItem> items, Unit unit)
+    {
+        var side = new List<SwitchFaceItem>();
+        foreach (var item in items)
+        {
+            var face = unit.Item(item);
+            if (item.Below && side.Count > 0 && side[^1].Groups is [var above] && face.Groups is [var below])
+                side[^1] = side[^1] with { Groups = [new SwitchSlotGroup(2, [.. above.Slots, .. below.Slots], above.Gap, ByRow: true)] };
+            else
+                side.Add(face);
+        }
+        return side;
     }
 
     private sealed class Unit(SwitchLayout layout, int member, Dictionary<string, string> known, HashSet<string> placed, List<SwitchPartInfo> parts)
@@ -131,7 +149,7 @@ public static partial class SwitchFaces
                     groups.Add(new SwitchSlotGroup(item.Rows, [.. chunk.Select(c => new SwitchSlot(c.Number, c.Port, SwitchLayoutKind.Sfp, ComboHalf.Cage))], SwitchGap.Normal));
                 }
                 else
-                    groups.Add(new SwitchSlotGroup(item.Rows, [.. chunk.Select(c => new SwitchSlot(c.Number, c.Port, item.Kind!))], first));
+                    groups.Add(new SwitchSlotGroup(item.Rows, [.. chunk.Select(c => new SwitchSlot(c.Number, c.Port, item.Kind!))], first, Bottom: item.Bottom));
             }
             return groups;
         }

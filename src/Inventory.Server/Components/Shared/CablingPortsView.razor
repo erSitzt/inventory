@@ -512,7 +512,9 @@
         @foreach (var group in groups)
         {
             var wide = group.Slots.FirstOrDefault()?.Kind is SwitchLayoutKind.Qsfp or SwitchLayoutKind.Qsfp28;
-            <div class="@("cp-section" + (group.Rows == 2 ? " two" : "") + (group.Gap == SwitchGap.Join ? " join" : group.Gap == SwitchGap.Apart ? " apart" : "") + (wide ? " wide" : ""))">
+            <div class="@("cp-section" + (group.Rows == 3 ? " three" : group.Rows == 2 ? " two" : "") + (group.ByRow ? " byrow" : "") + (group.Bottom ? " bottom" : "")
+                + (group.Gap == SwitchGap.Join ? " join" : group.Gap == SwitchGap.Apart ? " apart" : "") + (wide ? " wide" : ""))"
+                 style="@(group.ByRow ? $"--c: {group.Columns}" : null)">
                 @foreach (var slot in group.Slots)
                 {
                     @if (slot.Port is { } name && _current?.Ports.FirstOrDefault(p => p.Name == name) is { } port)

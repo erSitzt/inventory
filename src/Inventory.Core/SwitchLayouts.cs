@@ -34,7 +34,7 @@ public sealed class SwitchLayoutItem
     public string? Ports { get; init; }
     /// <summary><see cref="SwitchLayoutKind"/>: Buchse oder Käfig; combo = Buchse und SFP-Käfig derselben Nummer, nur eins davon aktiv.</summary>
     public string? Kind { get; init; }
-    /// <summary>1 oder 2 Reihen; bei zweien liegen die ungeraden oben und die geraden darunter.</summary>
+    /// <summary>1 bis 3 Reihen, je Spalte von oben gezählt: bei zweien die ungeraden oben, bei dreien 1, 2, 3 untereinander.</summary>
     public int Rows { get; init; } = 1;
     /// <summary>Spalten je Gruppe; 0 = alle Ports in einer Gruppe.</summary>
     public int Columns { get; init; }
@@ -44,6 +44,10 @@ public sealed class SwitchLayoutItem
     public bool Apart { get; init; }
     /// <summary>Ohne eigenen Abstand an das vorige anschließen: die Gruppe davor läuft weiter.</summary>
     public bool Join { get; init; }
+    /// <summary>Unter dem vorigen Block: seine Ports sind die zweite Reihe, zeilenweise gezählt (2610: oben 49 50, unten 51 52).</summary>
+    public bool Below { get; init; }
+    /// <summary>Eine Reihe auf Höhe der unteren statt der oberen (Uplinks der 1950 neben einer Doppelreihe).</summary>
+    public bool Bottom { get; init; }
     /// <summary>Modulschacht und seine Bezeichnung ("A"); die Ports darin gehören zum Modul.</summary>
     public string? Bay { get; init; }
     /// <summary>Teil ohne Ports: <see cref="SwitchLayoutPart"/>.</summary>
@@ -154,6 +158,32 @@ public static partial class SwitchLayouts
         Check(layout.Names.Count > 0 && layout.Names.All(n => n.Contains("{n}", StringComparison.Ordinal)), "every name pattern needs {n}.");
         Check(layout.Front.Count > 0, "front is empty.");
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var side in new[] { layout.Front, layout.Rear })
+        {
+            for (var i = 0; i < side.Count; i++)
+            {
+                var item = side[i];
+                if (!item.Below)
+                    continue;
+                // Unter einem einreihigen Block mit ebenso vielen Ports, selbst einreihig und ohne eigenen Abstand.
+                var above = i > 0 ? side[i - 1] : null;
+                var what = item.Ports ?? "item";
+                Check(above is { Ports: not null, Bay: null, Part: null, Rows: 1, Below: false, Bottom: false } && above.Kind != SwitchLayoutKind.Combo,
+                    $"{what}: below needs a block of ports in one row before it (no bay, part or combo).");
+                Check(item is { Ports: not null, Bay: null, Part: null, Rows: 1, Join: false, Apart: false, Bottom: false } && item.Kind != SwitchLayoutKind.Combo,
+                    $"{what}: below is for a block of ports in one row, without join, apart, bottom or combo.");
+                try
+                {
+                    var count = Numbers(item.Ports!).Count;
+                    Check(Numbers(above!.Ports!).Count == count && (above.Columns == 0 || above.Columns >= count),
+                        $"{what}: below needs as many ports as the block above, in one group.");
+                }
+                catch (InvalidDataException ex)
+                {
+                    throw new InvalidDataException($"{file}: {ex.Message}", ex);
+                }
+            }
+        }
         foreach (var item in layout.Front.Concat(layout.Rear))
         {
             var what = item.Bay is not null ? $"bay {item.Bay}" : item.Part ?? item.Ports ?? "item";
@@ -167,7 +197,8 @@ public static partial class SwitchLayouts
             if (item.Ports is null)
                 continue;
             Check(item.Kind is not null && SwitchLayoutKind.All.Contains(item.Kind), $"{what}: kind must be one of {string.Join(", ", SwitchLayoutKind.All)}.");
-            Check(item.Rows is 1 or 2, $"{what}: rows must be 1 or 2.");
+            Check(item.Rows is >= 1 and <= 3, $"{what}: rows must be 1, 2 or 3.");
+            Check(!item.Bottom || item.Rows == 1 && item.Kind != SwitchLayoutKind.Combo, $"{what}: bottom is for a block in one row, not combo.");
             // Begrenzt, damit Spalten × Reihen nicht überlaufen kann; so breit ist keine Front.
             Check(item.Columns is >= 0 and <= 128, $"{what}: columns must be between 0 and 128.");
             IReadOnlyList<string> numbers;

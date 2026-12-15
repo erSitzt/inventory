@@ -1,0 +1,15 @@
+{
+  "name": "HPE 1950 48G 2SFP+ 2XGT, 1950 48G 2SFP+ 2XGT PoE+",
+  "models": ["JG961A", "JG963A"],
+  "source": "photo",
+  "names": ["GigabitEthernet{m}/0/{n}", "Ten-GigabitEthernet{m}/0/{n}"],
+  "note": "Checked on the vendor's front drawing: 1-48 in four groups of twelve; 49 above 50 (SFP+) in one column; right of it 51 and 52 (10GBASE-T) side by side in the lower row, the console above 51. Comware names GigabitEthernet1/0/1-48 and Ten-GigabitEthernet1/0/49-52, not yet checked on a device. The PoE+ model has an RPS connector at the rear; it is not drawn because the rear of the model without PoE is not checked.",
+  "front": [
+    { "ports": "1-48", "kind": "rj45", "rows": 2, "columns": 6 },
+    { "ports": "49-50", "kind": "sfpp", "rows": 2, "apart": true },
+    { "ports": "51-52", "kind": "rj45", "bottom": true }
+  ],
+  "rear": [
+    { "part": "psu" }
+  ]
+}

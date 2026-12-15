@@ -1,16 +1,16 @@
 {
   "name": "Aruba CX 8325-48Y8C",
   "models": ["JL624A", "JL625A", "JL635A", "JL636A", "8325-48Y8C"],
-  "source": "datasheet",
+  "source": "photo",
   "names": ["{m}/1/{n}"],
-  "note": "48 x SFP28 and 8 x QSFP28, ports 1/1/1-1/1/56. A VSX pair is two switches, not a stack: each has its own layout.",
+  "note": "Checked on the vendor's installation drawings. 48 x SFP28 in three rows, numbered down each column (1, 2, 3 | 4, 5, 6 ...), in groups of two columns; 8 x QSFP28 in two groups of 2 x 2, odd on top. Ports 1/1/1-1/1/56. Rear, left to right: power supply 2, six fans, power supply 1. A VSX pair is two switches, not a stack: each has its own layout.",
   "front": [
-    { "ports": "1-48", "kind": "sfp28", "rows": 2, "columns": 6 },
-    { "ports": "49-56", "kind": "qsfp28", "rows": 2, "apart": true }
+    { "ports": "1-48", "kind": "sfp28", "rows": 3, "columns": 2 },
+    { "ports": "49-56", "kind": "qsfp28", "rows": 2, "columns": 2, "apart": true }
   ],
   "rear": [
-    { "part": "fans" },
-    { "part": "psu", "number": 1, "apart": true },
-    { "part": "psu", "number": 2 }
+    { "part": "psu", "number": 2 },
+    { "part": "fans", "apart": true },
+    { "part": "psu", "number": 1, "apart": true }
   ]
 }

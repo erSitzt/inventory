@@ -27,6 +27,11 @@ public class SwitchLayoutTests
     [InlineData("HPE 5900AF-48XGT-4QSFP+ Switch", "hpe-5900af-48xgt-4qsfpp.json")]
     [InlineData("Aruba JL259A 2930F-24G-4SFP Switch", "aruba-2930f-24g-4sfp.json")]
     [InlineData("Aruba JL253A 2930F-24G-4SFP+ Switch", "aruba-2930f-24g-4sfpp.json")]
+    [InlineData("HP 1810-24G v2 (J9803A)", "hpe-1810-24g-v2.json")]
+    [InlineData("HP 1820-24G (J9980A)", "hpe-1820-24g.json")]
+    [InlineData("HPE 1950 24G 2SFP+ 2XGT (JG960A)", "hpe-1950-24g.json")]
+    [InlineData("HPE 1950 48G 2SFP+ 2XGT PoE+ (JG963A)", "hpe-1950-48g.json")]
+    [InlineData("HP 1810-24G", null)]
     [InlineData("J9729", null)]
     [InlineData("HP 2530-8G-PoE+", null)]
     [InlineData(null, null)]
@@ -47,7 +52,12 @@ public class SwitchLayoutTests
     [InlineData("""{ "name": "X", "models": ["X 1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "single words")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "rumour", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "source")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj11" } ] }""", "kind")]
-    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45", "rows": 3 } ] }""", "rows")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45", "rows": 4 } ] }""", "rows")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-2", "kind": "sfp", "below": true } ] }""", "below needs a block")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45", "rows": 2 }, { "ports": "5-6", "kind": "sfp", "below": true } ] }""", "below needs a block")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-2", "kind": "rj45" }, { "ports": "3-5", "kind": "sfp", "below": true } ] }""", "as many ports")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-2", "kind": "rj45" }, { "ports": "3-4", "kind": "combo", "below": true } ] }""", "below is for")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45", "rows": 2, "bottom": true } ] }""", "bottom")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" }, { "ports": "4-5", "kind": "sfp" } ] }""", "twice")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "part": "psu", "ports": "1" } ] }""", "no ports")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "part": "toaster" } ] }""", "part must be")]
@@ -166,14 +176,48 @@ public class SwitchLayoutTests
         Assert.Equal("2/48", second.Front[1].Groups[0].Slots[^1].Port);
         Assert.Equal([DevicePartState.Missing, DevicePartState.Ok], first.Rear.Where(i => i.Name == SwitchLayoutPart.PowerSupply).Select(i => i.State!.Value));
         Assert.Equal("JL085A", first.Rear.Where(i => i.Name == SwitchLayoutPart.PowerSupply).Last().Model);
-        var bay1 = first.Front.Single(i => i.Type == SwitchItemType.Bay);
+        // Schacht A sitzt hinten (Fotos), mit dem JL083A und seinen vier SFP+ in einer Reihe.
+        Assert.DoesNotContain(first.Front, i => i.Type == SwitchItemType.Bay);
+        var bay1 = first.Rear.Single(i => i.Type == SwitchItemType.Bay);
         Assert.Equal(("JL083A", "1/A4"), (bay1.Model, bay1.Groups.SelectMany(g => g.Slots).Last().Port));
-        var bay2 = second.Front.Single(i => i.Type == SwitchItemType.Bay);
+        Assert.Equal(1, Assert.Single(bay1.Groups).Rows);
+        var bay2 = second.Rear.Single(i => i.Type == SwitchItemType.Bay);
         Assert.Equal(DevicePartState.Missing, bay2.State);
         // Das Stacking-Modul gehört zum Mitglied, das es meldet.
         Assert.Null(first.Rear.Single(i => i.Name == SwitchLayoutPart.Stacking).Model);
         Assert.Equal("JL325A", second.Rear.Single(i => i.Name == SwitchLayoutPart.Stacking).Model);
         Assert.Equal(100, front.Placed.Count);
+    }
+
+    [Fact]
+    public void Three_rows_a_block_below_another_and_a_row_at_the_bottom()
+    {
+        // CX 8325: drei Reihen, je Spalte von oben gezählt, Gruppen zu zwei Spalten.
+        var cx = Assert.Single(SwitchFaces.Build("Aruba JL624A 8325-48Y8C", [], Range("1/1/", 1, 56), []).Panels);
+        var sfp28 = cx.Front[0].Groups;
+        Assert.Equal(8, sfp28.Count);
+        Assert.Equal((3, 2), (sfp28[0].Rows, sfp28[0].Columns));
+        Assert.Equal(["1/1/1", "1/1/2", "1/1/3", "1/1/4", "1/1/5", "1/1/6"], sfp28[0].Slots.Select(s => s.Port));
+        Assert.Equal(["49", "50", "51", "52"], cx.Front[1].Groups[0].Slots.Select(s => s.Number));
+        Assert.Equal([SwitchLayoutPart.PowerSupply, SwitchLayoutPart.Fans, SwitchLayoutPart.PowerSupply], cx.Rear.Select(i => i.Name));
+        Assert.Equal([2, 1], cx.Rear.Where(i => i.Name == SwitchLayoutPart.PowerSupply).Select(i => i.Number!.Value));
+
+        // 2610: 49 50 oben, 51 52 darunter, zeilenweise gezählt; eine Gruppe aus zwei Blöcken.
+        var procurve = Assert.Single(SwitchFaces.Build("HP J9088A ProCurve Switch 2610-48", [], Range("", 1, 52), []).Panels);
+        Assert.Equal(2, procurve.Front.Count);
+        var uplinks = Assert.Single(procurve.Front[1].Groups);
+        Assert.Equal((true, 2, 2, SwitchGap.Apart), (uplinks.ByRow, uplinks.Rows, uplinks.Columns, uplinks.Gap));
+        Assert.Equal(["49:rj45", "50:rj45", "51:sfp", "52:sfp"], uplinks.Slots.Select(s => $"{s.Port}:{s.Kind}"));
+        Assert.Equal(26, procurve.Columns);
+
+        // 1950 48G: Ten-GigabitEthernet 51 und 52 nebeneinander in der unteren Reihe, neben der SFP+-Spalte 49/50.
+        var ports = Range("GigabitEthernet1/0/", 1, 48).Concat(Range("Ten-GigabitEthernet1/0/", 49, 52));
+        var comware = Assert.Single(SwitchFaces.Build("HPE 1950 48G 2SFP+ 2XGT PoE+ (JG963A)", [], ports, []).Panels);
+        var tenGig = comware.Front[2].Groups.Single();
+        Assert.Equal((true, 1, 2), (tenGig.Bottom, tenGig.Rows, tenGig.Columns));
+        Assert.Equal(["Ten-GigabitEthernet1/0/51", "Ten-GigabitEthernet1/0/52"], tenGig.Slots.Select(s => s.Port));
+        Assert.Equal("GigabitEthernet1/0/1", comware.Front[0].Groups[0].Slots[0].Port);
+        Assert.False(comware.Front[1].Groups.Single().Bottom);
     }
 
     [Fact]

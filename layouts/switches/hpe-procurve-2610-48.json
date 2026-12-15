@@ -1,12 +1,12 @@
 {
   "name": "HP ProCurve 2610-48",
   "models": ["J9088A", "2610-48"],
-  "source": "datasheet",
-  "note": "48 x 10/100, then 49-50 as 10/100/1000 jacks and 51-52 as mini-GBIC (SFP) slots with their own numbers. How 49-52 are arranged is still to be checked on a photo.",
+  "source": "photo",
+  "note": "Checked on the vendor's front drawing. 48 x 10/100 in groups of twelve, then a 2 x 2 block numbered row by row: 49 and 50 (10/100/1000 jacks) on top, 51 and 52 (mini-GBIC/SFP slots, own numbers, not dual-personality) below. The console jack at the far left is not a port. Rear: RPS connector, then the power connector.",
   "front": [
     { "ports": "1-48", "kind": "rj45", "rows": 2, "columns": 6 },
-    { "ports": "49-50", "kind": "rj45", "rows": 2, "apart": true },
-    { "ports": "51-52", "kind": "sfp", "rows": 2 }
+    { "ports": "49-50", "kind": "rj45", "apart": true },
+    { "ports": "51-52", "kind": "sfp", "below": true }
   ],
   "rear": [
     { "part": "rps" },

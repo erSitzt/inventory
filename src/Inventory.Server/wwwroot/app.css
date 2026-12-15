@@ -588,6 +588,11 @@ a:hover > .kpi {
     box-sizing: border-box; border-radius: 8px; background: color-mix(in srgb, var(--mud-palette-text-primary) 8%, var(--mud-palette-surface)); }
 .cp-section { display: grid; grid-auto-flow: column; grid-template-rows: auto; grid-auto-columns: var(--tile, 36px); gap: 4px; }
 .cp-section.two { grid-template-rows: auto auto; }
+.cp-section.three { grid-template-rows: auto auto auto; }
+/* Zeilenweise gezählt (2610: oben 49 50, unten 51 52); eine Reihe auf Höhe der unteren (Uplinks der 1950). */
+.cp-section.byrow { grid-auto-flow: row; grid-template-columns: repeat(var(--c, 1), var(--tile, 36px)); }
+.cp-section.byrow.wide { grid-template-columns: repeat(var(--c, 1), calc(var(--tile, 36px) * 1.5)); }
+.cp-section.bottom { align-self: flex-end; }
 .cp-section.apart { margin-left: 10px; }
 .cp-port { width: var(--tile, 36px); height: calc(var(--tile, 36px) + 4px); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
     padding: 4px 2px 3px; border-radius: 6px; cursor: pointer; font: inherit; border: 1px solid transparent; position: relative; }

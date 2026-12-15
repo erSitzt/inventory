@@ -1,0 +1,15 @@
+{
+  "name": "HPE 1950 24G 2SFP+ 2XGT, 1950 24G 2SFP+ 2XGT PoE+",
+  "models": ["JG960A", "JG962A"],
+  "source": "photo",
+  "names": ["GigabitEthernet{m}/0/{n}", "Ten-GigabitEthernet{m}/0/{n}"],
+  "note": "Checked on the vendor's front drawing. Not a smaller 48G: 1-24 in three groups of eight, the uplinks in one row at the height of the lower row (25 and 26 SFP+, then 27 and 28 10GBASE-T, then the console). Comware names GigabitEthernet1/0/1-24 and Ten-GigabitEthernet1/0/25-28, not yet checked on a device.",
+  "front": [
+    { "ports": "1-24", "kind": "rj45", "rows": 2, "columns": 4 },
+    { "ports": "25-26", "kind": "sfpp", "bottom": true, "apart": true },
+    { "ports": "27-28", "kind": "rj45", "bottom": true }
+  ],
+  "rear": [
+    { "part": "psu" }
+  ]
+}
