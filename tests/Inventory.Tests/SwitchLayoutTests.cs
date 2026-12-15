@@ -32,6 +32,8 @@ public class SwitchLayoutTests
     [InlineData("HPE 1950 24G 2SFP+ 2XGT (JG960A)", "hpe-1950-24g.json")]
     [InlineData("HPE 1950 48G 2SFP+ 2XGT PoE+ (JG963A)", "hpe-1950-48g-poe.json")]
     [InlineData("HPE 1950 48G 2SFP+ 2XGT (JG961A)", "hpe-1950-48g.json")]
+    [InlineData("HP V1810-48G (J9660A)", "hpe-v1810-48g.json")]
+    [InlineData("HP V1810-48G", "hpe-v1810-48g.json")]
     [InlineData("HP 1810-24G", null)]
     [InlineData("J9729", null)]
     [InlineData("HP 2530-8G-PoE+", null)]
@@ -232,6 +234,17 @@ public class SwitchLayoutTests
         var panel1810 = Assert.Single(hp1810.Panels);
         Assert.Equal("Port  1", panel1810.Front[0].Groups[0].Slots[0].Port);
         Assert.Equal(["Port 25:sfp", "Port 26:sfp"], panel1810.Front[1].Groups.SelectMany(g => g.Slots).Select(s => $"{s.Port}:{s.Kind}"));
+
+        // V1810-48G: "Port: 1 Gigabit - Level" bis "Port: 52 Gigabit - Level", die SFP-Käfige 49-52 als 2×2-Block.
+        var v1810 = SwitchFaces.Build("HP V1810-48G (J9660A)", [], Enumerable.Range(1, 52).Select(n => $"Port: {n} Gigabit - Level"), []);
+        Assert.Equal(52, v1810.Placed.Count);
+        var panelV1810 = Assert.Single(v1810.Panels);
+        Assert.Equal(4, panelV1810.Front[0].Groups.Count);
+        Assert.Equal("Port: 1 Gigabit - Level", panelV1810.Front[0].Groups[0].Slots[0].Port);
+        var sfp = Assert.Single(panelV1810.Front[1].Groups);
+        Assert.Equal(2, sfp.Rows);
+        Assert.Equal(["49:sfp", "50:sfp", "51:sfp", "52:sfp"], sfp.Slots.Select(s => $"{s.Number}:{s.Kind}"));
+        Assert.Equal("Port: 52 Gigabit - Level", sfp.Slots[^1].Port);
 
         // 1820-24G: 1 bis 26, die Trunks bleiben außerhalb der Vorlage.
         var hp1820 = SwitchFaces.Build("HP 1820-24G (J9980A)", [], Range("", 1, 26).Concat(Enumerable.Range(1, 8).Select(n => $"TRK{n}")), []);

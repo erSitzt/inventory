@@ -1,0 +1,14 @@
+{
+  "name": "HP V1810-48G",
+  "models": ["J9660A", "V1810-48G"],
+  "source": "photo",
+  "names": ["Port: {n} Gigabit - Level"],
+  "note": "Checked on a photo of the front: 1-48 in four groups of twelve, odd on top; the SFP slots 49-52 apart on the right, 49 above 50 and 51 above 52. They are not shared with RJ-45 ports. The switch names its ports \"Port: 1 Gigabit - Level\" (ifDescr, seen on a device); Inventory knows the model from the sysObjectID table (models/hpe.json). The rear is not checked; the datasheet names one fan.",
+  "front": [
+    { "ports": "1-48", "kind": "rj45", "rows": 2, "columns": 6 },
+    { "ports": "49-52", "kind": "sfp", "rows": 2, "apart": true }
+  ],
+  "rear": [
+    { "part": "psu" }
+  ]
+}
