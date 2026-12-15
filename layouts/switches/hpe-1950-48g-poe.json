@@ -1,0 +1,16 @@
+{
+  "name": "HPE 1950 48G 2SFP+ 2XGT PoE+",
+  "models": ["JG963A"],
+  "source": "photo",
+  "names": ["GigabitEthernet{m}/0/{n}", "Ten-GigabitEthernet{m}/0/{n}"],
+  "note": "Checked on the vendor's front drawing: 1-48 in four groups of twelve; 49 above 50 (SFP+) in one column; right of it 51 and 52 (10GBASE-T) side by side in the lower row, the console above 51. Checked on a device (Comware 7.1.070): ifName GigabitEthernet1/0/1-48 and Ten-GigabitEthernet1/0/49-52; the MAU-MIB reports 49 and 50 as SFP+ cages and 51 and 52 as RJ45. The ENTITY-MIB reports two power supplies, PSU 1 and PSU 2, and four fans; the rear shows both power supplies, so that a fault shows on the one it belongs to. Which connector at the rear PSU 2 is (presumably the RPS connector) is not checked.",
+  "front": [
+    { "ports": "1-48", "kind": "rj45", "rows": 2, "columns": 6 },
+    { "ports": "49-50", "kind": "sfpp", "rows": 2, "apart": true },
+    { "ports": "51-52", "kind": "rj45", "bottom": true }
+  ],
+  "rear": [
+    { "part": "psu", "number": 1 },
+    { "part": "psu", "number": 2 }
+  ]
+}

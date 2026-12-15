@@ -84,7 +84,7 @@ public static partial class SwitchFaces
     {
         var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var port in ports)
-            known.TryAdd(port, port);
+            known.TryAdd(Key(port), port);
         var placed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var panels = new List<SwitchPanel>();
         var units = members.Count > 0
@@ -159,7 +159,7 @@ public static partial class SwitchFaces
             foreach (var pattern in patterns)
             {
                 var name = pattern.Replace("{m}", member.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("{n}", number, StringComparison.Ordinal);
-                if (known.TryGetValue(name, out var port))
+                if (known.TryGetValue(Key(name), out var port))
                 {
                     placed.Add(port);
                     return port;
@@ -214,4 +214,10 @@ public static partial class SwitchFaces
 
     [GeneratedRegex(@"(\d+)\s*$")]
     private static partial Regex TrailingNumber();
+
+    /// <summary>Portname zum Vergleich: Leerzeichen zählen einfach, der HP 1810 meldet "Port  1" (aufgefüllt) bis "Port 26".</summary>
+    private static string Key(string name) => Spaces().Replace(name.Trim(), " ");
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
 }

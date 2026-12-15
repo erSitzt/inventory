@@ -29,7 +29,7 @@ request, and the test `SwitchLayoutTests` checks every file.
 | `name` | Shown above the drawing. |
 | `models` | Product numbers and model names, one word each. A layout applies when the model the switch reports (e.g. `HP J9729A 2920-48G-POE+ Switch`) contains one of them as a whole word. Every model may appear in one file only. |
 | `source` | `photo` (arrangement checked on photos), `snmp` (ports, modules and power supplies checked on switches over SNMP) or `datasheet` (from the vendor's data, groups not yet checked). Shown next to the name. |
-| `names` | How the switch names its ports: `{m}` is the stack member (1 for a single switch), `{n}` the port number. The first pattern the switch reports wins. Default `["{n}", "{m}/{n}"]` (ProCurve/ArubaOS-Switch); Comware uses `Ten-GigabitEthernet{m}/0/{n}`, AOS-CX `{m}/1/{n}`. |
+| `names` | How the switch names its ports: `{m}` is the stack member (1 for a single switch), `{n}` the port number. The first pattern the switch reports wins. Default `["{n}", "{m}/{n}"]` (ProCurve/ArubaOS-Switch); Comware uses `Ten-GigabitEthernet{m}/0/{n}`, AOS-CX `{m}/1/{n}`, the HP 1810 `Port {n}`. Several spaces count as one: the 1810 reports `Port  1` to `Port 26`. |
 | `front`, `rear` | The items from left to right as seen from that side. |
 
 Items:

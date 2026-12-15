@@ -30,7 +30,8 @@ public class SwitchLayoutTests
     [InlineData("HP 1810-24G v2 (J9803A)", "hpe-1810-24g-v2.json")]
     [InlineData("HP 1820-24G (J9980A)", "hpe-1820-24g.json")]
     [InlineData("HPE 1950 24G 2SFP+ 2XGT (JG960A)", "hpe-1950-24g.json")]
-    [InlineData("HPE 1950 48G 2SFP+ 2XGT PoE+ (JG963A)", "hpe-1950-48g.json")]
+    [InlineData("HPE 1950 48G 2SFP+ 2XGT PoE+ (JG963A)", "hpe-1950-48g-poe.json")]
+    [InlineData("HPE 1950 48G 2SFP+ 2XGT (JG961A)", "hpe-1950-48g.json")]
     [InlineData("HP 1810-24G", null)]
     [InlineData("J9729", null)]
     [InlineData("HP 2530-8G-PoE+", null)]
@@ -219,6 +220,40 @@ public class SwitchLayoutTests
         Assert.Equal(["Ten-GigabitEthernet1/0/51", "Ten-GigabitEthernet1/0/52"], tenGig.Slots.Select(s => s.Port));
         Assert.Equal("GigabitEthernet1/0/1", comware.Front[0].Groups[0].Slots[0].Port);
         Assert.False(comware.Front[1].Groups.Single().Bottom);
+    }
+
+    [Fact]
+    public void Port_names_and_power_supplies_as_the_devices_report_them()
+    {
+        // 1810-24G v2: ifName "Port  1" bis "Port 26", einstellig mit zwei Leerzeichen.
+        var padded = Enumerable.Range(1, 26).Select(n => $"Port {n,2}").Append("IP Interface").ToList();
+        var hp1810 = SwitchFaces.Build("HP 1810-24G v2 (J9803A)", [], padded, []);
+        Assert.Equal(26, hp1810.Placed.Count);
+        var panel1810 = Assert.Single(hp1810.Panels);
+        Assert.Equal("Port  1", panel1810.Front[0].Groups[0].Slots[0].Port);
+        Assert.Equal(["Port 25:sfp", "Port 26:sfp"], panel1810.Front[1].Groups.SelectMany(g => g.Slots).Select(s => $"{s.Port}:{s.Kind}"));
+
+        // 1820-24G: 1 bis 26, die Trunks bleiben außerhalb der Vorlage.
+        var hp1820 = SwitchFaces.Build("HP 1820-24G (J9980A)", [], Range("", 1, 26).Concat(Enumerable.Range(1, 8).Select(n => $"TRK{n}")), []);
+        Assert.Equal(26, hp1820.Placed.Count);
+        Assert.DoesNotContain("TRK1", hp1820.Placed);
+
+        // 1950 48G PoE+: PSU 1 und PSU 2 je für sich, der Fehler von PSU 2 nur an PSU 2.
+        SwitchPartInfo[] parts =
+        [
+            new(null, DevicePartKind.PowerSupply, "PSU 1", null, DevicePartState.Ok),
+            new(null, DevicePartKind.PowerSupply, "PSU 2", null, DevicePartState.Faulty),
+            .. Enumerable.Range(1, 4).Select(n => new SwitchPartInfo(null, DevicePartKind.Fan, $"FAN {n}", null, DevicePartState.Ok)),
+        ];
+        var ports = Range("GigabitEthernet1/0/", 1, 48).Concat(Range("Ten-GigabitEthernet1/0/", 49, 52)).ToList();
+        var poe = Assert.Single(SwitchFaces.Build("HPE 1950 48G 2SFP+ 2XGT PoE+ (JG963A)", [], ports, parts).Panels);
+        Assert.Equal([(1, DevicePartState.Ok), (2, DevicePartState.Faulty)], poe.Rear.Select(i => (i.Number!.Value, i.State!.Value)));
+        Assert.Equal(52, SwitchFaces.Build("HPE 1950 48G 2SFP+ 2XGT PoE+ (JG963A)", [], ports, parts).Placed.Count);
+
+        // Ohne PoE ist die Rückseite nicht geprüft: ein Netzteil, in dem beide zusammen zählen.
+        var plain = Assert.Single(SwitchFaces.Build("HPE 1950 48G 2SFP+ 2XGT (JG961A)", [], ports, parts).Panels);
+        var psu = Assert.Single(plain.Rear);
+        Assert.Equal((DevicePartState.Faulty, 2), (psu.State, psu.Count));
     }
 
     [Fact]

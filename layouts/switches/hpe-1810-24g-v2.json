@@ -2,7 +2,8 @@
   "name": "HP 1810-24G v2",
   "models": ["J9803A"],
   "source": "photo",
-  "note": "Checked on the vendor's front drawing: 1-24 in two groups of twelve, odd on top; the SFP slots 25 above 26 to the right. Fanless, only the power connector at the rear. The switch has no ENTITY-MIB: Inventory knows the model from the sysObjectID table (models/hpe.json). Port names not yet checked on a device. The first 1810G-24 (J9450A) is different: its ports 23 and 24 are dual-personality.",
+  "names": ["Port {n}"],
+  "note": "Checked on the vendor's front drawing: 1-24 in two groups of twelve, odd on top; the SFP slots 25 above 26 to the right. Fanless, only the power connector at the rear. The switch has no ENTITY-MIB: Inventory knows the model from the sysObjectID table (models/hpe.json). Checked on a device (firmware PL.1.9, sysObjectID ...11.151): the ports are named \"Port  1\" to \"Port 26\" (ifName, the number padded with a space, which Inventory ignores), 25 and 26 are the SFP slots. The first 1810G-24 (J9450A) is different: its ports 23 and 24 are dual-personality.",
   "front": [
     { "ports": "1-24", "kind": "rj45", "rows": 2, "columns": 6 },
     { "ports": "25-26", "kind": "sfp", "rows": 2, "apart": true }
