@@ -169,6 +169,14 @@ public class DeviceModelTests
         Assert.True(twice.Count == 0, "in the table more than once: " + string.Join(", ", twice));
     }
 
+    [Fact]
+    public void The_shipped_table_knows_the_v1810_48g()
+    {
+        var entry = DeviceModels.Find("1.3.6.1.4.1.11.2.3.7.11.134");
+        Assert.Equal("HP V1810-48G", entry?.Name);
+        Assert.Equal("J9660A", entry?.PartNumber);
+    }
+
     [Theory]
     [InlineData("""[{ "oid": "1.3.6.1.4.1.11.2.3.7.11.x", "name": "HP 1820-24G" }]""", "is not a numeric OID")]
     [InlineData("""[{ "oid": "1.3.6.1.4.1.11.2.3.7.11.168" }]""", "neither a name nor a part number")]

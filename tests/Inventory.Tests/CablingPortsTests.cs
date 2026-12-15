@@ -202,6 +202,26 @@ public class CablingPortsTests
             .Select(s => $"{s.Start}+{s.Count}/{(s.TwoRows ? 2 : 1)}{(s.Apart ? "a" : "")}")));
     }
 
+    [Theory]
+    [InlineData("GigabitEthernet1/0/24", "GigabitEthernet1/0/", "24", "")]
+    [InlineData("Trk1", "Trk", "1", "")]
+    [InlineData("Port  1", "Port  ", "1", "")]
+    [InlineData("Port: 42 Gigabit - Level", "Port: ", "42", " Gigabit - Level")]
+    [InlineData("Port 3 - 1000Base-T", "Port ", "3", " - 1000Base-T")]
+    [InlineData("mgmt", "mgmt", "", "")]
+    public void The_port_number_is_found_also_with_text_after_it(string name, string prefix, string number, string suffix) =>
+        Assert.Equal(new CablingPortName(prefix, number, suffix), CablingFront.Split(name));
+
+    [Theory]
+    [InlineData("Port: 7 Gigabit - Level", "7 Gigabit - Level")]
+    [InlineData("Port  1", "1")]
+    [InlineData("port1", "1")]
+    [InlineData("Port-channel1", "Port-channel1")]
+    [InlineData("GigabitEthernet1/0/24", "GigabitEthernet1/0/24")]
+    [InlineData("Port", "Port")]
+    public void Texts_that_say_port_themselves_get_the_name_without_its_own_port(string name, string expected) =>
+        Assert.Equal(expected, CablingFront.WithoutPortWord(name));
+
     [Fact]
     public void Only_ports_numbered_without_gaps_lie_like_the_front()
     {

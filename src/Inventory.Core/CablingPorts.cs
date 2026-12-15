@@ -370,9 +370,42 @@ public static class CablingPaths
 /// <summary>Eine Gruppe nebeneinanderliegender Ports der Front: ab <paramref name="Start"/>, in zwei Reihen die ungeraden oben.</summary>
 public sealed record CablingFrontSection(int Start, int Count, bool TwoRows, bool Apart = false);
 
+/// <summary>Ein Portname zerlegt in Text davor, Portnummer und Text danach: "Port: 42 Gigabit - Level" → "Port: ", "42", " Gigabit - Level".</summary>
+public sealed record CablingPortName(string Prefix, string Number, string Suffix);
+
 /// <summary>Wie die Ports eines Blocks an der Front eines Switches liegen.</summary>
-public static class CablingFront
+public static partial class CablingFront
 {
+    /// <summary>
+    /// Die Portnummer im Namen: die Ziffern am Ende (GigabitEthernet1/0/24, Trk1), sonst die letzte für sich stehende Zahl,
+    /// weil der HP V1810-48G seine Ports "Port: 1 Gigabit - Level" nennt. Ports mit gleichem Text davor und danach bilden
+    /// einen Block. Ohne Zahl bleibt die Nummer leer.
+    /// </summary>
+    public static CablingPortName Split(string name)
+    {
+        var i = name.Length;
+        while (i > 0 && char.IsAsciiDigit(name[i - 1]))
+            i--;
+        if (i < name.Length)
+            return new CablingPortName(name[..i], name[i..], "");
+        var last = StandaloneNumber().Matches(name).LastOrDefault();
+        return last is null
+            ? new CablingPortName(name, "", "")
+            : new CablingPortName(name[..last.Index], last.Value, name[(last.Index + last.Length)..]);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![A-Za-z0-9])\d+(?![A-Za-z0-9])")]
+    private static partial System.Text.RegularExpressions.Regex StandaloneNumber();
+
+    /// <summary>
+    /// Ein Portname für Texte, die selbst „Port“ davorsetzen: ohne ein führendes „Port“ vor der Nummer („Port: 7 Gigabit - Level“
+    /// → „7 Gigabit - Level“, „Port  1“ → „1“). Andere Namen bleiben, auch „Port-channel1“.
+    /// </summary>
+    public static string WithoutPortWord(string name) => PortWord().Replace(name, "", 1);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*port\s*:?\s*(?=\d)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex PortWord();
+
     /// <summary>
     /// Ob die Portnummern eines Blocks lückenlos durchlaufen und ungerade beginnen (1, 2, 3 …): Nur dann liegen die ungeraden
     /// oben und die geraden darunter. Bei einer Lücke (1–8, 10–17) stimmte die Reihe danach nicht mehr.

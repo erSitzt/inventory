@@ -6,6 +6,12 @@
     "note": "HP-ICF-OID hpSwitchJ9450A. The first 1810 generation, firmware P.x; ports 23 and 24 are dual-personality."
   },
   {
+    "oid": "1.3.6.1.4.1.11.2.3.7.11.134",
+    "name": "HP V1810-48G",
+    "partNumber": "J9660A",
+    "note": "HP-ICF-OID hpSwitchJ9660A, later sold as the 1810-48G; its firmware (P.x) still says V1810-48G. 48 RJ-45 ports and four SFP slots that are not shared with them (49-52). The ports are named \"Port: 1 Gigabit - Level\" (ifDescr)."
+  },
+  {
     "oid": "1.3.6.1.4.1.11.2.3.7.11.151",
     "name": "HP 1810-24G v2",
     "partNumber": "J9803A",

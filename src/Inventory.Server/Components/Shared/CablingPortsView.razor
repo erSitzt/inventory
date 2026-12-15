@@ -376,8 +376,8 @@
         ? "SNMP " + CablingMapBuilder.SnmpLabel(version) + (version == 3 && node.SnmpUser is { } user ? " · " + user : "")
         : null;
 
-    /// <summary>„Port 7“ (der Text „port {0}“ steht sonst mitten im Satz).</summary>
-    private string PortTitle(string name) => L["port {0}", name].Value is { Length: > 0 } text ? char.ToUpperInvariant(text[0]) + text[1..] : name;
+    /// <summary>„Port 7“ (der Text „port {0}“ steht sonst mitten im Satz); „Port: 7 Gigabit - Level“ ohne zweites „Port“.</summary>
+    private string PortTitle(string name) => L["port {0}", CablingFront.WithoutPortWord(name)].Value is { Length: > 0 } text ? char.ToUpperInvariant(text[0]) + text[1..] : name;
 
     private static string Speed(int mbps) => mbps >= 1000 && mbps % 1000 == 0 ? $"{mbps / 1000} Gbit/s" : $"{mbps} Mbit/s";
 
@@ -417,8 +417,8 @@
     {
         var on = port.Name == _port;
         var who = CablingTexts.Who(port, L);
-        var title = half == ComboHalf.None ? L["Port {0}: {1}", port.Name, who].Value
-            : L["Port {0} ({1}): {2}", port.Name, HalfText(half, idle), who].Value;
+        var title = half == ComboHalf.None ? L["Port {0}: {1}", CablingFront.WithoutPortWord(port.Name), who].Value
+            : L["Port {0} ({1}): {2}", CablingFront.WithoutPortWord(port.Name), HalfText(half, idle), who].Value;
         return @<button type="button" class="@($"cp-port cp-{port.Category}" + (kind is null ? "" : $" cp-k-{kind}") + (on ? " on" : "") + (port.Up == true ? " up" : "") + (idle ? " idle" : ""))"
                         aria-pressed="@(on ? "true" : "false")" aria-label="@title" title="@title" @onclick="@(() => SwitchAsync(switchId, port.Name))"
                         data-end="@(_ends.Contains(SwitchStacks.PortEnd(port.Name)) ? SwitchStacks.PortEnd(port.Name) : null)">
@@ -675,31 +675,25 @@
         : L["Arrangement estimated: the model of this switch is not known."].Value;
 
     /// <summary>
-    /// Ports nach Namensstamm in Blöcke (GigabitEthernet1/0/…, Ten-GigabitEthernet1/0/…, Trk…); die Kachel zeigt die Nummer am Ende.
-    /// Angeordnet wie an der Front: zwei Reihen in Gruppen zu 12 (bzw. 8), die Uplink-Ports am Ende (24+4, 48+4, 8+2) abgesetzt daneben.
+    /// Ports nach Namensstamm in Blöcke (GigabitEthernet1/0/…, Ten-GigabitEthernet1/0/…, Trk…, "Port: … Gigabit - Level"); die
+    /// Kachel zeigt die Portnummer. Angeordnet wie an der Front: zwei Reihen in Gruppen zu 12 (bzw. 8), die Uplink-Ports am Ende
+    /// (24+4, 48+4, 8+2) abgesetzt daneben.
     /// </summary>
     private IEnumerable<Block> BlockList(List<CablingPort> ports)
     {
-        foreach (var group in ports.GroupBy(p => Stem(p.Name).Prefix))
+        foreach (var group in ports.GroupBy(p => CablingFront.Split(p.Name) with { Number = "" }))
         {
             var list = group.ToList();
-            var numbers = list.Select(p => Stem(p.Name).Number).Where(n => n.Length > 0).ToList();
-            var prefix = group.Key.TrimEnd('/', ' ', '-', '.');
+            var numbers = list.Select(p => CablingFront.Split(p.Name).Number).Where(n => n.Length > 0).ToList();
+            var prefix = group.Key.Prefix.TrimEnd('/', ' ', '-', '.', ':');
+            var suffix = group.Key.Suffix.TrimEnd();
             var range = numbers.Count > 1 ? $"{numbers[0]}–{numbers[^1]}" : numbers.FirstOrDefault() ?? "";
-            var label = prefix.Length == 0 ? L["Ports {0}", range].Value : $"{prefix} {range}".Trim();
+            var label = (prefix.Length == 0 ? L["Ports {0}", range].Value : $"{prefix} {range}".Trim()) + suffix;
             yield return new Block(label, Sections(list, numbers.Count == list.Count && list.All(p => p.Listed) && CablingFront.Consecutive(numbers)),
-                name => Stem(name).Number is { Length: > 0 } number ? number : name.Length > 6 ? name[..6] : name);
+                name => CablingFront.Split(name).Number is { Length: > 0 } number ? number : name.Length > 6 ? name[..6] : name);
         }
     }
 
     private static List<Section> Sections(List<CablingPort> list, bool front) =>
         [.. CablingFront.Sections(list.Count, front).Select(s => new Section(list.GetRange(s.Start, s.Count), s.TwoRows, s.Apart))];
-
-    private static (string Prefix, string Number) Stem(string name)
-    {
-        var i = name.Length;
-        while (i > 0 && char.IsAsciiDigit(name[i - 1]))
-            i--;
-        return (name[..i], name[i..]);
-    }
 }
