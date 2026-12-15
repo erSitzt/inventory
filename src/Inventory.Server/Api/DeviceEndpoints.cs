@@ -8,11 +8,14 @@ using Inventory.Server.Services;
 namespace Inventory.Server.Api;
 
 public sealed record DeviceDto(int Id, string IpAddress, string Name, DeviceKind Kind, string? KindReason, string? Manufacturer, string? Model, string? PartNumber,
-    string? SerialNumber, string? Firmware, DeviceSourcesDto Sources, string? OperatingSystem, string? MacAddress, string? MacVendor, IReadOnlyList<int> OpenPorts,
+    string? SerialNumber, string? Firmware, DeviceSourcesDto Sources, DeviceScannedDto? Scanned, string? OperatingSystem, string? MacAddress, string? MacVendor, IReadOnlyList<int> OpenPorts,
     string? Location, string? Contact, long? PageCount, IReadOnlyList<DeviceSupplyDto> Supplies, int? ComputerId, string? RangeName, DateTime FirstSeenUtc, DateTime LastSeenUtc);
 
-/// <summary>Woher Modell, Artikelnummer, Seriennummer und Firmware stammen: deviceMib, entityMib, sysObjectId oder sysDescr; null = unbekannt.</summary>
+/// <summary>Woher Modell, Artikelnummer, Seriennummer und Firmware stammen: manual, deviceMib, entityMib, sysObjectId oder sysDescr; null = unbekannt.</summary>
 public sealed record DeviceSourcesDto(string? Model, string? PartNumber, string? SerialNumber, string? Firmware);
+
+/// <summary>Was der letzte Scan für die von Hand gesetzten Felder gefunden hat (null für die übrigen); fehlt, wenn nichts von Hand gesetzt ist.</summary>
+public sealed record DeviceScannedDto(string? Model, string? PartNumber, string? SerialNumber, string? Firmware);
 
 public sealed record DeviceSupplyDto(string Description, int? Percent);
 
@@ -46,14 +49,24 @@ public static class DeviceEndpoints
     }
 
     internal static DeviceDto ToDto(NetworkDevice d) => new(d.Id, d.IpAddress, d.DisplayName, d.Kind, d.KindReason, d.Manufacturer, d.Model, d.PartNumber,
-        d.SerialNumber, d.Firmware, Sources(d), d.OsGuess, d.MacAddress, d.MacVendor, [.. d.Ports], d.SysLocation, d.SysContact, d.PageCount,
+        d.SerialNumber, d.Firmware, Sources(d), Scanned(d), d.OsGuess, d.MacAddress, d.MacVendor, [.. d.Ports], d.SysLocation, d.SysContact, d.PageCount,
         [.. d.Supplies.Select(s => new DeviceSupplyDto(s.Description, s.Percent))], d.ComputerId, d.NetworkRange?.Name, d.FirstSeenUtc, d.LastSeenUtc);
 
     internal static DeviceSourcesDto Sources(NetworkDevice d) =>
         new(SourceName(d.ModelSource), SourceName(d.PartNumberSource), SourceName(d.SerialNumberSource), SourceName(d.FirmwareSource));
 
+    internal static DeviceScannedDto? Scanned(NetworkDevice d)
+    {
+        var facts = d.Facts();
+        if (!facts.Any(f => f.Manual))
+            return null;
+        string? Of(DeviceFactField field) => facts.Single(f => f.Field == field) is { Manual: true } f ? f.Scanned : null;
+        return new(Of(DeviceFactField.Model), Of(DeviceFactField.PartNumber), Of(DeviceFactField.SerialNumber), Of(DeviceFactField.Firmware));
+    }
+
     internal static string? SourceName(DeviceFactSource? source) => source switch
     {
+        DeviceFactSource.Manual => "manual",
         DeviceFactSource.DeviceMib => "deviceMib",
         DeviceFactSource.EntityMib => "entityMib",
         DeviceFactSource.SysObjectId => "sysObjectId",

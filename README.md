@@ -210,7 +210,11 @@ finds out what answers – without signing in to the devices and without an agen
   device itself (printer, UPS, NAS), the chassis entry of the ENTITY MIB, the table of known sysObjectIDs in
   [`models`](models) for devices without ENTITY MIB (such as the HP 1810 and 1820), and patterns for the sysDescr of
   Comware, ProCurve/ArubaOS-Switch and HP Web-Smart switches. The device page shows the source next to each value; a
-  value from a better source stays when that source does not answer once.
+  value from a better source stays when that source does not answer once. Each of the four can be set by hand under
+  **Edit** (for example the serial number from the label); the scan then no longer overwrites it, the device page marks
+  a different scan value and resets the field to it. Administrators add their own sysObjectID entries under
+  **Settings › Device models** or with **Add to the sysObjectID table** on a device page; they take precedence over the
+  shipped table.
 - **SNMPv3** (USM) is tried first, then the communities with v2c and v1. Authentication: MD5, SHA-1, SHA-256, SHA-384,
   SHA-512; privacy: DES, AES-128, AES-192, AES-256. For AES-192/256 there are two ways to extend the key: the
   Blumenthal draft (Net-SNMP `AES-256`) and the Reeder draft used by Cisco and others (*AES-256 (Cisco)*, Net-SNMP

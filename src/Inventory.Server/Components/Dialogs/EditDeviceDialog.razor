@@ -18,6 +18,14 @@
                 }
             </MudSelect>
             <MudTextField @bind-Value="_notes" Label="@L["Notes"]" Variant="Variant.Outlined" Lines="3" Sizing="InputSizing.Auto" MaxLines="12" />
+            @* Modell und Co. von Hand: für Geräte, die wenig verraten, oder wenn der Scan falsch liegt. Leer = der Wert des Scans. *@
+            <MudText Typo="Typo.subtitle2" Class="mt-2">@L["Hardware"]</MudText>
+            @foreach (var fact in Device.Facts())
+            {
+                <MudTextField T="string" Value="@_facts[fact.Field]" ValueChanged="@(v => _facts[fact.Field] = v)" Label="@FactLabel(fact.Field)" Variant="Variant.Outlined"
+                              Clearable="true" MaxLength="@DeviceService.MaxFact" Placeholder="@fact.Scanned"
+                              HelperText="@(fact.Scanned is null ? L["Empty = what the scan finds (nothing so far)."] : L["Empty = the scan value ({0}).", fact.Scanned])" />
+            }
         </MudStack>
     </DialogContent>
     <DialogActions>
@@ -33,15 +41,37 @@
     private string? _name;
     private DeviceKind? _kind;
     private string? _notes;
+    /// <summary>Je Feld der Wert von Hand; Felder, die der Scan liefert, beginnen leer.</summary>
+    private readonly Dictionary<DeviceFactField, string?> _facts = [];
 
-    protected override void OnInitialized() => (_name, _kind, _notes) = (Device.Name, Device.KindOverride, Device.Notes);
+    protected override void OnInitialized()
+    {
+        (_name, _kind, _notes) = (Device.Name, Device.KindOverride, Device.Notes);
+        foreach (var fact in Device.Facts())
+            _facts[fact.Field] = fact.Manual ? fact.Value : null;
+    }
+
+    private string FactLabel(DeviceFactField field) => field switch
+    {
+        DeviceFactField.Model => L["Model"],
+        DeviceFactField.PartNumber => L["Product number"],
+        DeviceFactField.SerialNumber => L["Serial number"],
+        _ => L["Firmware"],
+    };
 
     private async Task SaveAsync()
     {
         if (!await Access.DemandAsync(Permissions.DevicesEdit))
             return;
         await Devices.UpdateAsync(Device.Id, _name, _kind, _notes);
-        await Audit.LogAsync(L["Device changed"], $"{_name ?? Device.DisplayName} ({Device.IpAddress})");
+        // Nur geänderte Felder: ein unveränderter Wert von Hand bleibt, ein geleerter gibt das Feld dem Scan zurück.
+        var before = Device.Facts().ToDictionary(f => f.Field, f => f.Manual ? f.Value : null);
+        var changed = _facts.Where(f => !string.Equals(f.Value?.Trim() is { Length: > 0 } v ? v : null, before[f.Key], StringComparison.Ordinal))
+            .ToDictionary(f => f.Key, f => f.Value);
+        if (changed.Count > 0)
+            await Devices.SetFactsAsync(Device.Id, changed);
+        var facts = string.Concat(changed.Select(f => $"; {FactLabel(f.Key)}: {(string.IsNullOrWhiteSpace(f.Value) ? L["scan value"] : f.Value.Trim())}"));
+        await Audit.LogAsync(L["Device changed"], $"{_name ?? Device.DisplayName} ({Device.IpAddress}){facts}");
         MudDialog.Close(DialogResult.Ok(true));
     }
 }

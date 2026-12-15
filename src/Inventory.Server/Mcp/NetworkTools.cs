@@ -21,7 +21,8 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
     [Description("Printers, switches, routers, storage and other devices found by the device scan. "
         + "kind: Printer, Switch, Router, Firewall, AccessPoint, Storage, Linux, Windows, Hypervisor, Camera, Phone, Ups, Management, Iot, Apple, Unknown. "
         + "model is the model name, partNumber the vendor's part number; sources says where model, partNumber, serialNumber and firmware come from: "
-        + "deviceMib (printer, UPS or NAS MIB), entityMib (chassis entry), sysObjectId (table of known models) or sysDescr (pattern of the device family).")]
+        + "manual (entered by hand in Inventory), deviceMib (printer, UPS or NAS MIB), entityMib (chassis entry), sysObjectId (table of known models) "
+        + "or sysDescr (pattern of the device family). For values entered by hand, scanned holds what the last scan found, e.g. a newer firmware.")]
     public async Task<object> ListDevices([Description("Only devices of this kind.")] DeviceKind? kind = null,
         [Description("Text in name, IP, model, part number, manufacturer, serial number or location.")] string? query = null, CancellationToken ct = default)
     {
@@ -214,6 +215,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
                 location = hardware?.SysLocation,
                 model = device?.Model, partNumber = device?.PartNumber, serialNumber = device?.SerialNumber, firmware = device?.Firmware,
                 sources = device is null ? null : DeviceEndpoints.Sources(device),
+                scanned = device is null ? null : DeviceEndpoints.Scanned(device),
             },
             layouts = front.Panels.Count == 0 ? null : front.Panels.Select(p => new { p.Member, name = p.Layout.Name, p.Layout.Source }),
             stack = stack is null ? null : new

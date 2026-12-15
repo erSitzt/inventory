@@ -11708,4 +11708,82 @@
   <data name="Read from the sysDescr of the device by the pattern of its device family." xml:space="preserve">
     <value>Aus der sysDescr des Geräts gelesen, nach dem Muster seiner Gerätefamilie.</value>
   </data>
+  <data name="by hand" xml:space="preserve">
+    <value>von Hand</value>
+  </data>
+  <data name="Entered by hand; the scan does not overwrite it." xml:space="preserve">
+    <value>Von Hand eingetragen; der Scan überschreibt den Wert nicht.</value>
+  </data>
+  <data name="The last scan found &quot;{0}&quot; ({1})." xml:space="preserve">
+    <value>Der letzte Scan hat „{0}“ gefunden ({1}).</value>
+  </data>
+  <data name="The scan found a different value" xml:space="preserve">
+    <value>Der Scan hat einen anderen Wert gefunden</value>
+  </data>
+  <data name="Remove the value entered by hand" xml:space="preserve">
+    <value>Wert von Hand entfernen</value>
+  </data>
+  <data name="Reset to the scan value ({0})" xml:space="preserve">
+    <value>Auf den Scan-Wert zurücksetzen ({0})</value>
+  </data>
+  <data name="Reset to the scan value" xml:space="preserve">
+    <value>Auf den Scan-Wert zurücksetzen</value>
+  </data>
+  <data name="Takes model and product number as an own entry for sysObjectID {0}, so every device that reports it gets them." xml:space="preserve">
+    <value>Übernimmt Modell und Artikelnummer als eigenen Eintrag für die sysObjectID {0}: Jedes Gerät, das sie meldet, bekommt sie dann.</value>
+  </data>
+  <data name="Add to the sysObjectID table" xml:space="preserve">
+    <value>In die sysObjectID-Tabelle übernehmen</value>
+  </data>
+  <data name="Own sysObjectID entries" xml:space="preserve">
+    <value>Eigene sysObjectID-Einträge</value>
+  </data>
+  <data name="Devices with sysObjectID {0} get this model from the next scan on." xml:space="preserve">
+    <value>Geräte mit der sysObjectID {0} bekommen dieses Modell ab dem nächsten Scan.</value>
+  </data>
+  <data name="Empty = what the scan finds (nothing so far)." xml:space="preserve">
+    <value>Leer = was der Scan findet (bisher nichts).</value>
+  </data>
+  <data name="Empty = the scan value ({0})." xml:space="preserve">
+    <value>Leer = der Wert des Scans ({0}).</value>
+  </data>
+  <data name="scan value" xml:space="preserve">
+    <value>Scan-Wert</value>
+  </data>
+  <data name="Model, product number, serial number and firmware may have at most {0} characters." xml:space="preserve">
+    <value>Modell, Artikelnummer, Seriennummer und Firmware dürfen höchstens {0} Zeichen haben.</value>
+  </data>
+  <data name="The device reports no sysObjectID, or it has neither a model nor a product number." xml:space="preserve">
+    <value>Das Gerät meldet keine sysObjectID oder hat weder Modell noch Artikelnummer.</value>
+  </data>
+  <data name="Device models" xml:space="preserve">
+    <value>Gerätemodelle</value>
+  </data>
+  <data name="Switches without ENTITY-MIB (such as HP 1810 and 1820) do not report their model. Inventory looks their sysObjectID up in a table of known models; entries here take precedence over the ones that ship with Inventory. A device page offers its values as an entry, too." xml:space="preserve">
+    <value>Switches ohne ENTITY-MIB (etwa HP 1810 und 1820) melden ihr Modell nicht. Inventory schlägt ihre sysObjectID in einer Tabelle bekannter Modelle nach; Einträge hier gehen den mitgelieferten vor. Auch die Seite eines Geräts bietet seine Werte als Eintrag an.</value>
+  </data>
+  <data name="Entries" xml:space="preserve">
+    <value>Einträge</value>
+  </data>
+  <data name="One per line: sysObjectID = model name; product number. One of the two is enough. They apply from the next device scan on." xml:space="preserve">
+    <value>Einer je Zeile: sysObjectID = Modellname; Artikelnummer. Eins von beiden genügt. Sie gelten ab dem nächsten Gerätescan.</value>
+  </data>
+  <data name="Shipped with Inventory" xml:space="preserve">
+    <value>Mit Inventory geliefert</value>
+  </data>
+  <data name="The table in the repository (models/*.json). Corrections and new models are welcome there as a pull request." xml:space="preserve">
+    <value>Die Tabelle im Repository (models/*.json). Korrekturen und neue Modelle dort gern als Pull Request.</value>
+  </data>
+  <data name="{0} models" xml:space="preserve">
+    <value>{0} Modelle</value>
+  </data>
+  <data name="No own entries" xml:space="preserve">
+    <value>Keine eigenen Einträge</value>
+  </data>
+  <data name="{0} own entries" xml:space="preserve">
+    <value>{0} eigene Einträge</value>
+  </data>
+  <data name="&quot;{0}&quot; is not a line &quot;sysObjectID = model name; product number&quot;, or the sysObjectID appears twice." xml:space="preserve">
+    <value>„{0}“ ist keine Zeile „sysObjectID = Modellname; Artikelnummer“, oder die sysObjectID steht doppelt.</value>
+  </data>
 </root>

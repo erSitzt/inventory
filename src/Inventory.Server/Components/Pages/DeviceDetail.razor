@@ -62,14 +62,20 @@
                 @Row(L["MAC address"], _device.MacAddress, copy: true)
                 @Row(L["MAC vendor"], _device.MacVendor)
                 @Row(L["Manufacturer"], _device.Manufacturer)
-                @FactRow(L["Model"], _device.Model, _device.ModelSource)
-                @FactRow(L["Product number"], _device.PartNumber, _device.PartNumberSource)
-                @FactRow(L["Serial number"], _device.SerialNumber, _device.SerialNumberSource)
-                @FactRow(L["Firmware"], _device.Firmware, _device.FirmwareSource)
+                @foreach (var fact in _device.Facts())
+                {
+                    @FactRow(fact)
+                }
                 @Row(L["Operating system"], _device.OsGuess)
                 @Row(L["Detected by"], _device.KindOverride is null ? _device.KindReason : L["set by hand (detected: {0})", Display.DeviceKind(_device.DetectedKind)])
             </tbody>
         </MudSimpleTable>
+        @if (_isAdmin && CanAdoptModel(_device))
+        {
+            <MudTooltip Text="@L["Takes model and product number as an own entry for sysObjectID {0}, so every device that reports it gets them.", _device.SysObjectId!]">
+                <MudButton Variant="Variant.Text" Size="Size.Small" Class="mt-1" StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="AdoptModelAsync">@L["Add to the sysObjectID table"]</MudButton>
+            </MudTooltip>
+        }
     </MudItem>
     <MudItem xs="12" md="6">
         <MudSimpleTable Dense="true" Outlined="true" Elevation="0">
@@ -355,9 +361,12 @@
     private Dictionary<int, StackMemberLocation> _memberLocations = [];
     private IReadOnlyDictionary<string, string> _abbreviations = new Dictionary<string, string>();
     private List<DevicePart> _parts = [];
+    /// <summary>Eigene Einträge der sysObjectID-Tabelle sind eine Einstellung: nur für Administratoren.</summary>
+    private bool _isAdmin;
 
     protected override async Task OnParametersSetAsync()
     {
+        _isAdmin = await Access.HasAsync(AccessControl.AdminPolicy);
         _device = await DeviceService.GetAsync(Id);
         if (_device is not null)
         {
@@ -541,17 +550,65 @@
         Navigation.NavigateTo("devices", replace: true);
     }
 
-    /// <summary>Ein erkannter Wert mit einem Etikett, woher er stammt.</summary>
-    private RenderFragment FactRow(string label, string? value, DeviceFactSource? source) => @<tr>
-        <td style="width: 40%; color: var(--mud-palette-text-secondary)">@label</td>
-        <td style="word-break: break-word">@(string.IsNullOrWhiteSpace(value) ? "–" : value)@if (!string.IsNullOrWhiteSpace(value) && source is { } from)
+    /// <summary>
+    /// Ein Wert mit einem Etikett, woher er stammt. Bei einem Wert von Hand: ein Hinweis, wenn der Scan etwas anderes
+    /// gefunden hat, und ein Knopf, der das Feld dem Scan zurückgibt.
+    /// </summary>
+    private RenderFragment FactRow(DeviceFactView fact) => @<tr>
+        <td style="width: 40%; color: var(--mud-palette-text-secondary)">@FactLabel(fact.Field)</td>
+        <td style="word-break: break-word">@(string.IsNullOrWhiteSpace(fact.Value) ? "–" : fact.Value)@if (!string.IsNullOrWhiteSpace(fact.Value) && fact.Source is { } from)
             {
                 <span class="fact-source" title="@SourceHint(from)">@SourceLabel(from)</span>
+            }@if (fact.Deviates)
+            {
+                <MudTooltip Text="@L["The last scan found \"{0}\" ({1}).", fact.Scanned!, SourceLabel(fact.ScannedSource ?? DeviceFactSource.SysDescr)]">
+                    <MudIcon Icon="@Icons.Material.Filled.Difference" Color="Color.Warning" Size="Size.Small" Class="ml-1" Style="vertical-align: -4px" aria-label="@L["The scan found a different value"]" />
+                </MudTooltip>
+            }@if (fact.Manual)
+            {
+                <Permitted Key="@Permissions.DevicesEdit">
+                    <MudTooltip Text="@(fact.Scanned is null ? L["Remove the value entered by hand"] : L["Reset to the scan value ({0})", fact.Scanned])">
+                        <MudIconButton Icon="@Icons.Material.Filled.Restore" Size="Size.Small" Class="ml-1" Style="margin-top: -4px; margin-bottom: -4px"
+                                       aria-label="@L["Reset to the scan value"]" OnClick="@(() => ResetFactAsync(fact))" />
+                    </MudTooltip>
+                </Permitted>
             }</td>
     </tr>;
 
+    private string FactLabel(DeviceFactField field) => field switch
+    {
+        DeviceFactField.Model => L["Model"],
+        DeviceFactField.PartNumber => L["Product number"],
+        DeviceFactField.SerialNumber => L["Serial number"],
+        _ => L["Firmware"],
+    };
+
+    private async Task ResetFactAsync(DeviceFactView fact)
+    {
+        if (!await Access.DemandAsync(Permissions.DevicesEdit))
+            return;
+        await DeviceService.SetFactsAsync(_device!.Id, new Dictionary<DeviceFactField, string?> { [fact.Field] = null });
+        await Audit.LogAsync(L["Device changed"], $"{_device.DisplayName} ({_device.IpAddress}): {FactLabel(fact.Field)} {fact.Value} → {fact.Scanned ?? "–"}");
+        _device = await DeviceService.GetAsync(Id);
+    }
+
+    /// <summary>Ein eigener Tabelleneintrag lohnt, wo die sysObjectID nicht schon über die Tabelle Modell oder Artikelnummer liefert.</summary>
+    private static bool CanAdoptModel(NetworkDevice device) =>
+        !string.IsNullOrWhiteSpace(device.SysObjectId) && (device.Model is not null || device.PartNumber is not null)
+        && device.ModelSource != DeviceFactSource.SysObjectId && device.PartNumberSource != DeviceFactSource.SysObjectId;
+
+    private async Task AdoptModelAsync()
+    {
+        if (!await Access.DemandAdminAsync())
+            return;
+        var entry = await DeviceService.AdoptModelAsync(_device!.Id);
+        await Audit.LogAsync(L["Setting changed"], $"{L["Own sysObjectID entries"]}: {entry.Oid} = {entry.Name}; {entry.PartNumber}");
+        Snackbar.Add(L["Devices with sysObjectID {0} get this model from the next scan on.", entry.Oid], Severity.Success);
+    }
+
     private string SourceLabel(DeviceFactSource source) => source switch
     {
+        DeviceFactSource.Manual => L["by hand"],
         DeviceFactSource.DeviceMib => L["device MIB"],
         DeviceFactSource.EntityMib => "ENTITY-MIB",
         DeviceFactSource.SysObjectId => L["sysObjectID table"],
@@ -560,6 +617,7 @@
 
     private string SourceHint(DeviceFactSource source) => source switch
     {
+        DeviceFactSource.Manual => L["Entered by hand; the scan does not overwrite it."],
         DeviceFactSource.DeviceMib => L["Reported by the device in its own MIB (printer, UPS, NAS)."],
         DeviceFactSource.EntityMib => L["Reported by the device in the chassis entry of the ENTITY-MIB."],
         DeviceFactSource.SysObjectId => L["From Inventory's table of known models, by the sysObjectID of the device."],

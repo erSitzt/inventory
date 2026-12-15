@@ -55,7 +55,7 @@ public class DeviceModelTests
     [Fact]
     public void Without_a_table_entry_the_sysdescr_pattern_fills_model_and_part_number()
     {
-        var hp1820 = DeviceModels.Resolve(new SnmpFacts { SysDescr = Hp1820, SysObjectId = "1.3.6.1.4.1.11.2.3.7.11.99999" }, Table);
+        var hp1820 = DeviceModels.Resolve(new SnmpFacts { SysDescr = Hp1820, SysObjectId = "1.3.6.1.4.1.11.2.3.7.11.32473" }, Table);
         Check(hp1820.Model, "HP 1820-24G", DeviceFactSource.SysDescr);
         Check(hp1820.PartNumber, "J9980A", DeviceFactSource.SysDescr);
         Check(hp1820.Firmware, "PT.01.06", DeviceFactSource.SysDescr);
@@ -185,12 +185,14 @@ public class DeviceModelScanTests
     {
         using var db = new TestDb();
         var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
-        // So stand ein Comware-Switch vor der Quellenangabe in der Datenbank: die Artikelnummer als Modell.
+        // So stand ein Comware-Switch vor der Quellenangabe in der Datenbank: die Artikelnummer als Modell. Die Migration hat
+        // die Werte als Scan-Werte übernommen.
         await using (var context = db.CreateDbContext())
         {
             context.NetworkDevices.Add(new NetworkDevice
             {
                 IpAddress = Ip, Model = "JG963A", SerialNumber = "CN00TEST01", Firmware = "7.1.070 Release 3507P09", SysObjectId = Oid1950, SnmpResponded = true,
+                ScannedModel = "JG963A", ScannedSerialNumber = "CN00TEST01", ScannedFirmware = "7.1.070 Release 3507P09",
             });
             await context.SaveChangesAsync();
         }
@@ -224,5 +226,96 @@ public class DeviceModelScanTests
         Assert.Equal(("J9980A", DeviceFactSource.SysObjectId), (device.PartNumber, device.PartNumberSource));
         Assert.Null(device.SerialNumber);
         Assert.Equal(("PT.01.06", DeviceFactSource.SysDescr), (device.Firmware, device.FirmwareSource));
+    }
+
+    [Fact]
+    public async Task A_value_entered_by_hand_survives_scans_shows_a_different_scan_and_goes_back_to_the_scan_value()
+    {
+        using var db = new TestDb();
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        var hp1810 = new SnmpFacts { SysDescr = "HP 1810-24G, PL.1.9, eCos-3.0, 1_12_8-customized-h", SysObjectId = "1.3.6.1.4.1.11.2.3.7.11.151", BridgePorts = 26 };
+        await service.StoreAsync(null, [Scan(hp1810)], default);
+        var device = Assert.Single(await service.ListAsync());
+        Assert.Equal(("PL.1.9", DeviceFactSource.SysDescr), (device.Firmware, device.FirmwareSource));
+
+        // Seriennummer vom Typenschild, Firmware nach einem Update von Hand; ein leerer Wert ändert nichts an einem Feld des Scans.
+        await service.SetFactsAsync(device.Id, new Dictionary<DeviceFactField, string?>
+        {
+            [DeviceFactField.SerialNumber] = " CN00TEST02 ", [DeviceFactField.Firmware] = "PL.1.10", [DeviceFactField.Model] = "",
+        });
+        await service.StoreAsync(null, [Scan(hp1810)], default);
+        device = Assert.Single(await service.ListAsync());
+        Assert.Equal(("HP 1810-24G v2", DeviceFactSource.SysObjectId), (device.Model, device.ModelSource));
+        Assert.Equal(("CN00TEST02", DeviceFactSource.Manual), (device.SerialNumber, device.SerialNumberSource));
+        Assert.Equal(("PL.1.10", DeviceFactSource.Manual), (device.Firmware, device.FirmwareSource));
+        var facts = device.Facts().ToDictionary(f => f.Field);
+        Assert.True(facts[DeviceFactField.Firmware].Deviates);
+        Assert.Equal(("PL.1.9", DeviceFactSource.SysDescr), (facts[DeviceFactField.Firmware].Scanned, facts[DeviceFactField.Firmware].ScannedSource));
+        // Der Scan kennt keine Seriennummer: nichts weicht ab.
+        Assert.False(facts[DeviceFactField.SerialNumber].Deviates);
+
+        // Zurück zum Scan: die Firmware des letzten Scans, die Seriennummer ist wieder leer.
+        await service.SetFactsAsync(device.Id, new Dictionary<DeviceFactField, string?> { [DeviceFactField.Firmware] = null, [DeviceFactField.SerialNumber] = " " });
+        device = Assert.Single(await service.ListAsync());
+        Assert.Equal(("PL.1.9", DeviceFactSource.SysDescr), (device.Firmware, device.FirmwareSource));
+        Assert.Equal((null, null), (device.SerialNumber, device.SerialNumberSource));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.SetFactsAsync(device.Id,
+            new Dictionary<DeviceFactField, string?> { [DeviceFactField.Model] = new string('x', DeviceService.MaxFact + 1) }));
+    }
+
+    [Fact]
+    public async Task An_own_table_entry_names_devices_the_shipped_table_does_not_know_and_wins_over_it()
+    {
+        using var db = new TestDb();
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        // Eine sysObjectID unter der Enterprise-Nummer für Dokumentation (RFC 5612), die die mitgelieferte Tabelle nicht kennt.
+        var unknown = new SnmpFacts { SysDescr = "Example switch firmware 1.0", SysObjectId = "1.3.6.1.4.1.32473.1.2", BridgePorts = 10 };
+        await service.StoreAsync(null, [Scan(unknown)], default);
+        var device = Assert.Single(await service.ListAsync());
+        Assert.Null(device.Model);
+
+        // Modell von Hand, dann als eigener Eintrag übernommen: der nächste Scan liefert es aus der Tabelle.
+        await service.SetFactsAsync(device.Id, new Dictionary<DeviceFactField, string?> { [DeviceFactField.Model] = "Example 10", [DeviceFactField.PartNumber] = "EX10A" });
+        var entry = await service.AdoptModelAsync(device.Id);
+        Assert.Equal(("1.3.6.1.4.1.32473.1.2", "Example 10", "EX10A"), (entry.Oid, entry.Name, entry.PartNumber));
+        await service.SetFactsAsync(device.Id, new Dictionary<DeviceFactField, string?> { [DeviceFactField.Model] = null, [DeviceFactField.PartNumber] = null });
+        await service.StoreAsync(null, [Scan(unknown)], default);
+        device = Assert.Single(await service.ListAsync());
+        Assert.Equal(("Example 10", DeviceFactSource.SysObjectId), (device.Model, device.ModelSource));
+        Assert.Equal(("EX10A", DeviceFactSource.SysObjectId), (device.PartNumber, device.PartNumberSource));
+
+        // Ein eigener Eintrag für eine mitgelieferte sysObjectID gilt vor dem mitgelieferten.
+        await service.SetOwnModelsAsync([.. await service.GetOwnModelsAsync(), new DeviceModelEntry { Oid = "1.3.6.1.4.1.11.2.3.7.11.151", Name = "Renamed 1810" }]);
+        await service.StoreAsync(null, [Scan(new SnmpFacts { SysDescr = "HP 1810-24G, PL.1.9, eCos-3.0, 1_12_8-customized-h", SysObjectId = "1.3.6.1.4.1.11.2.3.7.11.151" })], default);
+        device = Assert.Single(await service.ListAsync());
+        Assert.Equal(("Renamed 1810", DeviceFactSource.SysObjectId), (device.Model, device.ModelSource));
+        Assert.Equal(2, (await service.GetOwnModelsAsync()).Count);
+    }
+
+    [Theory]
+    [InlineData("1.3.6.1.4.1.32473.1 = Example 10; EX10A", "1.3.6.1.4.1.32473.1", "Example 10", "EX10A")]
+    [InlineData(" .1.3.6.1.4.1.32473.1 = Example 10 ", "1.3.6.1.4.1.32473.1", "Example 10", null)]
+    [InlineData("1.3.6.1.4.1.32473.1 = ; EX10A", "1.3.6.1.4.1.32473.1", null, "EX10A")]
+    public void Own_entries_are_read_from_lines_and_written_back(string line, string oid, string? name, string? part)
+    {
+        var entry = Assert.Single(DeviceModels.ParseLines($"\n{line}\n", out var invalid));
+        Assert.Null(invalid);
+        Assert.Equal((oid, name, part), (entry.Oid, entry.Name, entry.PartNumber));
+        var again = Assert.Single(DeviceModels.ParseLines(DeviceModels.ToLines([entry]), out _));
+        Assert.Equal((entry.Oid, entry.Name, entry.PartNumber), (again.Oid, again.Name, again.PartNumber));
+        // Als JSON im Format der Dateien in models.
+        Assert.Equal(entry.Oid, Assert.Single(DeviceModels.Parse(DeviceModels.ToJson([entry])!, "test")).Oid);
+    }
+
+    [Theory]
+    [InlineData("not an oid = Example")]
+    [InlineData("1.3.6.1.4.1.32473.1 = ;")]
+    [InlineData("1.3.6.1.4.1.32473.1")]
+    [InlineData("1.3.6.1.4.1.32473.1 = A\n1.3.6.1.4.1.32473.1 = B")]
+    public void Invalid_own_entries_name_the_line(string text)
+    {
+        Assert.Empty(DeviceModels.ParseLines(text, out var invalid));
+        Assert.NotNull(invalid);
     }
 }

@@ -76,6 +76,8 @@ public static class SettingKeys
     public const string DeviceSnmpTimeout = "Devices.SnmpTimeoutMs";
     /// <summary>Kürzel für Gebäude oder Standorte in Standortangaben, als JSON-Objekt {"AB": "Altbau"}.</summary>
     public const string LocationAbbreviations = "Locations.Abbreviations";
+    /// <summary>Eigene Einträge der sysObjectID-Tabelle, als JSON-Array im Format von models/*.json; gelten vor den mitgelieferten.</summary>
+    public const string DeviceModels = "Devices.Models";
     /// <summary>Relevante Netze (CIDR, kommagetrennt): Netzwerkkarte, Traceroute und Gateway-Prüfung beschränken sich darauf; leer = alle.</summary>
     public const string NetworkMapNetworks = "NetworkMap.Networks";
     /// <summary>Namen von Gateways ohne gescanntes Gerät (JSON: Adresse → Name).</summary>

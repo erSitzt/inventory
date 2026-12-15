@@ -70,11 +70,53 @@ public class NetworkDevice
     public string? PartNumber { get; set; }
     public string? SerialNumber { get; set; }
     public string? Firmware { get; set; }
-    /// <summary>Woher <see cref="Model"/> stammt (<see cref="DeviceModels"/>); null bei Werten aus Versionen vor der Quellenangabe.</summary>
+    /// <summary>
+    /// Woher <see cref="Model"/> stammt (<see cref="DeviceModels"/>, <see cref="DeviceFactSource.Manual"/> = von Hand);
+    /// null bei Werten aus Versionen vor der Quellenangabe.
+    /// </summary>
     public DeviceFactSource? ModelSource { get; set; }
     public DeviceFactSource? PartNumberSource { get; set; }
     public DeviceFactSource? SerialNumberSource { get; set; }
     public DeviceFactSource? FirmwareSource { get; set; }
+    /// <summary>Was der Scan für <see cref="Model"/> erkannt hat, auch wenn ein Wert von Hand gilt; daraus „auf Scan-Wert zurücksetzen“.</summary>
+    public string? ScannedModel { get; set; }
+    public DeviceFactSource? ScannedModelSource { get; set; }
+    public string? ScannedPartNumber { get; set; }
+    public DeviceFactSource? ScannedPartNumberSource { get; set; }
+    public string? ScannedSerialNumber { get; set; }
+    public DeviceFactSource? ScannedSerialNumberSource { get; set; }
+    public string? ScannedFirmware { get; set; }
+    public DeviceFactSource? ScannedFirmwareSource { get; set; }
+
+    /// <summary>Modell, Artikelnummer, Seriennummer und Firmware, je mit Quelle und dem Wert des letzten Scans.</summary>
+    public IReadOnlyList<DeviceFactView> Facts() =>
+    [
+        new(DeviceFactField.Model, Model, ModelSource, ScannedModel, ScannedModelSource),
+        new(DeviceFactField.PartNumber, PartNumber, PartNumberSource, ScannedPartNumber, ScannedPartNumberSource),
+        new(DeviceFactField.SerialNumber, SerialNumber, SerialNumberSource, ScannedSerialNumber, ScannedSerialNumberSource),
+        new(DeviceFactField.Firmware, Firmware, FirmwareSource, ScannedFirmware, ScannedFirmwareSource),
+    ];
+
+    /// <summary>Setzt einen Wert von Hand; leer = wieder der Wert des letzten Scans.</summary>
+    public void SetFact(DeviceFactField field, string? value)
+    {
+        var manual = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        switch (field)
+        {
+            case DeviceFactField.Model:
+                (Model, ModelSource) = manual is null ? (ScannedModel, ScannedModelSource) : (manual, DeviceFactSource.Manual);
+                break;
+            case DeviceFactField.PartNumber:
+                (PartNumber, PartNumberSource) = manual is null ? (ScannedPartNumber, ScannedPartNumberSource) : (manual, DeviceFactSource.Manual);
+                break;
+            case DeviceFactField.SerialNumber:
+                (SerialNumber, SerialNumberSource) = manual is null ? (ScannedSerialNumber, ScannedSerialNumberSource) : (manual, DeviceFactSource.Manual);
+                break;
+            default:
+                (Firmware, FirmwareSource) = manual is null ? (ScannedFirmware, ScannedFirmwareSource) : (manual, DeviceFactSource.Manual);
+                break;
+        }
+    }
     /// <summary>Modellname und Artikelnummer zusammen ("HPE 1950 48G 2SFP+ 2XGT PoE+ (JG963A)"), für die Anzeige und die Suche nach Port-Layouts.</summary>
     public string? ModelText => Model is null ? PartNumber
         : PartNumber is null || Model.Contains(PartNumber, StringComparison.OrdinalIgnoreCase) ? Model : $"{Model} ({PartNumber})";
@@ -351,6 +393,27 @@ public enum DeviceFactSource
     SysObjectId = 3,
     /// <summary>Ein Muster für die sysDescr einer Gerätefamilie.</summary>
     SysDescr = 4,
+    /// <summary>Von Hand eingetragen; der Scan überschreibt den Wert nicht.</summary>
+    Manual = 5,
+}
+
+/// <summary>Die Werte eines Geräts, die man von Hand festlegen kann.</summary>
+public enum DeviceFactField
+{
+    Model,
+    PartNumber,
+    SerialNumber,
+    Firmware,
+}
+
+/// <summary>
+/// Ein Wert, wie Inventory ihn zeigt (von Hand oder vom Scan), dazu der Wert des letzten Scans. Weicht der Scan von einem
+/// Wert von Hand ab (etwa nach einem Firmware-Update), ist <see cref="Deviates"/> gesetzt.
+/// </summary>
+public sealed record DeviceFactView(DeviceFactField Field, string? Value, DeviceFactSource? Source, string? Scanned, DeviceFactSource? ScannedSource)
+{
+    public bool Manual => Source == DeviceFactSource.Manual;
+    public bool Deviates => Manual && Scanned is not null && !string.Equals(Scanned, Value, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Netzteil, Lüfter oder Modul eines Switches (ENTITY-MIB), auch leere Schächte. Je Scan des Switches neu geschrieben.</summary>

@@ -1,0 +1,72 @@
+@inherits SettingsArea
+@inject DeviceService DeviceService
+@inject Auditor Audit
+@inject IStringLocalizer<SharedResource> L
+
+@* Eigene Einträge der sysObjectID-Tabelle (Format wie models/*.json): für Switches ohne ENTITY-MIB, die Inventory noch nicht kennt. *@
+<SettingsCard Title="@L["Own sysObjectID entries"]"
+              Note="@L["Switches without ENTITY-MIB (such as HP 1810 and 1820) do not report their model. Inventory looks their sysObjectID up in a table of known models; entries here take precedence over the ones that ship with Inventory. A device page offers its values as an entry, too."]">
+    <SettingRow Label="@L["Entries"]" For="set-device-models" Changed="@(Normalized() != _saved)"
+                Help="@L["One per line: sysObjectID = model name; product number. One of the two is enough. They apply from the next device scan on."]">
+        <MudTextField T="string" InputId="set-device-models" @bind-Value="_text" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Lines="4" Sizing="InputSizing.Auto" Placeholder="1.3.6.1.4.1.11.2.3.7.11.151 = HP 1810-24G v2; J9803A"
+                      Error="@(_error is not null)" ErrorText="@_error" />
+    </SettingRow>
+    <SettingRow Label="@L["Shipped with Inventory"]" Help="@L["The table in the repository (models/*.json). Corrections and new models are welcome there as a pull request."]">
+        <MudText Typo="Typo.body2">@L["{0} models", DeviceModels.All.Count]</MudText>
+    </SettingRow>
+</SettingsCard>
+
+@code {
+    public override string Id => SettingsAreas.DeviceModels;
+
+    private string _text = "";
+    private string _saved = "";
+    private string? _error;
+
+    public override int Changes => Count(Normalized() != _saved);
+
+    public override string? Status => _saved.Length == 0 ? L["No own entries"] : L["{0} own entries", _saved.Split('\n').Length];
+
+    public override IEnumerable<string> SearchTerms => [L["Device models"], L["Own sysObjectID entries"], "sysObjectID", L["Product number"]];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _saved = _text = DeviceModels.ToLines(await DeviceService.GetOwnModelsAsync());
+        Edited();
+    }
+
+    /// <summary>Der Text so, wie er gespeichert würde: sortiert, eine Zeile je Eintrag; ungültig bleibt er, wie er ist.</summary>
+    private string Normalized()
+    {
+        var parsed = DeviceModels.ParseLines(_text, out var error);
+        return error is null ? DeviceModels.ToLines(parsed) : _text;
+    }
+
+    public override async Task<bool> SaveAsync()
+    {
+        var entries = DeviceModels.ParseLines(_text, out var invalid);
+        if (invalid is not null)
+        {
+            _error = L["\"{0}\" is not a line \"sysObjectID = model name; product number\", or the sysObjectID appears twice.", invalid];
+            StateHasChanged();
+            return false;
+        }
+        _error = null;
+        if (DeviceModels.ToLines(entries) != _saved)
+        {
+            await DeviceService.SetOwnModelsAsync(entries);
+            await Audit.LogAsync(L["Setting changed"], $"{L["Own sysObjectID entries"]}: {(entries.Count == 0 ? "–" : string.Join(", ", entries.Select(e => $"{e.Oid} = {e.Name}; {e.PartNumber}")))}");
+        }
+        _saved = _text = DeviceModels.ToLines(entries);
+        StateHasChanged();
+        return true;
+    }
+
+    public override void Discard()
+    {
+        _text = _saved;
+        _error = null;
+        StateHasChanged();
+    }
+}

@@ -2575,6 +2575,30 @@ namespace Inventory.Data.Migrations
                     b.Property<string>("ReverseName")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ScannedFirmware")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ScannedFirmwareSource")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ScannedModel")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ScannedModelSource")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ScannedPartNumber")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ScannedPartNumberSource")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ScannedSerialNumber")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ScannedSerialNumberSource")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SerialNumber")
                         .HasColumnType("TEXT");
 

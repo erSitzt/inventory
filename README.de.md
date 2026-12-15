@@ -217,7 +217,11 @@ Bereich) und stellt fest, was antwortet – ohne Anmeldung an den Geräten und o
   MIB des Geräts selbst (Drucker, USV, NAS), dem Gehäuse-Eintrag der ENTITY-MIB, der Tabelle bekannter sysObjectIDs in
   [`models`](models) für Geräte ohne ENTITY-MIB (etwa HP 1810 und 1820) und Mustern für die sysDescr von Comware-,
   ProCurve/ArubaOS-Switch- und HP-Web-Smart-Switches. Die Geräteseite zeigt neben jedem Wert die Quelle; ein Wert aus
-  einer besseren Quelle bleibt, wenn diese einmal nicht antwortet.
+  einer besseren Quelle bleibt, wenn diese einmal nicht antwortet. Alle vier lassen sich unter **Bearbeiten** von Hand
+  setzen (etwa die Seriennummer vom Typenschild); der Scan überschreibt sie dann nicht mehr, die Geräteseite markiert
+  einen abweichenden Scan-Wert und setzt das Feld auf ihn zurück. Administratoren tragen eigene sysObjectIDs unter
+  **Einstellungen › Gerätemodelle** ein oder mit **In die sysObjectID-Tabelle übernehmen** auf der Seite eines Geräts;
+  sie gehen der mitgelieferten Tabelle vor.
 - **SNMPv3** (USM) wird zuerst versucht, danach die Communities mit v2c und v1. Authentifizierung: MD5, SHA-1,
   SHA-256, SHA-384, SHA-512; Verschlüsselung: DES, AES-128, AES-192, AES-256. Für AES-192/256 gibt es zwei Arten, den
   Schlüssel zu verlängern: nach dem Blumenthal-Entwurf (Net-SNMP `AES-256`) und nach dem Reeder-Entwurf, den Cisco und

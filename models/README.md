@@ -32,3 +32,7 @@ build time; new or corrected entries come by pull request, and the test `DeviceM
 
 Only add OIDs that a device reported or that the vendor's MIB defines (for HPE: `HP-ICF-OID` for ProCurve/Aruba,
 `HH3C-PRODUCT-ID-MIB` for Comware); name the source in `note`.
+
+Entries of your own that should not wait for a release go to **Settings › Device models** (one per line,
+`sysObjectID = model name; product number`); they take precedence over these files. A device page offers its model
+and product number as such an entry.

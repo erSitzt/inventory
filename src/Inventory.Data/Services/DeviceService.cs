@@ -55,6 +55,72 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// Setzt Modell, Artikelnummer, Seriennummer oder Firmware von Hand; ein leerer Wert gibt das Feld dem Scan zurück.
+    /// Felder, die nicht genannt sind, bleiben, wie sie sind.
+    /// </summary>
+    public async Task SetFactsAsync(int id, IReadOnlyDictionary<DeviceFactField, string?> values, CancellationToken ct = default)
+    {
+        if (values.Values.Any(v => v?.Trim().Length > MaxFact))
+            throw new ArgumentException(L["Model, product number, serial number and firmware may have at most {0} characters.", MaxFact]);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var device = await db.NetworkDevices.FindAsync([id], ct) ?? throw new KeyNotFoundException(L["Device {0} not found", id]);
+        foreach (var (field, value) in values)
+            device.SetFact(field, value);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Höchstlänge eines Werts von Hand.</summary>
+    public const int MaxFact = 200;
+
+    /// <summary>Die eigenen Einträge der sysObjectID-Tabelle; sie gelten vor den mitgelieferten.</summary>
+    public async Task<IReadOnlyList<DeviceModelEntry>> GetOwnModelsAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await OwnModelsAsync(db, ct);
+    }
+
+    private static async Task<IReadOnlyList<DeviceModelEntry>> OwnModelsAsync(InventoryDbContext db, CancellationToken ct)
+    {
+        var json = await db.Settings.AsNoTracking().Where(s => s.Key == SettingKeys.DeviceModels).Select(s => s.Value).FirstOrDefaultAsync(ct);
+        if (string.IsNullOrWhiteSpace(json))
+            return [];
+        try
+        {
+            return DeviceModels.Parse(json, SettingKeys.DeviceModels);
+        }
+        catch (InvalidDataException)
+        {
+            // Eine kaputte Einstellung darf den Scan nicht aufhalten: dann gelten nur die mitgelieferten Einträge.
+            return [];
+        }
+    }
+
+    public async Task SetOwnModelsAsync(IReadOnlyList<DeviceModelEntry> entries, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var setting = await db.Settings.FindAsync([SettingKeys.DeviceModels], ct);
+        var value = DeviceModels.ToJson(entries);
+        if (setting is null)
+            db.Settings.Add(new Setting { Key = SettingKeys.DeviceModels, Value = value });
+        else
+            setting.Value = value;
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Nimmt Modellname und Artikelnummer eines Geräts als eigenen Eintrag für seine sysObjectID in die Tabelle; ein vorhandener weicht.</summary>
+    public async Task<DeviceModelEntry> AdoptModelAsync(int id, CancellationToken ct = default)
+    {
+        var device = await GetAsync(id, ct) ?? throw new KeyNotFoundException(L["Device {0} not found", id]);
+        if (string.IsNullOrWhiteSpace(device.SysObjectId) || (device.Model is null && device.PartNumber is null))
+            throw new InvalidOperationException(L["The device reports no sysObjectID, or it has neither a model nor a product number."]);
+        var oid = device.SysObjectId.Trim().TrimStart('.');
+        var entry = new DeviceModelEntry { Oid = oid, Name = device.Model, PartNumber = device.PartNumber };
+        var own = (await GetOwnModelsAsync(ct)).Where(e => e.Oid != oid).Append(entry).OrderBy(e => e.Oid, StringComparer.Ordinal).ToList();
+        await SetOwnModelsAsync(own, ct);
+        return entry;
+    }
+
     public async Task DeleteAsync(int id, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -575,6 +641,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         var devices = await db.NetworkDevices.Include(d => d.Supplies).ToListAsync(ct);
         var byIp = devices.ToDictionary(d => d.IpAddress);
         var computers = await db.Computers.AsNoTracking().Select(c => new { c.Id, c.Name, c.IpAddress, c.IpSeenUtc }).ToListAsync(ct);
+        var models = DeviceModels.Combine(await OwnModelsAsync(db, ct));
         var added = 0;
         // Rechner, die sich hier per SMB mit ihrem Namen gemeldet haben. Ohne bekannte oder mit veralteter Adresse wird das
         // ihre: Kennt der DNS ihren Namen nicht, erreicht der Server sie darüber.
@@ -604,7 +671,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
                 }
                 byIp[o.IpAddress] = device;
             }
-            Apply(device, o, mac, now);
+            Apply(device, o, mac, now, models);
             device.NetworkRangeId = rangeId ?? device.NetworkRangeId;
 
             // Ein inventarisierter Rechner: über den Namen, den er selbst nennt, sonst über seine Adresse, aber nur, wenn er dort
@@ -690,7 +757,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         return added;
     }
 
-    private static void Apply(NetworkDevice device, DeviceObservation o, string? mac, DateTime now)
+    private static void Apply(NetworkDevice device, DeviceObservation o, string? mac, DateTime now, IReadOnlyList<DeviceModelEntry> models)
     {
         device.LastSeenUtc = now;
         device.PingReply = o.PingReply;
@@ -724,7 +791,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         device.SnmpVersion = snmp.Version;
         device.SnmpUser = snmp.User;
         device.LldpChassisId = snmp.LldpChassisId ?? device.LldpChassisId;
-        ApplyModel(device, DeviceModels.Resolve(snmp), sameDevice: device.SysObjectId is null || snmp.SysObjectId is null || device.SysObjectId == snmp.SysObjectId);
+        ApplyModel(device, DeviceModels.Resolve(snmp, models), sameDevice: device.SysObjectId is null || snmp.SysObjectId is null || device.SysObjectId == snmp.SysObjectId);
         device.SysDescr = snmp.SysDescr;
         device.SysObjectId = snmp.SysObjectId;
         device.SysLocation = snmp.SysLocation;
@@ -742,19 +809,22 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
     }
 
     /// <summary>
-    /// Übernimmt Modellname, Artikelnummer, Seriennummer und Firmware mit ihrer Quelle. Ein Wert aus einer besseren Quelle
-    /// bleibt, wenn diese nur diesmal nichts liefert (Antwort verloren); meldet sich unter der Adresse ein anderes Gerät
-    /// (andere sysObjectID), gilt nur der neue Scan.
+    /// Übernimmt Modellname, Artikelnummer, Seriennummer und Firmware mit ihrer Quelle als Scan-Werte; angezeigt werden
+    /// sie, solange kein Wert von Hand gilt. Ein Wert aus einer besseren Quelle bleibt, wenn diese nur diesmal nichts
+    /// liefert (Antwort verloren); meldet sich unter der Adresse ein anderes Gerät (andere sysObjectID), gilt nur der neue Scan.
+    /// Werte von Hand bleiben immer; weicht der Scan ab, zeigt die Geräteseite das an.
     /// </summary>
     internal static void ApplyModel(NetworkDevice device, DeviceModelInfo info, bool sameDevice)
     {
         // Ältere Versionen trugen bei Comware die Artikelnummer als Modell ein ("JG963A"); die steht jetzt in einem eigenen Feld.
-        if (device.ModelSource is null && info.Model is null && string.Equals(device.Model, info.PartNumber?.Value, StringComparison.OrdinalIgnoreCase))
-            device.Model = null;
-        (device.Model, device.ModelSource) = Take(device.Model, device.ModelSource, info.Model, sameDevice);
-        (device.PartNumber, device.PartNumberSource) = Take(device.PartNumber, device.PartNumberSource, info.PartNumber, sameDevice);
-        (device.SerialNumber, device.SerialNumberSource) = Take(device.SerialNumber, device.SerialNumberSource, info.SerialNumber, sameDevice);
-        (device.Firmware, device.FirmwareSource) = Take(device.Firmware, device.FirmwareSource, info.Firmware, sameDevice);
+        if (device.ScannedModelSource is null && info.Model is null && string.Equals(device.ScannedModel, info.PartNumber?.Value, StringComparison.OrdinalIgnoreCase))
+            device.ScannedModel = null;
+        (device.ScannedModel, device.ScannedModelSource) = Take(device.ScannedModel, device.ScannedModelSource, info.Model, sameDevice);
+        (device.ScannedPartNumber, device.ScannedPartNumberSource) = Take(device.ScannedPartNumber, device.ScannedPartNumberSource, info.PartNumber, sameDevice);
+        (device.ScannedSerialNumber, device.ScannedSerialNumberSource) = Take(device.ScannedSerialNumber, device.ScannedSerialNumberSource, info.SerialNumber, sameDevice);
+        (device.ScannedFirmware, device.ScannedFirmwareSource) = Take(device.ScannedFirmware, device.ScannedFirmwareSource, info.Firmware, sameDevice);
+        foreach (var fact in device.Facts().Where(f => !f.Manual))
+            device.SetFact(fact.Field, null);
     }
 
     /// <summary>Die Werte von <see cref="DeviceFactSource"/> stehen in der Reihenfolge der Erkennung: der kleinere ist die bessere Quelle.</summary>

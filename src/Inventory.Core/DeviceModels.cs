@@ -38,6 +38,11 @@ public static partial class DeviceModels
     private const string Prefix = "Inventory.Core.Models.";
     private static readonly Lazy<IReadOnlyList<DeviceModelEntry>> Loaded = new(LoadEmbedded);
     private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Writing = new()
+    {
+        WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     /// <summary>Die mitgelieferte sysObjectID-Tabelle.</summary>
     public static IReadOnlyList<DeviceModelEntry> All => Loaded.Value;
@@ -58,6 +63,45 @@ public static partial class DeviceModels
             First((snmp.SerialNumber, DeviceFactSource.DeviceMib), (entity?.SerialNumber, DeviceFactSource.EntityMib)),
             First((snmp.Firmware, DeviceFactSource.DeviceMib), (entity?.SoftwareRevision, DeviceFactSource.EntityMib), (described?.Firmware, DeviceFactSource.SysDescr)));
     }
+
+    /// <summary>Die eigenen Einträge vor den mitgelieferten: bei derselben sysObjectID gilt der eigene.</summary>
+    public static IReadOnlyList<DeviceModelEntry> Combine(IReadOnlyList<DeviceModelEntry> own) => own.Count == 0 ? All : [.. own, .. All];
+
+    /// <summary>Einträge als JSON-Array, im Format der Dateien in models; leer = null.</summary>
+    public static string? ToJson(IReadOnlyList<DeviceModelEntry> entries) =>
+        entries.Count == 0 ? null : JsonSerializer.Serialize(entries.Select(e => new { e.Oid, e.Name, e.PartNumber, e.Note }), Writing);
+
+    /// <summary>
+    /// Eigene Einträge aus Zeilen "sysObjectID = Modellname; Artikelnummer" (beides optional, eins davon nötig), sortiert nach
+    /// sysObjectID. <paramref name="invalid"/> nennt die erste Zeile, die keine solche ist oder deren sysObjectID doppelt vorkommt.
+    /// </summary>
+    public static IReadOnlyList<DeviceModelEntry> ParseLines(string? text, out string? invalid)
+    {
+        invalid = null;
+        var entries = new List<DeviceModelEntry>();
+        foreach (var raw in (text ?? "").Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0)
+                continue;
+            var equals = line.IndexOf('=');
+            var oid = equals < 0 ? "" : Normalize(line[..equals]);
+            var rest = equals < 0 ? "" : line[(equals + 1)..];
+            var semicolon = rest.LastIndexOf(';');
+            var name = (semicolon < 0 ? rest : rest[..semicolon]).Trim();
+            var part = semicolon < 0 ? "" : rest[(semicolon + 1)..].Trim();
+            if (!OidPattern().IsMatch(oid) || (name.Length == 0 && part.Length == 0) || entries.Any(e => e.Oid == oid))
+            {
+                invalid = line;
+                return [];
+            }
+            entries.Add(new DeviceModelEntry { Oid = oid, Name = name.Length == 0 ? null : name, PartNumber = part.Length == 0 ? null : part });
+        }
+        return [.. entries.OrderBy(e => e.Oid, StringComparer.Ordinal)];
+    }
+
+    public static string ToLines(IReadOnlyList<DeviceModelEntry> entries) =>
+        string.Join("\n", entries.Select(e => e.PartNumber is null ? $"{e.Oid} = {e.Name}" : $"{e.Oid} = {e.Name}; {e.PartNumber}"));
 
     /// <summary>Der Eintrag der Tabelle für eine sysObjectID; ein führender Punkt zählt nicht.</summary>
     public static DeviceModelEntry? Find(string? sysObjectId, IReadOnlyList<DeviceModelEntry>? table = null)
