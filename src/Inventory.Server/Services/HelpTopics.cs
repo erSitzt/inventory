@@ -54,7 +54,7 @@ public static class HelpTopics
                 L["\"Switch ports\" shows every port of a switch, colored by what is connected; click a port for its neighbor, link state and the addresses learned there."],
                 L["\"Path\" finds where a computer, device, VM or MAC address is connected and the way up to the gateway, with the evidence for each step."],
                 L["Subnets come from the address and mask of each computer's network adapters, the interfaces of routers (SNMP) and the CIDR ranges of the device scan."],
-                L["Gateways that belong to the same router or firewall (same interfaces, MAC address, serial number or SNMP name) form one node; the device scan of all ranges also checks the computers' default gateways."],
+                L["Gateways that belong to the same router or firewall (same interfaces, MAC address, serial number or SNMP name) are one device in every view; \"Merge gateways\" joins them by hand. The device scan of all ranges also checks the computers' default gateways."],
                 L["The device scan traces the path from the server into every subnet; the hops connect routers with each other and show where the server sits."],
                 L["\"Subnets\" starts with subnets and routers only; click a subnet to show its devices and computers, and a computer group to show the single computers."],
                 L["Search, the subnet selection and the type chips narrow the view; \"Save as PNG\" exports the current diagram."],

@@ -19,7 +19,10 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
             return CablingMap.Empty;
         bool Allowed(int? id) => id is not { } value || allowedComputers is null || allowedComputers.Contains(value);
 
-        var rawDevices = (await db.NetworkDevices.AsNoTracking().ToListAsync(ct)).Where(d => Allowed(d.ComputerId)).ToList();
+        var allDevices = await db.NetworkDevices.AsNoTracking().ToListAsync(ct);
+        var rawDevices = allDevices.Where(d => Allowed(d.ComputerId)).ToList();
+        // Dasselbe Gerät unter mehreren Adressen: über alle Geräte bestimmt, damit die Gruppen für jeden Benutzer gleich sind.
+        var groups = DeviceGroups.Build(allDevices, await NetworkMapService.GatewayGroupsAsync(db, ct));
         var devices = rawDevices.Select(d => new CablingDevice(d.Id, d.DisplayName, d.Kind, d.IpAddress, WakeOnLan.NormalizeMac(d.MacAddress), d.LldpChassisId,
                 d.PingReply || d.SnmpResponded, d.SnmpResponded, d.SnmpVersion, d.SnmpUser, d.ComputerId))
             .ToList();
@@ -50,7 +53,7 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
         var hidden = rows.Where(c => !Allowed(c.Id)).SelectMany(c => c.Macs.Select(WakeOnLan.NormalizeMac).OfType<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var switchPorts = await db.DevicePorts.AsNoTracking().ToListAsync(ct);
         var v3 = await db.Settings.AsNoTracking().AnyAsync(s => s.Key == SettingKeys.DeviceSnmpV3Users && s.Value != null && s.Value != "", ct);
-        var map = CablingMapBuilder.Build(devices, neighbors, portMacs, computers, hosts, v3, switchPorts, hidden);
+        var map = CablingMapBuilder.Build(devices, neighbors, portMacs, computers, hosts, v3, switchPorts, hidden, groups);
         // Für die Port-Layouts: Modell, Stack-Mitglieder und Teile der Geräte, die Ports zeigen.
         var withPorts = map.Ports.Select(p => p.Switch).ToHashSet();
         var members = (await db.StackMembers.AsNoTracking().Where(m => withPorts.Contains(m.NetworkDeviceId)).ToListAsync(ct)).ToLookup(m => m.NetworkDeviceId);

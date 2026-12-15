@@ -137,6 +137,16 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         _ => AlertKind(kind),
     };
 
+    /// <summary>Woran Inventory erkennt, dass zwei Adressen dasselbe Gerät sind.</summary>
+    public string SameDeviceReason(SameDeviceReason reason) => reason switch
+    {
+        Inventory.Core.SameDeviceReason.Interfaces => T("interface table"),
+        Inventory.Core.SameDeviceReason.MacAddress => T("same MAC address"),
+        Inventory.Core.SameDeviceReason.SerialNumber => T("same serial number"),
+        Inventory.Core.SameDeviceReason.SnmpName => T("same SNMP name"),
+        _ => T("by hand"),
+    };
+
     public string DeviceKind(DeviceKind kind) => kind switch
     {
         Inventory.Core.Model.DeviceKind.Printer => T("Printer"),

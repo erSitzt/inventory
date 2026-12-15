@@ -149,7 +149,8 @@ public sealed class NetworkMapService(IDbContextFactory<InventoryDbContext> dbFa
         await db.SaveChangesAsync(ct);
     }
 
-    private static async Task<List<List<string>>> GatewayGroupsAsync(InventoryDbContext db, CancellationToken ct)
+    /// <summary>Die von Hand zusammengeführten Adressen; auch für Verkabelung und Geräteseite (<see cref="DeviceGroups"/>).</summary>
+    internal static async Task<List<List<string>>> GatewayGroupsAsync(InventoryDbContext db, CancellationToken ct)
     {
         var stored = await db.Settings.Where(s => s.Key == SettingKeys.NetworkMapGatewayGroups).Select(s => s.Value).FirstOrDefaultAsync(ct);
         try

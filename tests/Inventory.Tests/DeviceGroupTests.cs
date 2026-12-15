@@ -1,0 +1,171 @@
+using Inventory.Core;
+using Inventory.Core.Model;
+using Inventory.Data.Services;
+using Inventory.Remoting;
+
+namespace Inventory.Tests;
+
+/// <summary>Dasselbe Gerät unter mehreren Adressen: in der Subnetz-Karte, der Verkabelung mit Ports und Pfad und auf der Geräteseite eins.</summary>
+public class DeviceGroupTests
+{
+    private static NetworkDevice Device(int id, string ip, DeviceKind kind = DeviceKind.Unknown, string? interfaces = null, string? mac = null,
+        string? serial = null, string? snmpName = null) =>
+        new()
+        {
+            Id = id, IpAddress = ip, DetectedKind = kind, InterfaceAddresses = interfaces, MacAddress = mac, SerialNumber = serial,
+            DiscoveredName = snmpName, SnmpResponded = snmpName is not null,
+        };
+
+    private static CablingDevice Cabling(NetworkDevice d) =>
+        new(d.Id, d.DisplayName, d.Kind, d.IpAddress, d.MacAddress, null, true, d.SnmpResponded, d.SnmpResponded ? 1 : null, null, null);
+
+    [Fact]
+    public void Devices_are_one_by_the_interface_table_mac_serial_or_snmp_name()
+    {
+        var groups = DeviceGroups.Build(
+        [
+            // Die Firewall antwortet unter 10.0.1.1 per SNMP und meldet ihre VLAN-Schnittstellen; unter 10.0.2.1 antwortet sie nur auf Ping.
+            Device(1, "10.0.2.1"),
+            Device(2, "10.0.1.1", DeviceKind.Firewall, "10.0.1.1/24,10.0.2.1/24,10.0.3.1/24", snmpName: "fw-01"),
+            // Drei VRRP-Adressen mit derselben virtuellen MAC.
+            Device(3, "10.20.0.1", DeviceKind.Router, mac: "00:00:5E:00:01:F0"),
+            Device(4, "10.20.7.1", DeviceKind.Router, mac: "00:00:5E:00:01:F0"),
+            Device(5, "10.20.3.254", DeviceKind.Router, mac: "00:00:5E:00:01:F0"),
+            // Ein Router unter zwei Adressen mit derselben Seriennummer.
+            Device(6, "10.30.0.1", DeviceKind.Router, serial: "SN-0001"),
+            Device(7, "10.30.1.1", DeviceKind.Router, serial: "sn-0001"),
+            // Zwei Switches mit dem Werksnamen sind nicht eins: SNMP-Name, MAC und Seriennummer zählen nur bei Routern.
+            Device(8, "10.40.0.11", DeviceKind.Switch, snmpName: "Aruba-2930M"),
+            Device(9, "10.40.0.12", DeviceKind.Switch, snmpName: "Aruba-2930M"),
+        ]);
+
+        Assert.Equal(3, groups.Count);
+        var firewall = groups.Single(g => g.Members.Contains(1));
+        // Das Gerät mit den Schnittstellen steht für alle; die Adressen sind die der Geräte und Schnittstellen.
+        Assert.Equal(2, firewall.Primary);
+        Assert.Equal([2, 1], firewall.Members);
+        Assert.Equal(["10.0.1.1", "10.0.2.1", "10.0.3.1"], firewall.Addresses);
+        Assert.Equal([SameDeviceReason.Interfaces], firewall.Reasons);
+        Assert.False(firewall.Manual);
+
+        var vrrp = groups.Single(g => g.Members.Contains(3));
+        Assert.Equal((3, 3, SameDeviceReason.MacAddress), (vrrp.Primary, vrrp.Members.Count, vrrp.Reasons.Single()));
+        Assert.Equal(["10.20.0.1", "10.20.3.254", "10.20.7.1"], vrrp.Addresses);
+        Assert.Equal(SameDeviceReason.SerialNumber, groups.Single(g => g.Members.Contains(6)).Reasons.Single());
+        Assert.DoesNotContain(groups, g => g.Members.Contains(8));
+    }
+
+    [Fact]
+    public void Addresses_merged_by_hand_join_devices_of_any_kind()
+    {
+        // Die Firewall beantwortet kein SNMP und zeigt in jedem Netz eine andere MAC: nur von Hand zu erkennen.
+        var devices = new[] { Device(1, "10.0.1.1", mac: "02:00:5E:00:00:01"), Device(2, "10.0.2.1", mac: "02:00:5E:00:00:02"), Device(3, "10.0.9.9") };
+        Assert.Empty(DeviceGroups.Build(devices));
+
+        var group = Assert.Single(DeviceGroups.Build(devices, [["10.0.1.1", "10.0.2.1", "10.0.5.1"]]));
+        Assert.Equal([1, 2], group.Members);
+        Assert.Equal(SameDeviceReason.Manual, group.Reasons.Single());
+        // Auch die Adresse ohne gescanntes Gerät gehört dazu: Unter ihr findet die Pfadsuche die Firewall.
+        Assert.Equal(["10.0.1.1", "10.0.2.1", "10.0.5.1"], group.Addresses);
+        Assert.True(group.Manual);
+    }
+
+    [Fact]
+    public void The_cabling_shows_one_firewall_under_all_its_addresses()
+    {
+        var devices = new[]
+        {
+            Device(1, "10.0.1.1", DeviceKind.Firewall, mac: "02:00:5E:00:00:01"),
+            Device(2, "10.0.2.1", DeviceKind.Firewall, mac: "02:00:5E:00:00:02"),
+            Device(3, "10.0.3.1", DeviceKind.Firewall, mac: "02:00:5E:00:00:03"),
+            Device(10, "10.0.1.2", DeviceKind.Switch, snmpName: "sw-core"),
+        };
+        var groups = DeviceGroups.Build(devices, [["10.0.1.1", "10.0.2.1", "10.0.3.1"]]);
+        // Der Switch meldet die Firewall per LLDP unter ihrer zweiten Adresse und hat die MAC der dritten an Port 24 gelernt.
+        var neighbors = new List<DeviceNeighbor>
+        {
+            new() { NetworkDeviceId = 10, LocalPort = "24", NeighborDeviceId = 2, Capabilities = LldpCapabilities.Router, PortDescription = "port1" },
+        };
+        var macs = new List<DevicePortMac> { new() { NetworkDeviceId = 10, Port = "24", MacAddress = "02:00:5E:00:00:03", PortMacCount = 1 } };
+        var map = CablingMapBuilder.Build([.. devices.Select(Cabling)], neighbors, macs, [], [], false, sameDevice: groups);
+
+        var firewall = Assert.Single(map.Nodes, n => n.Icon == nameof(DeviceKind.Firewall));
+        Assert.Equal(("d1", "10.0.1.1"), (firewall.Id, firewall.Address));
+        Assert.Equal(["10.0.2.1", "10.0.3.1"], firewall.Aliases);
+        Assert.Equal(("d10", "24", "port1"), Assert.Single(map.Edges, e => e.Target == "d1") is var edge ? (edge.Source, edge.SourcePort, edge.TargetPort) : default);
+        Assert.Equal(new Dictionary<int, int> { [2] = 1, [3] = 1 }, map.SameAs);
+        Assert.Equal((1, 10), (map.Shown(3), map.Shown(10)));
+        // Die Pfadsuche findet die Firewall unter jeder ihrer Adressen und MACs.
+        Assert.Equal("d1", Assert.Single(CablingPaths.Find(map, "10.0.3.1")).Key);
+        Assert.Equal("d1", Assert.Single(CablingPaths.Find(map, "02:00:5E:00:00:03")).Key);
+        // Ohne Gruppen zwei Firewalls am selben Switch (die erste Adresse hängt an nichts und fehlt ganz).
+        Assert.Equal(2, CablingMapBuilder.Build([.. devices.Select(Cabling)], neighbors, macs, [], [], false).Nodes.Count(n => n.Icon == nameof(DeviceKind.Firewall)));
+    }
+
+    [Fact]
+    public void A_switch_under_two_addresses_reports_its_tables_once()
+    {
+        // Ein Switch, der in zwei VLANs Adressen hat und unter beiden gescannt wurde: beide liefern dieselbe MAC-Tabelle und dieselben Ports.
+        var devices = new[]
+        {
+            Device(1, "10.0.0.2", DeviceKind.Switch, "10.0.0.2/24,10.0.9.2/24", snmpName: "sw-core"),
+            Device(2, "10.0.9.2", DeviceKind.Switch, "10.0.0.2/24,10.0.9.2/24", snmpName: "sw-core"),
+        };
+        var macs = new List<DevicePortMac>
+        {
+            new() { NetworkDeviceId = 1, Port = "5", MacAddress = "02:00:5E:00:01:05", PortMacCount = 1 },
+            new() { NetworkDeviceId = 2, Port = "5", MacAddress = "02:00:5E:00:01:05", PortMacCount = 1 },
+        };
+        var ports = new List<DevicePort> { new() { NetworkDeviceId = 1, Name = "5" }, new() { NetworkDeviceId = 2, Name = "5" } };
+        var map = CablingMapBuilder.Build([.. devices.Select(Cabling)], [], macs, [], [], false, ports, sameDevice: DeviceGroups.Build(devices));
+
+        Assert.Equal("d1", Assert.Single(map.Nodes, n => n.Icon == nameof(DeviceKind.Switch)).Id);
+        var port = Assert.Single(map.Ports);
+        Assert.Equal((1, "5"), (port.Switch, port.Name));
+        Assert.Single(port.Macs);
+        // Die Eingaben bleiben unverändert: die Karte arbeitet mit Kopien.
+        Assert.Equal(2, macs[1].NetworkDeviceId);
+    }
+
+    [Fact]
+    public void A_device_at_an_interface_of_a_router_is_part_of_its_node_in_the_subnets()
+    {
+        var router = Device(1, "10.0.1.1", DeviceKind.Firewall, "10.0.1.1/24,10.0.2.1/24", snmpName: "fw-01");
+        var pinged = Device(2, "10.0.2.1");
+        var map = NetworkMapBuilder.Build([], [router, pinged], []);
+
+        var node = Assert.Single(map.Nodes, n => n.Type == MapNodeType.Router);
+        Assert.Equal(("d1", "10.0.1.1, 10.0.2.1"), (node.Id, node.Detail));
+        Assert.DoesNotContain(map.Nodes, n => n.Id == "d2");
+    }
+
+    [Fact]
+    public async Task The_device_page_knows_the_merged_addresses()
+    {
+        using var db = new TestDb();
+        await using (var context = db.CreateDbContext())
+        {
+            context.NetworkDevices.AddRange(
+                new NetworkDevice { IpAddress = "10.0.1.1", DetectedKind = DeviceKind.Firewall, Name = "fw-01" },
+                new NetworkDevice { IpAddress = "10.0.2.1", DetectedKind = DeviceKind.Firewall },
+                new NetworkDevice { IpAddress = "10.0.4.1", DetectedKind = DeviceKind.Router, InterfaceAddresses = "10.0.4.1/24,10.0.5.1/24" },
+                new NetworkDevice { IpAddress = "10.0.9.9", DetectedKind = DeviceKind.Printer });
+            await context.SaveChangesAsync();
+        }
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        var ids = (await service.ListAsync()).ToDictionary(d => d.IpAddress, d => d.Id);
+        Assert.Null(await service.SameDeviceAsync(ids["10.0.2.1"]));
+
+        await new NetworkMapService(db).MergeGatewaysAsync(["10.0.1.1", "10.0.2.1"]);
+        var same = await service.SameDeviceAsync(ids["10.0.2.1"]);
+        Assert.NotNull(same);
+        Assert.Equal(ids["10.0.1.1"], same.Group.Primary);
+        Assert.Equal(["fw-01", "10.0.2.1"], same.Members.Select(m => m.Name));
+        Assert.True(same.Group.Manual);
+        // Ein Router allein mit weiteren Schnittstellen: seine Adressen, aber nichts zu trennen.
+        var router = await service.SameDeviceAsync(ids["10.0.4.1"]);
+        Assert.Equal(["10.0.4.1", "10.0.5.1"], router!.Group.Addresses);
+        Assert.False(router.Group.Manual);
+        Assert.Null(await service.SameDeviceAsync(ids["10.0.9.9"]));
+    }
+}

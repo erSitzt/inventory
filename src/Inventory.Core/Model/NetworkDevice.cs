@@ -308,6 +308,9 @@ public class DeviceNeighbor
 
     /// <summary>Anzeigename: Systemname, sonst Verwaltungsadresse, sonst Chassis-ID.</summary>
     public string DisplayName => SystemName ?? ManagementAddress ?? ChassisId ?? "?";
+
+    /// <summary>Flache Kopie, z. B. um sie in der Verkabelung einem anderen Gerät zuzuordnen, ohne das Original zu ändern.</summary>
+    public DeviceNeighbor Copy() => (DeviceNeighbor)MemberwiseClone();
 }
 
 /// <summary>
@@ -316,6 +319,9 @@ public class DeviceNeighbor
 /// </summary>
 public class DevicePortMac
 {
+    /// <summary>Flache Kopie, z. B. um sie in der Verkabelung einem anderen Gerät zuzuordnen, ohne das Original zu ändern.</summary>
+    public DevicePortMac Copy() => (DevicePortMac)MemberwiseClone();
+
     public int Id { get; set; }
     /// <summary>Der Switch.</summary>
     public int NetworkDeviceId { get; set; }
@@ -331,6 +337,9 @@ public class DevicePortMac
 /// <summary>Ein Ethernet-Port oder Port-Bündel eines Switches (IF-MIB). Je Scan des Switches neu geschrieben; zeigt auch die freien Ports.</summary>
 public class DevicePort
 {
+    /// <summary>Flache Kopie, z. B. um sie in der Verkabelung einem anderen Gerät zuzuordnen, ohne das Original zu ändern.</summary>
+    public DevicePort Copy() => (DevicePort)MemberwiseClone();
+
     public int Id { get; set; }
     /// <summary>Der Switch.</summary>
     public int NetworkDeviceId { get; set; }

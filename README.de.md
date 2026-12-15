@@ -307,7 +307,10 @@ oder `192.168.10.x`, etwa das Firmennetz und die VPN-Pools). Die Karte zeichnet 
 zählen gesammelt unter „Heim- und Fremdnetze“, und Traceroute und Gateway-Prüfung bleiben innerhalb dieser Netze. Ein Gateway mehrerer Subnetze heißt einfach „Gateway“; Operatoren können ihm per Klick einen Namen geben.
 Gateways, die zu einem Gerät gehören, aber keines der genannten Merkmale zeigen (etwa die VLAN-Schnittstellen einer
 Firewall, die kein SNMP beantwortet und je VLAN eine andere MAC-Adresse nutzt), lassen sich unter „Gateways
-zusammenführen“ vereinen; das gilt, bis sie dort wieder getrennt werden, und beides steht im Audit-Protokoll.
+zusammenführen“ vereinen (in jeder Ansicht der Karte und auf der Seite des Geräts); das gilt, bis sie dort wieder
+getrennt werden, und beides steht im Audit-Protokoll. Ein Gerät, das unter mehreren Adressen gescannt wurde, ist überall
+ein Gerät, nicht nur in den Subnetzen: Verkabelung, Switch-Ports und Pfad zeigen einen Knoten mit allen seinen Adressen
+(die Pfadsuche findet ihn unter jeder davon), und die Geräteseite nennt die anderen Adressen mit den Belegen.
 Das Diagramm nutzt [Cytoscape.js](https://js.cytoscape.org/) (MIT-Lizenz), das mit dem Server ausgeliefert wird.
 
 Die Karte hat fünf Ansichten. **Verkabelung** (Standard, sobald der Gerätescan LLDP-Nachbarn oder MAC-Tabellen kennt)

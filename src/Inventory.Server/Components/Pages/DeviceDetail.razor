@@ -1,5 +1,6 @@
 @page "/devices/{Id:int}"
 @inject DeviceService DeviceService
+@inject NetworkMapService MapService
 @inject ComputerService ComputerService
 @inject ISnackbar Snackbar
 @inject IDialogService Dialogs
@@ -57,6 +58,32 @@
         <MudSimpleTable Dense="true" Outlined="true" Elevation="0">
             <tbody>
                 @Row(L["IP address"], _device.IpAddress, copy: true)
+                @if (_same is { } same)
+                {
+                    <tr>
+                        <td style="width: 40%; color: var(--mud-palette-text-secondary)">@L["Same device"]</td>
+                        <td style="word-break: break-word">
+                            @foreach (var (address, index) in same.Group.Addresses.Where(a => a != _device.IpAddress).Select((a, i) => (a, i)))
+                            {
+                                @(index > 0 ? ", " : "")
+                                if (same.Members.FirstOrDefault(m => m.IpAddress == address && m.Id != _device.Id) is { } member)
+                                {
+                                    <MudLink Href="@($"devices/{member.Id}")">@(member.Name == address ? address : $"{member.Name} ({address})")</MudLink>
+                                }
+                                else
+                                {
+                                    @address
+                                }
+                            }
+                            <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">
+                                @L["Evidence: {0}", string.Join(", ", same.Group.Reasons.Select(Display.SameDeviceReason))]@if (same.Group.Primary != _device.Id && same.Members.FirstOrDefault() is { } primary)
+                                {
+                                    @(" · ")@L["In the maps as {0}", primary.Name]
+                                }
+                            </MudText>
+                        </td>
+                    </tr>
+                }
                 @Row(L["Discovered name"], _device.DiscoveredName, copy: true)
                 @Row(L["Reverse DNS"], _device.ReverseName, copy: true)
                 @Row(L["MAC address"], _device.MacAddress, copy: true)
@@ -70,6 +97,14 @@
                 @Row(L["Detected by"], _device.KindOverride is null ? _device.KindReason : L["set by hand (detected: {0})", Display.DeviceKind(_device.DetectedKind)])
             </tbody>
         </MudSimpleTable>
+        @if (CanMerge(_device))
+        {
+            <Permitted Key="@Permissions.NetworkEdit">
+                <MudTooltip Text="@L["Make gateways that belong to one device, such as the VLAN interfaces of the firewall, one device in every view"]">
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Class="mt-1" StartIcon="@Icons.Material.Filled.MergeType" OnClick="MergeAsync">@L["Merge gateways"]</MudButton>
+                </MudTooltip>
+            </Permitted>
+        }
         @if (_isAdmin && CanAdoptModel(_device))
         {
             <MudTooltip Text="@L["Takes model and product number as an own entry for sysObjectID {0}, so every device that reports it gets them.", _device.SysObjectId!]">
@@ -355,6 +390,8 @@
     private bool _loaded;
 
     private SwitchPortLocation? _location;
+    /// <summary>Dasselbe Gerät unter weiteren Adressen; null = steht allein.</summary>
+    private SameDeviceInfo? _same;
     private List<SwitchPort> _ports = [];
     private SwitchStack? _stack;
     /// <summary>In Inventory gepflegte Standorte der Stack-Mitglieder (gepflegt in der Port-Ansicht der Netzwerkkarte).</summary>
@@ -371,6 +408,7 @@
         if (_device is not null)
         {
             _location = await DeviceService.LocateDeviceAsync(Id);
+            _same = await DeviceService.SameDeviceAsync(Id);
             _ports = await DeviceService.PortsAsync(Id);
             _stack = await DeviceService.StackAsync(Id);
             if (_stack is not null)
@@ -381,6 +419,23 @@
             _parts = await DeviceService.PartsAsync(Id);
         }
         _loaded = true;
+    }
+
+    /// <summary>Zusammenführen gibt es für alles, was die Subnetz-Karte als Router oder Gateway zeigt, und für Geräte, die schon eins mit anderen sind.</summary>
+    private bool CanMerge(NetworkDevice device) => _same is not null || DeviceGroups.IsRouterLike(device);
+
+    /// <summary>Der Dialog der Netzwerkkarte, mit diesem Gerät (bzw. dem Knoten, in dem es steht) schon ausgewählt.</summary>
+    private async Task MergeAsync()
+    {
+        if (_device is null || !await Access.DemandAsync(Permissions.NetworkEdit))
+            return;
+        var map = await MapService.BuildAsync(await Access.AllowedComputersForDisplayAsync());
+        var nodes = map.Nodes.Where(n => n.Type is MapNodeType.Router or MapNodeType.Gateway).OrderBy(n => n.Label, StringComparer.OrdinalIgnoreCase).ToList();
+        var own = nodes.Where(n => (n.Detail ?? "").Split(',', StringSplitOptions.TrimEntries).Contains(_device.IpAddress)).Select(n => n.Id).ToList();
+        var parameters = new DialogParameters<GatewayMergeDialog> { { d => d.Nodes, nodes }, { d => d.Selected, own } };
+        var dialog = await Dialogs.ShowAsync<GatewayMergeDialog>(L["Merge gateways"], parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
+        if (await dialog.Result is { Canceled: false, Data: true })
+            _same = await DeviceService.SameDeviceAsync(Id);
     }
 
     /// <summary>„Mitglied 4 · PSU 2 (Netzteil)“; ohne Stack nur Name und Art.</summary>

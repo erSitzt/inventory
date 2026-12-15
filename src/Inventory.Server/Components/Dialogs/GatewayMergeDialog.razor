@@ -6,7 +6,7 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="3">
-            <MudText Typo="Typo.body2">@L["Gateways that belong to one device, such as the VLAN interfaces of a central firewall, are drawn as one node. The map does that by itself when the device answers SNMP or shows the same MAC address in every network; otherwise merge them here."]</MudText>
+            <MudText Typo="Typo.body2">@L["Gateways that belong to one device, such as the VLAN interfaces of a central firewall, become one device: in the subnets, the cabling, the switch ports and the path. Inventory does that by itself when the device answers SNMP or shows the same MAC address in every network; otherwise merge them here."]</MudText>
             <MudSelect T="string" Label="@L["Gateways and routers"]" MultiSelection="true" @bind-SelectedValues="_selected" Variant="Variant.Outlined"
                        MultiSelectionTextFunc="@(ids => string.Join(", ", ids.Select(Label)))" HelperText="@L["Pick at least two."]">
                 @foreach (var node in Nodes)
@@ -55,13 +55,19 @@
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     /// <summary>Die Gateways und Router der Karte, wie sie gerade gezeichnet sind.</summary>
     [Parameter] public IReadOnlyList<MapNode> Nodes { get; set; } = [];
+    /// <summary>Schon ausgewählt, z. B. das Gerät, von dessen Seite der Dialog kommt.</summary>
+    [Parameter] public IReadOnlyCollection<string> Selected { get; set; } = [];
 
     private IReadOnlyCollection<string> _selected = [];
     private List<List<string>> _groups = [];
     private bool _changed;
     private string? _error;
 
-    protected override async Task OnInitializedAsync() => _groups = await MapService.ListGatewayGroupsAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _selected = [.. Selected.Where(id => Nodes.Any(n => n.Id == id))];
+        _groups = await MapService.ListGatewayGroupsAsync();
+    }
 
     /// <summary>Die Adressen eines Knotens: die Karte führt sie im Detail, durch Komma getrennt.</summary>
     private static IEnumerable<string> Addresses(MapNode node) =>

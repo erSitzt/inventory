@@ -12,6 +12,12 @@ namespace Inventory.Data.Services;
 
 public sealed record DeviceScanProgress(string Range, int Done, int Total, int Found);
 
+/// <summary>Ein Gerät einer <see cref="DeviceGroup"/>, wie die Geräteseite es nennt.</summary>
+public sealed record SameDeviceMember(int Id, string Name, string IpAddress);
+
+/// <summary>Dasselbe Gerät unter weiteren Adressen: die Gruppe und ihre gescannten Geräte, das Hauptgerät zuerst.</summary>
+public sealed record SameDeviceInfo(DeviceGroup Group, IReadOnlyList<SameDeviceMember> Members);
+
 /// <summary>Verwaltet die IP-Bereiche des Gerätescans, sucht sie nach Geräten ab und hält die gefundenen Geräte.</summary>
 public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactory, IDeviceProbe probe, ISecretProtector protector,
     TimeProvider? clock = null, IStringLocalizer<SharedResource>? localizer = null)
@@ -924,6 +930,37 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
             result[entry.MacAddress] = new SwitchPortLocation(device.Id, device.DisplayName, entry.Port, entry.Vlan, via?.DisplayName);
         }
         return result;
+    }
+
+    /// <summary>
+    /// Dasselbe Gerät unter weiteren Adressen (<see cref="DeviceGroups"/>): die Gruppe mit Namen und Adressen ihrer Geräte. Steht das
+    /// Gerät allein, aber meldet weitere Schnittstellen, sind das seine Adressen; sonst null.
+    /// </summary>
+    public async Task<SameDeviceInfo?> SameDeviceAsync(int id, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        // Nur was die Gruppierung braucht, nicht die ganzen Geräte.
+        var devices = (await db.NetworkDevices.AsNoTracking()
+                .Select(d => new { d.Id, d.IpAddress, d.MacAddress, d.Name, d.DiscoveredName, d.SerialNumber, d.SnmpResponded, d.InterfaceAddresses, d.DetectedKind, d.KindOverride })
+                .ToListAsync(ct))
+            .Select(d => new NetworkDevice
+            {
+                Id = d.Id, IpAddress = d.IpAddress, MacAddress = d.MacAddress, Name = d.Name, DiscoveredName = d.DiscoveredName, SerialNumber = d.SerialNumber,
+                SnmpResponded = d.SnmpResponded, InterfaceAddresses = d.InterfaceAddresses, DetectedKind = d.DetectedKind, KindOverride = d.KindOverride,
+            })
+            .ToList();
+        if (devices.FirstOrDefault(d => d.Id == id) is not { } device)
+            return null;
+        var group = DeviceGroups.Build(devices, await NetworkMapService.GatewayGroupsAsync(db, ct)).FirstOrDefault(g => g.Members.Contains(id));
+        if (group is null)
+        {
+            var own = DeviceGroups.Interfaces(device).Select(i => i.Ip).Where(ip => ip != device.IpAddress).Distinct().OrderBy(IpRanges.SortKey).ToList();
+            return own.Count == 0 ? null
+                : new SameDeviceInfo(new DeviceGroup(id, [id], [.. own.Append(device.IpAddress).OrderBy(IpRanges.SortKey)], [SameDeviceReason.Interfaces]),
+                    [new SameDeviceMember(id, device.DisplayName, device.IpAddress)]);
+        }
+        var byId = devices.ToDictionary(d => d.Id);
+        return new SameDeviceInfo(group, [.. group.Members.Select(m => new SameDeviceMember(m, byId[m].DisplayName, byId[m].IpAddress))]);
     }
 
     /// <summary>Wo ein Gerät angeschlossen ist: per LLDP gemeldet (bevorzugt von einem Switch), sonst aus den MAC-Tabellen.</summary>

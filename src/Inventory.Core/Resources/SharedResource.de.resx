@@ -3206,11 +3206,35 @@
   <data name="Merge gateways" xml:space="preserve">
     <value>Gateways zusammenführen</value>
   </data>
-  <data name="Draw gateways that belong to one device, such as the VLAN interfaces of the firewall, as one node" xml:space="preserve">
-    <value>Gateways, die zu einem Gerät gehören (etwa die VLAN-Schnittstellen der Firewall), als einen Knoten zeichnen</value>
+  <data name="Make gateways that belong to one device, such as the VLAN interfaces of the firewall, one device in every view" xml:space="preserve">
+    <value>Gateways, die zu einem Gerät gehören (etwa die VLAN-Schnittstellen der Firewall), in jeder Ansicht zu einem Gerät machen</value>
   </data>
-  <data name="Gateways that belong to one device, such as the VLAN interfaces of a central firewall, are drawn as one node. The map does that by itself when the device answers SNMP or shows the same MAC address in every network; otherwise merge them here." xml:space="preserve">
-    <value>Gateways, die zu einem Gerät gehören, etwa die VLAN-Schnittstellen einer zentralen Firewall, zeichnet die Karte als einen Knoten. Von selbst tut sie das, wenn das Gerät SNMP beantwortet oder in jedem Netz dieselbe MAC-Adresse zeigt; sonst hier zusammenführen.</value>
+  <data name="Gateways that belong to one device, such as the VLAN interfaces of a central firewall, become one device: in the subnets, the cabling, the switch ports and the path. Inventory does that by itself when the device answers SNMP or shows the same MAC address in every network; otherwise merge them here." xml:space="preserve">
+    <value>Gateways, die zu einem Gerät gehören, etwa die VLAN-Schnittstellen einer zentralen Firewall, werden ein Gerät: in den Subnetzen, der Verkabelung, den Switch-Ports und im Pfad. Von selbst tut Inventory das, wenn das Gerät SNMP beantwortet oder in jedem Netz dieselbe MAC-Adresse zeigt; sonst hier zusammenführen.</value>
+  </data>
+  <data name="Also at {0}" xml:space="preserve">
+    <value>Auch unter {0}</value>
+  </data>
+  <data name="Same device" xml:space="preserve">
+    <value>Dasselbe Gerät</value>
+  </data>
+  <data name="Evidence: {0}" xml:space="preserve">
+    <value>Belege: {0}</value>
+  </data>
+  <data name="In the maps as {0}" xml:space="preserve">
+    <value>In den Karten als {0}</value>
+  </data>
+  <data name="interface table" xml:space="preserve">
+    <value>Schnittstellentabelle</value>
+  </data>
+  <data name="same MAC address" xml:space="preserve">
+    <value>gleiche MAC-Adresse</value>
+  </data>
+  <data name="same serial number" xml:space="preserve">
+    <value>gleiche Seriennummer</value>
+  </data>
+  <data name="same SNMP name" xml:space="preserve">
+    <value>gleicher SNMP-Name</value>
   </data>
   <data name="Gateways and routers" xml:space="preserve">
     <value>Gateways und Router</value>
@@ -3248,8 +3272,8 @@
   <data name="Gateways of the computers: {0} of {1} responded." xml:space="preserve">
     <value>Gateways der Rechner: {0} von {1} haben geantwortet.</value>
   </data>
-  <data name="Gateways that belong to the same router or firewall (same interfaces, MAC address, serial number or SNMP name) form one node; the device scan of all ranges also checks the computers' default gateways." xml:space="preserve">
-    <value>Gateways, die zum selben Router oder zur selben Firewall gehören (gleiche Schnittstellen, MAC-Adresse, Seriennummer oder SNMP-Name), bilden einen Knoten; der Gerätescan aller Bereiche prüft auch die Standard-Gateways der Rechner.</value>
+  <data name='Gateways that belong to the same router or firewall (same interfaces, MAC address, serial number or SNMP name) are one device in every view; "Merge gateways" joins them by hand. The device scan of all ranges also checks the computers&apos; default gateways.' xml:space="preserve">
+    <value>Gateways, die zum selben Router oder zur selben Firewall gehören (gleiche Schnittstellen, MAC-Adresse, Seriennummer oder SNMP-Name), sind in jeder Ansicht ein Gerät; „Gateways zusammenführen“ fasst sie von Hand zusammen. Der Gerätescan aller Bereiche prüft auch die Standard-Gateways der Rechner.</value>
   </data>
   <data name="general" xml:space="preserve">
     <value>allgemein</value>

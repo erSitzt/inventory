@@ -39,10 +39,16 @@
     </Permitted>
     <Permitted Key="@Permissions.NetworkEdit">
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FilterAlt" OnClick="NetworksAsync">@L["Relevant networks"]</MudButton>
-        <MudTooltip Text="@L["Draw gateways that belong to one device, such as the VLAN interfaces of the firewall, as one node"]">
+    </Permitted>
+    }
+    @* In jeder Ansicht: zusammengeführte Gateways sind auch in Verkabelung, Ports und Pfad ein Gerät. *@
+    <Permitted Key="@Permissions.NetworkEdit">
+        <MudTooltip Text="@L["Make gateways that belong to one device, such as the VLAN interfaces of the firewall, one device in every view"]">
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.MergeType" OnClick="MergeGatewaysAsync">@L["Merge gateways"]</MudButton>
         </MudTooltip>
     </Permitted>
+    @if (_view == SubnetsView)
+    {
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Image" OnClick="@(() => CallAsync("png"))">@L["Save as PNG"]</MudButton>
     }
 </MudStack>
@@ -52,7 +58,7 @@
     <MudText Typo="Typo.body2" Class="mb-3">@L["How the switches are connected and what is at their ports, from LLDP and the MAC tables of the device scan. Click a node to see its ports and connections."]</MudText>
     @if (_cabling is { Nodes.Count: > 0 } cabling)
     {
-        <CablingView Map="cabling" Select="@Node" />
+        <CablingView Map="cabling" Select="@ShownNode(cabling)" />
     }
     else if (_cabling is not null)
     {
@@ -64,7 +70,7 @@ else if (_view == PortsView)
     <MudText Typo="Typo.body2" Class="mb-3">@L["What is connected to each port, from LLDP, the MAC tables and the hypervisors. Click a port to see the addresses behind it."]</MudText>
     @if (_cabling is { } cabling && cabling.Ports.Count > 0)
     {
-        <CablingPortsView Map="cabling" Switch="@Switch" Port="@Port" OnSelect="PortAsync" OnShowInMap="ShowInMapAsync" OnChanged="ReloadCablingAsync" />
+        <CablingPortsView Map="cabling" Switch="@(Switch is { } shownSwitch ? cabling.Shown(shownSwitch) : null)" Port="@Port" OnSelect="PortAsync" OnShowInMap="ShowInMapAsync" OnChanged="ReloadCablingAsync" />
     }
     else if (_cabling is not null)
     {
@@ -330,6 +336,11 @@ else if (_map is not null)
         }
         _focused = Focus;
     }
+
+    /// <summary>Ein Link auf ein Gerät, das mit einem anderen eins ist, zeigt den Knoten, der für beide steht.</summary>
+    private string? ShownNode(CablingMap cabling) =>
+        Node is { Length: > 1 } node && node[0] == 'd' && int.TryParse(node.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture, out var id)
+            ? CablingMapBuilder.DeviceNode(cabling.Shown(id)) : Node;
 
     /// <summary>Nach einer Änderung in der Port-Ansicht (Standort): nur die Verkabelung neu.</summary>
     private async Task ReloadCablingAsync() => _cabling = await CablingService.BuildAsync(await Access.AllowedComputersForDisplayAsync());

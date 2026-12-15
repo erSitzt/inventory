@@ -22,6 +22,10 @@
     {
         <MudChip T="string" Size="Size.Small" Color="Color.Default" Class="ml-0 mt-2">@L["offline"]</MudChip>
     }
+    @if (Node.Aliases is { Count: > 0 } aliases)
+    {
+        <MudText Typo="Typo.body2" Class="mt-2">@L["Also at {0}", string.Join(", ", aliases)]</MudText>
+    }
     @if (Node.SnmpVersion is { } version)
     {
         <MudText Typo="Typo.body2" Class="mt-2">SNMP @CablingMapBuilder.SnmpLabel(version)@(version == 3 && Node.SnmpUser is { } user ? $" ({user})" : "")</MudText>

@@ -294,8 +294,11 @@ organisation (CIDR of any size or `192.168.10.x`, e.g. the company network and t
 those; the home networks of notebooks are only counted under "Home and other networks", and traceroute and the gateway
 check stay inside these networks. A gateway that serves several subnets is simply called "Gateway"; operators can name it with a click.
 Gateways that belong to one device but show none of the signs above (such as the VLAN interfaces of a firewall that
-does not answer SNMP and uses a different MAC address per VLAN) can be merged under "Merge gateways"; the merge is kept
-until it is separated again there, and both appear in the audit log. The diagram uses [Cytoscape.js](https://js.cytoscape.org/) (MIT licence), which
+does not answer SNMP and uses a different MAC address per VLAN) can be merged under "Merge gateways" (in every view of
+the map and on the page of the device); the merge is kept until it is separated again there, and both appear in the
+audit log. A device scanned under several addresses is one device everywhere, not only in the subnets: the cabling,
+the switch ports and the path show one node with all its addresses (the path search finds it under each of them), and
+the device page lists the other addresses with the evidence. The diagram uses [Cytoscape.js](https://js.cytoscape.org/) (MIT licence), which
 ships with the server.
 
 The map has five views. **Cabling** (the default as soon as the device scan knows LLDP neighbors or MAC tables) draws

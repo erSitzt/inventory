@@ -141,8 +141,10 @@ public static class NetworkMapBuilder
         // typisch das Gateway eines anderen Netzes an derselben Firewall. Es zählt dann als Gateway, nicht als Netz des Servers.
         var adjacent = direct.Where(t => local.Count == 0 ? IsRouterAddress(t) : !local.Any(n => IpRanges.Contains(n, t))).ToHashSet();
         gateways.UnionWith(adjacent);
-        var routerDevices = devices.Where(d => d.Kind is DeviceKind.Router or DeviceKind.Firewall || Interfaces(d).Any()
-            || gateways.Contains(d.IpAddress) || hopAddresses.Contains(d.IpAddress) || DeviceClassifier.IsVrrp(d.MacAddress)).ToList();
+        // Dazu, wer unter einer Adresse gescannt wurde, die ein Router als seine Schnittstelle meldet: Das ist er selbst.
+        var owned = devices.SelectMany(d => Interfaces(d)).Select(i => i.Ip).ToHashSet();
+        var routerDevices = devices.Where(d => DeviceGroups.IsRouterLike(d) || gateways.Contains(d.IpAddress) || hopAddresses.Contains(d.IpAddress)
+            || owned.Contains(d.IpAddress)).ToList();
         var root = new Dictionary<string, string>();
         string Find(string ip)
         {
@@ -162,7 +164,7 @@ public static class NetworkMapBuilder
                 Union(ip, device.IpAddress);
         for (var i = 0; i < routerDevices.Count; i++)
             for (var j = i + 1; j < routerDevices.Count; j++)
-                if (SameBox(routerDevices[i], routerDevices[j]))
+                if (DeviceGroups.SameBox(routerDevices[i], routerDevices[j]) is not null)
                     Union(routerDevices[i].IpAddress, routerDevices[j].IpAddress);
         foreach (var gateway in gateways)
             Find(gateway);
@@ -194,12 +196,13 @@ public static class NetworkMapBuilder
                 Union(last, candidates[0]);
         }
 
-        // Je Gruppe ein Knoten: das gescannte Gerät mit den meisten Schnittstellen, sonst ein Gateway oder Hop ohne Gerät.
+        // Je Gruppe ein Knoten: das gescannte Gerät, das wie in der Verkabelung für alle steht (DeviceGroups.Ranked), sonst ein
+        // Gateway oder Hop ohne Gerät.
         var routerOf = new Dictionary<string, string>();
         foreach (var group in root.Keys.ToList().GroupBy(Find))
         {
             var addresses = group.OrderBy(IpRanges.SortKey).ToList();
-            var device = routerDevices.Where(d => group.Contains(d.IpAddress)).OrderByDescending(d => Interfaces(d).Count()).FirstOrDefault();
+            var device = DeviceGroups.Ranked(routerDevices.Where(d => group.Contains(d.IpAddress))).FirstOrDefault();
             var id = device is null ? $"g{addresses.FirstOrDefault(gateways.Contains) ?? addresses[0]}" : $"d{device.Id}";
             foreach (var ip in addresses)
                 routerOf[ip] = id;
@@ -323,18 +326,5 @@ public static class NetworkMapBuilder
         return new NetworkMap(nodes, drawn, networks);
     }
 
-    /// <summary>
-    /// Dasselbe Gerät unter verschiedenen Adressen – typisch für die zentrale Firewall, die in jedem Netz das Gateway ist:
-    /// gleiche MAC-Adresse, gleiche Seriennummer oder gleicher SNMP-Name.
-    /// </summary>
-    private static bool SameBox(NetworkDevice a, NetworkDevice b) =>
-        (a.MacAddress is not null && a.MacAddress == b.MacAddress)
-        || (!string.IsNullOrWhiteSpace(a.SerialNumber) && string.Equals(a.SerialNumber, b.SerialNumber, StringComparison.OrdinalIgnoreCase))
-        || (a.SnmpResponded && b.SnmpResponded && !string.IsNullOrWhiteSpace(a.DiscoveredName) && string.Equals(a.DiscoveredName, b.DiscoveredName, StringComparison.OrdinalIgnoreCase));
-
-    private static IEnumerable<(string Ip, int Prefix)> Interfaces(NetworkDevice device) =>
-        (device.InterfaceAddresses ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
-            .Select(i => i.Split('/'))
-            .Where(p => p.Length == 2 && IpRanges.IsUsable(p[0]) && int.TryParse(p[1], out _))
-            .Select(p => (p[0], int.Parse(p[1])));
+    private static IEnumerable<(string Ip, int Prefix)> Interfaces(NetworkDevice device) => DeviceGroups.Interfaces(device);
 }

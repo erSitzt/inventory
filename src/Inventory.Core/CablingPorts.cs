@@ -83,9 +83,11 @@ public sealed record CablingPort(int Switch, string Name, string Category, bool 
 /// <param name="Via">Telefon oder Access Point am selben Port, über den er angeschlossen ist; <paramref name="ViaIcon"/> Phone oder AccessPoint.</param>
 /// <param name="Host">Bei VMs der Host (Schlüssel wie <see cref="CablingHost.Key"/>).</param>
 /// <param name="HostGuessed">Der Host ist nur vermutet: an ihrem Port hängt nur er.</param>
+/// <param name="Aliases">Bei einem Gerät unter mehreren Adressen die übrigen (<see cref="DeviceGroups"/>).</param>
 public sealed record CablingLocation(string Key, string Kind, string Name, string Icon, string? Href, string? Address, IReadOnlyList<string> Macs,
     bool Online, string? Node, int? Switch = null, string? Port = null, int? Vlan = null, bool Lldp = false, string? RemotePort = null, string? Mac = null,
-    string? Via = null, string? ViaNode = null, string? ViaIcon = null, string? Host = null, bool HostGuessed = false, bool Virtual = false);
+    string? Via = null, string? ViaNode = null, string? ViaIcon = null, string? Host = null, bool HostGuessed = false, bool Virtual = false,
+    IReadOnlyList<string>? Aliases = null);
 
 /// <summary>Ein Glied des Pfads: der Gesuchte, Telefon oder Access Point, Host, Switches bis zum Gateway.</summary>
 public sealed record CablingHop(string? Node, string Name, string Icon, string Kind, string? Address, string? Href, bool Guess = false);
@@ -188,10 +190,12 @@ public static class CablingPaths
         }
         int Score(CablingLocation l)
         {
-            if (string.Equals(l.Name, q, StringComparison.OrdinalIgnoreCase) || string.Equals(l.Address, q, StringComparison.OrdinalIgnoreCase)
+            // Ein Gerät unter mehreren Adressen findet die Suche unter jeder davon.
+            var addresses = (l.Aliases ?? []).Prepend(l.Address).OfType<string>().ToList();
+            if (string.Equals(l.Name, q, StringComparison.OrdinalIgnoreCase) || addresses.Any(a => string.Equals(a, q, StringComparison.OrdinalIgnoreCase))
                 || string.Equals(l.Name.Split('.')[0], q, StringComparison.OrdinalIgnoreCase))
                 return 0;
-            if (l.Name.StartsWith(q, StringComparison.OrdinalIgnoreCase) || (l.Address?.StartsWith(q, StringComparison.OrdinalIgnoreCase) ?? false))
+            if (l.Name.StartsWith(q, StringComparison.OrdinalIgnoreCase) || addresses.Any(a => a.StartsWith(q, StringComparison.OrdinalIgnoreCase)))
                 return 1;
             return l.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ? 2 : -1;
         }

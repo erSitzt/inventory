@@ -56,8 +56,10 @@ public static class CablingFindingCode
 /// <param name="Count">Bei Rechnern und VMs die Anzahl, bei Hosts die Zahl ihrer VMs.</param>
 /// <param name="Vlans">Die VLANs, in denen der Knoten Adressen hat.</param>
 /// <param name="Search">Weitere Namen und Adressen, unter denen die Suche den Knoten findet (bei Gruppen die der Mitglieder).</param>
+/// <param name="Aliases">Bei einem Gerät unter mehreren Adressen (<see cref="DeviceGroups"/>) die übrigen Adressen.</param>
 public sealed record CablingNode(string Id, string Type, string Label, string Icon, string? Address = null, string? Href = null, bool Online = true,
-    int Count = 0, IReadOnlyList<int>? Vlans = null, string? Search = null, int? DeviceId = null, int? SnmpVersion = null, string? SnmpUser = null);
+    int Count = 0, IReadOnlyList<int>? Vlans = null, string? Search = null, int? DeviceId = null, int? SnmpVersion = null, string? SnmpUser = null,
+    IReadOnlyList<string>? Aliases = null);
 
 /// <param name="SourcePort">Port(s) an der Quelle, durch Komma getrennt.</param>
 /// <param name="TargetPort">Port(s) am Ziel, soweit bekannt.</param>
@@ -95,6 +97,12 @@ public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges
 
     /// <summary>Wo jeder Rechner, jedes Gerät, jeder Host und jeder LLDP-Nachbar außerhalb des Inventars angeschlossen ist.</summary>
     public IReadOnlyList<CablingLocation> Locations { get; init; } = [];
+
+    /// <summary>Geräte, die mit einem anderen eins sind (<see cref="DeviceGroups"/>): ihre Id und die des Geräts, das für sie in der Karte steht.</summary>
+    public IReadOnlyDictionary<int, int> SameAs { get; init; } = new Dictionary<int, int>();
+
+    /// <summary>Das Gerät, das in der Karte für dieses steht: es selbst oder das Hauptgerät seiner Gruppe.</summary>
+    public int Shown(int device) => SameAs.GetValueOrDefault(device, device);
 
     /// <summary>Modell, Stack-Mitglieder und Teile der Geräte mit Ports, je Geräte-Id: Grundlage der Port-Layouts.</summary>
     public IReadOnlyDictionary<int, CablingHardware> Hardware { get; init; } = new Dictionary<int, CablingHardware>();
@@ -143,8 +151,14 @@ public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges
 /// <summary>Ein gescanntes Gerät, wie die Verkabelungskarte es braucht.</summary>
 /// <param name="ChassisId">Die LLDP-Chassis-ID, die das Gerät selbst meldet.</param>
 /// <param name="ComputerId">Gehört das Gerät zu einem inventarisierten Rechner, steht dieser als Rechner in der Karte.</param>
+/// <param name="Aliases">Die übrigen Adressen, wenn es dasselbe Gerät wie andere ist (<see cref="DeviceGroups"/>); setzt die Karte selbst.</param>
+/// <param name="AliasMacs">Die MAC-Adressen dieser anderen Geräte.</param>
 public sealed record CablingDevice(int Id, string Name, DeviceKind Kind, string IpAddress, string? MacAddress, string? ChassisId, bool Online,
-    bool SnmpResponded, int? SnmpVersion, string? SnmpUser, int? ComputerId);
+    bool SnmpResponded, int? SnmpVersion, string? SnmpUser, int? ComputerId, IReadOnlyList<string>? Aliases = null, IReadOnlyList<string>? AliasMacs = null)
+{
+    /// <summary>Die eigene MAC-Adresse und die der anderen Geräte, die es auch ist.</summary>
+    public IEnumerable<string> Macs => AliasMacs is null ? MacAddress is null ? [] : [MacAddress] : AliasMacs.Prepend(MacAddress).OfType<string>();
+}
 
 /// <param name="Macs">Die MAC-Adressen seiner Netzwerkkarten in der gemeinsamen Schreibweise.</param>
 /// <param name="HostKey">Der Host, auf dem er als VM läuft (Schlüssel wie <see cref="CablingHost.Key"/>); null = keiner bekannt.</param>
@@ -185,10 +199,12 @@ public static class CablingMapBuilder
 
     /// <param name="switchPorts">Die Portlisten der Switches (auch freie Ports).</param>
     /// <param name="hiddenMacs">Adressen von Rechnern, die der Benutzer nicht sehen darf: an den Ports ohne Namen.</param>
+    /// <param name="sameDevice">Geräte unter mehreren Adressen (<see cref="DeviceGroups.Build"/>): je Gruppe ein Knoten.</param>
     public static CablingMap Build(IReadOnlyList<CablingDevice> devices, IReadOnlyList<DeviceNeighbor> neighbors, IReadOnlyList<DevicePortMac> portMacs,
         IReadOnlyList<CablingComputer> computers, IReadOnlyList<CablingHost> hosts, bool v3Configured,
-        IReadOnlyList<DevicePort>? switchPorts = null, IReadOnlySet<string>? hiddenMacs = null)
+        IReadOnlyList<DevicePort>? switchPorts = null, IReadOnlySet<string>? hiddenMacs = null, IReadOnlyList<DeviceGroup>? sameDevice = null)
     {
+        var sameAs = Collapse(sameDevice ?? [], ref devices, ref neighbors, ref portMacs, ref switchPorts);
         var deviceById = devices.ToDictionary(d => d.Id);
         var edges = new List<CablingEdge>();
         var extra = new List<CablingNode>();
@@ -295,7 +311,7 @@ public static class CablingMapBuilder
         var infraAt = new Dictionary<(int Switch, string Port), int>();
         foreach (var device in devices.Where(d => IsInfrastructure(d.Kind) && !used.Contains(d.Id)))
         {
-            var own = new[] { device.MacAddress, WakeOnLan.NormalizeMac(device.ChassisId) }.OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var own = device.Macs.Append(WakeOnLan.NormalizeMac(device.ChassisId)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
             var entry = portMacs.Where(e => e.NetworkDeviceId != device.Id && own.Contains(e.MacAddress) && deviceById.ContainsKey(e.NetworkDeviceId))
                 .OrderBy(e => e.PortMacCount).ThenBy(e => e.NetworkDeviceId).FirstOrDefault();
             if (entry is null)
@@ -311,7 +327,7 @@ public static class CablingMapBuilder
         {
             if (IsInfrastructure(device.Kind) || device.ComputerId is not null || used.Contains(device.Id) || hostByDevice.ContainsKey(device.Id))
                 continue;
-            if (Locate([device.MacAddress]) is not { } entry)
+            if (Locate(device.Macs) is not { } entry)
                 continue;
             edges.Add(new CablingEdge(DeviceNode(entry.NetworkDeviceId), DeviceNode(device.Id), CablingLinkKind.Mac, entry.Port));
             Vlan(DeviceNode(device.Id), entry.Vlan);
@@ -319,7 +335,7 @@ public static class CablingMapBuilder
             used.Add(device.Id);
         }
         foreach (var (deviceId, key) in hostByDevice)
-            if (Locate([deviceById[deviceId].MacAddress]) is { } entry)
+            if (Locate(deviceById[deviceId].Macs) is { } entry)
                 hostPorts[key].Add((entry.NetworkDeviceId, entry.Port));
 
         // Rechner: VMs zu ihrem Host, Hosts an ihre Ports, die übrigen je Switch zusammengefasst.
@@ -444,8 +460,8 @@ public static class CablingMapBuilder
         foreach (var entry in portMacs.Where(e => used.Contains(e.NetworkDeviceId)))
             Vlan(DeviceNode(entry.NetworkDeviceId), entry.Vlan);
         var nodes = devices.Where(d => used.Contains(d.Id)).OrderBy(d => d.Id).Select(d => new CablingNode(DeviceNode(d.Id), CablingNodeType.Device, d.Name,
-            d.Kind.ToString(), d.IpAddress, $"devices/{d.Id}", d.Online, Search: string.Join(' ', new[] { d.MacAddress }.OfType<string>()), DeviceId: d.Id,
-            SnmpVersion: d.SnmpResponded ? d.SnmpVersion : null, SnmpUser: d.SnmpUser)).ToList();
+            d.Kind.ToString(), d.IpAddress, $"devices/{d.Id}", d.Online, Search: string.Join(' ', d.Macs.Concat(d.Aliases ?? [])), DeviceId: d.Id,
+            SnmpVersion: d.SnmpResponded ? d.SnmpVersion : null, SnmpUser: d.SnmpUser, Aliases: d.Aliases)).ToList();
         nodes.AddRange(extra);
         nodes = [.. nodes.Select(n => vlans.TryGetValue(n.Id, out var set) ? n with { Vlans = [.. set] } : n)];
 
@@ -544,7 +560,8 @@ public static class CablingMapBuilder
         foreach (var device in devices.Where(d => d.ComputerId is null))
         {
             var owner = new CablingPortMac("", null, CablingOwner.Device, device.Name, device.Kind.ToString(), $"devices/{device.Id}");
-            Own(device.MacAddress, owner);
+            foreach (var mac in device.Macs)
+                Own(mac, owner);
             Own(WakeOnLan.NormalizeMac(device.ChassisId), owner);
         }
         foreach (var n in neighbors.Where(n => n.NeighborDeviceId is null))
@@ -618,7 +635,7 @@ public static class CablingMapBuilder
         foreach (var device in devices.Where(d => d.ComputerId is null && !hostByDevice.ContainsKey(d.Id)))
         {
             var location = new CablingLocation(DeviceNode(device.Id), CablingOwner.Device, device.Name, device.Kind.ToString(), $"devices/{device.Id}",
-                device.IpAddress, device.MacAddress is { } mac ? [mac] : [], device.Online, InMap(DeviceNode(device.Id)));
+                device.IpAddress, [.. device.Macs], device.Online, InMap(DeviceNode(device.Id)), Aliases: device.Aliases);
             if (!IsInfrastructure(device.Kind))
             {
                 if (deviceAt.TryGetValue(device.Id, out var edge))
@@ -643,7 +660,83 @@ public static class CablingMapBuilder
         {
             Ports = switchPortList,
             Locations = locations,
+            SameAs = sameAs,
         };
+    }
+
+    /// <summary>
+    /// Ein Gerät unter mehreren Adressen (die Firewall mit einer Adresse je VLAN) wird ein Gerät: Das Hauptgerät der Gruppe steht für
+    /// alle und trägt ihre Adressen und MACs. LLDP-Nachbarn, MAC-Tabelle und Ports kommen vom ersten Mitglied, das sie meldet, das
+    /// Hauptgerät zuerst (zwei Mitglieder melden dieselbe Tabelle, sie stünde sonst doppelt da). Verweise auf Mitglieder zeigen aufs Hauptgerät.
+    /// </summary>
+    /// <returns>Je Mitglied das Hauptgerät, das für es steht.</returns>
+    private static Dictionary<int, int> Collapse(IReadOnlyList<DeviceGroup> groups, ref IReadOnlyList<CablingDevice> devices, ref IReadOnlyList<DeviceNeighbor> neighbors,
+        ref IReadOnlyList<DevicePortMac> portMacs, ref IReadOnlyList<DevicePort>? switchPorts)
+    {
+        var byId = devices.ToDictionary(d => d.Id);
+        var groupOf = new Dictionary<int, IReadOnlyList<int>>();
+        var primaryOf = new Dictionary<int, int>();
+        var shown = new Dictionary<int, CablingDevice>();
+        foreach (var group in groups)
+        {
+            // Nur was in dieser Karte ist (Geräte eines nicht sichtbaren Rechners fehlen); das Hauptgerät ist das erste davon.
+            var present = group.Members.Where(byId.ContainsKey).ToList();
+            if (present.Count < 2)
+                continue;
+            var primary = byId[present[0]];
+            foreach (var id in present)
+            {
+                groupOf[id] = present;
+                if (id != primary.Id)
+                    primaryOf[id] = primary.Id;
+            }
+            var macs = present.Skip(1).Select(id => byId[id].MacAddress).OfType<string>()
+                .Where(m => !string.Equals(m, primary.MacAddress, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            shown[primary.Id] = primary with { Aliases = [.. group.Addresses.Where(a => a != primary.IpAddress)], AliasMacs = macs.Count > 0 ? macs : null };
+        }
+        if (primaryOf.Count == 0)
+            return primaryOf;
+
+        int To(int id) => primaryOf.GetValueOrDefault(id, id);
+        // Je Gruppe meldet nur ein Mitglied: das erste mit Daten dieser Art.
+        Func<int, bool> Reporter(IEnumerable<int> reporting)
+        {
+            var has = reporting.ToHashSet();
+            return id => !groupOf.TryGetValue(id, out var members) || members.First(has.Contains) == id;
+        }
+        var neighborFrom = Reporter(neighbors.Select(n => n.NetworkDeviceId));
+        neighbors = [.. neighbors.Where(n => neighborFrom(n.NetworkDeviceId)).Select(n =>
+        {
+            if (!primaryOf.ContainsKey(n.NetworkDeviceId) && (n.NeighborDeviceId is not { } other || !primaryOf.ContainsKey(other)))
+                return n;
+            var copy = n.Copy();
+            copy.NetworkDeviceId = To(n.NetworkDeviceId);
+            copy.NeighborDeviceId = n.NeighborDeviceId is { } neighbor ? To(neighbor) : null;
+            return copy;
+        })];
+        var macFrom = Reporter(portMacs.Select(e => e.NetworkDeviceId));
+        portMacs = [.. portMacs.Where(e => macFrom(e.NetworkDeviceId)).Select(e =>
+        {
+            if (!primaryOf.ContainsKey(e.NetworkDeviceId))
+                return e;
+            var copy = e.Copy();
+            copy.NetworkDeviceId = To(e.NetworkDeviceId);
+            return copy;
+        })];
+        if (switchPorts is not null)
+        {
+            var portFrom = Reporter(switchPorts.Select(p => p.NetworkDeviceId));
+            switchPorts = [.. switchPorts.Where(p => portFrom(p.NetworkDeviceId)).Select(p =>
+            {
+                if (!primaryOf.ContainsKey(p.NetworkDeviceId))
+                    return p;
+                var copy = p.Copy();
+                copy.NetworkDeviceId = To(p.NetworkDeviceId);
+                return copy;
+            })];
+        }
+        devices = [.. devices.Where(d => !primaryOf.ContainsKey(d.Id)).Select(d => shown.GetValueOrDefault(d.Id, d))];
+        return primaryOf;
     }
 
     private static int? DeviceId(string node) =>
