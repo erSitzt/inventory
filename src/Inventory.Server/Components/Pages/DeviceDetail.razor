@@ -592,10 +592,11 @@
         _device = await DeviceService.GetAsync(Id);
     }
 
-    /// <summary>Ein eigener Tabelleneintrag lohnt, wo die sysObjectID nicht schon über die Tabelle Modell oder Artikelnummer liefert.</summary>
+    /// <summary>Ein eigener Tabelleneintrag lohnt, wenn Modell oder Artikelnummer nicht aus der Tabelle stammen, etwa von Hand.</summary>
     private static bool CanAdoptModel(NetworkDevice device) =>
-        !string.IsNullOrWhiteSpace(device.SysObjectId) && (device.Model is not null || device.PartNumber is not null)
-        && device.ModelSource != DeviceFactSource.SysObjectId && device.PartNumberSource != DeviceFactSource.SysObjectId;
+        !string.IsNullOrWhiteSpace(device.SysObjectId)
+        && ((device.Model is not null && device.ModelSource != DeviceFactSource.SysObjectId)
+            || (device.PartNumber is not null && device.PartNumberSource != DeviceFactSource.SysObjectId));
 
     private async Task AdoptModelAsync()
     {

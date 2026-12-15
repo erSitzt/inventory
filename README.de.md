@@ -218,8 +218,9 @@ Bereich) und stellt fest, was antwortet – ohne Anmeldung an den Geräten und o
   [`models`](models) für Geräte ohne ENTITY-MIB (etwa HP 1810 und 1820) und Mustern für die sysDescr von Comware-,
   ProCurve/ArubaOS-Switch- und HP-Web-Smart-Switches. Die Geräteseite zeigt neben jedem Wert die Quelle; ein Wert aus
   einer besseren Quelle bleibt, wenn diese einmal nicht antwortet. Alle vier lassen sich unter **Bearbeiten** von Hand
-  setzen (etwa die Seriennummer vom Typenschild); der Scan überschreibt sie dann nicht mehr, die Geräteseite markiert
-  einen abweichenden Scan-Wert und setzt das Feld auf ihn zurück. Administratoren tragen eigene sysObjectIDs unter
+  setzen (etwa die Seriennummer vom Typenschild); der Scan überschreibt sie dann nicht mehr, außer unter der Adresse
+  meldet sich ein anderes Gerät (andere sysObjectID); die Geräteseite markiert einen abweichenden Scan-Wert und setzt
+  das Feld auf ihn zurück. Administratoren tragen eigene sysObjectIDs unter
   **Einstellungen › Gerätemodelle** ein oder mit **In die sysObjectID-Tabelle übernehmen** auf der Seite eines Geräts;
   sie gehen der mitgelieferten Tabelle vor.
 - **SNMPv3** (USM) wird zuerst versucht, danach die Communities mit v2c und v1. Authentifizierung: MD5, SHA-1,

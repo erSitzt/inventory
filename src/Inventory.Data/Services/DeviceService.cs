@@ -812,7 +812,8 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
     /// Übernimmt Modellname, Artikelnummer, Seriennummer und Firmware mit ihrer Quelle als Scan-Werte; angezeigt werden
     /// sie, solange kein Wert von Hand gilt. Ein Wert aus einer besseren Quelle bleibt, wenn diese nur diesmal nichts
     /// liefert (Antwort verloren); meldet sich unter der Adresse ein anderes Gerät (andere sysObjectID), gilt nur der neue Scan.
-    /// Werte von Hand bleiben immer; weicht der Scan ab, zeigt die Geräteseite das an.
+    /// Werte von Hand bleiben, solange es dasselbe Gerät ist (weicht der Scan ab, zeigt die Geräteseite das an); bei einem
+    /// anderen Gerät gehörten sie zum alten und weichen dem Scan.
     /// </summary>
     internal static void ApplyModel(NetworkDevice device, DeviceModelInfo info, bool sameDevice)
     {
@@ -823,7 +824,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         (device.ScannedPartNumber, device.ScannedPartNumberSource) = Take(device.ScannedPartNumber, device.ScannedPartNumberSource, info.PartNumber, sameDevice);
         (device.ScannedSerialNumber, device.ScannedSerialNumberSource) = Take(device.ScannedSerialNumber, device.ScannedSerialNumberSource, info.SerialNumber, sameDevice);
         (device.ScannedFirmware, device.ScannedFirmwareSource) = Take(device.ScannedFirmware, device.ScannedFirmwareSource, info.Firmware, sameDevice);
-        foreach (var fact in device.Facts().Where(f => !f.Manual))
+        foreach (var fact in device.Facts().Where(f => !f.Manual || !sameDevice))
             device.SetFact(fact.Field, null);
     }
 

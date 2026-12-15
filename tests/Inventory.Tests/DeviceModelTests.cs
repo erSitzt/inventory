@@ -268,6 +268,17 @@ public class DeviceModelScanTests
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.SetFactsAsync(device.Id,
             new Dictionary<DeviceFactField, string?> { [DeviceFactField.Model] = new string('x', DeviceService.MaxFact + 1) }));
+
+        // Meldet sich unter der Adresse ein anderes Gerät, gehörten die Werte von Hand zum alten: Es gilt nur der neue Scan.
+        await service.SetFactsAsync(device.Id, new Dictionary<DeviceFactField, string?> { [DeviceFactField.SerialNumber] = "CN00TEST02" });
+        await service.StoreAsync(null, [Scan(new SnmpFacts
+        {
+            SysDescr = "HP 1820-24G Switch J9980A, PT.01.06, Linux 3.6.5-79c95a77, U-Boot 2012.10-00116-g3ab515c (Jul 30 2014 - 10:52:01)",
+            SysObjectId = "1.3.6.1.4.1.11.2.3.7.11.168", BridgePorts = 26,
+        })], default);
+        device = Assert.Single(await service.ListAsync());
+        Assert.Equal((null, null), (device.SerialNumber, device.SerialNumberSource));
+        Assert.Equal(("HP 1820-24G", DeviceFactSource.SysObjectId), (device.Model, device.ModelSource));
     }
 
     [Fact]
