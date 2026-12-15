@@ -2499,6 +2499,9 @@ namespace Inventory.Data.Migrations
                     b.Property<string>("Firmware")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("FirmwareSource")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("FirstSeenUtc")
                         .HasColumnType("TEXT");
 
@@ -2539,6 +2542,9 @@ namespace Inventory.Data.Migrations
                     b.Property<string>("Model")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ModelSource")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .HasColumnType("TEXT");
 
@@ -2557,6 +2563,12 @@ namespace Inventory.Data.Migrations
                     b.Property<long?>("PageCount")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("PartNumber")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("PartNumberSource")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("PingReply")
                         .HasColumnType("INTEGER");
 
@@ -2565,6 +2577,9 @@ namespace Inventory.Data.Migrations
 
                     b.Property<string>("SerialNumber")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("SerialNumberSource")
+                        .HasColumnType("INTEGER");
 
                     b.Property<bool>("SnmpResponded")
                         .HasColumnType("INTEGER");

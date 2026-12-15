@@ -220,6 +220,7 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
             e.HasIndex(d => d.MacAddress);
             e.Ignore(d => d.Kind);
             e.Ignore(d => d.DisplayName);
+            e.Ignore(d => d.ModelText);
             e.Ignore(d => d.Ports);
             // Der Rechner verschwindet, das Gerät bleibt; ebenso ohne seinen Bereich.
             e.HasOne(d => d.Computer).WithMany().HasForeignKey(d => d.ComputerId).OnDelete(DeleteBehavior.SetNull);

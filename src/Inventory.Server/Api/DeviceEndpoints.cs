@@ -7,9 +7,12 @@ using Inventory.Server.Services;
 
 namespace Inventory.Server.Api;
 
-public sealed record DeviceDto(int Id, string IpAddress, string Name, DeviceKind Kind, string? KindReason, string? Manufacturer, string? Model, string? SerialNumber,
-    string? Firmware, string? OperatingSystem, string? MacAddress, string? MacVendor, IReadOnlyList<int> OpenPorts, string? Location, string? Contact, long? PageCount,
-    IReadOnlyList<DeviceSupplyDto> Supplies, int? ComputerId, string? RangeName, DateTime FirstSeenUtc, DateTime LastSeenUtc);
+public sealed record DeviceDto(int Id, string IpAddress, string Name, DeviceKind Kind, string? KindReason, string? Manufacturer, string? Model, string? PartNumber,
+    string? SerialNumber, string? Firmware, DeviceSourcesDto Sources, string? OperatingSystem, string? MacAddress, string? MacVendor, IReadOnlyList<int> OpenPorts,
+    string? Location, string? Contact, long? PageCount, IReadOnlyList<DeviceSupplyDto> Supplies, int? ComputerId, string? RangeName, DateTime FirstSeenUtc, DateTime LastSeenUtc);
+
+/// <summary>Woher Modell, Artikelnummer, Seriennummer und Firmware stammen: deviceMib, entityMib, sysObjectId oder sysDescr; null = unbekannt.</summary>
+public sealed record DeviceSourcesDto(string? Model, string? PartNumber, string? SerialNumber, string? Firmware);
 
 public sealed record DeviceSupplyDto(string Description, int? Percent);
 
@@ -42,7 +45,19 @@ public static class DeviceEndpoints
         return app;
     }
 
-    internal static DeviceDto ToDto(NetworkDevice d) => new(d.Id, d.IpAddress, d.DisplayName, d.Kind, d.KindReason, d.Manufacturer, d.Model, d.SerialNumber,
-        d.Firmware, d.OsGuess, d.MacAddress, d.MacVendor, [.. d.Ports], d.SysLocation, d.SysContact, d.PageCount,
+    internal static DeviceDto ToDto(NetworkDevice d) => new(d.Id, d.IpAddress, d.DisplayName, d.Kind, d.KindReason, d.Manufacturer, d.Model, d.PartNumber,
+        d.SerialNumber, d.Firmware, Sources(d), d.OsGuess, d.MacAddress, d.MacVendor, [.. d.Ports], d.SysLocation, d.SysContact, d.PageCount,
         [.. d.Supplies.Select(s => new DeviceSupplyDto(s.Description, s.Percent))], d.ComputerId, d.NetworkRange?.Name, d.FirstSeenUtc, d.LastSeenUtc);
+
+    internal static DeviceSourcesDto Sources(NetworkDevice d) =>
+        new(SourceName(d.ModelSource), SourceName(d.PartNumberSource), SourceName(d.SerialNumberSource), SourceName(d.FirmwareSource));
+
+    internal static string? SourceName(DeviceFactSource? source) => source switch
+    {
+        DeviceFactSource.DeviceMib => "deviceMib",
+        DeviceFactSource.EntityMib => "entityMib",
+        DeviceFactSource.SysObjectId => "sysObjectId",
+        DeviceFactSource.SysDescr => "sysDescr",
+        _ => null,
+    };
 }

@@ -35,7 +35,7 @@ public sealed class SimulatedDeviceProbe : IDeviceProbe
             case 3:
                 Set(o, [22, 80, 443], $"sw-0{octet - 1}", null, "HPE Aruba 2930F");
                 if (snmp)
-                    o.Snmp = new SnmpFacts { SysName = $"sw-0{octet - 1}", SysDescr = "Aruba JL259A 2930F-24G-4SFP Switch, revision WC.16.11.0016, ROM WC.16.01.0009", SysObjectId = "1.3.6.1.4.1.11.2.3.7.11.181.21", BridgePorts = 28, Forwarding = false, InterfaceCount = 30, Model = "Aruba JL259A 2930F-24G-4SFP Switch", SerialNumber = $"CN0{octet}KXXXXX", Manufacturer = "HPE", Firmware = "WC.16.11.0016", SysLocation = "Floor 1", UptimeSeconds = 12_000_000 };
+                    o.Snmp = new SnmpFacts { SysName = $"sw-0{octet - 1}", SysDescr = "Aruba JL259A 2930F-24G-4SFP Switch, revision WC.16.11.0016, ROM WC.16.01.0009", SysObjectId = "1.3.6.1.4.1.11.2.3.7.11.181.21", BridgePorts = 28, Forwarding = false, InterfaceCount = 30, Entity = new EntityFacts("Aruba JL259A 2930F-24G-4SFP Switch", "JL259A", $"CN0{octet}KXXXXX", "WC.16.11.0016", "HPE"), Manufacturer = "HPE", SysLocation = "Floor 1", UptimeSeconds = 12_000_000 };
                 o.MacAddress = $"94:18:82:AA:BB:0{octet}";
                 if (o.Snmp is not null)
                     Topology(o.Snmp, address, octet);

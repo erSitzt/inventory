@@ -705,7 +705,10 @@ public static class SnmpCollector
             .Select(d => new SupplyFacts(d.AsText()!, level.GetValueOrDefault(Index(d.Oid), -1), max.GetValueOrDefault(Index(d.Oid), -1)))];
     }
 
-    /// <summary>Modell, Seriennummer, Hersteller und Firmware des Gehäuses (entPhysicalClass = chassis) oder des ersten Eintrags.</summary>
+    /// <summary>
+    /// Beschreibung, Modellname, Seriennummer, Hersteller und Firmware des Gehäuses (entPhysicalClass = chassis) oder des
+    /// ersten Eintrags; was davon Modell und Artikelnummer ist, entscheidet der Server (<see cref="DeviceModels"/>).
+    /// </summary>
     private static async Task EntityAsync(SnmpClient client, SnmpFacts facts, CancellationToken ct)
     {
         var classes = await client.WalkAsync(EntityTable + ".5", 64, ct);
@@ -713,11 +716,10 @@ public static class SnmpCollector
             return;
         var index = (classes.FirstOrDefault(c => c.AsNumber() == 3) ?? classes[0]).Oid[(EntityTable.Length + 3)..];
         string Column(int column) => $"{EntityTable}.{column}.{index}";
-        var values = await client.GetAsync([Column(2), Column(10), Column(11), Column(12), Column(13)], ct) ?? [];
-        facts.Model ??= Text(values, Column(13)) ?? Text(values, Column(2));
-        facts.SerialNumber ??= Text(values, Column(11));
-        facts.Manufacturer ??= Text(values, Column(12));
-        facts.Firmware ??= Text(values, Column(10));
+        if (await client.GetAsync([Column(2), Column(10), Column(11), Column(12), Column(13)], ct) is not { } values)
+            return;
+        facts.Entity = new EntityFacts(Text(values, Column(2)), Text(values, Column(13)), Text(values, Column(11)), Text(values, Column(10)), Text(values, Column(12)));
+        facts.Manufacturer ??= facts.Entity.Manufacturer;
     }
 
     /// <summary>ipNetToMediaPhysAddress: Schlüssel ifIndex.a.b.c.d, Wert die MAC-Adresse.</summary>

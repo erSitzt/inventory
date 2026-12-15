@@ -213,6 +213,11 @@ Bereich) und stellt fest, was antwortet – ohne Anmeldung an den Geräten und o
   Firmware (ENTITY-MIB), Erkennung von Routern und Switches (IP-Forwarding, Bridge-MIB) und die ARP-Tabelle von
   Routern, aus der die MAC-Adressen von Geräten in anderen Subnetzen kommen. Drucker melden **Verbrauchsmaterial und
   Seitenzähler** (Drucker-MIB), USVs ihr Modell (USV-MIB).
+- **Modell, Artikelnummer, Seriennummer und Firmware** kommen je aus der ersten Quelle, die einen Wert liefert: einer
+  MIB des Geräts selbst (Drucker, USV, NAS), dem Gehäuse-Eintrag der ENTITY-MIB, der Tabelle bekannter sysObjectIDs in
+  [`models`](models) für Geräte ohne ENTITY-MIB (etwa HP 1810 und 1820) und Mustern für die sysDescr von Comware-,
+  ProCurve/ArubaOS-Switch- und HP-Web-Smart-Switches. Die Geräteseite zeigt neben jedem Wert die Quelle; ein Wert aus
+  einer besseren Quelle bleibt, wenn diese einmal nicht antwortet.
 - **SNMPv3** (USM) wird zuerst versucht, danach die Communities mit v2c und v1. Authentifizierung: MD5, SHA-1,
   SHA-256, SHA-384, SHA-512; Verschlüsselung: DES, AES-128, AES-192, AES-256. Für AES-192/256 gibt es zwei Arten, den
   Schlüssel zu verlängern: nach dem Blumenthal-Entwurf (Net-SNMP `AES-256`) und nach dem Reeder-Entwurf, den Cisco und

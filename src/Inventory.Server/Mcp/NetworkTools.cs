@@ -19,9 +19,11 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
     [McpPermission(Permissions.InventoryRead)]
     [McpServerTool(Name = "list_devices", Title = "Network devices", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Printers, switches, routers, storage and other devices found by the device scan. "
-        + "kind: Printer, Switch, Router, Firewall, AccessPoint, Storage, Linux, Windows, Hypervisor, Camera, Phone, Ups, Management, Iot, Apple, Unknown.")]
+        + "kind: Printer, Switch, Router, Firewall, AccessPoint, Storage, Linux, Windows, Hypervisor, Camera, Phone, Ups, Management, Iot, Apple, Unknown. "
+        + "model is the model name, partNumber the vendor's part number; sources says where model, partNumber, serialNumber and firmware come from: "
+        + "deviceMib (printer, UPS or NAS MIB), entityMib (chassis entry), sysObjectId (table of known models) or sysDescr (pattern of the device family).")]
     public async Task<object> ListDevices([Description("Only devices of this kind.")] DeviceKind? kind = null,
-        [Description("Text in name, IP, model, manufacturer or location.")] string? query = null, CancellationToken ct = default)
+        [Description("Text in name, IP, model, part number, manufacturer, serial number or location.")] string? query = null, CancellationToken ct = default)
     {
         IEnumerable<NetworkDevice> list = await devices.ListAsync(ct);
         if (kind is { } k)
@@ -29,7 +31,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         if (!string.IsNullOrWhiteSpace(query))
         {
             var q = query.Trim();
-            list = list.Where(d => new[] { d.DisplayName, d.IpAddress, d.Model, d.Manufacturer, d.MacVendor, d.SysLocation, d.SerialNumber }
+            list = list.Where(d => new[] { d.DisplayName, d.IpAddress, d.Model, d.PartNumber, d.Manufacturer, d.MacVendor, d.SysLocation, d.SerialNumber }
                 .Any(t => t?.Contains(q, StringComparison.OrdinalIgnoreCase) == true));
         }
         return McpCaller.Page(list.Select(DeviceEndpoints.ToDto));
@@ -203,10 +205,16 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         var front = map.Front(node.DeviceId!.Value);
         var hardware = map.Hardware.GetValueOrDefault(node.DeviceId!.Value);
         var places = hardware?.Places ?? new Dictionary<int, (string Location, int? RackUnit)>();
+        var device = await devices.GetAsync(node.DeviceId!.Value, ct);
         return new
         {
-            @switch = new { name = node.Label, node.Address, snmp = node.SnmpVersion is { } v ? CablingMapBuilder.SnmpLabel(v) : null, node = node.Id,
-                location = hardware?.SysLocation },
+            @switch = new
+            {
+                name = node.Label, node.Address, snmp = node.SnmpVersion is { } v ? CablingMapBuilder.SnmpLabel(v) : null, node = node.Id,
+                location = hardware?.SysLocation,
+                model = device?.Model, partNumber = device?.PartNumber, serialNumber = device?.SerialNumber, firmware = device?.Firmware,
+                sources = device is null ? null : DeviceEndpoints.Sources(device),
+            },
             layouts = front.Panels.Count == 0 ? null : front.Panels.Select(p => new { p.Member, name = p.Layout.Name, p.Layout.Source }),
             stack = stack is null ? null : new
             {

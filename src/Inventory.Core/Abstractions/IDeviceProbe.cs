@@ -22,11 +22,13 @@ public sealed class SnmpFacts
     /// <summary>Anzahl der Bridge-Ports (BRIDGE-MIB); mehr als null deutet auf einen Switch.</summary>
     public int? BridgePorts { get; set; }
     public int? InterfaceCount { get; set; }
-    /// <summary>Modell, Seriennummer und Firmware aus der ENTITY-MIB oder der Drucker-MIB.</summary>
+    /// <summary>Modell, Seriennummer und Firmware aus einer MIB des Geräts selbst (Drucker, USV, Synology, APC).</summary>
     public string? Model { get; set; }
     public string? SerialNumber { get; set; }
     public string? Firmware { get; set; }
     public string? Manufacturer { get; set; }
+    /// <summary>Der Gehäuse-Eintrag der ENTITY-MIB; null, wenn das Gerät sie nicht beantwortet.</summary>
+    public EntityFacts? Entity { get; set; }
     /// <summary>Das Gerät beantwortet die Drucker-MIB.</summary>
     public bool IsPrinter { get; set; }
     public long? PageCount { get; set; }
@@ -62,6 +64,13 @@ public sealed class SnmpFacts
 }
 
 /// <summary>Ein Netzteil, Lüfter oder Modul; <paramref name="Member"/> ist das Stack-Mitglied, null bei einem einzelnen Switch.</summary>
+/// <summary>
+/// Der Gehäuse-Eintrag (entPhysicalClass = chassis) der ENTITY-MIB, Wert für Wert. Was davon Modellname und was
+/// Artikelnummer ist, entscheidet <see cref="DeviceModels"/>: bei HPE 1950 steht in entPhysicalModelName "JG963A",
+/// beim 5900AF "HPE 5900AF-48XG-4QSFP+ Switch".
+/// </summary>
+public sealed record EntityFacts(string? Description, string? ModelName, string? SerialNumber, string? SoftwareRevision, string? Manufacturer);
+
 public sealed record DevicePartFacts(int? Member, DevicePartKind Kind, string Name, string? Model, string? SerialNumber, DevicePartState State);
 
 /// <summary>Ein Stack (HPE-Stacking oder Comware-IRF) mit seinen Mitgliedern und Stacking-Ports.</summary>

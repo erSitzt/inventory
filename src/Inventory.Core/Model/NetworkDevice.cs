@@ -64,9 +64,20 @@ public class NetworkDevice
     public string? KindReason { get; set; }
 
     public string? Manufacturer { get; set; }
+    /// <summary>Modellname, z. B. "HPE 1950 48G 2SFP+ 2XGT PoE+".</summary>
     public string? Model { get; set; }
+    /// <summary>Artikelnummer des Herstellers, z. B. "JG963A".</summary>
+    public string? PartNumber { get; set; }
     public string? SerialNumber { get; set; }
     public string? Firmware { get; set; }
+    /// <summary>Woher <see cref="Model"/> stammt (<see cref="DeviceModels"/>); null bei Werten aus Versionen vor der Quellenangabe.</summary>
+    public DeviceFactSource? ModelSource { get; set; }
+    public DeviceFactSource? PartNumberSource { get; set; }
+    public DeviceFactSource? SerialNumberSource { get; set; }
+    public DeviceFactSource? FirmwareSource { get; set; }
+    /// <summary>Modellname und Artikelnummer zusammen ("HPE 1950 48G 2SFP+ 2XGT PoE+ (JG963A)"), für die Anzeige und die Suche nach Port-Layouts.</summary>
+    public string? ModelText => Model is null ? PartNumber
+        : PartNumber is null || Model.Contains(PartNumber, StringComparison.OrdinalIgnoreCase) ? Model : $"{Model} ({PartNumber})";
     /// <summary>Geschätztes Betriebssystem (z. B. aus dem SSH-Banner oder sysDescr).</summary>
     public string? OsGuess { get; set; }
 
@@ -327,6 +338,19 @@ public enum DevicePartState
     Faulty = 2,
     /// <summary>Schacht leer bzw. Teil nicht vorhanden.</summary>
     Missing = 3,
+}
+
+/// <summary>Woher Modell, Artikelnummer, Seriennummer oder Firmware eines Geräts stammen. Werte nur anhängen.</summary>
+public enum DeviceFactSource
+{
+    /// <summary>Eine MIB des Geräts selbst (Drucker, USV, NAS).</summary>
+    DeviceMib = 1,
+    /// <summary>Der Gehäuse-Eintrag der ENTITY-MIB.</summary>
+    EntityMib = 2,
+    /// <summary>Die sysObjectID-Tabelle (models/*.json).</summary>
+    SysObjectId = 3,
+    /// <summary>Ein Muster für die sysDescr einer Gerätefamilie.</summary>
+    SysDescr = 4,
 }
 
 /// <summary>Netzteil, Lüfter oder Modul eines Switches (ENTITY-MIB), auch leere Schächte. Je Scan des Switches neu geschrieben.</summary>

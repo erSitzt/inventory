@@ -139,8 +139,8 @@ public sealed class SearchService(IDbContextFactory<InventoryDbContext> dbFactor
 
         if (Wanted(SearchKind.Device))
             Add(SearchKind.Device, (await db.NetworkDevices.AsNoTracking().ToListAsync(ct)).OrderBy(d => d.DisplayName, StringComparer.OrdinalIgnoreCase)
-                .Select(d => new Entry(d.Id, d.DisplayName, () => Join(d.IpAddress, Join(d.Manufacturer, d.Model, " ")), $"devices/{d.Id}",
-                    [(null, d.DisplayName), (null, d.IpAddress), (null, d.Manufacturer), (null, d.Model), ("MAC address", d.MacAddress),
+                .Select(d => new Entry(d.Id, d.DisplayName, () => Join(d.IpAddress, Join(d.Manufacturer, d.ModelText, " ")), $"devices/{d.Id}",
+                    [(null, d.DisplayName), (null, d.IpAddress), (null, d.Manufacturer), (null, d.Model), ("Product number", d.PartNumber), ("MAC address", d.MacAddress),
                         ("Discovered name", d.DiscoveredName), ("Reverse DNS", d.ReverseName), ("Name", d.WindowsName), ("Serial number", d.SerialNumber),
                         ("Location", d.SysLocation), ("Contact", d.SysContact), ("Firmware", d.Firmware),
                         .. Addresses(d.InterfaceAddresses).Select(a => ("IP address", a))])));

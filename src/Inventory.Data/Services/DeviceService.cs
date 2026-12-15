@@ -717,7 +717,6 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         device.DetectedKind = classification.Kind;
         device.KindReason = string.IsNullOrEmpty(classification.Reason) ? null : classification.Reason;
         device.Manufacturer = classification.Manufacturer ?? device.Manufacturer;
-        device.Model = classification.Model ?? device.Model;
         device.OsGuess = classification.Os ?? device.OsGuess;
         if (snmp is null)
             return;
@@ -725,13 +724,12 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         device.SnmpVersion = snmp.Version;
         device.SnmpUser = snmp.User;
         device.LldpChassisId = snmp.LldpChassisId ?? device.LldpChassisId;
+        ApplyModel(device, DeviceModels.Resolve(snmp), sameDevice: device.SysObjectId is null || snmp.SysObjectId is null || device.SysObjectId == snmp.SysObjectId);
         device.SysDescr = snmp.SysDescr;
         device.SysObjectId = snmp.SysObjectId;
         device.SysLocation = snmp.SysLocation;
         device.SysContact = snmp.SysContact;
         device.UptimeSeconds = snmp.UptimeSeconds;
-        device.SerialNumber = snmp.SerialNumber ?? device.SerialNumber;
-        device.Firmware = snmp.Firmware ?? device.Firmware;
         device.PageCount = snmp.PageCount ?? device.PageCount;
         // Leitet das Gerät nicht (mehr) weiter, sind alte Schnittstellen hinfällig; ein leerer Walk bei einem Router behält die letzten.
         device.InterfaceAddresses = snmp.InterfaceAddresses.Count > 0 ? string.Join(",", snmp.InterfaceAddresses)
@@ -742,6 +740,28 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
             device.Supplies.AddRange(snmp.Supplies.Select(s => new DeviceSupply { Description = s.Description, Level = s.Level, Capacity = s.Capacity }));
         }
     }
+
+    /// <summary>
+    /// Übernimmt Modellname, Artikelnummer, Seriennummer und Firmware mit ihrer Quelle. Ein Wert aus einer besseren Quelle
+    /// bleibt, wenn diese nur diesmal nichts liefert (Antwort verloren); meldet sich unter der Adresse ein anderes Gerät
+    /// (andere sysObjectID), gilt nur der neue Scan.
+    /// </summary>
+    internal static void ApplyModel(NetworkDevice device, DeviceModelInfo info, bool sameDevice)
+    {
+        // Ältere Versionen trugen bei Comware die Artikelnummer als Modell ein ("JG963A"); die steht jetzt in einem eigenen Feld.
+        if (device.ModelSource is null && info.Model is null && string.Equals(device.Model, info.PartNumber?.Value, StringComparison.OrdinalIgnoreCase))
+            device.Model = null;
+        (device.Model, device.ModelSource) = Take(device.Model, device.ModelSource, info.Model, sameDevice);
+        (device.PartNumber, device.PartNumberSource) = Take(device.PartNumber, device.PartNumberSource, info.PartNumber, sameDevice);
+        (device.SerialNumber, device.SerialNumberSource) = Take(device.SerialNumber, device.SerialNumberSource, info.SerialNumber, sameDevice);
+        (device.Firmware, device.FirmwareSource) = Take(device.Firmware, device.FirmwareSource, info.Firmware, sameDevice);
+    }
+
+    /// <summary>Die Werte von <see cref="DeviceFactSource"/> stehen in der Reihenfolge der Erkennung: der kleinere ist die bessere Quelle.</summary>
+    private static (string?, DeviceFactSource?) Take(string? value, DeviceFactSource? source, DeviceFact? found, bool sameDevice) =>
+        !sameDevice ? (found?.Value, found?.Source)
+        : found is not null && (value is null || source is null || found.Source <= source) ? (found.Value, found.Source)
+        : (value, source);
 
     private static string? Clip(string? text) => text is null ? null : text.Length <= MaxText ? text : text[..MaxText];
 
@@ -927,13 +947,13 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         var columns = new List<ReportColumn>
         {
             new("ip", L["IP address"]), new("name", L["Name"]), new("kind", L["Device type"]), new("manufacturer", L["Manufacturer"]), new("model", L["Model"]),
-            new("serial", L["Serial number"]), new("os", L["Operating system"]), new("mac", L["MAC address"]), new("vendor", L["MAC vendor"]),
+            new("partNumber", L["Product number"]), new("serial", L["Serial number"]), new("os", L["Operating system"]), new("mac", L["MAC address"]), new("vendor", L["MAC vendor"]),
             new("ports", L["Open ports"]), new("location", L["Location"]), new("pages", L["Page count"], Numeric: true),
             new("computer", L["Computer"]), new("range", L["Address range"]), new("firstSeen", L["First seen"]), new("lastSeen", L["Last seen"]),
         };
         var rows = (await ListAsync(ct)).Select(d => new string?[]
         {
-            d.IpAddress, d.DisplayName, kindName(d.Kind), d.Manufacturer, d.Model, d.SerialNumber, d.OsGuess, d.MacAddress, d.MacVendor,
+            d.IpAddress, d.DisplayName, kindName(d.Kind), d.Manufacturer, d.Model, d.PartNumber, d.SerialNumber, d.OsGuess, d.MacAddress, d.MacVendor,
             d.OpenPorts?.Replace(",", ", "), d.SysLocation, d.PageCount?.ToString(System.Globalization.CultureInfo.InvariantCulture),
             d.Computer?.Name, d.NetworkRange?.Name, Stamp(d.FirstSeenUtc), Stamp(d.LastSeenUtc),
         }).ToList();

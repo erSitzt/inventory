@@ -62,9 +62,10 @@
                 @Row(L["MAC address"], _device.MacAddress, copy: true)
                 @Row(L["MAC vendor"], _device.MacVendor)
                 @Row(L["Manufacturer"], _device.Manufacturer)
-                @Row(L["Model"], _device.Model)
-                @Row(L["Serial number"], _device.SerialNumber)
-                @Row(L["Firmware"], _device.Firmware)
+                @FactRow(L["Model"], _device.Model, _device.ModelSource)
+                @FactRow(L["Product number"], _device.PartNumber, _device.PartNumberSource)
+                @FactRow(L["Serial number"], _device.SerialNumber, _device.SerialNumberSource)
+                @FactRow(L["Firmware"], _device.Firmware, _device.FirmwareSource)
                 @Row(L["Operating system"], _device.OsGuess)
                 @Row(L["Detected by"], _device.KindOverride is null ? _device.KindReason : L["set by hand (detected: {0})", Display.DeviceKind(_device.DetectedKind)])
             </tbody>
@@ -539,6 +540,31 @@
         // Die Seite des gelöschten Geräts gibt es nicht mehr: Zurück soll nicht auf sie führen.
         Navigation.NavigateTo("devices", replace: true);
     }
+
+    /// <summary>Ein erkannter Wert mit einem Etikett, woher er stammt.</summary>
+    private RenderFragment FactRow(string label, string? value, DeviceFactSource? source) => @<tr>
+        <td style="width: 40%; color: var(--mud-palette-text-secondary)">@label</td>
+        <td style="word-break: break-word">@(string.IsNullOrWhiteSpace(value) ? "–" : value)@if (!string.IsNullOrWhiteSpace(value) && source is { } from)
+            {
+                <span class="fact-source" title="@SourceHint(from)">@SourceLabel(from)</span>
+            }</td>
+    </tr>;
+
+    private string SourceLabel(DeviceFactSource source) => source switch
+    {
+        DeviceFactSource.DeviceMib => L["device MIB"],
+        DeviceFactSource.EntityMib => "ENTITY-MIB",
+        DeviceFactSource.SysObjectId => L["sysObjectID table"],
+        _ => "sysDescr",
+    };
+
+    private string SourceHint(DeviceFactSource source) => source switch
+    {
+        DeviceFactSource.DeviceMib => L["Reported by the device in its own MIB (printer, UPS, NAS)."],
+        DeviceFactSource.EntityMib => L["Reported by the device in the chassis entry of the ENTITY-MIB."],
+        DeviceFactSource.SysObjectId => L["From Inventory's table of known models, by the sysObjectID of the device."],
+        _ => L["Read from the sysDescr of the device by the pattern of its device family."],
+    };
 
     private static RenderFragment Row(string label, string? value, bool copy = false) => @<tr>
         <td style="width: 40%; color: var(--mud-palette-text-secondary)">@label</td>

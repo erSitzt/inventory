@@ -1,0 +1,44 @@
+[
+  {
+    "oid": "1.3.6.1.4.1.11.2.3.7.11.104",
+    "name": "HP 1810G-24",
+    "partNumber": "J9450A",
+    "note": "HP-ICF-OID hpSwitchJ9450A. The first 1810 generation, firmware P.x; ports 23 and 24 are dual-personality."
+  },
+  {
+    "oid": "1.3.6.1.4.1.11.2.3.7.11.151",
+    "name": "HP 1810-24G v2",
+    "partNumber": "J9803A",
+    "note": "HP-ICF-OID hpSwitchJ9803A (\"J9803A HP 1810-24G Switch\"). Firmware PL.x; no ENTITY-MIB, the sysDescr says only \"HP 1810-24G\"."
+  },
+  {
+    "oid": "1.3.6.1.4.1.11.2.3.7.11.168",
+    "name": "HP 1820-24G",
+    "partNumber": "J9980A",
+    "note": "HP-ICF-OID hpSwitchJ9980A. Firmware PT.x; no ENTITY-MIB."
+  },
+  {
+    "oid": "1.3.6.1.4.1.25506.11.1.180",
+    "name": "HPE 1950 24G 2SFP+ 2XGT",
+    "partNumber": "JG960A",
+    "note": "HH3C-PRODUCT-ID-MIB hp195024G2SFPPlus2XGT; the MIB names the model, the part number comes from the QuickSpecs."
+  },
+  {
+    "oid": "1.3.6.1.4.1.25506.11.1.181",
+    "name": "HPE 1950 48G 2SFP+ 2XGT",
+    "partNumber": "JG961A",
+    "note": "HH3C-PRODUCT-ID-MIB hp195048G2SFPPlus2XGT; the MIB names the model, the part number comes from the QuickSpecs."
+  },
+  {
+    "oid": "1.3.6.1.4.1.25506.11.1.182",
+    "name": "HPE 1950 24G 2SFP+ 2XGT PoE+",
+    "partNumber": "JG962A",
+    "note": "HH3C-PRODUCT-ID-MIB hp195024G2SFPPlus2XGTPoEPlus; the MIB names the model, the part number comes from the QuickSpecs."
+  },
+  {
+    "oid": "1.3.6.1.4.1.25506.11.1.183",
+    "name": "HPE 1950 48G 2SFP+ 2XGT PoE+",
+    "partNumber": "JG963A",
+    "note": "HH3C-PRODUCT-ID-MIB hp195048G2SFPPlus2XGTPoEPlus; a switch with this OID reported JG963A in the ENTITY-MIB."
+  }
+]

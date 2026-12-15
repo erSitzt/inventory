@@ -67,7 +67,7 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
                 map.Findings.Add(finding);
         return map with
         {
-            Hardware = rawDevices.Where(d => withPorts.Contains(d.Id)).ToDictionary(d => d.Id, d => new CablingHardware(d.Model,
+            Hardware = rawDevices.Where(d => withPorts.Contains(d.Id)).ToDictionary(d => d.Id, d => new CablingHardware(d.ModelText,
                 [.. members[d.Id].OrderBy(m => m.Number).Select(m => (m.Number, m.Model))],
                 [.. parts[d.Id].Select(p => new SwitchPartInfo(p.Member, p.Kind, p.Name, p.Model, p.State))], stacks.GetValueOrDefault(d.Id),
                 places[d.Id].ToDictionary(l => l.Member, l => (l.Location, l.RackUnit)), d.SysLocation, Locations.PlatformOf(d.SysObjectId, d.SysDescr))),

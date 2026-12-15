@@ -5,7 +5,7 @@ using Inventory.Core.Model;
 namespace Inventory.Core;
 
 /// <param name="Reason">Woran die Art erkannt wurde (kurze, technische Belege wie "Printer MIB" oder "Port 9100").</param>
-public sealed record DeviceClassification(DeviceKind Kind, string? Reason, string? Manufacturer, string? Model, string? Os);
+public sealed record DeviceClassification(DeviceKind Kind, string? Reason, string? Manufacturer, string? Os);
 
 /// <summary>
 /// Schätzt aus dem, was ein Gerät ohne Anmeldung preisgibt (SNMP, offene Ports, Banner, MAC-Hersteller), um welche Art Gerät es
@@ -137,14 +137,13 @@ public static class DeviceClassifier
         var macKind = macVendor is null ? DeviceKind.Unknown : KindsByMacVendor.FirstOrDefault(v => macVendor.Contains(v.Vendor, StringComparison.OrdinalIgnoreCase)).Kind;
         var os = GuessOs(o);
         var manufacturer = Clean(snmp?.Manufacturer) ?? Clean(enterpriseVendor);
-        var model = Clean(snmp?.Model);
 
         DeviceClassification Result(DeviceKind kind, string reason, string? vendor = null)
         {
             var maker = manufacturer ?? vendor ?? ShortVendor(macVendor);
             // "Linux/Unix" nur aus einem SSH-Banner geschätzt: bei Hypervisoren und Verwaltungsschnittstellen nichtssagend.
             var system = os == "Linux/Unix" && kind is not (DeviceKind.Linux or DeviceKind.Storage or DeviceKind.Unknown) ? DefaultOs(kind, maker) : os ?? DefaultOs(kind, maker);
-            return new(kind, reason, maker, model, system);
+            return new(kind, reason, maker, system);
         }
 
         // Belastbare Belege: das Gerät sagt selbst, was es ist.

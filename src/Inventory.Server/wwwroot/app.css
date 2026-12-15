@@ -1078,3 +1078,7 @@ tr:hover .copy-on-hover, .mud-list-item:hover .copy-on-hover, .mud-expand-panel-
 .settings-savebar-actions { display: flex; gap: 8px; }
 .settings-savebar .settings-savebar-discard { color: #ffffff; border-color: #9fb3cc; }
 .settings-savebar .settings-savebar-save { background: #ffffff; color: #01244f; }
+
+/* Geräteseite: woher Modell, Artikelnummer, Seriennummer und Firmware stammen */
+.fact-source { margin-left: 8px; font-size: .6875rem; font-weight: 600; border-radius: 4px; padding: 1px 6px; white-space: nowrap; vertical-align: 1px;
+    color: var(--mud-palette-text-secondary); background: color-mix(in srgb, var(--mud-palette-text-primary) 8%, var(--mud-palette-surface)); }

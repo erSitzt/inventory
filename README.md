@@ -206,6 +206,11 @@ finds out what answers – without signing in to the devices and without an agen
   description, location, contact, uptime, model, serial number and firmware (ENTITY MIB), router and switch detection
   (IP forwarding, bridge MIB) and the ARP table of routers, which supplies MAC addresses for devices in other subnets.
   Printers report their **supplies and page count** (printer MIB), UPS units their model (UPS MIB).
+- **Model, product number, serial number and firmware** each come from the first source that has a value: a MIB of the
+  device itself (printer, UPS, NAS), the chassis entry of the ENTITY MIB, the table of known sysObjectIDs in
+  [`models`](models) for devices without ENTITY MIB (such as the HP 1810 and 1820), and patterns for the sysDescr of
+  Comware, ProCurve/ArubaOS-Switch and HP Web-Smart switches. The device page shows the source next to each value; a
+  value from a better source stays when that source does not answer once.
 - **SNMPv3** (USM) is tried first, then the communities with v2c and v1. Authentication: MD5, SHA-1, SHA-256, SHA-384,
   SHA-512; privacy: DES, AES-128, AES-192, AES-256. For AES-192/256 there are two ways to extend the key: the
   Blumenthal draft (Net-SNMP `AES-256`) and the Reeder draft used by Cisco and others (*AES-256 (Cisco)*, Net-SNMP

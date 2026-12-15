@@ -14,6 +14,8 @@
     <EmbeddedResource Include="..\..\rules\microsoft\*.json" LogicalName="Inventory.Core.Rules.%(Filename)%(Extension)" />
     <!-- Port-Layouts der Switches, je Modell eine Datei (layouts/switches), ebenfalls versioniert im Repository. -->
     <EmbeddedResource Include="..\..\layouts\switches\*.json" LogicalName="Inventory.Core.Layouts.%(Filename)%(Extension)" />
+    <!-- sysObjectID-Tabelle: welches Modell hinter einer sysObjectID steckt (models), ebenfalls versioniert im Repository. -->
+    <EmbeddedResource Include="..\..\models\*.json" LogicalName="Inventory.Core.Models.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <PropertyGroup>

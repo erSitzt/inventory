@@ -256,7 +256,7 @@ public static class NetworkMapBuilder
         // Netzwerkgeräte einzeln; als Rechner inventarisierte Windows-Geräte erscheinen nur als Rechner.
         foreach (var device in devices.Where(d => !routerDevices.Contains(d) && !(d.ComputerId is { } id && linkedComputers.Contains(id))))
         {
-            var detail = string.Join(" · ", new[] { device.IpAddress, device.Model ?? device.Manufacturer }.Where(t => !string.IsNullOrEmpty(t)));
+            var detail = string.Join(" · ", new[] { device.IpAddress, device.ModelText ?? device.Manufacturer }.Where(t => !string.IsNullOrEmpty(t)));
             nodes.Add(new MapNode($"d{device.Id}", MapNodeType.Device, device.DisplayName, detail, SubnetOf(device.IpAddress), $"devices/{device.Id}", device.Kind.ToString()));
         }
 

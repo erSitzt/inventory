@@ -11687,4 +11687,25 @@
   <data name="Copy text" xml:space="preserve">
     <value>Text kopieren</value>
   </data>
+  <data name="Product number" xml:space="preserve">
+    <value>Artikelnummer</value>
+  </data>
+  <data name="device MIB" xml:space="preserve">
+    <value>Geräte-MIB</value>
+  </data>
+  <data name="sysObjectID table" xml:space="preserve">
+    <value>sysObjectID-Tabelle</value>
+  </data>
+  <data name="Reported by the device in its own MIB (printer, UPS, NAS)." xml:space="preserve">
+    <value>Vom Gerät in seiner eigenen MIB gemeldet (Drucker, USV, NAS).</value>
+  </data>
+  <data name="Reported by the device in the chassis entry of the ENTITY-MIB." xml:space="preserve">
+    <value>Vom Gerät im Gehäuse-Eintrag der ENTITY-MIB gemeldet.</value>
+  </data>
+  <data name="From Inventory's table of known models, by the sysObjectID of the device." xml:space="preserve">
+    <value>Aus der Tabelle bekannter Modelle in Inventory, anhand der sysObjectID des Geräts.</value>
+  </data>
+  <data name="Read from the sysDescr of the device by the pattern of its device family." xml:space="preserve">
+    <value>Aus der sysDescr des Geräts gelesen, nach dem Muster seiner Gerätefamilie.</value>
+  </data>
 </root>
