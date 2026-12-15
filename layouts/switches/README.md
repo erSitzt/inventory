@@ -43,7 +43,7 @@ Items:
 | `names` | Own name patterns for this block, e.g. `["FortyGigE{m}/0/{n}"]` for QSFP+ ports. |
 | `apart` | A wider gap before the item. |
 | `join` | No gap: the item continues the group before it (e.g. 45-48 completing the last group of twelve). |
-| `below` | The ports form a second row under the item before it, numbered row by row: on the ProCurve 2610, 49-50 (RJ45) on top and 51-52 (SFP) below. Both items have one row and as many ports. |
+| `below` | The ports form a second row under the item before it, numbered row by row: on the ProCurve 2610, 49-50 (RJ45) on top and 51-52 (SFP) below. Both items have one row, as many ports and no `columns` that would split them into groups. |
 | `bottom` | An item with one row sits at the height of the lower row instead of the upper one, e.g. the 10GBASE-T ports of the HPE 1950 beside a column of SFP+ ports. |
 | `bay` | A module bay with its label (`A`); its `ports` are those of the module. A bay the switch reports as empty is drawn empty; otherwise ports it does not report stay hatched. |
 | `part` | A part without ports: `psu`, `rps`, `fans`, `stacking`. With `number` when there are several (power supply 1 and 2); the state comes from the parts the switch reports. |

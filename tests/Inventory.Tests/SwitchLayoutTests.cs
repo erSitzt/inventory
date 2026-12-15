@@ -56,6 +56,7 @@ public class SwitchLayoutTests
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-2", "kind": "sfp", "below": true } ] }""", "below needs a block")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45", "rows": 2 }, { "ports": "5-6", "kind": "sfp", "below": true } ] }""", "below needs a block")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-2", "kind": "rj45" }, { "ports": "3-5", "kind": "sfp", "below": true } ] }""", "as many ports")]
+    [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-2", "kind": "rj45" }, { "ports": "3-4", "kind": "sfp", "columns": 1, "below": true } ] }""", "both in one group")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-2", "kind": "rj45" }, { "ports": "3-4", "kind": "combo", "below": true } ] }""", "below is for")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45", "rows": 2, "bottom": true } ] }""", "bottom")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" }, { "ports": "4-5", "kind": "sfp" } ] }""", "twice")]

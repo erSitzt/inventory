@@ -175,8 +175,9 @@ public static partial class SwitchLayouts
                 try
                 {
                     var count = Numbers(item.Ports!).Count;
-                    Check(Numbers(above!.Ports!).Count == count && (above.Columns == 0 || above.Columns >= count),
-                        $"{what}: below needs as many ports as the block above, in one group.");
+                    // Beide Blöcke müssen je eine Gruppe ergeben, sonst lassen sie sich nicht zu zwei Reihen zusammenlegen.
+                    Check(Numbers(above!.Ports!).Count == count && (above.Columns == 0 || above.Columns >= count) && (item.Columns == 0 || item.Columns >= count),
+                        $"{what}: below needs as many ports as the block above, both in one group.");
                 }
                 catch (InvalidDataException ex)
                 {
