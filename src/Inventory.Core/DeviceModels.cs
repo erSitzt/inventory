@@ -152,7 +152,8 @@ public static partial class DeviceModels
 
     /// <summary>
     /// Ein Modellname aus einer Beschreibung: ohne Versionsangabe ("Software Version …", ", revision …"), Klammern,
-    /// Artikelnummer und ein "Switch" am Ende. Ohne Ziffer ist es kein Modellname ("Chassis", "Stack").
+    /// Artikelnummer und ein "Switch" am Ende. Ohne Ziffer ist es kein Modellname ("Chassis", "Stack"), ebenso wenig ein
+    /// solches Wort mit Nummer ("Chassis 1", "Unit 2"): Es verdeckte sonst das Modell aus der sysObjectID-Tabelle.
     /// </summary>
     internal static string? CleanName(string? text, string? partNumber = null)
     {
@@ -164,7 +165,7 @@ public static partial class DeviceModels
             name = Regex.Replace(name, $@"(?<![\w-]){Regex.Escape(partNumber)}(?![\w-])", " ", RegexOptions.IgnoreCase);
         name = Spaces().Replace(name, " ").Trim().TrimEnd(',', ';').Trim();
         name = TrailingSwitch().Replace(name, "");
-        return name.Any(char.IsDigit) ? name : null;
+        return name.Any(char.IsDigit) && !GenericName().IsMatch(name) ? name : null;
     }
 
     /// <summary>Liest eine Datei der Tabelle (ein JSON-Array) und prüft jeden Eintrag.</summary>
@@ -237,6 +238,10 @@ public static partial class DeviceModels
 
     [GeneratedRegex(@"\s+Switch$", RegexOptions.IgnoreCase)]
     private static partial Regex TrailingSwitch();
+
+    /// <summary>Bezeichnungen eines Eintrags der ENTITY-MIB, die kein Modell nennen, auch mit Nummer.</summary>
+    [GeneratedRegex(@"^(?:chassis|stack|switch|system|unit|member|slot|module|frame|board|device)(?:\s*(?:#|no\.?)?\s*\d+)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex GenericName();
 
     [GeneratedRegex(@"^\d+(?:\.\d+)+$")]
     private static partial Regex OidPattern();

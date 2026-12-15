@@ -167,8 +167,9 @@ public static class SnmpCollector
             await VendorAsync(client, facts, SynologyModel, SynologySerial, SynologyVersion, ct);
         else if (enterprise == 318)
             await VendorAsync(client, facts, ApcModel, ApcSerial, ApcFirmware, ct);
-        if (facts.Model is null || facts.SerialNumber is null)
-            await EntityAsync(client, facts, ct);
+        // Immer: auch wo die MIB des Geräts Modell und Seriennummer liefert, kann das Gehäuse Artikelnummer oder Firmware
+        // beitragen; welche Quelle je Wert gilt, entscheidet DeviceModels.
+        await EntityAsync(client, facts, ct);
         if (facts.Forwarding == true)
         {
             facts.ArpTable = await ArpAsync(client, ct);
