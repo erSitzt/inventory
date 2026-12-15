@@ -11600,9 +11600,6 @@
   <data name="No other switch at this location yet." xml:space="preserve">
     <value>Noch kein anderer Switch an diesem Standort.</value>
   </data>
-  <data name="sysLocation to set on the switch" xml:space="preserve">
-    <value>sysLocation für den Switch</value>
-  </data>
   <data name="Command for {0}" xml:space="preserve">
     <value>Befehl für {0}</value>
   </data>
@@ -11680,5 +11677,14 @@
   </data>
   <data name="The rack unit must be between 1 and 99." xml:space="preserve">
     <value>Die Höheneinheit muss zwischen 1 und 99 liegen.</value>
+  </data>
+  <data name="The operating system of the switch is unknown, so there is no command: set this text as sysLocation on the switch." xml:space="preserve">
+    <value>Das Betriebssystem des Switches ist unbekannt, deshalb gibt es keinen Befehl: diesen Text als sysLocation auf dem Switch eintragen.</value>
+  </data>
+  <data name="Text copied" xml:space="preserve">
+    <value>Text kopiert</value>
+  </data>
+  <data name="Copy text" xml:space="preserve">
+    <value>Text kopieren</value>
   </data>
 </root>

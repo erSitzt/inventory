@@ -177,11 +177,21 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
     }
 
     /// <summary>Alle Standortangaben, die es schon gibt: die sysLocation der Geräte und die gepflegten der Stack-Mitglieder; für Vorschläge.</summary>
-    public async Task<List<string>> KnownLocationsAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Die Standorte, die es schon gibt: gemeldete sysLocations und gepflegte Standorte der Stack-Mitglieder. Mit
+    /// <paramref name="allowedComputers"/> nur die der Geräte, die die Karte auch zeigt (Geräte eines Rechners außerhalb des Bereichs fallen weg).
+    /// </summary>
+    public async Task<List<string>> KnownLocationsAsync(IReadOnlySet<int>? allowedComputers = null, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var reported = await db.NetworkDevices.AsNoTracking().Where(d => d.SysLocation != null && d.SysLocation != "").Select(d => d.SysLocation!).ToListAsync(ct);
-        var kept = await db.StackMemberLocations.AsNoTracking().Select(l => l.Location).ToListAsync(ct);
+        var devices = db.NetworkDevices.AsNoTracking();
+        if (allowedComputers is not null)
+        {
+            var allowed = allowedComputers.ToList();
+            devices = devices.Where(d => d.ComputerId == null || allowed.Contains(d.ComputerId.Value));
+        }
+        var reported = await devices.Where(d => d.SysLocation != null && d.SysLocation != "").Select(d => d.SysLocation!).ToListAsync(ct);
+        var kept = await db.StackMemberLocations.AsNoTracking().Where(l => devices.Any(d => d.Id == l.NetworkDeviceId)).Select(l => l.Location).ToListAsync(ct);
         return [.. reported.Concat(kept).Select(l => l.Trim()).Distinct(StringComparer.Ordinal).Order(StringComparer.OrdinalIgnoreCase)];
     }
 

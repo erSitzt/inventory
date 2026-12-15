@@ -101,13 +101,18 @@ public class StackLocationTests
     {
         using var db = new TestDb();
         var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
-        int id;
+        int id, hiddenComputer;
         await using (var context = db.CreateDbContext())
         {
             var device = new NetworkDevice { IpAddress = "10.0.5.1", Name = "sw-core", DetectedKind = DeviceKind.Switch, SnmpResponded = true, Model = "HPE 5900AF-48XG-4QSFP+ Switch",
                 StackKind = StackKind.Irf, SysLocation = "AB / Server room / S03", SysObjectId = "1.3.6.1.4.1.25506.11.1.101" };
             context.NetworkDevices.Add(device);
             context.NetworkDevices.Add(new NetworkDevice { IpAddress = "10.0.5.9", Name = "printer", SysLocation = "AB / Office 2" });
+            var hidden = new Computer { Name = "srv-hr" };
+            context.Computers.Add(hidden);
+            await context.SaveChangesAsync();
+            hiddenComputer = hidden.Id;
+            context.NetworkDevices.Add(new NetworkDevice { IpAddress = "10.0.5.20", Name = "srv-hr-ilo", SysLocation = "HR / Archive", ComputerId = hidden.Id });
             await context.SaveChangesAsync();
             id = device.Id;
             foreach (var member in new[] { 1, 2, 3 })
@@ -129,7 +134,10 @@ public class StackLocationTests
         await service.SetMemberLocationAsync(id, 1, " \r\n", null);
         var stored = await service.MemberLocationsAsync(id);
         Assert.Equal([2, 3], stored.Keys.Order());
-        Assert.Equal(["AB / Office 2", "AB / Server room / S03"], await service.KnownLocationsAsync());
+        Assert.Equal(["AB / Office 2", "AB / Server room / S03", "HR / Archive"], await service.KnownLocationsAsync());
+        // Wer nur einen Teil der Rechner sieht, bekommt die Standorte der Geräte anderer Rechner nicht vorgeschlagen.
+        Assert.Equal(["AB / Office 2", "AB / Server room / S03"], await service.KnownLocationsAsync(new HashSet<int> { hiddenComputer + 1 }));
+        Assert.Contains("HR / Archive", await service.KnownLocationsAsync(new HashSet<int> { hiddenComputer }));
 
         await service.SetLocationAbbreviationsAsync(new Dictionary<string, string> { ["AB"] = "Old building" });
         Assert.Equal("Old building", (await service.GetLocationAbbreviationsAsync())["AB"]);

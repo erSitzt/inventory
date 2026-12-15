@@ -588,14 +588,14 @@
     private string LocationText(int switchId)
     {
         var hardware = Map.Hardware.GetValueOrDefault(switchId);
-        if (_stack is not null && hardware?.Places is { Count: > 0 } places)
-        {
-            var count = places.Values.Select(p => Locations.Display(p.Location, _abbreviations)).Distinct().Count();
-            return count == 1 ? L["1 location, kept per member in Inventory"] : L["{0} locations, kept per member in Inventory", count];
-        }
-        return Locations.Display(hardware?.SysLocation, _abbreviations) is { } shown
-            ? _stack is null ? shown : L["{0} (sysLocation, for all members)", shown]
-            : L["not kept: sysLocation is empty"];
+        var reported = Locations.Display(hardware?.SysLocation, _abbreviations) is { } shown
+            ? _stack is null ? shown : L["{0} (sysLocation, for all members)", shown].Value
+            : L["not kept: sysLocation is empty"].Value;
+        if (_stack is null || hardware?.Places is not { Count: > 0 } places)
+            return reported;
+        // Die Mitglieder stehen mit ihrem Standort an den Feldern; hier nur, wie viele es sind.
+        var count = places.Values.Select(p => Locations.Display(p.Location, _abbreviations)).Distinct().Count();
+        return $"{reported} · {(count == 1 ? L["1 location, kept per member in Inventory"] : L["{0} locations, kept per member in Inventory", count])}";
     }
 
     /// <summary>„Altbau · Serverraum, S03 · HE 38“: der gepflegte Standort eines Stack-Mitglieds.</summary>

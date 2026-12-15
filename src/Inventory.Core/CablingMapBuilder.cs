@@ -111,7 +111,7 @@ public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges
         var members = hardware.Members;
         if (hardware.Stack is { } stack)
         {
-            var ring = SwitchStacks.Arrange(SwitchStacks.Order(stack), hardware.Places ?? new Dictionary<int, (string, int?)>());
+            var ring = SwitchStacks.Arrange(SwitchStacks.Order(stack), hardware.Places ?? new Dictionary<int, (string Location, int? RackUnit)>());
             var order = ring.Select((number, index) => (number, index)).ToDictionary(x => x.number, x => x.index);
             members = [.. members.OrderBy(m => order.GetValueOrDefault(m.Number, int.MaxValue)).ThenBy(m => m.Number)];
         }

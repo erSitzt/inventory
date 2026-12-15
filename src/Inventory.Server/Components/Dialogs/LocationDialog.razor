@@ -64,7 +64,7 @@
                     <pre class="loc-command">@command.Text</pre>
                     @if (Member is not null)
                     {
-                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(command.Text))">@(_copied ? L["Command copied"] : L["Copy command"])</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(command.Text))">@CopyText(command.IsCommand)</MudButton>
                     }
                 </div>
             }
@@ -93,7 +93,7 @@
         }
         else if (Command() is { } single)
         {
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(single.Text))">@(_copied ? L["Command copied"] : L["Copy command"])</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(single.Text))">@CopyText(single.IsCommand)</MudButton>
         }
     </DialogActions>
 </MudDialog>
@@ -132,7 +132,7 @@
     {
         var parts = Locations.Split(Location ?? (Member is null ? Reported : null));
         (_building, _room, _rack, _rackUnit) = (parts.Building, parts.Room, parts.Rack, RackUnit);
-        _known = [.. (await DeviceService.KnownLocationsAsync()).Select(Locations.Split)];
+        _known = [.. (await DeviceService.KnownLocationsAsync(await Access.AllowedComputersForDisplayAsync())).Select(Locations.Split)];
     }
 
     private string Context() => Member is { } member
@@ -183,8 +183,11 @@
             : (L["No other switch at this location yet."], false);
     }
 
-    /// <summary>Der Befehl für die sysLocation: beim einzelnen Switch die Eingabe, beim Stack der Standort seines Leiters.</summary>
-    private (string Label, string Text)? Command()
+    /// <summary>
+    /// Der Befehl für die sysLocation: beim einzelnen Switch die Eingabe, beim Stack der Standort seines Leiters. Bei unbekanntem Betriebssystem
+    /// gibt es keinen Befehl, nur den Text, der in die sysLocation gehört (<c>IsCommand</c> false).
+    /// </summary>
+    private (string Label, string Text, bool IsCommand)? Command()
     {
         var value = Member is null || Member == Lead ? Raw : LeadLocation ?? "";
         if (value.Length == 0)
@@ -197,10 +200,15 @@
             SwitchPlatform.CiscoIos => "Cisco IOS",
             _ => null,
         };
-        var label = Member is null ? (platform is null ? L["sysLocation to set on the switch"] : L["Command for {0}", platform])
-            : L["sysLocation for the {0}: the location of member {1} ({2})", Kind == StackKind.Irf ? "IRF" : "Stack", Lead ?? 0, Kind == StackKind.Irf ? "Master" : "Commander"];
-        return (label, Locations.Command(Platform, value) ?? value);
+        var command = Locations.Command(Platform, value);
+        var label = Member is not null
+            ? L["sysLocation for the {0}: the location of member {1} ({2})", Kind == StackKind.Irf ? "IRF" : "Stack", Lead ?? 0, Kind == StackKind.Irf ? "Master" : "Commander"]
+            : platform is null ? L["The operating system of the switch is unknown, so there is no command: set this text as sysLocation on the switch."]
+            : L["Command for {0}", platform];
+        return (label, command ?? Locations.Clean(value), command is not null);
     }
+
+    private string CopyText(bool command) => command ? (_copied ? L["Command copied"] : L["Copy command"]) : (_copied ? L["Text copied"] : L["Copy text"]);
 
     private IEnumerable<string> Help()
     {
