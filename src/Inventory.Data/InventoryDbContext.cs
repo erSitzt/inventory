@@ -65,6 +65,7 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
     public DbSet<StackPort> StackPorts => Set<StackPort>();
     public DbSet<StackMemberLocation> StackMemberLocations => Set<StackMemberLocation>();
     public DbSet<DevicePart> DeviceParts => Set<DevicePart>();
+    public DbSet<OwnSwitchLayout> OwnSwitchLayouts => Set<OwnSwitchLayout>();
     public DbSet<IpSubnet> IpSubnets => Set<IpSubnet>();
     public DbSet<ComputerCustomValue> CustomValues => Set<ComputerCustomValue>();
     public DbSet<ComputerCustomScriptRun> CustomScriptRuns => Set<ComputerCustomScriptRun>();

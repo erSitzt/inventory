@@ -1,0 +1,551 @@
+@page "/network/layouts/edit"
+@attribute [UiPermission(Permissions.DevicesEdit)]
+@* Eine eigene Port-Vorlage anlegen oder ändern; die Vorschau zeichnet einen echten Switch nach dem Entwurf. *@
+@inject SwitchLayoutService LayoutService
+@inject CablingMapService CablingService
+@inject Access Access
+@inject Auditor Audit
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+@inject IStringLocalizer<SharedResource> L
+
+<PageTitle>@Title – Inventory</PageTitle>
+
+<NavigationLock OnBeforeInternalNavigation="ConfirmLeaveAsync" ConfirmExternalNavigation="@Dirty" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-3" Wrap="Wrap.Wrap" Spacing="2">
+    <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Href="network/layouts" aria-label="@L["Back"]" />
+    <MudText Typo="Typo.h5">@Title</MudText>
+    <MudSpacer />
+    @if (_valid is { } valid)
+    {
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Download" Href="@("data:application/json;charset=utf-8," + Uri.EscapeDataString(SwitchLayouts.ToJson(valid)))"
+                   download="@(FileName(valid.Name))">@L["Download as JSON"]</MudButton>
+    }
+    @if (_id is not null)
+    {
+        <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">@L["Delete"]</MudButton>
+    }
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" Disabled="@(!CanSave || _saving)" OnClick="SaveAsync">@L["Save"]</MudButton>
+</MudStack>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
+@if (_replaces is { } replaced)
+{
+    <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@L["Saved as an own layout, this applies instead of the shipped layout \"{0}\" for the same models.", replaced.Name]</MudAlert>
+}
+
+<MudPaper Outlined="true" Class="pa-3 mb-3">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="6">
+            <MudTextField T="string" Label="@L["Name"]" @bind-Value="_name" @bind-Value:after="Changed" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          HelperText="@L["Shown above the drawing, e.g. \"HPE 2920-48G, 2920-48G-PoE+\"."]" />
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <MudTextField T="string" Label="@L["Models"]" @bind-Value="_models" @bind-Value:after="Changed" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          HelperText="@L["Product numbers and model names, separated by spaces or commas. The layout applies when the model of a switch contains one of them as a whole word."]" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudSelect T="string" Label="@L["Checked"]" @bind-Value="_source" @bind-Value:after="Changed" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem Value="@SwitchLayoutSource.Photo">@L["on photos"]</MudSelectItem>
+                <MudSelectItem Value="@SwitchLayoutSource.Snmp">@L["over SNMP"]</MudSelectItem>
+                <MudSelectItem Value="@SwitchLayoutSource.Datasheet">@L["data sheet only"]</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudTextField T="string" Label="@L["Port names"]" @bind-Value="_names" @bind-Value:after="Changed" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Lines="2" AutoGrow="true" Placeholder="{n}&#10;{m}/{n}"
+                          HelperText="@L["One pattern per line: {m} is the stack member, {n} the port number. Empty: {n} and {m}/{n} (ProCurve, ArubaOS-Switch)."]" />
+        </MudItem>
+        <MudItem xs="12" md="5">
+            <MudTextField T="string" Label="@L["Note"]" @bind-Value="_note" @bind-Value:after="Changed" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Lines="2" AutoGrow="true" HelperText="@L["For whoever maintains the layout: what was checked, what is still open. Not shown in the drawing."]" />
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudTabs Outlined="true" Rounded="true" PanelClass="pa-3" Class="mb-3" ActivePanelIndex="_tab" ActivePanelIndexChanged="TabAsync">
+    <MudTabPanel Text="@($"{L["Front"]} ({_front.Count})")">@Side(_front, true)</MudTabPanel>
+    <MudTabPanel Text="@($"{L["Rear"]} ({_rear.Count})")">@Side(_rear, false)</MudTabPanel>
+    <MudTabPanel Text="JSON">
+        <MudText Typo="Typo.body2" Class="mb-2">@L["The layout in the format of the files in layouts/switches. Paste a layout here and apply it to take it over."]</MudText>
+        <MudTextField T="string" @bind-Value="_json" Immediate="true" Variant="Variant.Outlined" Lines="16" AutoGrow="true" MaxLines="40" Class="layout-json"
+                      aria-label="JSON" Error="@(_jsonError is not null)" ErrorText="@_jsonError" />
+        <MudButton Variant="Variant.Outlined" Class="mt-2" StartIcon="@Icons.Material.Filled.Check" OnClick="ApplyJson">@L["Apply"]</MudButton>
+    </MudTabPanel>
+</MudTabs>
+
+@if (_conflict is { } conflict)
+{
+    <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
+        @L["Already in the own layout \"{0}\": {1}. Each model may be in one own layout only.", conflict.Layout.Name, string.Join(", ", conflict.Models)]
+        <MudLink Href="@($"network/layouts/edit?id={conflict.Layout.Id}" + (_preview is { } sw ? $"&switch={sw}" : ""))" Class="ml-1">@L["Edit that layout"]</MudLink>
+    </MudAlert>
+}
+@if (_error is { } error)
+{
+    <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@L["The layout is not valid yet: {0}", error]</MudAlert>
+}
+
+<MudPaper Outlined="true" Class="pa-3">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mb-2">
+        <MudText Typo="Typo.h6">@L["Preview"]</MudText>
+        @if (_switches.Count > 0)
+        {
+            <MudSelect T="int?" Label="@L["Switch"]" Value="_preview" ValueChanged="@(id => { _preview = id; Preview(); })" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 22rem" Dense="true">
+                @foreach (var sw in _switches)
+                {
+                    <MudSelectItem T="int?" Value="@sw.Id">@sw.Label</MudSelectItem>
+                }
+            </MudSelect>
+        }
+    </MudStack>
+    @if (_switches.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["No switch with ports is known yet; the preview needs one."]</MudText>
+    }
+    else if (_preview is { } previewed)
+    {
+        @if (_mismatch is { } model)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                @L["The layout does not apply to this switch: its model \"{0}\" contains none of the models of the layout.", model]
+                @if (ModelWord(model) is { } word)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Class="ml-2" OnClick="@(() => AddModel(word))">@L["Add {0}", word]</MudButton>
+                }
+            </MudAlert>
+        }
+        <CablingPortsView Map="_map" Switch="previewed" Layouts="_previewLayouts" Single="true" />
+    }
+</MudPaper>
+
+@code {
+    [SupplyParameterFromQuery(Name = "id")] public int? Id { get; set; }
+    /// <summary>Datei einer mitgelieferten Vorlage, die als eigene angepasst wird.</summary>
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
+    /// <summary>Der Switch für die Vorschau; ohne Vorlage wird aus seinen Ports ein Entwurf.</summary>
+    [SupplyParameterFromQuery(Name = "switch")] public int? SwitchId { get; set; }
+
+    /// <summary>Ein Eintrag von Vorder- oder Rückseite, wie das Formular ihn bearbeitet.</summary>
+    private sealed class ItemDraft
+    {
+        public const string PortsItem = "ports", BayItem = "bay", PartItem = "part";
+        public string What { get; set; } = PortsItem;
+        public string Ports { get; set; } = "";
+        public string Kind { get; set; } = SwitchLayoutKind.Rj45;
+        public int Rows { get; set; } = 1;
+        public int Columns { get; set; }
+        /// <summary>Eigene Namensmuster, durch Semikolon getrennt.</summary>
+        public string Names { get; set; } = "";
+        public bool Apart { get; set; }
+        public bool Join { get; set; }
+        public bool Below { get; set; }
+        public bool Bottom { get; set; }
+        public string Bay { get; set; } = "";
+        public string Part { get; set; } = SwitchLayoutPart.PowerSupply;
+        public int? Number { get; set; }
+
+        public static ItemDraft From(SwitchLayoutItem item) => new()
+        {
+            What = item.Part is not null ? PartItem : item.Bay is not null ? BayItem : PortsItem,
+            Ports = item.Ports ?? "", Kind = item.Kind ?? SwitchLayoutKind.Rj45, Rows = item.Rows, Columns = item.Columns,
+            Names = item.Names is null ? "" : string.Join("; ", item.Names), Apart = item.Apart, Join = item.Join, Below = item.Below, Bottom = item.Bottom,
+            Bay = item.Bay ?? "", Part = item.Part ?? SwitchLayoutPart.PowerSupply, Number = item.Number,
+        };
+
+        public SwitchLayoutItem ToItem()
+        {
+            IReadOnlyList<string>? names = Names.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } list ? list : null;
+            string? ports = string.IsNullOrWhiteSpace(Ports) ? null : Ports.Trim();
+            return What switch
+            {
+                PartItem => new SwitchLayoutItem { Part = Part, Number = Number, Apart = Apart },
+                BayItem => new SwitchLayoutItem { Bay = Bay.Trim(), Ports = ports, Kind = ports is null ? null : Kind, Rows = Rows, Columns = Columns, Names = names, Apart = Apart, Join = Join },
+                _ => new SwitchLayoutItem { Ports = ports ?? "", Kind = Kind, Rows = Rows, Columns = Columns, Names = names, Apart = Apart, Join = Join, Below = Below, Bottom = Bottom },
+            };
+        }
+    }
+
+    private sealed record SwitchChoice(int Id, string Label, IReadOnlyList<string?> Models);
+
+    private bool _loading = true;
+    private bool _saving;
+    private int? _id;
+    /// <summary>Die mitgelieferte Vorlage, die eine eigene mit denselben Modellen ersetzt.</summary>
+    private SwitchLayout? _replaces;
+    private string _title = "";
+    private string _name = "";
+    private string _models = "";
+    private string _source = SwitchLayoutSource.Datasheet;
+    private string _names = "";
+    private string _note = "";
+    private List<ItemDraft> _front = [];
+    private List<ItemDraft> _rear = [];
+    private int _tab;
+    private string _json = "";
+    private string? _jsonError;
+    /// <summary>Der gültige Entwurf; null, solange er nicht gültig ist (dann steht in <see cref="_error"/> warum).</summary>
+    private SwitchLayout? _valid;
+    private string? _error;
+    /// <summary>Der Stand, mit dem die Seite geladen oder zuletzt gespeichert wurde, als JSON; null = noch nie gespeichert.</summary>
+    private string? _saved;
+
+    private CablingMap _map = CablingMap.Empty;
+    private List<SwitchChoice> _switches = [];
+    private int? _preview;
+    private IReadOnlyList<SwitchLayout>? _previewLayouts;
+    /// <summary>Die anderen eigenen Vorlagen: Ein Modell darf nur in einer stehen.</summary>
+    private List<SwitchLayout> _others = [];
+    /// <summary>Eine andere eigene Vorlage, die schon Modelle des Entwurfs nennt.</summary>
+    private (SwitchLayout Layout, IReadOnlyList<string> Models)? _conflict;
+    /// <summary>Das Modell des Vorschau-Switches, wenn der Entwurf nicht auf ihn passt.</summary>
+    private string? _mismatch;
+
+    /// <summary>Der Entwurf, mit dem die Seite begann, als JSON: Verlassen fragt erst nach, wenn sich daran etwas geändert hat.</summary>
+    private string? _initial;
+
+    private string Title => _title;
+    private string Current => SwitchLayouts.ToJson(Draft());
+    /// <summary>Gültig und anders als gespeichert; neue (auch ein unveränderter Entwurf) lassen sich immer speichern.</summary>
+    private bool CanSave => _valid is { } valid && _conflict is null && SwitchLayouts.ToJson(valid) != _saved;
+    private bool Dirty => Current != (_saved ?? _initial);
+
+    /// <summary>Id, Vorlage und Switch, mit denen die Seite zuletzt geladen wurde.</summary>
+    private (int?, string?, int?)? _loaded;
+
+    /// <summary>
+    /// Lädt bei jeder neuen Adresse: Ein Link von einer Vorlage zur anderen bleibt auf dieser Seite,
+    /// Blazor ruft dann nur OnParametersSet auf.
+    /// </summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == (Id, From, SwitchId))
+            return;
+        _loaded = (Id, From, SwitchId);
+        // Nach dem Speichern zeigt die Adresse die neue Id; der Stand auf der Seite ist dann schon der gespeicherte.
+        if (_id is not null && _id == Id && !Dirty)
+            return;
+        _loading = true;
+        (_id, _saved, _initial, _json, _jsonError, _tab, _conflict, _replaces) = (null, null, null, "", null, 0, null, null);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _map = await CablingService.BuildAsync(await Access.AllowedComputersForDisplayAsync());
+        var names = _map.Nodes.Where(n => n.DeviceId is not null).GroupBy(n => n.DeviceId!.Value).ToDictionary(g => g.Key, g => g.First().Label);
+        _switches = [.. _map.Hardware.Select(h => new SwitchChoice(h.Key,
+                $"{names.GetValueOrDefault(h.Key) ?? "#" + h.Key}{(h.Value.Model is { Length: > 0 } model ? " · " + model : "")}",
+                [h.Value.Model, .. h.Value.Members.Select(m => m.Model)]))
+            .OrderBy(s => s.Label, StringComparer.CurrentCultureIgnoreCase)];
+
+        _others = [.. (await LayoutService.OwnAsync()).Select(o => o.Layout).OfType<SwitchLayout>().Where(l => l.Id != Id)];
+        SwitchLayout? start = null;
+        if (Id is { } id && await LayoutService.GetAsync(id) is { } own)
+        {
+            _id = id;
+            _saved = own.Layout is null ? own.Json : SwitchLayouts.ToJson(own.Layout);
+            if (own.Layout is null)
+            {
+                // Nicht mehr lesbar: als JSON zum Reparieren.
+                _json = own.Json;
+                _jsonError = own.Error;
+                _tab = 2;
+            }
+            start = own.Layout;
+            _title = L["Edit layout \"{0}\"", own.Layout?.Name ?? $"#{id}"];
+        }
+        else if (From is { } file && SwitchLayouts.All.FirstOrDefault(l => l.File == file) is { } shipped)
+        {
+            start = shipped;
+            _title = L["Adapt layout \"{0}\"", shipped.Name];
+        }
+        else if (SwitchId is { } sw && _map.Hardware.GetValueOrDefault(sw) is { } hardware)
+        {
+            start = SwitchLayouts.Suggest([hardware.Model, .. hardware.Members.Select(m => m.Model)], _map.Ports.Where(p => p.Switch == sw).Select(p => p.Name));
+            _title = L["New layout"];
+            Snackbar.Add(L["Draft from the ports the switch reports: check kinds, rows and groups against the device or a photo."], Severity.Info);
+        }
+        else
+        {
+            start = new SwitchLayout { Source = SwitchLayoutSource.Datasheet, Front = [new SwitchLayoutItem { Ports = "1-24", Kind = SwitchLayoutKind.Rj45, Rows = 2, Columns = 6 }] };
+            _title = L["New layout"];
+        }
+        if (start is not null)
+            Load(start);
+        _initial = Current;
+        _preview = SwitchId is { } wanted && _switches.Any(s => s.Id == wanted) ? wanted
+            : _switches.FirstOrDefault(s => _valid is { } v && s.Models.Any(m => SwitchLayouts.Find(m, [v]) is not null))?.Id ?? _switches.FirstOrDefault()?.Id;
+        Preview();
+        _loading = false;
+    }
+
+    private void Load(SwitchLayout layout)
+    {
+        _name = layout.Name;
+        _models = string.Join(" ", layout.Models);
+        _source = layout.Source is { Length: > 0 } source ? source : SwitchLayoutSource.Datasheet;
+        _names = layout.Names.SequenceEqual(new SwitchLayout().Names) ? "" : string.Join("\n", layout.Names);
+        _note = layout.Note ?? "";
+        _front = [.. layout.Front.Select(ItemDraft.From)];
+        _rear = [.. layout.Rear.Select(ItemDraft.From)];
+        Changed();
+    }
+
+    /// <summary>Der Entwurf aus dem Formular, noch ungeprüft.</summary>
+    private SwitchLayout Draft()
+    {
+        var names = _names.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return new SwitchLayout
+        {
+            Name = _name.Trim(),
+            Models = _models.Split([' ', ',', ';', '\t', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            Source = _source,
+            Names = names.Length > 0 ? names : new SwitchLayout().Names,
+            Note = string.IsNullOrWhiteSpace(_note) ? null : _note.Trim(),
+            Front = [.. _front.Select(i => i.ToItem())],
+            Rear = [.. _rear.Select(i => i.ToItem())],
+        };
+    }
+
+    /// <summary>Prüft den Entwurf nach jeder Änderung; die Vorschau zeigt den letzten gültigen.</summary>
+    private void Changed()
+    {
+        try
+        {
+            var parsed = SwitchLayouts.Parse(SwitchLayouts.ToJson(Draft()), "layout");
+            _valid = _id is { } id ? SwitchLayouts.WithId(parsed, id) : parsed;
+            _error = null;
+            _replaces = SwitchLayouts.Replaced(_valid);
+            _conflict = _others.Select(o => (Layout: o, Models: SwitchLayouts.Conflicts(_valid, [o]))).FirstOrDefault(c => c.Models.Count > 0) is { Layout: not null } found ? found : null;
+        }
+        catch (InvalidDataException ex)
+        {
+            _valid = null;
+            _conflict = null;
+            _error = ex.Message.StartsWith("layout: ", StringComparison.Ordinal) ? ex.Message["layout: ".Length..] : ex.Message;
+        }
+        Preview();
+    }
+
+    private void Preview()
+    {
+        if (_valid is { } valid)
+            // Der Entwurf zuerst, die gespeicherte Fassung derselben Vorlage nicht mehr.
+            _previewLayouts = [valid, .. (_map.Layouts ?? SwitchLayouts.All).Where(l => l.Id is null || l.Id != _id)];
+        var choice = _switches.FirstOrDefault(s => s.Id == _preview);
+        _mismatch = choice is not null && _valid is { } v && !choice.Models.Any(m => SwitchLayouts.Find(m, [v]) is not null)
+            ? choice.Models.FirstOrDefault(m => !string.IsNullOrWhiteSpace(m)) ?? "–"
+            : null;
+    }
+
+    /// <summary>Ein Wort aus dem Modell des Switches, das als Modell der Vorlage taugt: Produktnummer oder Modellname mit Ziffern.</summary>
+    private static string? ModelWord(string model) => System.Text.RegularExpressions.Regex.Split(model, @"[\s,;()]+")
+        .Where(w => w.Length >= 4 && w.Any(char.IsAsciiDigit)).OrderByDescending(w => System.Text.RegularExpressions.Regex.IsMatch(w, "^[A-Z]{1,2}[0-9]{3,5}[A-Z]?$")).FirstOrDefault();
+
+    private void AddModel(string word)
+    {
+        _models = (_models.Trim() + " " + word).Trim();
+        Changed();
+    }
+
+    private async Task TabAsync(int tab)
+    {
+        _tab = tab;
+        if (tab == 2 && _jsonError is null)
+            _json = SwitchLayouts.ToJson(Draft());
+        await Task.CompletedTask;
+    }
+
+    private void ApplyJson()
+    {
+        try
+        {
+            Load(SwitchLayouts.Parse(_json, "JSON"));
+            _jsonError = null;
+            Snackbar.Add(L["JSON applied."], Severity.Success);
+        }
+        catch (InvalidDataException ex)
+        {
+            _jsonError = ex.Message;
+        }
+    }
+
+    private RenderFragment Side(List<ItemDraft> items, bool front) => @<div>
+        @if (items.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">@(front ? L["No items yet."] : L["No rear: the switch is drawn from the front only."])</MudText>
+        }
+        @for (var index = 0; index < items.Count; index++)
+        {
+            var i = index;
+            var item = items[i];
+            <MudPaper Outlined="true" Class="pa-2 mb-2 layout-item">
+                <div class="d-flex flex-wrap align-center gap-2">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary" Style="width: 1.5rem">@(i + 1).</MudText>
+                    <MudSelect T="string" Label="@L["Item"]" @bind-Value="item.What" @bind-Value:after="Changed" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 10rem" Dense="true">
+                        <MudSelectItem Value="@ItemDraft.PortsItem">@L["Ports"]</MudSelectItem>
+                        <MudSelectItem Value="@ItemDraft.BayItem">@L["Module bay"]</MudSelectItem>
+                        <MudSelectItem Value="@ItemDraft.PartItem">@L["Part without ports"]</MudSelectItem>
+                    </MudSelect>
+                    @if (item.What == ItemDraft.PartItem)
+                    {
+                        <MudSelect T="string" Label="@L["Part"]" @bind-Value="item.Part" @bind-Value:after="Changed" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 12rem" Dense="true">
+                            <MudSelectItem Value="@SwitchLayoutPart.PowerSupply">@L["Power supply"]</MudSelectItem>
+                            <MudSelectItem Value="@SwitchLayoutPart.Rps">@L["Redundant power (RPS)"]</MudSelectItem>
+                            <MudSelectItem Value="@SwitchLayoutPart.Fans">@L["Fans"]</MudSelectItem>
+                            <MudSelectItem Value="@SwitchLayoutPart.Stacking">@L["Stacking"]</MudSelectItem>
+                        </MudSelect>
+                        <MudNumericField T="int?" Label="@L["Number"]" @bind-Value="item.Number" @bind-Value:after="Changed" Min="1" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 7rem"
+                                         HelperText="@L["With several"]" />
+                    }
+                    else
+                    {
+                        @if (item.What == ItemDraft.BayItem)
+                        {
+                            <MudTextField T="string" Label="@L["Bay"]" @bind-Value="item.Bay" @bind-Value:after="Changed" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 5rem" />
+                        }
+                        <MudTextField T="string" Label="@L["Ports"]" @bind-Value="item.Ports" @bind-Value:after="Changed" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 9rem"
+                                      Placeholder="1-24" />
+                        <MudSelect T="string" Label="@L["Kind"]" @bind-Value="item.Kind" @bind-Value:after="Changed" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 9rem" Dense="true">
+                            @foreach (var kind in SwitchLayoutKind.All)
+                            {
+                                <MudSelectItem Value="@kind">@KindText(kind)</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudSelect T="int" Label="@L["Rows"]" @bind-Value="item.Rows" @bind-Value:after="Changed" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 6rem" Dense="true">
+                            <MudSelectItem Value="1">1</MudSelectItem>
+                            <MudSelectItem Value="2">2</MudSelectItem>
+                            <MudSelectItem Value="3">3</MudSelectItem>
+                        </MudSelect>
+                        <MudNumericField T="int" Label="@L["Columns per group"]" @bind-Value="item.Columns" @bind-Value:after="Changed" Min="0" Max="128" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 9rem"
+                                         HelperText="@L["0 = one group"]" />
+                        <MudTextField T="string" Label="@L["Own port names"]" @bind-Value="item.Names" @bind-Value:after="Changed" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 12rem"
+                                      Placeholder="FortyGigE{m}/0/{n}" HelperText="@L["Optional, several separated by semicolons"]" />
+                    }
+                    <MudSpacer />
+                    <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" Disabled="@(i == 0)" OnClick="@(() => Move(items, i, -1))" aria-label="@L["Move up"]" title="@L["Move up"]" />
+                    <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" Disabled="@(i == items.Count - 1)" OnClick="@(() => Move(items, i, 1))" aria-label="@L["Move down"]" title="@L["Move down"]" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Remove(items, i))" aria-label="@L["Remove"]" title="@L["Remove"]" />
+                </div>
+                <div class="d-flex flex-wrap gap-3 ml-8">
+                    <MudCheckBox T="bool" @bind-Value="item.Apart" @bind-Value:after="Changed" Dense="true" Label="@L["Apart: wider gap before it"]" />
+                    @if (item.What != ItemDraft.PartItem)
+                    {
+                        <MudCheckBox T="bool" @bind-Value="item.Join" @bind-Value:after="Changed" Dense="true" Label="@L["Join: continues the group before it"]" />
+                    }
+                    @if (item.What == ItemDraft.PortsItem)
+                    {
+                        <MudCheckBox T="bool" @bind-Value="item.Below" @bind-Value:after="Changed" Dense="true" Label="@L["Below: second row under the item before it"]" />
+                        <MudCheckBox T="bool" @bind-Value="item.Bottom" @bind-Value:after="Changed" Dense="true" Label="@L["Bottom: one row at the height of the lower row"]" />
+                    }
+                </div>
+            </MudPaper>
+        }
+        <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Add(items, ItemDraft.PortsItem))">@L["Ports"]</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Add(items, ItemDraft.BayItem))">@L["Module bay"]</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Add(items, ItemDraft.PartItem))">@L["Part without ports"]</MudButton>
+        </MudStack>
+    </div>;
+
+    private string KindText(string kind) => kind switch
+    {
+        SwitchLayoutKind.Rj45 => "RJ45",
+        SwitchLayoutKind.Sfp => "SFP",
+        SwitchLayoutKind.SfpPlus => "SFP+",
+        SwitchLayoutKind.Sfp28 => "SFP28",
+        SwitchLayoutKind.Qsfp => "QSFP+",
+        SwitchLayoutKind.Qsfp28 => "QSFP28",
+        SwitchLayoutKind.Combo => L["Combo (RJ45 or SFP)"].Value,
+        _ => kind,
+    };
+
+    private void Add(List<ItemDraft> items, string what)
+    {
+        items.Add(new ItemDraft { What = what, Apart = items.Count > 0 && what != ItemDraft.PortsItem });
+        Changed();
+    }
+
+    private void Move(List<ItemDraft> items, int index, int by)
+    {
+        (items[index], items[index + by]) = (items[index + by], items[index]);
+        Changed();
+    }
+
+    private void Remove(List<ItemDraft> items, int index)
+    {
+        items.RemoveAt(index);
+        Changed();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_valid is not { } valid || !await Access.DemandAsync(Permissions.DevicesEdit))
+            return;
+        _saving = true;
+        try
+        {
+            var json = SwitchLayouts.ToJson(valid);
+            var saved = await LayoutService.SaveAsync(_id, json, await Audit.UserNameAsync());
+            await Audit.LogAsync(_id is null ? L["Switch layout created"] : L["Switch layout changed"], $"{saved.Name} ({string.Join(", ", saved.Models)})");
+            _id = saved.Id;
+            _saved = json;
+            _valid = saved;
+            _title = L["Edit layout \"{0}\"", saved.Name];
+            Preview();
+            Snackbar.Add(L["Layout saved. The switch ports view uses it right away."], Severity.Success);
+            Nav.NavigateTo($"network/layouts/edit?id={saved.Id}" + (_preview is { } sw ? $"&switch={sw}" : ""), new NavigationOptions { ReplaceHistoryEntry = true });
+        }
+        catch (InvalidDataException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (KeyNotFoundException)
+        {
+            _error = L["The layout was deleted in the meantime; save it again as a new one."];
+            _id = null;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_id is not { } id || !await Access.DemandAsync(Permissions.DevicesEdit))
+            return;
+        if (await Dialogs.ShowMessageBoxAsync(L["Delete"], L["Delete the own layout \"{0}\"? Switches of its models are then drawn after the shipped layout or estimated.", _name], L["Delete"], cancelText: L["Cancel"]) != true)
+            return;
+        var deleted = await LayoutService.DeleteAsync(id);
+        await Audit.LogAsync(L["Switch layout deleted"], deleted is null ? _name : $"{deleted.Name} ({string.Join(", ", deleted.Models)})");
+        _saved = null;
+        _valid = null;
+        _id = null;
+        Snackbar.Add(L["Layout deleted."], Severity.Success);
+        Nav.NavigateTo("network/layouts");
+    }
+
+    private async Task ConfirmLeaveAsync(LocationChangingContext context)
+    {
+        if (!Dirty)
+            return;
+        if (await Dialogs.ShowMessageBoxAsync(L["Unsaved changes"], L["Leave the layout without saving the changes?"], L["Leave"], cancelText: L["Stay"]) != true)
+            context.PreventNavigation();
+    }
+
+    /// <summary>"Unsere 2920-48G" → "unsere-2920-48g.json", wie die Dateien im Repository heißen.</summary>
+    private static string FileName(string name)
+    {
+        var slug = System.Text.RegularExpressions.Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        return (slug.Length == 0 ? "layout" : slug[..Math.Min(slug.Length, 60)]) + ".json";
+    }
+}

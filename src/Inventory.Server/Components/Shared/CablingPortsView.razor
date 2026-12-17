@@ -12,6 +12,8 @@
     return;
 }
 
+@if (!Single)
+{
 <div class="cp-tabs" role="tablist" aria-label="@L["Switches"]">
     @foreach (var sw in _switches)
     {
@@ -22,10 +24,11 @@
         </button>
     }
 </div>
+}
 
 @if (_current is { } current)
 {
-    <div class="cabling-layout cp-layout">
+    <div class="cabling-layout cp-layout@(Single ? " cp-single" : "")">
         <MudPaper Outlined="true" Class="pa-3 cp-front">
             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mb-3">
                 <MudIcon Icon="@Paths[current.Node?.Icon ?? nameof(DeviceKind.Switch)]" Color="Color.Primary" />
@@ -41,12 +44,15 @@
                     @string.Join(" · ", new[] { current.Node?.Address, Snmp(current.Node) }.OfType<string>())
                 </MudText>
                 <MudSpacer />
-                <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.AccountTree" OnClick="@(() => OnShowInMap.InvokeAsync(CablingMapBuilder.DeviceNode(current.Id)))">@L["Show in the map"]</MudButton>
+                @if (OnShowInMap.HasDelegate)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.AccountTree" OnClick="@(() => OnShowInMap.InvokeAsync(CablingMapBuilder.DeviceNode(current.Id)))">@L["Show in the map"]</MudButton>
+                }
             </MudStack>
 
             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Wrap="Wrap.Wrap" Class="mb-2">
                 <MudText Typo="Typo.body2">@L["Location"]: @LocationText(current.Id)</MudText>
-                @if (_stack is null)
+                @if (_stack is null && !Single)
                 {
                     <Permitted Key="@Permissions.DevicesEdit">
                         <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.EditLocationAlt" OnClick="@(() => EditLocationAsync(null))">@L["Change location"]</MudButton>
@@ -94,11 +100,18 @@
                         var rear = _rear && panel.Rear.Count > 0;
                         <div class="cp-block-label">
                             @PanelLabel(panel)@(MemberPlace(current.Id, panel.Member) is { } place ? " · " + place : "")
-                            @if (panel.Member is { } member && _stack is not null)
+                            @if (panel.Member is { } member && _stack is not null && !Single)
                             {
                                 <Permitted Key="@Permissions.DevicesEdit">
                                     <MudIconButton Icon="@Icons.Material.Filled.EditLocationAlt" Size="Size.Small" Class="cp-place-edit"
                                                    aria-label="@L["Location of member {0}", member]" title="@L["Location of member {0}", member]" OnClick="@(() => EditLocationAsync(member))" />
+                                </Permitted>
+                            }
+                            @if (!Single)
+                            {
+                                <Permitted Key="@Permissions.DevicesEdit">
+                                    <MudIconButton Icon="@Icons.Material.Filled.DashboardCustomize" Size="Size.Small" Class="cp-place-edit" Href="@LayoutHref(panel.Layout, current.Id)"
+                                                   aria-label="@(panel.Layout.Own ? L["Edit layout"] : L["Adapt layout"])" title="@(panel.Layout.Own ? L["Edit layout"] : L["Adapt layout"])" />
                                 </Permitted>
                             }
                         </div>
@@ -125,7 +138,15 @@
             else
             {
                 @Blocks(current.Id, current.Ports)
-                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">@Estimated(current.Id)</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
+                    @Estimated(current.Id)
+                    @if (!Single)
+                    {
+                        <Permitted Key="@Permissions.DevicesEdit">
+                            <MudLink Href="@($"network/layouts/edit?switch={current.Id}")" Typo="Typo.caption" Class="ml-1">@L["Create a layout"]</MudLink>
+                        </Permitted>
+                    }
+                </MudText>
             }
 
             <div class="cp-legend">
@@ -250,6 +271,10 @@
     [Parameter] public EventCallback<string> OnShowInMap { get; set; }
     /// <summary>Etwas wurde gespeichert (ein Standort): Die Seite baut die Karte neu.</summary>
     [Parameter] public EventCallback OnChanged { get; set; }
+    /// <summary>Statt der Vorlagen der Karte, etwa mit dem Entwurf des Layout-Editors.</summary>
+    [Parameter] public IReadOnlyList<SwitchLayout>? Layouts { get; set; }
+    /// <summary>Nur der gewählte Switch, ohne Reiter, Standort ändern und Wege zum Editor: die Vorschau im Layout-Editor.</summary>
+    [Parameter] public bool Single { get; set; }
 
     private const int MaxMacs = 60;
     private static readonly Dictionary<string, string> Paths = global::Inventory.Server.Components.Display.MapIconPaths();
@@ -291,6 +316,7 @@
     /// <summary>Für welchen Switch und welche Karte <see cref="Arrange"/> zuletzt gerechnet hat.</summary>
     private int? _arranged;
     private CablingMap? _arrangedMap;
+    private IReadOnlyList<SwitchLayout>? _arrangedLayouts;
     private int? _switch;
     private string? _port;
     private CablingMap? _built;
@@ -313,7 +339,7 @@
         }
         _switch = Switch is { } wanted && _switches.Any(s => s.Id == wanted) ? wanted : _switches.FirstOrDefault()?.Id;
         _current = _switches.FirstOrDefault(s => s.Id == _switch);
-        if (!ReferenceEquals(_arrangedMap, Map) || _arranged != _current?.Id)
+        if (!ReferenceEquals(_arrangedMap, Map) || _arranged != _current?.Id || !ReferenceEquals(_arrangedLayouts, Layouts))
             Arrange();
         _port = Port is { } name && _current?.Ports.Any(p => p.Name == name) == true ? name : null;
     }
@@ -323,7 +349,8 @@
     {
         _arrangedMap = Map;
         _arranged = _current?.Id;
-        _front = _current is null ? SwitchFront.None : Map.Front(_current.Id);
+        _arrangedLayouts = Layouts;
+        _front = _current is null ? SwitchFront.None : Map.Front(_current.Id, Layouts);
         _stack = _current is null ? null : Map.Hardware.GetValueOrDefault(_current.Id)?.Stack;
         _lines = _stack is { } stack && _front.Panels.Count > 0 ? SwitchStacks.Lines(stack) : [];
         _ends = [.. _lines.SelectMany(l => new[] { l.From, l.To })];
@@ -575,7 +602,7 @@
     private string PanelLabel(SwitchPanel panel) => string.Join(" · ", new[]
     {
         panel.Member is { } member ? L["Member {0}", member].Value : null,
-        panel.Layout.Name,
+        panel.Layout.Own ? L["{0} (own layout)", panel.Layout.Name].Value : panel.Layout.Name,
         panel.Layout.Source switch
         {
             SwitchLayoutSource.Photo => L["layout checked on photos"].Value,
@@ -583,6 +610,11 @@
             _ => L["layout from the data sheet, not yet checked"].Value,
         },
     }.OfType<string>());
+
+    /// <summary>Der Weg in den Editor: eine eigene Vorlage bearbeiten, eine mitgelieferte als eigene anpassen.</summary>
+    private static string LayoutHref(SwitchLayout layout, int switchId) => layout.Id is { } id
+        ? $"network/layouts/edit?id={id}&switch={switchId}"
+        : $"network/layouts/edit?from={Uri.EscapeDataString(layout.File)}&switch={switchId}";
 
     /// <summary>
     /// Standort des Switches: bei einem Stack mit gepflegten Mitgliedern deren Zahl, sonst die sysLocation (bei einem Stack für alle Mitglieder).

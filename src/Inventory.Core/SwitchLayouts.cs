@@ -25,6 +25,10 @@ public sealed class SwitchLayout
     public IReadOnlyList<SwitchLayoutItem> Rear { get; init; } = [];
     /// <summary>Datei, aus der die Vorlage stammt.</summary>
     [JsonIgnore] public string File { get; init; } = "";
+    /// <summary>Eigene Vorlage aus der Datenbank: ihre Id; null = mitgeliefert.</summary>
+    [JsonIgnore] public int? Id { get; init; }
+    /// <summary>In Inventory angelegt statt mitgeliefert; gilt vor den mitgelieferten.</summary>
+    [JsonIgnore] public bool Own => Id is not null;
 }
 
 /// <summary>Ein Block von Ports, ein Modulschacht oder ein Teil ohne Ports (Netzteil, Lüfter …), von links nach rechts.</summary>
@@ -221,6 +225,178 @@ public static partial class SwitchLayouts
         };
     }
 
+    /// <summary>Die eigenen Vorlagen vor den mitgelieferten: <see cref="Find"/> nimmt die erste passende, so gilt die eigene.</summary>
+    public static IReadOnlyList<SwitchLayout> Combine(IReadOnlyList<SwitchLayout> own) => own.Count == 0 ? All : [.. own, .. All];
+
+    /// <summary>Die mitgelieferte Vorlage, die eine eigene für ihre Modelle ersetzt (die erste, die eines davon nennt).</summary>
+    public static SwitchLayout? Replaced(SwitchLayout own) => All.FirstOrDefault(l => l.Models.Any(m => own.Models.Contains(m, StringComparer.OrdinalIgnoreCase)));
+
+    /// <summary>Modelle der Vorlage, die schon eine andere eigene nennt: Jedes Modell darf nur in einer stehen.</summary>
+    public static IReadOnlyList<string> Conflicts(SwitchLayout layout, IEnumerable<SwitchLayout> others) =>
+        [.. layout.Models.Where(m => others.Where(o => o.Id is null || o.Id != layout.Id).Any(o => o.Models.Contains(m, StringComparer.OrdinalIgnoreCase)))];
+
+    /// <summary>Dieselbe Vorlage als eigene mit ihrer Id aus der Datenbank.</summary>
+    public static SwitchLayout WithId(SwitchLayout layout, int id) => new()
+    {
+        Name = layout.Name, Models = layout.Models, Source = layout.Source, Names = layout.Names, Note = layout.Note,
+        Front = layout.Front, Rear = layout.Rear, File = layout.File, Id = id,
+    };
+
+    private static readonly IReadOnlyList<string> DefaultNames = new SwitchLayout().Names;
+
+    private static readonly JsonSerializerOptions Compact = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>
+    /// Die Vorlage als JSON im Stil der Dateien in layouts/switches: je Block eine Zeile, Vorgaben weggelassen. So kann eine eigene Vorlage
+    /// unverändert als Pull Request ins Repository.
+    /// </summary>
+    public static string ToJson(SwitchLayout layout)
+    {
+        static string Text(string value) => JsonSerializer.Serialize(value, Compact);
+        static string List(IEnumerable<string> values) => "[" + string.Join(", ", values.Select(Text)) + "]";
+        static string Item(SwitchLayoutItem item)
+        {
+            var fields = new List<string>();
+            void Add(string name, string value) => fields.Add($"\"{name}\": {value}");
+            if (item.Bay is not null)
+                Add("bay", Text(item.Bay));
+            if (item.Part is not null)
+                Add("part", Text(item.Part));
+            if (item.Number is { } number)
+                Add("number", number.ToString(CultureInfo.InvariantCulture));
+            if (item.Ports is not null)
+            {
+                Add("ports", Text(item.Ports));
+                if (item.Kind is not null)
+                    Add("kind", Text(item.Kind));
+                if (item.Rows != 1)
+                    Add("rows", item.Rows.ToString(CultureInfo.InvariantCulture));
+                if (item.Columns != 0)
+                    Add("columns", item.Columns.ToString(CultureInfo.InvariantCulture));
+            }
+            if (item.Names is not null)
+                Add("names", List(item.Names));
+            foreach (var (name, on) in new[] { ("apart", item.Apart), ("join", item.Join), ("below", item.Below), ("bottom", item.Bottom) })
+                if (on)
+                    Add(name, "true");
+            return "{ " + string.Join(", ", fields) + " }";
+        }
+        static string Side(IReadOnlyList<SwitchLayoutItem> items) => items.Count == 0 ? "[]" : "[\n    " + string.Join(",\n    ", items.Select(Item)) + "\n  ]";
+
+        var lines = new List<string>
+        {
+            $"  \"name\": {Text(layout.Name)}",
+            $"  \"models\": {List(layout.Models)}",
+            $"  \"source\": {Text(layout.Source)}",
+        };
+        if (!layout.Names.SequenceEqual(DefaultNames))
+            lines.Add($"  \"names\": {List(layout.Names)}");
+        if (!string.IsNullOrWhiteSpace(layout.Note))
+            lines.Add($"  \"note\": {Text(layout.Note)}");
+        lines.Add($"  \"front\": {Side(layout.Front)}");
+        if (layout.Rear.Count > 0)
+            lines.Add($"  \"rear\": {Side(layout.Rear)}");
+        return "{\n" + string.Join(",\n", lines) + "\n}\n";
+    }
+
+    /// <summary>
+    /// Ein Entwurf für einen Switch ohne Vorlage, aus den Ports, die er meldet: je Namensform (GigabitEthernet1/0/…, Ten-GigabitEthernet1/0/…)
+    /// ein Block, angeordnet wie die geschätzte Front (zwei Reihen in Zwölfergruppen, Uplinks abgesetzt). Bei Stacks zählen die Ports
+    /// des ersten Mitglieds. Die Art der Buchsen ist geraten (RJ45, Uplinks SFP) und muss geprüft werden.
+    /// </summary>
+    /// <param name="models">Produktnummer und Modellname des Switches; daraus werden die Modell-Wörter.</param>
+    public static SwitchLayout Suggest(IEnumerable<string?> models, IEnumerable<string> ports)
+    {
+        // Modell-Wörter mit Ziffern und wenigstens vier Zeichen: "J9729A", "2920-48G-POE+", nicht "HP", "Switch" oder "v2".
+        // Auch keine Ausstattung wie "2SFP" oder "48G-PoE+": Die steht in den Namen vieler Modelle, die Vorlage griffe auf fremde.
+        var texts = models.OfType<string>().Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m.Trim()).ToList();
+        var words = texts.SelectMany(m => Words().Split(m)).Where(w => w.Length >= 4 && w.Any(char.IsAsciiDigit) && !Equipment().IsMatch(w))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var name = texts.OrderByDescending(m => m.Length).FirstOrDefault() ?? "";
+        // Je Namensform die Nummern; ein Mitglied in der Form ("1/0/", "2/") wird zu {m}, gezählt wird nur das erste.
+        var blocks = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        var member = new Dictionary<string, int>(StringComparer.Ordinal);
+        // Modulports (A1, 1/A1) liegen meist hinten im Schacht: die trägt man als bay von Hand ein.
+        foreach (var port in ports.Where(p => !Logical().IsMatch(p) && !ModulePort().IsMatch(p)))
+        {
+            var split = CablingFront.Split(port);
+            if (!int.TryParse(split.Number, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number > 9999)
+                continue;
+            var prefix = split.Prefix;
+            var unit = 1;
+            if (MemberPart().Match(prefix) is { Success: true } m)
+            {
+                unit = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+                prefix = prefix[..m.Groups[2].Index] + "{m}" + prefix[(m.Groups[2].Index + m.Groups[2].Length)..];
+            }
+            var pattern = prefix + "{n}" + split.Suffix;
+            var lowest = member.TryGetValue(pattern, out var seen) ? seen : int.MaxValue;
+            if (unit > lowest)
+                continue;
+            if (unit < lowest)
+            {
+                member[pattern] = unit;
+                blocks[pattern] = [];
+            }
+            blocks[pattern].Add(number);
+        }
+        var ordered = blocks.Where(b => b.Value.Count > 0).OrderBy(b => b.Value.Min()).ThenBy(b => b.Key, StringComparer.Ordinal).ToList();
+        var main = ordered.OrderByDescending(b => b.Value.Count).FirstOrDefault();
+        IReadOnlyList<string> names = main.Key is null or "{n}" or "{m}/{n}" ? DefaultNames : [main.Key];
+        var front = new List<SwitchLayoutItem>();
+        foreach (var (pattern, list) in ordered)
+        {
+            var numbers = list.Distinct().Order().ToList();
+            var own = names.Contains(pattern) ? null : (IReadOnlyList<string>)[pattern];
+            var consecutive = CablingFront.Consecutive([.. numbers.Select(n => n.ToString(CultureInfo.InvariantCulture))]);
+            var sections = CablingFront.Sections(numbers.Count, consecutive);
+            // Gleich große Gruppen eines Blocks werden ein Eintrag; die abgesetzten Uplinks ein eigener.
+            foreach (var run in sections.GroupBy(s => (s.Apart, s.TwoRows)))
+            {
+                var part = run.SelectMany(s => numbers.Skip(s.Start).Take(s.Count)).ToList();
+                var first = run.First();
+                var rows = first.TwoRows ? 2 : 1;
+                var columns = run.Count() > 1 ? (first.Count + rows - 1) / rows : 0;
+                front.Add(new SwitchLayoutItem
+                {
+                    Ports = Ranges(part), Kind = first.Apart ? SwitchLayoutKind.Sfp : SwitchLayoutKind.Rj45, Rows = rows, Columns = columns,
+                    Names = own, Apart = first.Apart || front.Count > 0 && run.Key.Apart is false && own is not null,
+                });
+            }
+        }
+        return new SwitchLayout
+        {
+            Name = name, Models = words.Count > 0 ? words : [], Source = SwitchLayoutSource.Datasheet, Names = names,
+            Front = front.Count > 0 ? front : [new SwitchLayoutItem { Ports = "1-24", Kind = SwitchLayoutKind.Rj45, Rows = 2, Columns = 6 }],
+        };
+    }
+
+    /// <summary>1, 2, 3, 5 → "1-3,5".</summary>
+    public static string Ranges(IReadOnlyList<int> numbers)
+    {
+        var parts = new List<string>();
+        for (var i = 0; i < numbers.Count;)
+        {
+            var j = i;
+            while (j + 1 < numbers.Count && numbers[j + 1] == numbers[j] + 1)
+                j++;
+            parts.Add(i == j ? numbers[i].ToString(CultureInfo.InvariantCulture) : FormattableString.Invariant($"{numbers[i]}-{numbers[j]}"));
+            i = j + 1;
+        }
+        return string.Join(",", parts);
+    }
+
+    /// <summary>Ports ohne Buchse an der Front: Trunks, Aggregationen, VLAN-Schnittstellen, Loopback, Verwaltungsport.</summary>
+    [GeneratedRegex(@"^(trk|port-channel|bridge-aggregation|bagg|lag|vlan|loopback|inloopback|null|tunnel|mgmt|m-gigabitethernet|management)", RegexOptions.IgnoreCase)]
+    private static partial Regex Logical();
+
+    [GeneratedRegex(@"^(\d+/)?[A-Za-z]{1,2}\d+$")]
+    private static partial Regex ModulePort();
+
+    /// <summary>Das Mitglied in einem Portnamen vor der Nummer: "GigabitEthernet1/0/", "1/", "1/1/" (AOS-CX).</summary>
+    [GeneratedRegex(@"(^|[A-Za-z-])(\d{1,2})(/\d+)?/$")]
+    private static partial Regex MemberPart();
+
     private static IReadOnlyList<SwitchLayout> LoadEmbedded()
     {
         var assembly = typeof(SwitchLayouts).Assembly;
@@ -236,6 +412,10 @@ public static partial class SwitchLayouts
 
     [GeneratedRegex(@"[\s,;()]+")]
     private static partial Regex Words();
+
+    /// <summary>Anzahl und Art der Ports statt eines Modells: "24G", "2SFP", "4SFP+", "2XGT", "48G-PoE+".</summary>
+    [GeneratedRegex(@"^\d{1,2}[A-Za-z][A-Za-z+-]*$")]
+    private static partial Regex Equipment();
 
     /// <summary>Höchstens vierstellige Nummern: Kein Switch hat mehr Ports, und so kann die Schleife nicht überlaufen.</summary>
     [GeneratedRegex(@"^([A-Za-z]*)(\d{1,4})(?:-([A-Za-z]*)(\d{1,4}))?$")]

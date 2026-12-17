@@ -299,4 +299,114 @@ public class SwitchLayoutTests
         var layout = Assert.Single(json["layouts"]!.AsArray())!;
         Assert.Equal((null, panel.Layout.Name, "datasheet"), ((int?)layout["member"], (string?)layout["name"], (string?)layout["source"]));
     }
+    [Fact]
+    public void Every_shipped_layout_survives_export_and_parse()
+    {
+        foreach (var layout in SwitchLayouts.All)
+        {
+            var json = SwitchLayouts.ToJson(layout);
+            var again = SwitchLayouts.Parse(json, layout.File);
+            Assert.Equal(json, SwitchLayouts.ToJson(again));
+            Assert.Equal((layout.Name, layout.Source, layout.Front.Count, layout.Rear.Count), (again.Name, again.Source, again.Front.Count, again.Rear.Count));
+            Assert.Equal(layout.Models, again.Models);
+            Assert.Equal(layout.Names, again.Names);
+        }
+        // Im Stil der Dateien: je Block eine Zeile, Vorgaben weggelassen, "+" nicht maskiert.
+        var hpe = SwitchLayouts.ToJson(SwitchLayouts.Find(Hpe2920)!);
+        Assert.Contains("\"models\": [\"J9728A\", \"J9729A\", \"2920-48G\", \"2920-48G-PoE+\"]", hpe);
+        Assert.Contains("    { \"ports\": \"45-48\", \"kind\": \"combo\", \"rows\": 2, \"columns\": 2, \"join\": true }\n  ],", hpe);
+        Assert.Contains("    { \"bay\": \"A\", \"ports\": \"A1-A2\", \"kind\": \"sfpp\" },", hpe);
+        Assert.DoesNotContain("\"names\"", hpe);
+    }
+
+    [Fact]
+    public void Own_layouts_come_before_the_shipped_ones_and_each_model_belongs_to_one_own_layout()
+    {
+        var shipped = SwitchLayouts.Find(Hpe2920)!;
+        var own = SwitchLayouts.WithId(SwitchLayouts.Parse(SwitchLayouts.ToJson(shipped).Replace("HPE 2920-48G", "Unsere 2920")), 7);
+        var combined = SwitchLayouts.Combine([own]);
+        Assert.Equal(SwitchLayouts.All.Count + 1, combined.Count);
+        Assert.Same(own, SwitchLayouts.Find(Hpe2920, combined));
+        Assert.True(own.Own);
+        Assert.False(shipped.Own);
+        Assert.Same(shipped, SwitchLayouts.Replaced(own));
+        Assert.Same(SwitchLayouts.All, SwitchLayouts.Combine([]));
+
+        var other = SwitchLayouts.WithId(SwitchLayouts.Parse("""{ "name": "X", "models": ["j9729a", "Z1"], "source": "photo", "front": [{ "ports": "1-4", "kind": "rj45" }] }"""), 8);
+        Assert.Equal(["J9729A"], SwitchLayouts.Conflicts(own, [own, other]));
+        Assert.Empty(SwitchLayouts.Conflicts(own, [own]));
+        // Eine neue (noch ohne Id) prallt an jeder eigenen ab, die ein Modell schon nennt.
+        Assert.Equal(["j9729a"], SwitchLayouts.Conflicts(SwitchLayouts.Parse(SwitchLayouts.ToJson(other)), [own]));
+    }
+
+    [Fact]
+    public void A_suggestion_from_the_ports_a_switch_reports()
+    {
+        var procurve = SwitchLayouts.Suggest(["J9729A", "HP J9729A 2920-48G-POE+ Switch"], [.. Range("", 1, 52), "Trk1", "Vlan1", "A1", "A2"]);
+        Assert.Equal("HP J9729A 2920-48G-POE+ Switch", procurve.Name);
+        Assert.Equal(["J9729A", "2920-48G-POE+"], procurve.Models);
+        Assert.Equal(new SwitchLayout().Names, procurve.Names);
+        Assert.Collection(procurve.Front,
+            i => Assert.Equal(("1-48", "rj45", 2, 6, false), (i.Ports, i.Kind, i.Rows, i.Columns, i.Apart)),
+            i => Assert.Equal(("49-52", "sfp", 2, 0, true), (i.Ports, i.Kind, i.Rows, i.Columns, i.Apart)));
+        // Der Entwurf ist gültig und passt auf den Switch.
+        Assert.Same(procurve, SwitchLayouts.Find("HP J9729A 2920-48G-POE+ Switch", [procurve]));
+        SwitchLayouts.Parse(SwitchLayouts.ToJson(procurve));
+        // Die Ausstattung im Namen ist kein Modell, sonst griffe die Vorlage auf jeden Switch mit "2SFP".
+        Assert.Equal(["1920S", "JL381A"], SwitchLayouts.Suggest(["HPE 1920S 24G 2SFP Switch (JL381A)"], Range("", 1, 28)).Models);
+
+        // Comware-Stack: Mitglied wird {m}, nur das erste zählt; die 10G-Ports ein eigener, abgesetzter Block mit eigenem Muster.
+        var comware = SwitchLayouts.Suggest([null, "HPE 5130-24G-4SFP+ EI Switch"],
+            [.. Range("GigabitEthernet1/0/", 1, 24), .. Range("Ten-GigabitEthernet1/0/", 25, 28), .. Range("GigabitEthernet2/0/", 1, 24), "Bridge-Aggregation1"]);
+        Assert.Equal(["GigabitEthernet{m}/0/{n}"], comware.Names);
+        Assert.Equal(["5130-24G-4SFP+"], comware.Models);
+        Assert.Collection(comware.Front,
+            i => Assert.Equal(("1-24", 2, 6, null), (i.Ports, i.Rows, i.Columns, (IReadOnlyList<string>?)i.Names)),
+            i =>
+            {
+                Assert.Equal(("25-28", true), (i.Ports, i.Apart));
+                Assert.Equal(["Ten-GigabitEthernet{m}/0/{n}"], i.Names!);
+            });
+        SwitchLayouts.Parse(SwitchLayouts.ToJson(comware));
+    }
+    [Fact]
+    public async Task Own_layouts_are_stored_checked_and_used_by_the_map()
+    {
+        using var db = new TestDb();
+        var devices = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        var range = await devices.SaveRangeAsync(null, "Office", "10.0.0.1-100", true, null, null);
+        await devices.ScanAsync(range.Id);
+        var sw = (await devices.ListAsync()).Single(d => d.IpAddress == "10.0.0.2");
+        var layouts = new SwitchLayoutService(db);
+        var shipped = SwitchLayouts.All.Single(l => l.File == "aruba-2930f-24g-4sfp.json");
+
+        // Angepasst: die SFP-Ports in einer Reihe statt in zweien.
+        var json = SwitchLayouts.ToJson(shipped).Replace("\"name\": \"" + shipped.Name, "\"name\": \"Unsere 2930F").Replace("\"kind\": \"sfp\", \"rows\": 2", "\"kind\": \"sfp\"");
+        var saved = await layouts.SaveAsync(null, json, "admin");
+        Assert.NotNull(saved.Id);
+        Assert.StartsWith("Unsere 2930F", saved.Name);
+
+        var map = await new CablingMapService(db, new VirtualizationService(db)).BuildAsync();
+        var panel = Assert.Single(map.Front(sw.Id).Panels);
+        Assert.True(panel.Layout.Own);
+        Assert.Equal(saved.Id, panel.Layout.Id);
+        // Ohne die eigenen Vorlagen zeichnet die Karte wie zuvor.
+        Assert.Equal("aruba-2930f-24g-4sfp.json", Assert.Single(map.Front(sw.Id, SwitchLayouts.All).Panels).Layout.File);
+
+        // Ein Modell darf nur in einer eigenen Vorlage stehen; die gespeicherte selbst darf es behalten.
+        var twice = await Assert.ThrowsAsync<InvalidDataException>(() => layouts.SaveAsync(null, json.Replace("Unsere 2930F", "Noch eine"), "admin"));
+        Assert.Contains("JL259A", twice.Message);
+        var again = await layouts.SaveAsync(saved.Id, json.Replace("Unsere 2930F", "Unsere 2930F, geprüft"), "operator");
+        Assert.Equal(saved.Id, again.Id);
+        var stored = Assert.Single(await layouts.OwnAsync());
+        Assert.Equal(("operator", null), (stored.ChangedBy, stored.Error));
+        Assert.StartsWith("Unsere 2930F, geprüft", stored.Layout!.Name);
+        await Assert.ThrowsAsync<InvalidDataException>(() => layouts.SaveAsync(null, "{ \"name\": \"leer\" }", "admin"));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => layouts.SaveAsync(999, json, "admin"));
+
+        Assert.NotNull(await layouts.DeleteAsync(saved.Id!.Value));
+        Assert.Null(await layouts.DeleteAsync(saved.Id!.Value));
+        map = await new CablingMapService(db, new VirtualizationService(db)).BuildAsync();
+        Assert.Equal("aruba-2930f-24g-4sfp.json", Assert.Single(map.Front(sw.Id).Panels).Layout.File);
+    }
 }

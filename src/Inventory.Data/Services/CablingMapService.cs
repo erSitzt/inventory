@@ -78,6 +78,7 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
                 [.. members[d.Id].OrderBy(m => m.Number).Select(m => (m.Number, m.Model))],
                 [.. parts[d.Id].Select(p => new SwitchPartInfo(p.Member, p.Kind, p.Name, p.Model, p.State))], stacks.GetValueOrDefault(d.Id),
                 places[d.Id].ToDictionary(l => l.Member, l => (l.Location, l.RackUnit)), d.SysLocation, Locations.PlatformOf(d.SysObjectId, d.SysDescr))),
+            Layouts = await SwitchLayoutService.CombinedAsync(db, ct),
         };
     }
 

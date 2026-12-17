@@ -452,3 +452,16 @@ public class DeviceSupply
     /// <summary>Füllstand in Prozent; null, wenn das Gerät keine Menge meldet.</summary>
     public int? Percent => Capacity > 0 && Level >= 0 ? Math.Clamp(Level * 100 / Capacity, 0, 100) : null;
 }
+
+/// <summary>
+/// Eine in Inventory angelegte Vorlage für die Port-Anordnung eines Switch-Modells (<see cref="SwitchLayout"/>), als JSON im Format
+/// der Dateien in layouts/switches. Gilt vor den mitgelieferten; jedes Modell steht in höchstens einer eigenen.
+/// </summary>
+public class OwnSwitchLayout
+{
+    public int Id { get; set; }
+    public required string Json { get; set; }
+    public DateTime ChangedUtc { get; set; } = DateTime.UtcNow;
+    /// <summary>Wer sie zuletzt geändert hat.</summary>
+    public string? ChangedBy { get; set; }
+}

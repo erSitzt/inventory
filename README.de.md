@@ -333,9 +333,13 @@ RJ45-Buchsen, SFP-Käfige und breitere QSFP-Käfige in ihren echten Gruppen, Dua
 nebeneinander mit gedimmter ungenutzter Hälfte (aus der MAU-MIB), Modulschächte mit den Ports ihres Moduls oder als
 leer markiert, dazu Netzteile, Lüfter und Stacking-Modul mit ihrem Zustand. Ports, die der Switch nicht meldet, sind
 schraffiert; Ports, die kein Layout verortet (Trunks, der Management-Port), stehen darunter. Die Layouts sind
-JSON-Dateien in [`layouts/switches`](layouts/switches), je Modell eine, erkannt an Produktnummer oder Modellname; neue
-kommen per Pull Request, und die Quelle sagt, ob ein Layout an Fotos, über SNMP oder nur nach Datenblatt geprüft ist.
-Ohne Layout sind die Kacheln nach den Portnamen gruppiert (etwa ein Block je Stack-Mitglied) und geschätzt angeordnet:
+JSON-Dateien in [`layouts/switches`](layouts/switches), je Modell eine, erkannt an Produktnummer oder Modellname, und die
+Quelle sagt, ob ein Layout an Fotos, über SNMP oder nur nach Datenblatt geprüft ist. Unter *Switch-Layouts*
+(Schaltfläche in der Ansicht, Berechtigung devices.edit) lässt sich ein Layout in Inventory anpassen oder anlegen: Der
+Editor enthält die Modelle, die Port-Blöcke von Vorder- und Rückseite und einen JSON-Reiter und zeigt den Entwurf als
+Vorschau an einem echten Switch. Für einen Switch ohne Layout beginnt er mit einem Entwurf aus den Ports, die der
+Switch meldet. Eigene Layouts liegen in der Datenbank und gelten vor den mitgelieferten; jedes Modell darf nur in einem
+eigenen stehen. Als JSON heruntergeladen kommt eines per Pull Request nach `layouts/switches`. Ohne Layout sind die Kacheln nach den Portnamen gruppiert (etwa ein Block je Stack-Mitglied) und geschätzt angeordnet:
 zwei Reihen mit den ungeraden Ports oben, in Zwölfergruppen, die Uplink-Ports am Ende (24+4, 48+4) abgesetzt. Ein
 Stack zeigt seine Mitglieder untereinander in der Reihenfolge ihres Rings, sodass Nachbarn übereinander liegen, mit den
 Stacking-Kabeln von Port zu Port: vorne bei IRF über QSFP+-Ports, hinten zwischen den Stacking-Modulen; ein Kabel ohne

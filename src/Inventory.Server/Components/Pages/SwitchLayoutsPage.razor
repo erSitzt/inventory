@@ -1,0 +1,183 @@
+@page "/network/layouts"
+@* Die Port-Vorlagen der Switches: mitgelieferte (layouts/switches im Repository) und eigene aus der Datenbank, die vor ihnen gelten. *@
+@inject SwitchLayoutService LayoutService
+@inject CablingMapService CablingService
+@inject Access Access
+@inject Auditor Audit
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<SharedResource> L
+
+<PageTitle>@L["Switch layouts"] – Inventory</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Wrap="Wrap.Wrap">
+    <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Href="network?view=ports" aria-label="@L["Back"]" />
+    <MudText Typo="Typo.h5">@L["Switch layouts"]</MudText>
+    <MudSpacer />
+    <Permitted Key="@Permissions.DevicesEdit">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Href="network/layouts/edit">@L["New layout"]</MudButton>
+    </Permitted>
+</MudStack>
+<MudText Typo="Typo.body2" Class="mb-4">
+    @L["How the ports of a switch model lie at its front and rear. The switch ports view of the network map draws each switch after the layout of its model. Layouts that ship with Inventory come from the repository; own layouts apply before them and can be exported as a file for a pull request."]
+</MudText>
+
+@if (_rows is null)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
+<MudPaper Outlined="true">
+    <div style="overflow-x: auto">
+        <MudSimpleTable Dense="true" Hover="true" Elevation="0">
+            <thead>
+                <tr><th>@L["Name"]</th><th>@L["Models"]</th><th>@L["Checked"]</th><th>@L["Used by"]</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var row in _rows)
+                {
+                    <tr @key="row.Key">
+                        <td style="min-width: 14rem">
+                            <b>@row.Name</b>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ml-1" Color="@(row.Own ? Color.Primary : Color.Default)">
+                                @(row.Own ? L["Own layout"] : L["Shipped"])
+                            </MudChip>
+                            @if (row.Replaces is { } replaced)
+                            {
+                                <MudText Typo="Typo.caption" Class="d-block">@L["Applies instead of the shipped layout \"{0}\".", replaced.Name]</MudText>
+                            }
+                            @if (row.Hidden is { } by)
+                            {
+                                <MudText Typo="Typo.caption" Class="d-block mud-warning-text">@L["Not used: the own layout \"{0}\" applies for its models.", by]</MudText>
+                            }
+                            @if (row.Error is { } error)
+                            {
+                                <MudText Typo="Typo.caption" Class="d-block mud-error-text">@L["Cannot be read: {0}", error]</MudText>
+                            }
+                        </td>
+                        <td>@string.Join(", ", row.Models)</td>
+                        <td>@SourceText(row.Source)</td>
+                        <td>
+                            @if (row.Users.Count > 0)
+                            {
+                                <span title="@string.Join(", ", row.Users)">@string.Join(", ", row.Users.Take(3))@(row.Users.Count > 3 ? $" +{row.Users.Count - 3}" : "")</span>
+                            }
+                            else
+                            {
+                                <span class="mud-text-secondary">–</span>
+                            }
+                        </td>
+                        <td style="white-space: nowrap">
+                            <Permitted Key="@Permissions.DevicesEdit">
+                                @if (row.Own)
+                                {
+                                    <MudTooltip Text="@L["Edit"]"><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Href="@($"network/layouts/edit?id={row.Id}")" aria-label="@L["Edit"]" /></MudTooltip>
+                                }
+                                else
+                                {
+                                    <MudTooltip Text="@L["Adapt as an own layout"]"><MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" Href="@($"network/layouts/edit?from={Uri.EscapeDataString(row.File!)}")" aria-label="@L["Adapt as an own layout"]" /></MudTooltip>
+                                }
+                            </Permitted>
+                            <MudTooltip Text="@L["Download as JSON"]">
+                                <MudIconButton Icon="@Icons.Material.Filled.Download" Size="Size.Small" Href="@row.Download" aria-label="@L["Download as JSON"]"
+                                               download="@(row.FileName)" />
+                            </MudTooltip>
+                            @if (row.Own)
+                            {
+                                <Permitted Key="@Permissions.DevicesEdit">
+                                    <MudTooltip Text="@L["Delete"]"><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteAsync(row))" aria-label="@L["Delete"]" /></MudTooltip>
+                                </Permitted>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </div>
+</MudPaper>
+<MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
+    @L["The format is described in layouts/switches/README.md in the repository. A downloaded own layout can go there unchanged as a new file."]
+</MudText>
+
+@code {
+    /// <summary>Eine Zeile der Liste: eine eigene oder eine mitgelieferte Vorlage.</summary>
+    /// <param name="Users">Switches (bei Stacks: Mitglieder), die nach ihr gezeichnet werden.</param>
+    /// <param name="Hidden">Mitgeliefert, aber für alle ihre Modelle durch diese eigene ersetzt.</param>
+    private sealed record Row(string Key, int? Id, string? File, string Name, IReadOnlyList<string> Models, string? Source, string? Error,
+        SwitchLayout? Replaces, string? Hidden, List<string> Users, string Download, string FileName)
+    {
+        public bool Own => Id is not null;
+    }
+
+    private List<Row>? _rows;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var own = await LayoutService.OwnAsync();
+        var combined = SwitchLayouts.Combine([.. own.Select(o => o.Layout).OfType<SwitchLayout>()]);
+        var map = await CablingService.BuildAsync(await Access.AllowedComputersForDisplayAsync());
+        var names = map.Nodes.Where(n => n.DeviceId is not null).GroupBy(n => n.DeviceId!.Value).ToDictionary(g => g.Key, g => g.First().Label);
+        // Wer nach welcher Vorlage gezeichnet wird: jedes Stack-Mitglied nach seinem eigenen Modell.
+        var users = new Dictionary<SwitchLayout, List<string>>(ReferenceEqualityComparer.Instance);
+        foreach (var (id, hardware) in map.Hardware)
+        {
+            var name = names.GetValueOrDefault(id) ?? "#" + id;
+            var units = hardware.Members.Count > 0 ? hardware.Members.Select(m => (Label: $"{name} ({L["Member {0}", m.Number]})", Model: m.Model ?? hardware.Model)) : [(Label: name, Model: hardware.Model)];
+            foreach (var (label, model) in units)
+                if (SwitchLayouts.Find(model, combined) is { } layout)
+                    (users.TryGetValue(layout, out var list) ? list : users[layout] = []).Add(label);
+        }
+
+        var rows = new List<Row>();
+        foreach (var info in own)
+        {
+            var layout = info.Layout;
+            var json = layout is null ? info.Json : SwitchLayouts.ToJson(layout);
+            rows.Add(new Row($"own-{info.Id}", info.Id, null, layout?.Name ?? $"#{info.Id}", layout?.Models ?? [], layout?.Source, info.Error,
+                layout is null ? null : SwitchLayouts.Replaced(layout), null, layout is null ? [] : users.GetValueOrDefault(layout) ?? [], DataUrl(json), FileName(layout?.Name ?? $"layout-{info.Id}")));
+        }
+        foreach (var layout in SwitchLayouts.All)
+        {
+            // Eine mitgelieferte, deren Modelle alle eine eigene übernimmt, kommt nie zum Zug.
+            var hiddenBy = own.Select(o => o.Layout).OfType<SwitchLayout>()
+                .FirstOrDefault(o => layout.Models.All(m => SwitchLayouts.Find(m, combined) == o));
+            rows.Add(new Row($"file-{layout.File}", null, layout.File, layout.Name, layout.Models, layout.Source, null, null, hiddenBy?.Name,
+                users.GetValueOrDefault(layout) ?? [], DataUrl(SwitchLayouts.ToJson(layout)), layout.File));
+        }
+        _rows = rows;
+    }
+
+    private string SourceText(string? source) => source switch
+    {
+        SwitchLayoutSource.Photo => L["on photos"].Value,
+        SwitchLayoutSource.Snmp => L["over SNMP"].Value,
+        SwitchLayoutSource.Datasheet => L["data sheet only"].Value,
+        _ => "–",
+    };
+
+    private static string DataUrl(string json) => "data:application/json;charset=utf-8," + Uri.EscapeDataString(json);
+
+    /// <summary>"Unsere 2920-48G" → "unsere-2920-48g.json", wie die Dateien im Repository heißen.</summary>
+    private static string FileName(string name)
+    {
+        var slug = System.Text.RegularExpressions.Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        return (slug.Length == 0 ? "layout" : slug[..Math.Min(slug.Length, 60)]) + ".json";
+    }
+
+    private async Task DeleteAsync(Row row)
+    {
+        if (row.Id is not { } id || !await Access.DemandAsync(Permissions.DevicesEdit))
+            return;
+        if (await Dialogs.ShowMessageBoxAsync(L["Delete"], L["Delete the own layout \"{0}\"? Switches of its models are then drawn after the shipped layout or estimated.", row.Name], L["Delete"], cancelText: L["Cancel"]) != true)
+            return;
+        if (await LayoutService.DeleteAsync(id) is { } deleted)
+            await Audit.LogAsync(L["Switch layout deleted"], $"{deleted.Name} ({string.Join(", ", deleted.Models)})");
+        else
+            await Audit.LogAsync(L["Switch layout deleted"], row.Name);
+        Snackbar.Add(L["Layout deleted."], Severity.Success);
+        await LoadAsync();
+    }
+}

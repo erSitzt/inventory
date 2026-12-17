@@ -11810,4 +11810,205 @@
   <data name="&quot;{0}&quot; is not a line &quot;sysObjectID = model name; product number&quot;, or the sysObjectID appears twice." xml:space="preserve">
     <value>„{0}“ ist keine Zeile „sysObjectID = Modellname; Artikelnummer“, oder die sysObjectID steht doppelt.</value>
   </data>
+  <data name="0 = one group" xml:space="preserve">
+    <value>0 = eine Gruppe</value>
+  </data>
+  <data name="Adapt as an own layout" xml:space="preserve">
+    <value>Als eigenes Layout anpassen</value>
+  </data>
+  <data name="Adapt layout" xml:space="preserve">
+    <value>Layout anpassen</value>
+  </data>
+  <data name="Adapt layout &quot;{0}&quot;" xml:space="preserve">
+    <value>Layout „{0}“ anpassen</value>
+  </data>
+  <data name="Add {0}" xml:space="preserve">
+    <value>{0} hinzufügen</value>
+  </data>
+  <data name="Apart: wider gap before it" xml:space="preserve">
+    <value>Abgesetzt: größerer Abstand davor</value>
+  </data>
+  <data name="Applies instead of the shipped layout &quot;{0}&quot;." xml:space="preserve">
+    <value>Gilt statt des mitgelieferten Layouts „{0}“.</value>
+  </data>
+  <data name="Bay" xml:space="preserve">
+    <value>Schacht</value>
+  </data>
+  <data name="Below: second row under the item before it" xml:space="preserve">
+    <value>Darunter: zweite Reihe unter dem Eintrag davor</value>
+  </data>
+  <data name="Bottom: one row at the height of the lower row" xml:space="preserve">
+    <value>Unten: eine Reihe auf Höhe der unteren</value>
+  </data>
+  <data name="Cannot be read: {0}" xml:space="preserve">
+    <value>Nicht lesbar: {0}</value>
+  </data>
+  <data name="Checked" xml:space="preserve">
+    <value>Geprüft</value>
+  </data>
+  <data name="Columns per group" xml:space="preserve">
+    <value>Spalten je Gruppe</value>
+  </data>
+  <data name="Combo (RJ45 or SFP)" xml:space="preserve">
+    <value>Combo (RJ45 oder SFP)</value>
+  </data>
+  <data name="Create a layout" xml:space="preserve">
+    <value>Layout anlegen</value>
+  </data>
+  <data name="Delete the own layout &quot;{0}&quot;? Switches of its models are then drawn after the shipped layout or estimated." xml:space="preserve">
+    <value>Das eigene Layout „{0}“ löschen? Switches seiner Modelle werden dann nach dem mitgelieferten Layout gezeichnet oder geschätzt.</value>
+  </data>
+  <data name="Download as JSON" xml:space="preserve">
+    <value>Als JSON herunterladen</value>
+  </data>
+  <data name="Draft from the ports the switch reports: check kinds, rows and groups against the device or a photo." xml:space="preserve">
+    <value>Entwurf aus den Ports, die der Switch meldet: Bitte Buchsen, Reihen und Gruppen am Gerät oder auf einem Foto prüfen.</value>
+  </data>
+  <data name="Edit layout" xml:space="preserve">
+    <value>Layout bearbeiten</value>
+  </data>
+  <data name="Edit layout &quot;{0}&quot;" xml:space="preserve">
+    <value>Layout „{0}“ bearbeiten</value>
+  </data>
+  <data name="For whoever maintains the layout: what was checked, what is still open. Not shown in the drawing." xml:space="preserve">
+    <value>Für alle, die das Layout pflegen: was geprüft ist, was noch offen ist. Erscheint nicht in der Zeichnung.</value>
+  </data>
+  <data name="How the ports of a switch model lie at its front and rear. The switch ports view of the network map draws each switch after the layout of its model. Layouts that ship with Inventory come from the repository; own layouts apply before them and can be exported as a file for a pull request." xml:space="preserve">
+    <value>Wie die Ports eines Switch-Modells an Vorder- und Rückseite liegen. Die Ansicht „Switch-Ports“ der Netzwerkkarte zeichnet jeden Switch nach dem Layout seines Modells. Mitgelieferte Layouts stammen aus dem Repository; eigene gelten vor ihnen und lassen sich als Datei für einen Pull Request herunterladen.</value>
+  </data>
+  <data name="JSON applied." xml:space="preserve">
+    <value>JSON übernommen.</value>
+  </data>
+  <data name="Join: continues the group before it" xml:space="preserve">
+    <value>Anschließen: setzt die Gruppe davor fort</value>
+  </data>
+  <data name="Kind" xml:space="preserve">
+    <value>Art</value>
+  </data>
+  <data name="Layout deleted." xml:space="preserve">
+    <value>Layout gelöscht.</value>
+  </data>
+  <data name="Layout saved. The switch ports view uses it right away." xml:space="preserve">
+    <value>Layout gespeichert. Die Ansicht „Switch-Ports“ verwendet es sofort.</value>
+  </data>
+  <data name="Leave" xml:space="preserve">
+    <value>Verlassen</value>
+  </data>
+  <data name="Leave the layout without saving the changes?" xml:space="preserve">
+    <value>Das Layout verlassen, ohne die Änderungen zu speichern?</value>
+  </data>
+  <data name="Models" xml:space="preserve">
+    <value>Modelle</value>
+  </data>
+  <data name="Module bay" xml:space="preserve">
+    <value>Modulschacht</value>
+  </data>
+  <data name="New layout" xml:space="preserve">
+    <value>Neues Layout</value>
+  </data>
+  <data name="No items yet." xml:space="preserve">
+    <value>Noch keine Einträge.</value>
+  </data>
+  <data name="No rear: the switch is drawn from the front only." xml:space="preserve">
+    <value>Keine Rückseite: Der Switch wird nur von vorn gezeichnet.</value>
+  </data>
+  <data name="No switch with ports is known yet; the preview needs one." xml:space="preserve">
+    <value>Noch kein Switch mit Ports bekannt; die Vorschau braucht einen.</value>
+  </data>
+  <data name="Not used: the own layout &quot;{0}&quot; applies for its models." xml:space="preserve">
+    <value>Nicht verwendet: Für seine Modelle gilt das eigene Layout „{0}“.</value>
+  </data>
+  <data name="One pattern per line: {m} is the stack member, {n} the port number. Empty: {n} and {m}/{n} (ProCurve, ArubaOS-Switch)." xml:space="preserve">
+    <value>Ein Muster je Zeile: {m} ist das Stack-Mitglied, {n} die Portnummer. Leer: {n} und {m}/{n} (ProCurve, ArubaOS-Switch).</value>
+  </data>
+  <data name="Optional, several separated by semicolons" xml:space="preserve">
+    <value>Optional, mehrere durch Semikolon getrennt</value>
+  </data>
+  <data name="Own layout" xml:space="preserve">
+    <value>Eigenes</value>
+  </data>
+  <data name="Own port names" xml:space="preserve">
+    <value>Eigene Portnamen</value>
+  </data>
+  <data name="Part without ports" xml:space="preserve">
+    <value>Teil ohne Ports</value>
+  </data>
+  <data name="Port names" xml:space="preserve">
+    <value>Portnamen</value>
+  </data>
+  <data name="Ports" xml:space="preserve">
+    <value>Ports</value>
+  </data>
+  <data name="Product numbers and model names, separated by spaces or commas. The layout applies when the model of a switch contains one of them as a whole word." xml:space="preserve">
+    <value>Produktnummern und Modellnamen, durch Leerzeichen oder Komma getrennt. Das Layout gilt, wenn das Modell eines Switches eines davon als ganzes Wort enthält.</value>
+  </data>
+  <data name="Redundant power (RPS)" xml:space="preserve">
+    <value>Redundante Stromversorgung (RPS)</value>
+  </data>
+  <data name="Rows" xml:space="preserve">
+    <value>Reihen</value>
+  </data>
+  <data name="Saved as an own layout, this applies instead of the shipped layout &quot;{0}&quot; for the same models." xml:space="preserve">
+    <value>Als eigenes Layout gespeichert, gilt es für dieselben Modelle statt des mitgelieferten Layouts „{0}“.</value>
+  </data>
+  <data name="Shipped" xml:space="preserve">
+    <value>Mitgeliefert</value>
+  </data>
+  <data name="Shown above the drawing, e.g. &quot;HPE 2920-48G, 2920-48G-PoE+&quot;." xml:space="preserve">
+    <value>Steht über der Zeichnung, z. B. „HPE 2920-48G, 2920-48G-PoE+“.</value>
+  </data>
+  <data name="Stay" xml:space="preserve">
+    <value>Bleiben</value>
+  </data>
+  <data name="Switch layout changed" xml:space="preserve">
+    <value>Switch-Layout geändert</value>
+  </data>
+  <data name="Switch layout created" xml:space="preserve">
+    <value>Switch-Layout angelegt</value>
+  </data>
+  <data name="Switch layout deleted" xml:space="preserve">
+    <value>Switch-Layout gelöscht</value>
+  </data>
+  <data name="Switch layouts" xml:space="preserve">
+    <value>Switch-Layouts</value>
+  </data>
+  <data name="The format is described in layouts/switches/README.md in the repository. A downloaded own layout can go there unchanged as a new file." xml:space="preserve">
+    <value>Das Format ist in layouts/switches/README.md im Repository beschrieben. Ein heruntergeladenes eigenes Layout kann unverändert als neue Datei dorthin.</value>
+  </data>
+  <data name="The layout does not apply to this switch: its model &quot;{0}&quot; contains none of the models of the layout." xml:space="preserve">
+    <value>Das Layout passt nicht auf diesen Switch: Sein Modell „{0}“ enthält keines der Modelle des Layouts.</value>
+  </data>
+  <data name="The layout in the format of the files in layouts/switches. Paste a layout here and apply it to take it over." xml:space="preserve">
+    <value>Das Layout im Format der Dateien in layouts/switches. Fügen Sie hier ein Layout ein und übernehmen Sie es.</value>
+  </data>
+  <data name="The layout is not valid yet: {0}" xml:space="preserve">
+    <value>Das Layout ist noch nicht gültig: {0}</value>
+  </data>
+  <data name="The layout was deleted in the meantime; save it again as a new one." xml:space="preserve">
+    <value>Das Layout wurde inzwischen gelöscht; speichern Sie es erneut als neues.</value>
+  </data>
+  <data name="Used by" xml:space="preserve">
+    <value>Verwendet von</value>
+  </data>
+  <data name="With several" xml:space="preserve">
+    <value>Bei mehreren</value>
+  </data>
+  <data name="data sheet only" xml:space="preserve">
+    <value>nur Datenblatt</value>
+  </data>
+  <data name="on photos" xml:space="preserve">
+    <value>an Fotos</value>
+  </data>
+  <data name="over SNMP" xml:space="preserve">
+    <value>über SNMP</value>
+  </data>
+  <data name="{0} (own layout)" xml:space="preserve">
+    <value>{0} (eigenes Layout)</value>
+  </data>
+  <data name="Already in the own layout &quot;{0}&quot;: {1}. Each model may be in one own layout only." xml:space="preserve">
+    <value>Schon im eigenen Layout „{0}“: {1}. Jedes Modell darf nur in einem eigenen Layout stehen.</value>
+  </data>
+  <data name="Edit that layout" xml:space="preserve">
+    <value>Dieses Layout bearbeiten</value>
+  </data>
 </root>

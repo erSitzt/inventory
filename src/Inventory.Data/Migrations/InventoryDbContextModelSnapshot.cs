@@ -2789,6 +2789,27 @@ namespace Inventory.Data.Migrations
                     b.ToTable("NotificationChannels");
                 });
 
+            modelBuilder.Entity("Inventory.Core.Model.OwnSwitchLayout", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ChangedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ChangedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("OwnSwitchLayouts");
+                });
+
             modelBuilder.Entity("Inventory.Core.Model.Package", b =>
                 {
                     b.Property<int>("Id")

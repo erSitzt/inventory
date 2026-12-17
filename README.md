@@ -320,9 +320,13 @@ point, VMs without a known host, many addresses without LLDP neighbor, something
 groups, dual-personality ports as jack and cage side by side with the unused half dimmed (from the MAU-MIB), module bays
 with the ports of their module or marked empty, and power supplies, fans and stacking module with their state. Ports
 the switch does not report are hatched; ports no layout places (trunks, the management port) follow below. The layouts
-are JSON files in [`layouts/switches`](layouts/switches), one per model, matched by product number or model name; new
-ones come by pull request, and the source says whether a layout was checked on photos, over SNMP or only taken from the
-data sheet. Without a layout the tiles are grouped by the port names (e.g. one block per stack member) and laid out by
+are JSON files in [`layouts/switches`](layouts/switches), one per model, matched by product number or model name, and
+the source says whether a layout was checked on photos, over SNMP or only taken from the data sheet. Under *Switch
+layouts* (button in the view, permission devices.edit) a layout can be adapted or created in Inventory: the editor
+holds the models, the port blocks of front and rear and a JSON tab, and previews the draft on a real switch. For a
+switch without a layout it starts with a draft from the ports the switch reports. Own layouts are kept in the database
+and apply before the shipped ones; each model may be in one own layout only. Download one as JSON to add it to
+`layouts/switches` by pull request. Without a layout the tiles are grouped by the port names (e.g. one block per stack member) and laid out by
 an estimate: two rows with the odd ports on top, in groups of twelve, and the uplink ports at the end (24+4, 48+4) set
 apart. A stack shows its members one below the other in the order of their ring, so neighbors sit on top of each
 other, with the stacking cables drawn from port to port: on the front for IRF over QSFP+ ports, on the rear between

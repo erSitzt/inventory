@@ -107,7 +107,11 @@ public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges
     /// <summary>Modell, Stack-Mitglieder und Teile der Geräte mit Ports, je Geräte-Id: Grundlage der Port-Layouts.</summary>
     public IReadOnlyDictionary<int, CablingHardware> Hardware { get; init; } = new Dictionary<int, CablingHardware>();
 
+    /// <summary>Die Vorlagen, nach denen <see cref="Front"/> zeichnet: die eigenen vor den mitgelieferten; null = nur die mitgelieferten.</summary>
+    public IReadOnlyList<SwitchLayout>? Layouts { get; init; }
+
     /// <summary>Vorder- und Rückseite eines Switches nach den Vorlagen seiner Modelle; leer = keine Vorlage passt.</summary>
+    /// <param name="layouts">Statt <see cref="Layouts"/>, etwa mit dem Entwurf des Editors.</param>
     /// <remarks>
     /// Stack-Mitglieder in der Reihenfolge ihres Rings (<see cref="SwitchStacks.Order"/>), die eines Standorts nach Höheneinheit
     /// (<see cref="SwitchStacks.Arrange"/>); sonst nach Nummer.
@@ -123,7 +127,7 @@ public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges
             var order = ring.Select((number, index) => (number, index)).ToDictionary(x => x.number, x => x.index);
             members = [.. members.OrderBy(m => order.GetValueOrDefault(m.Number, int.MaxValue)).ThenBy(m => m.Number)];
         }
-        return SwitchFaces.Build(hardware.Model, members, Ports.Where(p => p.Switch == device).Select(p => p.Name), hardware.Parts, layouts);
+        return SwitchFaces.Build(hardware.Model, members, Ports.Where(p => p.Switch == device).Select(p => p.Name), hardware.Parts, layouts ?? Layouts);
     }
 
     /// <summary>

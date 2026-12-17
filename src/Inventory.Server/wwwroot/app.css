@@ -518,6 +518,9 @@ a:hover > .kpi {
     .cabling-layout { flex-direction: column; }
     .cabling-inspector { width: auto; height: auto; min-height: 0; }
 }
+/* Vorschau im Layout-Editor: so hoch wie der Inhalt, nicht wie das Fenster. */
+.cabling-layout.cp-single { align-items: flex-start; }
+.cp-single .cabling-inspector { height: auto; min-height: 0; max-height: 70vh; }
 .cabling-row { font-size: .875rem; line-height: 1.4; padding: 2px 0; overflow-wrap: anywhere; }
 .cabling-members { max-height: 320px; overflow-y: auto; }
 .cabling-legend { display: grid; gap: 6px; font-size: .8125rem; }

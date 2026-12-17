@@ -24,6 +24,10 @@
         <MudToggleItem Value="@PathView" Text="@L["Path"]" />
     </MudToggleGroup>
     <MudSpacer />
+    @if (_view == PortsView)
+    {
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.DashboardCustomize" Href="network/layouts">@L["Switch layouts"]</MudButton>
+    }
     @if (_view == SubnetsView)
     {
     <MudTooltip Text="@L["Fit to window"]"><MudIconButton Icon="@Icons.Material.Filled.FitScreen" aria-label="@L["Fit to window"]" OnClick="@(() => CallAsync("fit"))" /></MudTooltip>

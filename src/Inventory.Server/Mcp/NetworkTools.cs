@@ -177,7 +177,8 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         + "link state, speed, medium (copper, fiber, dac: the active half of a dual-personality port) with the Ethernet type such as 1000BASE-SX, description, "
         + "VLANs and the MAC addresses connected there with their owner. The same as the Switch ports view of the network map. "
         + "parts = power supplies, fans and modules with stack member and state (ok, faulty, empty bay, unknown when the switch does not report it). "
-        + "layouts = the port layout template that draws the front and rear, per stack member in drawing order, with its source (photo, snmp, datasheet = not yet checked); "
+        + "layouts = the port layout template that draws the front and rear, per stack member in drawing order, with its source (photo, snmp, datasheet = not yet checked) "
+        + "and own = true for a layout created in Inventory instead of one that ships with it; "
         + "missing when no template fits the model and the arrangement is estimated. "
         + "location = the sysLocation the switch reports (building / room / rack). "
         + "For a stack (HPE stacking or Comware IRF) also its members with role, model, serial number, firmware and the location kept per member in Inventory "
@@ -217,7 +218,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
                 sources = device is null ? null : DeviceEndpoints.Sources(device),
                 scanned = device is null ? null : DeviceEndpoints.Scanned(device),
             },
-            layouts = front.Panels.Count == 0 ? null : front.Panels.Select(p => new { p.Member, name = p.Layout.Name, p.Layout.Source }),
+            layouts = front.Panels.Count == 0 ? null : front.Panels.Select(p => new { p.Member, name = p.Layout.Name, p.Layout.Source, own = p.Layout.Own ? true : (bool?)null }),
             stack = stack is null ? null : new
             {
                 kind = stack.Kind == StackKind.Irf ? "irf" : "stacking",

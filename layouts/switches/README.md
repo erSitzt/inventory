@@ -5,6 +5,11 @@ One JSON file per switch model. Inventory draws the front and rear of a switch a
 arrangement is estimated. The files are embedded into the server at build time; new or corrected layouts come by pull
 request, and the test `SwitchLayoutTests` checks every file.
 
+A layout can also be made in Inventory itself, under *Network map → Switch ports → Switch layouts*: the editor
+previews the draft on a real switch and, for a switch without a layout, starts from the ports it reports. Such own
+layouts are kept in the database and apply before the files here. *Download as JSON* writes one in the format of these
+files, ready to be added here unchanged; check its `source` and `note` first.
+
 ```json
 {
   "name": "HPE 2920-48G, 2920-48G-PoE+",
