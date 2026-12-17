@@ -213,6 +213,9 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
         var tools = _app.Model.Requests[0].Options!.Tools!;
         Assert.IsNotType<ApprovalRequiredAIFunction>(tools.Single(t => t.Name == "list_subnets"));
         Assert.IsNotType<ApprovalRequiredAIFunction>(tools.Single(t => t.Name == "read_log"));
+        // Diese beiden lesen nicht nur: Online-Status und als belegt gemerkte Adressen.
+        Assert.IsType<ApprovalRequiredAIFunction>(tools.Single(t => t.Name == "check_reachability"));
+        Assert.IsType<ApprovalRequiredAIFunction>(tools.Single(t => t.Name == "find_free_ips"));
         Assert.IsType<ApprovalRequiredAIFunction>(tools.Single(t => t.Name == "start_device_scan"));
 
         var chat = _app.Services.GetRequiredService<ChatService>();
@@ -313,6 +316,21 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
         // Die Frage bleibt in der Unterhaltung und in der Datenbank.
         Assert.Equal("Hello?", Assert.Single(conversation.Messages).Text);
         Assert.Single(await _app.Services.GetRequiredService<ChatHistoryService>().ListAsync("erik"));
+    }
+
+    [Fact]
+    public async Task The_connection_test_reports_a_timeout_instead_of_throwing()
+    {
+        await SetUpAsync();
+        using var expired = new CancellationTokenSource();
+        expired.Cancel();
+        _app.Model.Script.Enqueue(_ => throw new TaskCanceledException());
+        var endpoint = (await _app.Services.GetRequiredService<ChatSettingsStore>().EndpointAsync())!;
+
+        var result = await _app.Services.GetRequiredService<ChatService>().TestAsync(endpoint, expired.Token);
+
+        Assert.False(result.Reachable);
+        Assert.Equal("The AI endpoint did not answer in time.", result.Message);
     }
 
     [Fact]

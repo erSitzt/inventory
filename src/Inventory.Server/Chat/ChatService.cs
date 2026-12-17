@@ -170,12 +170,14 @@ public sealed class ChatService(ChatSettingsStore settings, IChatClientFactory c
     }
 
     /// <summary>
-    /// Werkzeuge, die nichts ändern, aber nicht als ReadOnly markiert sind, weil sie die Rechner jetzt lesen (Protokolle,
-    /// Ereignisse, Ping). Die Annotationen unterscheiden sie nicht von Scans oder Wecken; darum diese Liste.
+    /// Werkzeuge, die nichts ändern, aber nicht als ReadOnly markiert sind, weil sie die Rechner jetzt lesen (Protokolldateien,
+    /// Ereignisse); sie schreiben nur einen Protokolleintrag über den Zugriff. Die Annotationen unterscheiden sie nicht von
+    /// Scans oder Wecken; darum diese Liste. Nicht hierher gehören check_reachability (setzt den Online-Status) und
+    /// find_free_ips (merkt sich antwortende Adressen als belegt): sie ändern Daten und brauchen die Bestätigung.
     /// </summary>
     public static readonly IReadOnlySet<string> ReadingTools = new HashSet<string>(StringComparer.Ordinal)
     {
-        "list_logs", "read_log", "search_logs", "query_event_log", "check_reachability", "find_free_ips",
+        "list_logs", "read_log", "search_logs", "query_event_log",
     };
 
     /// <summary>Was nur liest, läuft ohne Rückfrage; alles andere (auch Werkzeuge aus Plugins) erst nach Zustimmung.</summary>
@@ -243,7 +245,12 @@ public sealed class ChatService(ChatSettingsStore settings, IChatClientFactory c
             called |= response.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Any(c => c.Name == "inventory_ping");
             return new ChatTestResult(true, called, called ? L["The endpoint answers and the model calls tools."].Value : L["The endpoint answers, but the model did not call the test tool. The chat needs a model with function calling."].Value);
         }
-        catch (Exception ex) when (Describe(ex) is { } message && !ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Der Test läuft mit einer Frist: abgelaufen heißt, der Endpunkt hat nicht rechtzeitig geantwortet.
+            return new ChatTestResult(false, false, L["The AI endpoint did not answer in time."].Value);
+        }
+        catch (Exception ex) when (Describe(ex) is { } message)
         {
             return new ChatTestResult(false, false, message);
         }

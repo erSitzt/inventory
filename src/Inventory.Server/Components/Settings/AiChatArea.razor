@@ -147,6 +147,11 @@
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
             _test = await Chat.TestAsync(new ChatEndpoint(url, _model.Trim(), string.IsNullOrEmpty(key) ? null : key), timeout.Token);
         }
+        catch (Exception ex)
+        {
+            // Was der Dienst nicht als Fehler des Endpunkts erkennt, soll trotzdem hier stehen statt die Seite abzubrechen.
+            _test = new ChatTestResult(false, false, L["The chat failed: {0}", ex.Message].Value);
+        }
         finally
         {
             _testing = false;
