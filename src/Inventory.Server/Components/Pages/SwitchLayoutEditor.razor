@@ -234,6 +234,8 @@
             return;
         _loading = true;
         (_id, _saved, _initial, _json, _jsonError, _tab, _conflict, _replaces) = (null, null, null, "", null, 0, null, null);
+        // Auch der Entwurf: Bei einer nicht lesbaren Vorlage lädt LoadAsync kein Formular, der vorige Entwurf darf nicht unter ihrer Id stehen bleiben.
+        (_name, _models, _source, _names, _note, _front, _rear, _valid, _error) = ("", "", SwitchLayoutSource.Datasheet, "", "", [], [], null, null);
         await LoadAsync();
     }
 
@@ -251,12 +253,14 @@
         if (Id is { } id && await LayoutService.GetAsync(id) is { } own)
         {
             _id = id;
-            _saved = own.Layout is null ? own.Json : SwitchLayouts.ToJson(own.Layout);
+            // Eine nicht lesbare gilt als ungespeichert: Verlassen ohne Änderung fragt nicht nach, jede gültige Fassung lässt sich speichern.
+            _saved = own.Layout is null ? null : SwitchLayouts.ToJson(own.Layout);
             if (own.Layout is null)
             {
-                // Nicht mehr lesbar: als JSON zum Reparieren.
+                // Nicht mehr lesbar: als JSON zum Reparieren; speichern lässt sie sich erst, wenn ein gültiges JSON übernommen ist.
                 _json = own.Json;
                 _jsonError = own.Error;
+                _error = own.Error;
                 _tab = 2;
             }
             start = own.Layout;

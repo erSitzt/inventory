@@ -11915,8 +11915,8 @@
   <data name="No switch with ports is known yet; the preview needs one." xml:space="preserve">
     <value>Noch kein Switch mit Ports bekannt; die Vorschau braucht einen.</value>
   </data>
-  <data name="Not used: the own layout &quot;{0}&quot; applies for its models." xml:space="preserve">
-    <value>Nicht verwendet: Für seine Modelle gilt das eigene Layout „{0}“.</value>
+  <data name="Not used: own layouts apply for all its models ({0})." xml:space="preserve">
+    <value>Nicht verwendet: Für alle seine Modelle gelten eigene Layouts ({0}).</value>
   </data>
   <data name="One pattern per line: {m} is the stack member, {n} the port number. Empty: {n} and {m}/{n} (ProCurve, ArubaOS-Switch)." xml:space="preserve">
     <value>Ein Muster je Zeile: {m} ist das Stack-Mitglied, {n} die Portnummer. Leer: {n} und {m}/{n} (ProCurve, ArubaOS-Switch).</value>

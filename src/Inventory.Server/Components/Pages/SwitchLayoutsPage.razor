@@ -49,7 +49,7 @@
                             }
                             @if (row.Hidden is { } by)
                             {
-                                <MudText Typo="Typo.caption" Class="d-block mud-warning-text">@L["Not used: the own layout \"{0}\" applies for its models.", by]</MudText>
+                                <MudText Typo="Typo.caption" Class="d-block mud-warning-text">@L["Not used: own layouts apply for all its models ({0}).", by]</MudText>
                             }
                             @if (row.Error is { } error)
                             {
@@ -103,7 +103,7 @@
 @code {
     /// <summary>Eine Zeile der Liste: eine eigene oder eine mitgelieferte Vorlage.</summary>
     /// <param name="Users">Switches (bei Stacks: Mitglieder), die nach ihr gezeichnet werden.</param>
-    /// <param name="Hidden">Mitgeliefert, aber für alle ihre Modelle durch diese eigene ersetzt.</param>
+    /// <param name="Hidden">Mitgeliefert, aber für alle ihre Modelle durch eigene ersetzt: deren Namen.</param>
     private sealed record Row(string Key, int? Id, string? File, string Name, IReadOnlyList<string> Models, string? Source, string? Error,
         SwitchLayout? Replaces, string? Hidden, List<string> Users, string Download, string FileName)
     {
@@ -141,10 +141,10 @@
         }
         foreach (var layout in SwitchLayouts.All)
         {
-            // Eine mitgelieferte, deren Modelle alle eine eigene übernimmt, kommt nie zum Zug.
-            var hiddenBy = own.Select(o => o.Layout).OfType<SwitchLayout>()
-                .FirstOrDefault(o => layout.Models.All(m => SwitchLayouts.Find(m, combined) == o));
-            rows.Add(new Row($"file-{layout.File}", null, layout.File, layout.Name, layout.Models, layout.Source, null, null, hiddenBy?.Name,
+            // Eine mitgelieferte kommt nie zum Zug, wenn jedes ihrer Modelle eine eigene trifft, auch auf mehrere eigene verteilt.
+            var owners = layout.Models.Select(m => SwitchLayouts.Find(m, combined)).ToList();
+            var hiddenBy = owners.All(o => o is { Own: true }) ? string.Join(", ", owners.Distinct().Select(o => $"\"{o!.Name}\"")) : null;
+            rows.Add(new Row($"file-{layout.File}", null, layout.File, layout.Name, layout.Models, layout.Source, null, null, hiddenBy,
                 users.GetValueOrDefault(layout) ?? [], DataUrl(SwitchLayouts.ToJson(layout)), layout.File));
         }
         _rows = rows;
