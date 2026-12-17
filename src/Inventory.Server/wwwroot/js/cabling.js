@@ -55,15 +55,59 @@ window.inventoryCabling = (() => {
 
         const vms = count => count === 1 ? labels.vm : labels.vms.replace('{0}', count);
 
+        // Cytoscape bricht nur an Leerzeichen um: Ein Name wie "Expert-HO-M5800-RZ-Alt" lief sonst über das Symbol und
+        // über den Rand des Knotens hinaus (beim dunklen Gateway weiß auf weiß, also abgeschnitten). Deshalb bricht der Name
+        // hier selbst um: nach - _ . / und Leerzeichen, ein Stück, das allein zu breit ist, dort, wo die Zeile voll ist.
+        // Höchstens zwei Zeilen, der Rest endet mit "…"; zweizeilige Knoten werden höher (Klasse "tall").
+        const FONT = dark ? 'Inter, "Segoe UI", Roboto, Arial, sans-serif' : 'Roboto, Helvetica, Arial, sans-serif';
+        const measure = (() => {
+            const context = document.createElement('canvas').getContext('2d');
+            return (text, size) => { context.font = `${size}px ${FONT}`; return context.measureText(text).width; };
+        })();
+        // Etwas schmaler als text-max-width, damit Cytoscape die Zeilen nicht noch einmal umbricht.
+        const NAME = { infra: { size: 14, max: 106 }, end: { size: 13, max: 90 } };
+        const fitted = new Map();
+
+        function fitName(name, n) {
+            const key = `${isInfra(n)}|${name}`;
+            if (fitted.has(key)) return fitted.get(key);
+            const { size, max } = NAME[isInfra(n) ? 'infra' : 'end'];
+            const pieces = (name ?? '').split(/(?<=[-_./\s])/).flatMap(piece => {
+                const parts = [];
+                while (piece.length > 1 && measure(piece, size) > max) {
+                    let cut = piece.length - 1;
+                    while (cut > 1 && measure(piece.slice(0, cut), size) > max) cut--;
+                    parts.push(piece.slice(0, cut));
+                    piece = piece.slice(cut);
+                }
+                return [...parts, piece];
+            });
+            const lines = [''];
+            for (const piece of pieces) {
+                const line = lines[lines.length - 1];
+                if (line && measure((line + piece).trimEnd(), size) > max) lines.push(piece);
+                else lines[lines.length - 1] = line + piece;
+            }
+            if (lines.length > 2) {
+                let second = lines[1].trimEnd();
+                while (second.length > 1 && measure(second + '…', size) > max) second = second.slice(0, -1);
+                lines.splice(1, lines.length, second.replace(/[-_./\s]+$/, '') + '…');
+            }
+            const result = { text: lines.map(l => l.trimEnd()).join('\n'), tall: lines.length > 1 };
+            fitted.set(key, result);
+            return result;
+        }
+
         function nodeLabel(n) {
             const kind = labels.kinds[n.icon] || n.icon;
+            const name = () => fitName(n.label, n).text;
             switch (n.type) {
                 case 'computers': return n.count === 1 ? labels.computer : labels.computers.replace('{0}', n.count);
                 case 'devices': return `${kind}\n${labels.devices.replace('{0}', n.count)}`;
                 case 'vms': return `${vms(n.count)}\n${labels.hostUnknown}`;
-                case 'host': return `${n.label}\n${vms(n.count)}`;
-                case 'neighbor': return `${n.label}\n${labels.notInInventory}`;
-                default: return `${n.label}\n${kind}`;
+                case 'host': return `${name()}\n${vms(n.count)}`;
+                case 'neighbor': return `${name()}\n${labels.notInInventory}`;
+                default: return `${name()}\n${kind}`;
             }
         }
 
@@ -79,6 +123,7 @@ window.inventoryCabling = (() => {
                 const classes = [n.type, isInfra(n) ? 'infra' : 'end'];
                 if (n.type === 'device' && (n.icon === 'Firewall' || n.icon === 'Router')) classes.push('gateway');
                 if (!n.online) classes.push('offline');
+                if (['host', 'neighbor', 'device'].includes(n.type) && fitName(n.label, n).tall) classes.push('tall');
                 const color = n.type === 'device' && classes.includes('gateway') ? '#ffffff'
                     : n.type === 'host' || n.type === 'vms' ? p.host : n.type === 'neighbor' ? p.ghost : isInfra(n) ? p.primary : p.muted;
                 return { group: 'nodes', classes: classes.join(' '), data: { id: n.id, label: nodeLabel(n), icon: icon(n.type === 'host' ? 'Hypervisor' : n.icon, color), raw: n } };
@@ -89,7 +134,7 @@ window.inventoryCabling = (() => {
 
         function style() {
             const p = palette();
-            const font = dark ? 'Inter, "Segoe UI", Roboto, Arial, sans-serif' : 'Roboto, Helvetica, Arial, sans-serif';
+            const font = FONT;
             return [
                 { selector: 'node', style: {
                     'shape': 'round-rectangle', 'width': 160, 'height': 54, 'background-color': p.card, 'border-width': 1.5, 'border-color': p.primary,
@@ -101,6 +146,8 @@ window.inventoryCabling = (() => {
                 { selector: 'node.end', style: { 'width': 140, 'height': 48, 'background-width': 22, 'background-height': 22, 'border-width': 1, 'border-color': dark ? '#33415c' : css('--mud-palette-lines-inputs', '#b9c2ce'), 'text-max-width': 96, 'font-size': 13 } },
                 { selector: 'node.computers, node.devices', style: { 'background-color': p.group } },
                 { selector: 'node.host', style: { 'width': 150, 'height': 50, 'border-width': 1.5, 'border-color': p.host, 'background-color': p.hostCard } },
+                { selector: 'node.tall', style: { 'height': 72 } },
+                { selector: 'node.end.tall', style: { 'height': 64 } },
                 { selector: 'node.vms', style: { 'border-width': 1.5, 'border-style': 'dashed', 'border-color': p.host, 'background-color': p.hostCard } },
                 { selector: 'node.neighbor', style: { 'border-width': 1.5, 'border-style': 'dashed', 'border-color': p.ghost, 'background-color': p.ghostCard } },
                 { selector: 'node.offline', style: { 'opacity': 0.6 } },
@@ -138,7 +185,9 @@ window.inventoryCabling = (() => {
         function positions() {
             const visible = cy.nodes().not('.hidden');
             const kids = new Map(), seen = new Set();
-            const order = (a, b) => (b.hasClass('infra') - a.hasClass('infra')) || (b.degree() - a.degree()) || a.data('label').localeCompare(b.data('label'));
+            // Nach dem Namen, nicht nach der umbrochenen Beschriftung.
+            const sortName = node => node.data('raw').label ?? node.data('label');
+            const order = (a, b) => (b.hasClass('infra') - a.hasClass('infra')) || (b.degree() - a.degree()) || sortName(a).localeCompare(sortName(b));
             for (const root of roots()) {
                 if (seen.has(root.id())) continue;
                 seen.add(root.id());
