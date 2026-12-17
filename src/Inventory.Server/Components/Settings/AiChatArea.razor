@@ -70,8 +70,8 @@
                       Lines="3" Sizing="InputSizing.Auto" MaxLines="10" />
     </SettingRow>
     <SettingRow Label="@L["Address of the own MCP server"]" For="set-chat-mcp" Changed="@(_mcpUrl != _saved.McpUrl)"
-                Help="@L["The chat calls the tools through this server's MCP endpoint. Empty = the address the server listens on (HTTP preferred). Only needed if that does not work, e.g. http://localhost:5100/mcp."]">
-        <MudTextField T="string" InputId="set-chat-mcp" @bind-Value="_mcpUrl" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                Help="@L["The chat calls the tools through this server's MCP endpoint. Empty = the address the server listens on (HTTP preferred). Only needed if that does not work, e.g. http://localhost:5100/mcp. It must be an address of this server."]">
+        <MudTextField T="string" InputId="set-chat-mcp" @bind-Value="_mcpUrl" @bind-Value:after="McpEdited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
                       Class="setting-mono" Error="@(McpError is not null)" ErrorText="@McpError" />
     </SettingRow>
 </SettingsCard>
@@ -96,7 +96,15 @@
 
     private string? EndpointError => !string.IsNullOrWhiteSpace(_endpoint) && ChatSettingsStore.ParseEndpoint(_endpoint) is null ? L["An absolute http or https address"].Value : null;
 
-    private string? McpError => !string.IsNullOrWhiteSpace(_mcpUrl) && ChatSettingsStore.ParseEndpoint(_mcpUrl) is null ? L["An absolute http or https address"].Value : null;
+    private string? McpError => !string.IsNullOrWhiteSpace(_mcpUrl) && ChatSettingsStore.ParseEndpoint(_mcpUrl) is null ? L["An absolute http or https address"].Value : _mcpRemote;
+    /// <summary>Gesetzt beim Speichern, wenn die Adresse nicht zu diesem Server gehört; der Chat schickte sein Token sonst dorthin.</summary>
+    private string? _mcpRemote;
+
+    private void McpEdited()
+    {
+        _mcpRemote = null;
+        Edited();
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -109,6 +117,13 @@
     {
         if (EndpointError is not null || McpError is not null)
             return false;
+        if (Clean(_mcpUrl) is { } mcp && ChatSettingsStore.ParseEndpoint(mcp) is { } address && (await LoopbackMcpConnection.ThisMachineAsync(address.Host, default)).Length == 0)
+        {
+            _mcpRemote = L["Not an address of this server: the chat sends the user's token only to its own MCP server."];
+            // Gespeichert wird aus der Leiste der Seite: ohne das zeigte der Bereich die Meldung erst beim nächsten Tastendruck.
+            StateHasChanged();
+            return false;
+        }
         var changed = new List<string>();
         void Note(bool differs, string label, string? value) { if (differs) changed.Add(value is null ? label : $"{label}: {value}"); }
         Note(Clean(_endpoint) != _saved.Endpoint, L["Endpoint address"], Clean(_endpoint));

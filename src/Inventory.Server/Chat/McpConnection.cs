@@ -1,11 +1,15 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Security;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Inventory.Core;
 using Inventory.Server.Https;
 using Inventory.Server.Mcp;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.Localization;
 using ModelContextProtocol.Client;
 
 namespace Inventory.Server.Chat;
@@ -19,9 +23,11 @@ public interface IMcpConnection
 /// <summary>
 /// Über Loopback zum eigenen /mcp: Dieselben Filter, Berechtigungen, Plugin-Werkzeuge und Protokolleinträge wie für einen
 /// externen Assistenten. Die Adresse kommt aus der Einstellung oder aus den Adressen, auf denen der Server lauscht (HTTP
-/// bevorzugt); bei HTTPS zählt das eigene Zertifikat, nicht der Name.
+/// bevorzugt); bei HTTPS zählt das eigene Zertifikat, nicht der Name. Das Token des Benutzers geht nur an Adressen dieses
+/// Rechners: eine vertippte oder fremde Adresse in der Einstellung bekommt es nie.
 /// </summary>
-public sealed class LoopbackMcpConnection(IServer server, ChatSettingsStore settings, ServerCertificateService certificates, ILoggerFactory loggers)
+public sealed class LoopbackMcpConnection(IServer server, ChatSettingsStore settings, ServerCertificateService certificates, ILoggerFactory loggers,
+    IStringLocalizer<SharedResource> L)
     : IMcpConnection
 {
     /// <summary>
@@ -36,11 +42,31 @@ public sealed class LoopbackMcpConnection(IServer server, ChatSettingsStore sett
     {
         var configured = (await settings.LoadAsync(ct)).McpUrl;
         var endpoint = (configured is not null ? ChatSettingsStore.ParseEndpoint(configured) : null) ?? Local()
-            ?? throw new InvalidOperationException("The server address for the chat is unknown; set it under Settings > AI chat.");
+            ?? throw new InvalidOperationException(L["The server address for the chat is unknown; set it under Settings > AI chat."]);
         if (configured is null)
             endpoint = new Uri(endpoint, McpSetup.Path);
         var handler = new SocketsHttpHandler
         {
+            // Ein Proxy bekäme das Token; der eigene Server braucht keinen.
+            UseProxy = false,
+            // Verbunden wird nur mit Adressen dieses Rechners, und zwar mit genau denen, die geprüft wurden (kein zweites DNS).
+            ConnectCallback = async (context, token) =>
+            {
+                var local = await ThisMachineAsync(context.DnsEndPoint.Host, token);
+                if (local.Length == 0)
+                    throw new HttpRequestException(L["{0} is not an address of this server; the chat sends its token only to its own MCP server.", context.DnsEndPoint.Host]);
+                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                try
+                {
+                    await socket.ConnectAsync(local, context.DnsEndPoint.Port, token);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            },
             // Der eigene Server: sein Zertifikat ist bekannt, auch wenn es selbstsigniert ist oder auf einen anderen Namen lautet.
             SslOptions = new SslClientAuthenticationOptions
             {
@@ -54,6 +80,28 @@ public sealed class LoopbackMcpConnection(IServer server, ChatSettingsStore sett
             AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {bearerToken}" },
         }, new HttpClient(handler), loggers, ownsHttpClient: true);
         return await McpClient.CreateAsync(transport, loggerFactory: loggers, cancellationToken: ct);
+    }
+
+    /// <summary>
+    /// Die Adressen, unter denen <paramref name="host"/> dieser Rechner ist: Loopback oder eine Adresse seiner Netzwerkkarten.
+    /// Leer, wenn der Name nicht aufgelöst wird oder auf einen anderen Rechner zeigt.
+    /// </summary>
+    public static async Task<IPAddress[]> ThisMachineAsync(string host, CancellationToken ct)
+    {
+        IPAddress[] addresses;
+        try
+        {
+            addresses = IPAddress.TryParse(host.Trim('[', ']'), out var literal) ? [literal] : await Dns.GetHostAddressesAsync(host, ct);
+        }
+        catch (SocketException)
+        {
+            return [];
+        }
+        var own = NetworkInterface.GetAllNetworkInterfaces()
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => Normalized(a.Address)).ToHashSet();
+        return [.. addresses.Select(Normalized).Where(a => IPAddress.IsLoopback(a) || own.Contains(a))];
+
+        static IPAddress Normalized(IPAddress a) => a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a;
     }
 
     /// <summary>Die erste HTTP-Adresse des Servers (sonst HTTPS), mit localhost statt einer Wildcard.</summary>

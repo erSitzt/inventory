@@ -1664,7 +1664,9 @@ Mistral and others), the model and, if needed, the API key (stored encrypted). *
   ends when the page is reloaded.
 
 The chat reaches the tools through the server's own `/mcp` address. If the address the server listens on does not work
-for that (e.g. behind a special binding), enter the full URL under *Address of the own MCP server*.
+for that (e.g. behind a special binding), enter the full URL under *Address of the own MCP server*. It must be an
+address of this server (localhost or one of its own names or IP addresses): the chat sends the user's token nowhere
+else and does not use a proxy for it.
 
 ### Plugins
 

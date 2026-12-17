@@ -256,6 +256,41 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
     }
 
     [Fact]
+    public async Task The_chat_token_only_goes_to_addresses_of_this_machine()
+    {
+        Assert.NotEmpty(await LoopbackMcpConnection.ThisMachineAsync("localhost", default));
+        Assert.NotEmpty(await LoopbackMcpConnection.ThisMachineAsync("127.0.0.1", default));
+        Assert.NotEmpty(await LoopbackMcpConnection.ThisMachineAsync("[::1]", default));
+        // TEST-NET (RFC 5737) gehört nie zu diesem Rechner; ein Name, der nicht aufgelöst wird, auch nicht.
+        Assert.Empty(await LoopbackMcpConnection.ThisMachineAsync("192.0.2.10", default));
+        Assert.Empty(await LoopbackMcpConnection.ThisMachineAsync("inventory.example.invalid", default));
+
+        // Eine fremde Adresse in der Einstellung: kein Verbindungsversuch, also auch kein Token, sondern eine lesbare Meldung.
+        await SetUpAsync();
+        var store = _app.Services.GetRequiredService<ChatSettingsStore>();
+        var saved = await store.LoadAsync();
+        await store.SaveAsync(saved with { McpUrl = "http://192.0.2.10:5100/mcp" }, apiKey: null);
+        try
+        {
+            var connection = ActivatorUtilities.CreateInstance<LoopbackMcpConnection>(_app.Services);
+            var error = await Assert.ThrowsAnyAsync<Exception>(() => connection.ConnectAsync("chat_test", new CancellationTokenSource(TimeSpan.FromSeconds(20)).Token));
+            Assert.Contains("192.0.2.10 is not an address of this server", Flatten(error));
+        }
+        finally
+        {
+            await store.SaveAsync(saved, apiKey: null);
+        }
+
+        static string Flatten(Exception? e)
+        {
+            var text = "";
+            for (; e is not null; e = e.InnerException)
+                text += e.Message + " | ";
+            return text;
+        }
+    }
+
+    [Fact]
     public void The_loopback_connection_trusts_a_valid_certificate_or_exactly_its_own()
     {
         using var own = SelfSigned("CN=inventory.example.invalid");

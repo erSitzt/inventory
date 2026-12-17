@@ -12146,8 +12146,8 @@
   <data name="Address of the own MCP server" xml:space="preserve">
     <value>Adresse des eigenen MCP-Servers</value>
   </data>
-  <data name="The chat calls the tools through this server's MCP endpoint. Empty = the address the server listens on (HTTP preferred). Only needed if that does not work, e.g. http://localhost:5100/mcp." xml:space="preserve">
-    <value>Der Chat ruft die Werkzeuge über den MCP-Endpunkt dieses Servers auf. Leer = die Adresse, auf der der Server lauscht (HTTP bevorzugt). Nur nötig, wenn das nicht klappt, z. B. http://localhost:5100/mcp.</value>
+  <data name="The chat calls the tools through this server's MCP endpoint. Empty = the address the server listens on (HTTP preferred). Only needed if that does not work, e.g. http://localhost:5100/mcp. It must be an address of this server." xml:space="preserve">
+    <value>Der Chat ruft die Werkzeuge über den MCP-Endpunkt dieses Servers auf. Leer = die Adresse, auf der der Server lauscht (HTTP bevorzugt). Nur nötig, wenn das nicht klappt, z. B. http://localhost:5100/mcp. Es muss eine Adresse dieses Servers sein.</value>
   </data>
   <data name="not set up" xml:space="preserve">
     <value>nicht eingerichtet</value>
@@ -12244,5 +12244,14 @@
   </data>
   <data name="Sign out and in again to keep conversations; until then they end when the page is reloaded." xml:space="preserve">
     <value>Melden Sie sich ab und wieder an, damit Unterhaltungen gespeichert werden; bis dahin enden sie, wenn die Seite neu geladen wird.</value>
+  </data>
+  <data name="The server address for the chat is unknown; set it under Settings > AI chat." xml:space="preserve">
+    <value>Die Serveradresse für den Chat ist unbekannt; tragen Sie sie unter Einstellungen > KI-Chat ein.</value>
+  </data>
+  <data name="{0} is not an address of this server; the chat sends its token only to its own MCP server." xml:space="preserve">
+    <value>{0} ist keine Adresse dieses Servers; der Chat schickt sein Token nur an den eigenen MCP-Server.</value>
+  </data>
+  <data name="Not an address of this server: the chat sends the user's token only to its own MCP server." xml:space="preserve">
+    <value>Keine Adresse dieses Servers: Der Chat schickt das Token des Benutzers nur an den eigenen MCP-Server.</value>
   </data>
 </root>
