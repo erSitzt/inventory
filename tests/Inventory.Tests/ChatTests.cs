@@ -1,0 +1,424 @@
+using System.Globalization;
+using System.Net;
+using System.Security.Claims;
+using Inventory.Core;
+using Inventory.Core.Model;
+using Inventory.Data.Services;
+using Inventory.Server.Chat;
+using Inventory.Server.Mcp;
+using Inventory.Server.Services;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Client;
+
+namespace Inventory.Tests;
+
+#pragma warning disable MEAI001 // Freigabe von Werkzeugaufrufen (experimentell in Microsoft.Extensions.AI)
+
+/// <summary>
+/// Der KI-Chat gegen den echten MCP-Server der Test-Anwendung. Das Modell ist ein Skript: es antwortet mit festgelegten
+/// Werkzeugaufrufen und Texten, damit kein externer Endpunkt nötig ist.
+/// </summary>
+public sealed class ChatTests : IClassFixture<ChatTests.App>
+{
+    private readonly App _app;
+
+    public ChatTests(App app) => _app = app;
+
+    public class App : WebApplicationFactory<Program>
+    {
+        public string DataDirectory { get; } = Path.Combine(Path.GetTempPath(), $"inventory-chat-{Guid.NewGuid():N}");
+        public ScriptedChatClient Model { get; } = new();
+        protected virtual bool ChatEnabled => true;
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseSetting("Inventory:DataDirectory", DataDirectory);
+            builder.UseSetting("Inventory:Simulate", "true");
+            // Wie in McpTests: OIDC statt Windows, ohne dass je eine Browser-Anmeldung stattfindet.
+            builder.UseSetting("Inventory:Authentication", "Oidc");
+            builder.UseSetting("Inventory:Oidc:Authority", "https://login.example.invalid");
+            builder.UseSetting("Inventory:Oidc:ClientId", "inventory-tests");
+            builder.UseSetting("Inventory:Oidc:AllowedGroups:0", "inventory-admins");
+            builder.UseSetting("Inventory:Update:Enabled", "false");
+            builder.UseSetting("Inventory:Https:Enabled", "false");
+            builder.UseSetting("Inventory:Chat:Enabled", ChatEnabled ? "true" : "false");
+            builder.UseEnvironment("Development");
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<IChatClientFactory>(new ScriptedFactory(Model));
+                services.AddSingleton<IMcpConnection>(new TestMcpConnection(this));
+            });
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            SqliteConnection.ClearAllPools();
+            try
+            {
+                Directory.Delete(DataDirectory, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Ein Temp-Verzeichnis darf keinen Test scheitern lassen.
+            }
+        }
+    }
+
+    /// <summary>Wie <see cref="App"/>, aber ohne den Schalter in der Konfiguration.</summary>
+    public sealed class DisabledApp : App
+    {
+        protected override bool ChatEnabled => false;
+    }
+
+    private sealed class TestMcpConnection(App app) : IMcpConnection
+    {
+        public async Task<McpClient> ConnectAsync(string bearerToken, CancellationToken ct)
+        {
+            var transport = new HttpClientTransport(new HttpClientTransportOptions
+            {
+                Endpoint = new Uri(app.Server.BaseAddress, McpSetup.Path),
+                AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {bearerToken}" },
+            }, app.CreateClient(), ownsHttpClient: true);
+            return await McpClient.CreateAsync(transport, cancellationToken: ct);
+        }
+    }
+
+    private sealed class ScriptedFactory(ScriptedChatClient client) : IChatClientFactory
+    {
+        public IChatClient Create(ChatEndpoint endpoint) => client;
+    }
+
+    /// <summary>Antwortet der Reihe nach mit den Antworten aus <see cref="Script"/> und merkt sich, was es bekam.</summary>
+    public sealed class ScriptedChatClient : IChatClient
+    {
+        public Queue<Func<IReadOnlyList<ChatMessage>, ChatResponse>> Script { get; } = new();
+        public List<(List<ChatMessage> Messages, ChatOptions? Options)> Requests { get; } = [];
+
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            var list = messages.ToList();
+            lock (Requests)
+                Requests.Add((list, options));
+            return Task.FromResult(Script.Dequeue()(list));
+        }
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            foreach (var update in (await GetResponseAsync(messages, options, cancellationToken)).ToChatResponseUpdates())
+                yield return update;
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private static ClaimsPrincipal User(string name, AccessRole role, params string[] scope) => new(new ClaimsIdentity(
+    [
+        new Claim(ClaimTypes.Name, name), new Claim(AccessControl.AccessClaim, "oidc"), new Claim(AccessControl.RoleClaim, role.ToString()),
+        .. scope.Length == 0 ? [] : (Claim[])[new Claim(AccessControl.ScopedClaim, "1"), .. scope.Select(s => new Claim(AccessControl.ScopeClaim, s))],
+    ], "Test"));
+
+    private static ChatResponse Call(string id, string tool, Dictionary<string, object?>? arguments = null) =>
+        new(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent(id, tool, arguments ?? [])]));
+
+    private static ChatResponse Say(string text) => new(new ChatMessage(ChatRole.Assistant, text));
+
+    private async Task SetUpAsync()
+    {
+        _app.Model.Script.Clear();
+        _app.Model.Requests.Clear();
+        await _app.Services.GetRequiredService<ChatSettingsStore>().SaveAsync(
+            new ChatSettings("http://model.example.invalid/v1", "test-model", false, 10, 90, null, "Call computers PCs."), apiKey: "secret-key");
+    }
+
+    private async Task<ChatConversationState> AskAsync(ClaimsPrincipal user, ChatConversationState conversation, ChatMessage input)
+    {
+        var chat = _app.Services.GetRequiredService<ChatService>();
+        await foreach (var _ in chat.SendAsync(user, conversation, input, new ChatContext("computers/7", CultureInfo.GetCultureInfo("de-DE"))))
+        {
+        }
+        return conversation;
+    }
+
+    private async Task<HttpStatusCode> PostAsync(string token)
+    {
+        using var http = _app.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, McpSetup.Path)
+        {
+            Content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.Accept.ParseAdd("text/event-stream");
+        request.Headers.Authorization = new("Bearer", token);
+        return (await http.SendAsync(request)).StatusCode;
+    }
+
+    [Fact]
+    public async Task The_chat_gets_the_tools_of_the_users_role_also_with_mcp_switched_off()
+    {
+        await _app.Services.GetRequiredService<SettingsService>().SetAsync(SettingKeys.McpEnabled, null);
+        var tokens = _app.Services.GetRequiredService<ChatTokenStore>();
+        var connection = _app.Services.GetRequiredService<IMcpConnection>();
+
+        await using (var viewer = await connection.ConnectAsync(tokens.Issue(User("vera", AccessRole.Viewer)), default))
+        {
+            var tools = (await viewer.ListToolsAsync()).Select(t => t.Name).ToHashSet();
+            Assert.Contains("list_devices", tools);
+            Assert.DoesNotContain("start_device_scan", tools);
+        }
+        await using (var op = await connection.ConnectAsync(tokens.Issue(User("otto", AccessRole.Operator)), default))
+            Assert.Contains("start_device_scan", (await op.ListToolsAsync()).Select(t => t.Name));
+    }
+
+    [Fact]
+    public async Task Unknown_and_revoked_chat_tokens_are_refused()
+    {
+        var tokens = _app.Services.GetRequiredService<ChatTokenStore>();
+        Assert.Equal(HttpStatusCode.Unauthorized, await PostAsync("chat_unknown"));
+        var token = tokens.Issue(User("otto", AccessRole.Operator));
+        Assert.Equal(HttpStatusCode.OK, await PostAsync(token));
+        tokens.Revoke(token);
+        Assert.Equal(HttpStatusCode.Unauthorized, await PostAsync(token));
+    }
+
+    [Fact]
+    public async Task A_reading_tool_runs_directly_and_the_conversation_is_kept_for_its_owner_only()
+    {
+        await SetUpAsync();
+        _app.Model.Script.Enqueue(_ => Call("c1", "list_subnets"));
+        _app.Model.Script.Enqueue(messages => Say(messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Any(r => r.CallId == "c1") ? "Two subnets." : "no result"));
+
+        var conversation = await AskAsync(User("alice", AccessRole.Operator), new ChatConversationState(), new ChatMessage(ChatRole.User, "Which subnets are there?"));
+
+        Assert.Equal("Two subnets.", conversation.Messages[^1].Text);
+        Assert.Contains(conversation.Messages.SelectMany(m => m.Contents), c => c is FunctionResultContent { CallId: "c1" });
+        // Die Systemnachricht nennt Sprache, Seite und die Anweisungen des Administrators; gespeichert wird sie nicht.
+        var system = _app.Model.Requests[0].Messages[0];
+        Assert.Equal(ChatRole.System, system.Role);
+        Assert.Contains("German", system.Text);
+        Assert.Contains("/computers/7", system.Text);
+        Assert.Contains("Call computers PCs.", system.Text);
+        Assert.DoesNotContain(conversation.Messages, m => m.Role == ChatRole.System);
+        // Lesende Werkzeuge direkt, schreibende nur mit Freigabe.
+        var tools = _app.Model.Requests[0].Options!.Tools!;
+        Assert.IsNotType<ApprovalRequiredAIFunction>(tools.Single(t => t.Name == "list_subnets"));
+        Assert.IsNotType<ApprovalRequiredAIFunction>(tools.Single(t => t.Name == "read_log"));
+        Assert.IsType<ApprovalRequiredAIFunction>(tools.Single(t => t.Name == "start_device_scan"));
+
+        var chat = _app.Services.GetRequiredService<ChatService>();
+        var history = _app.Services.GetRequiredService<ChatHistoryService>();
+        var saved = Assert.Single(await history.ListAsync("alice"));
+        Assert.Equal("Which subnets are there?", saved.Title);
+        var restored = await chat.LoadAsync(User("alice", AccessRole.Operator), saved.Id);
+        Assert.NotNull(restored);
+        Assert.Equal(conversation.Messages.Select(m => m.Role), restored.Messages.Select(m => m.Role));
+        Assert.Equal(conversation.Messages.SelectMany(m => m.Contents).Select(c => c.GetType()), restored.Messages.SelectMany(m => m.Contents).Select(c => c.GetType()));
+        Assert.Equal("Two subnets.", restored.Messages[^1].Text);
+        Assert.Null(await chat.LoadAsync(User("bob", AccessRole.Admin), saved.Id));
+        Assert.Empty(await history.ListAsync("bob"));
+        Assert.True(await history.DeleteAsync("alice", saved.Id));
+    }
+
+    [Fact]
+    public async Task A_write_tool_waits_for_approval_runs_after_it_and_is_logged_as_chat()
+    {
+        await SetUpAsync();
+        var audit = _app.Services.GetRequiredService<AuditService>();
+        var user = User("carla", AccessRole.Operator);
+        _app.Model.Script.Enqueue(_ => Call("s1", "start_device_scan"));
+
+        var conversation = await AskAsync(user, new ChatConversationState(), new ChatMessage(ChatRole.User, "Scan the network devices."));
+
+        var pending = Assert.Single(ChatService.PendingApprovals(conversation));
+        Assert.Equal("start_device_scan", ((FunctionCallContent)pending.ToolCall).Name);
+        Assert.DoesNotContain(conversation.Messages.SelectMany(m => m.Contents), c => c is FunctionResultContent);
+        Assert.DoesNotContain(await audit.ListAsync(), e => e.Action == "Device scan started via MCP" && e.User == "carla");
+
+        _app.Model.Script.Enqueue(messages => Say(messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Single(r => r.CallId == "s1").Result?.ToString() ?? ""));
+        await AskAsync(user, conversation, ChatService.Answer([pending], new Dictionary<string, bool> { [pending.RequestId] = true }));
+
+        Assert.Contains("Device scan started", conversation.Messages[^1].Text);
+        Assert.Empty(ChatService.PendingApprovals(conversation));
+        var entry = Assert.Single(await audit.ListAsync(), e => e.Action == "Device scan started via MCP" && e.User == "carla");
+        Assert.Equal(AuditSource.Chat, entry.Source);
+        Assert.Equal(AccessRole.Operator, entry.Role);
+
+        // Die nächste Frage in derselben Unterhaltung führt die bestätigte Aktion nicht noch einmal aus, auch nicht nach dem Neuladen.
+        _app.Model.Script.Enqueue(_ => Say("Nothing else to do."));
+        await AskAsync(user, conversation, new ChatMessage(ChatRole.User, "Anything else?"));
+        var reloaded = (await _app.Services.GetRequiredService<ChatService>().LoadAsync(user, conversation.Id!.Value))!;
+        _app.Model.Script.Enqueue(_ => Say("Still nothing."));
+        await AskAsync(user, reloaded, new ChatMessage(ChatRole.User, "And now?"));
+        Assert.Equal("Still nothing.", reloaded.Messages[^1].Text);
+        Assert.Single(await audit.ListAsync(), e => e.Action == "Device scan started via MCP" && e.User == "carla");
+    }
+
+    [Fact]
+    public async Task A_declined_action_does_not_run()
+    {
+        await SetUpAsync();
+        var audit = _app.Services.GetRequiredService<AuditService>();
+        var user = User("dora", AccessRole.Operator);
+        _app.Model.Script.Enqueue(_ => Call("s2", "start_device_scan"));
+        var conversation = await AskAsync(user, new ChatConversationState(), new ChatMessage(ChatRole.User, "Scan the network devices."));
+        var pending = Assert.Single(ChatService.PendingApprovals(conversation));
+
+        _app.Model.Script.Enqueue(_ => Say("Not scanned."));
+        await AskAsync(user, conversation, ChatService.Answer([pending], new Dictionary<string, bool>()));
+
+        Assert.Equal("Not scanned.", conversation.Messages[^1].Text);
+        Assert.DoesNotContain(await audit.ListAsync(), e => e.Action == "Device scan started via MCP" && e.User == "dora");
+
+        _app.Model.Script.Enqueue(_ => Say("Fine."));
+        await AskAsync(user, conversation, new ChatMessage(ChatRole.User, "Thanks."));
+        Assert.Equal("Fine.", conversation.Messages[^1].Text);
+        Assert.DoesNotContain(await audit.ListAsync(), e => e.Action == "Device scan started via MCP" && e.User == "dora");
+    }
+
+    [Fact]
+    public async Task Endpoint_errors_become_readable_messages()
+    {
+        await SetUpAsync();
+        _app.Model.Script.Enqueue(_ => throw new HttpRequestException("connection refused"));
+        var conversation = new ChatConversationState();
+        var error = await Assert.ThrowsAsync<ChatException>(() => AskAsync(User("erik", AccessRole.Viewer), conversation, new ChatMessage(ChatRole.User, "Hello?")));
+        Assert.Contains("connection refused", error.Message);
+        // Die Frage bleibt in der Unterhaltung und in der Datenbank.
+        Assert.Equal("Hello?", Assert.Single(conversation.Messages).Text);
+        Assert.Single(await _app.Services.GetRequiredService<ChatHistoryService>().ListAsync("erik"));
+    }
+
+    [Fact]
+    public async Task The_api_key_is_stored_encrypted_and_never_shown()
+    {
+        await SetUpAsync();
+        var settings = _app.Services.GetRequiredService<SettingsService>();
+        var store = _app.Services.GetRequiredService<ChatSettingsStore>();
+        Assert.NotEqual("secret-key", await settings.GetAsync(SettingKeys.ChatApiKey));
+        Assert.True((await store.LoadAsync()).HasApiKey);
+        Assert.Equal("secret-key", (await store.EndpointAsync())!.ApiKey);
+        // null = unverändert, leer = entfernen.
+        await store.SaveAsync(await store.LoadAsync(), apiKey: null);
+        Assert.Equal("secret-key", (await store.EndpointAsync())!.ApiKey);
+        await store.SaveAsync(await store.LoadAsync(), apiKey: "");
+        Assert.Null((await store.EndpointAsync())!.ApiKey);
+        var current = await store.LoadAsync();
+        await Assert.ThrowsAsync<ArgumentException>(() => store.SaveAsync(current with { Endpoint = "ftp://x" }, null));
+    }
+
+    [Fact]
+    public void The_reading_tools_exist_and_do_not_change_anything()
+    {
+        var tools = McpSetup.BuiltInToolTypes.SelectMany(t => t.GetMethods())
+            .Select(m => m.GetCustomAttributes(typeof(ModelContextProtocol.Server.McpServerToolAttribute), false).OfType<ModelContextProtocol.Server.McpServerToolAttribute>().FirstOrDefault())
+            .OfType<ModelContextProtocol.Server.McpServerToolAttribute>()
+            .ToDictionary(a => a.Name!);
+        foreach (var name in ChatService.ReadingTools)
+        {
+            Assert.True(tools.TryGetValue(name, out var tool), name);
+            Assert.False(tool.Destructive, name);
+        }
+    }
+
+    [Fact]
+    public void The_token_carries_name_role_and_area_but_nothing_else()
+    {
+        var copy = ChatTokenStore.Copy(new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.Name, "otto"), new Claim(AccessControl.RoleClaim, "Operator"), new Claim(AccessControl.ScopedClaim, "1"),
+            new Claim(AccessControl.ScopeClaim, "Büro"), new Claim("groups", "secret-group"),
+        ], "Test")));
+        Assert.Equal("otto", copy.Identity!.Name);
+        Assert.Equal(AccessRole.Operator, AccessControl.RoleOf(copy));
+        Assert.Equal(["Büro"], AccessControl.ScopeOf(copy));
+        Assert.Equal(ChatTokenStore.AccessMethod, copy.FindFirst(AccessControl.AccessClaim)!.Value);
+        Assert.Null(copy.FindFirst("groups"));
+    }
+
+    [Fact]
+    public void A_token_expires()
+    {
+        var time = new ManualTime();
+        var tokens = new ChatTokenStore(time);
+        var token = tokens.Issue(User("otto", AccessRole.Operator));
+        Assert.NotNull(tokens.Validate(token));
+        time.Now += ChatTokenStore.Lifetime;
+        Assert.Null(tokens.Validate(token));
+    }
+
+    [Theory]
+    [InlineData("http://[::]:5100", "http://localhost:5100/")]
+    [InlineData("http://0.0.0.0:5100", "http://localhost:5100/")]
+    [InlineData("http://+:5100", "http://localhost:5100/")]
+    [InlineData("http://*:5100", "http://localhost:5100/")]
+    [InlineData("https://192.0.2.5:5101", "https://192.0.2.5:5101/")]
+    [InlineData("unix:/tmp/inventory.sock", null)]
+    public void Server_addresses_become_loopback_addresses(string address, string? expected) =>
+        Assert.Equal(expected, LoopbackMcpConnection.Loopback(address)?.ToString());
+
+    private sealed class ManualTime : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+}
+
+/// <summary>Ohne den Schalter in der Konfiguration gibt es den Chat nicht: keine Dienste, keine Tokens.</summary>
+public sealed class ChatDisabledTests(ChatTests.DisabledApp app) : IClassFixture<ChatTests.DisabledApp>
+{
+    [Fact]
+    public async Task Without_the_switch_nothing_of_the_chat_exists()
+    {
+        Assert.Null(app.Services.GetService<ChatService>());
+        Assert.Null(app.Services.GetService<ChatTokenStore>());
+        using var http = app.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, McpSetup.Path)
+        {
+            Content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new("Bearer", "chat_anything");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.SendAsync(request)).StatusCode);
+    }
+}
+
+/// <summary>Der Verlauf in der Datenbank: Besitzer, Reihenfolge, Aufbewahrung.</summary>
+public sealed class ChatHistoryTests
+{
+    private sealed class ManualTime : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public async Task Conversations_belong_to_their_owner_and_old_ones_are_removed()
+    {
+        using var db = new TestDb();
+        var time = new ManualTime();
+        var history = new ChatHistoryService(db, time);
+        var old = await history.CreateAsync("alice", "  first\n question  ");
+        Assert.True(await history.AppendAsync("alice", old, [new("user", "{}"), new("assistant", "{}")]));
+        Assert.False(await history.AppendAsync("bob", old, [new("user", "{}")]));
+        Assert.Null(await history.MessagesAsync("bob", old));
+        Assert.Equal(["user", "assistant"], (await history.MessagesAsync("alice", old))!.Select(m => m.Role));
+        Assert.Equal("first question", (await history.ListAsync("alice")).Single().Title);
+
+        time.Now = time.Now.AddDays(100);
+        var recent = await history.CreateAsync("alice", new string('x', 200));
+        Assert.Equal(ChatHistoryService.MaxTitleLength, (await history.ListAsync("alice")).First().Title.Length);
+        Assert.Equal(1, await history.CleanupAsync(90));
+        Assert.Equal([recent], (await history.ListAsync("alice")).Select(c => c.Id));
+        Assert.Equal(0, await history.CleanupAsync(0));
+        Assert.Equal(1, await history.DeleteAllAsync("alice"));
+    }
+}

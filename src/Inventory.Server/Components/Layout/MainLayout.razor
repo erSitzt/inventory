@@ -8,6 +8,7 @@
 @implements IDisposable
 @inject HelpDocs Docs
 @inject BrowserTime BrowserTime
+@inject Microsoft.Extensions.Options.IOptions<InventoryOptions> Options
 
 <MudThemeProvider @ref="_themeProvider" Theme="Theme" IsDarkMode="_dark" />
 <MudPopoverProvider />
@@ -31,6 +32,10 @@
                 <MudIconButton Icon="@Icons.Material.Filled.SystemUpdateAlt" Color="Color.Inherit" Href="settings/updates" Class="app-narrow-only"
                                aria-label="@L["Version {0} available", Updates.Latest!.Version]" />
             </MudTooltip>
+        }
+        @if (ChatEnabled)
+        {
+            <ChatButton @bind-Open="_chatOpen" />
         }
         <MudTooltip Text="@L["Help for this page"]">
             <MudIconButton Icon="@Icons.Material.Filled.HelpOutline" Color="Color.Inherit" data-tour="help" aria-label="@L["Help for this page"]" OnClick="@(() => _helpOpen = !_helpOpen)" />
@@ -84,7 +89,7 @@
     <MudDrawer @bind-Open="_helpOpen" Anchor="Anchor.End" Variant="DrawerVariant.Temporary" Width="400px" Elevation="2">
         @if (_helpOpen)
         {
-            var topic = HelpTopics.For(Navigation.ToBaseRelativePath(Navigation.Uri), L);
+            var topic = HelpTopics.For(Navigation.ToBaseRelativePath(Navigation.Uri), L, ChatEnabled);
             <div class="pa-4">
                 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
                     <MudIcon Icon="@Icons.Material.Filled.HelpOutline" Color="Color.Primary" />
@@ -114,6 +119,10 @@
             </div>
         }
     </MudDrawer>
+    @if (ChatEnabled)
+    {
+        <ChatDrawer @bind-Open="_chatOpen" />
+    }
     <MudMainContent>
         <MudContainer MaxWidth="MaxWidth.False" Class="pa-4">
             @Body
@@ -131,6 +140,9 @@
     private bool _drawerOpen = true;
     // Hilfe zur aktuellen Seite; der Inhalt richtet sich bei jedem Öffnen nach der Adresse.
     private bool _helpOpen;
+    // KI-Chat: ohne den Schalter in der Konfiguration gibt es weder Knopf noch Leiste (die Dienste fehlen dann auch).
+    private bool _chatOpen;
+    private bool ChatEnabled => Options.Value.Chat.Enabled;
 
     // Hell/Dunkel: Vorgabe ist die Systemeinstellung des Browsers; eine eigene Wahl bleibt im Browser gespeichert.
     private MudThemeProvider _themeProvider = default!;

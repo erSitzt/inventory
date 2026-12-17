@@ -1,0 +1,40 @@
+@using Inventory.Server.Chat
+@implements IDisposable
+@inject ChatSettingsStore Store
+@inject Access Access
+@inject IStringLocalizer<SharedResource> L
+
+@* Nur eingebunden, wenn der Chat in der Konfiguration eingeschaltet ist; sichtbar, sobald er eingerichtet ist und der Benutzer ihn nutzen darf. *@
+@if (_visible)
+{
+    <MudTooltip Text="@L["AI chat"]">
+        <MudIconButton Icon="@Icons.Material.Filled.Forum" Color="Color.Inherit" aria-label="@L["AI chat"]" aria-pressed="@(Open ? "true" : "false")"
+                       OnClick="@(() => OpenChanged.InvokeAsync(!Open))" />
+    </MudTooltip>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+
+    private bool _visible;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Store.Changed += OnChanged;
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync() =>
+        _visible = (await Store.LoadAsync()).Configured && await Access.CanAsync(Permissions.ChatUse);
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        await RefreshAsync();
+        if (!_visible && Open)
+            await OpenChanged.InvokeAsync(false);
+        StateHasChanged();
+    });
+
+    public void Dispose() => Store.Changed -= OnChanged;
+}

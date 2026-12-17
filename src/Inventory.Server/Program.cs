@@ -8,6 +8,7 @@ using Inventory.Remoting.Smb;
 using Inventory.Remoting.WinRm;
 using Inventory.Server;
 using Inventory.Server.Api;
+using Inventory.Server.Chat;
 using Inventory.Server.Mcp;
 using Inventory.Server.Plugins;
 using Inventory.Server.Components;
@@ -255,6 +256,7 @@ builder.Services.AddSingleton<PluginInstances>();
 builder.Services.AddScoped<PluginActions>();
 builder.Services.AddHostedService<PluginJobWorker>();
 builder.Services.AddInventoryMcp(plugins.McpToolTypes);
+builder.Services.AddInventoryChat(options);
 
 var app = builder.Build();
 

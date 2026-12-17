@@ -12038,4 +12038,205 @@
   <data name="Certificate names (SAN)" xml:space="preserve">
     <value>Namen im Zertifikat (SAN)</value>
   </data>
+  <data name="The AI chat is not set up yet: an administrator enters the endpoint and the model under Settings &gt; AI chat." xml:space="preserve">
+    <value>Der KI-Chat ist noch nicht eingerichtet: Ein Administrator trägt Endpunkt und Modell unter Einstellungen &gt; KI-Chat ein.</value>
+  </data>
+  <data name="Conversation" xml:space="preserve">
+    <value>Unterhaltung</value>
+  </data>
+  <data name="The chat cannot reach the Inventory MCP server: {0}" xml:space="preserve">
+    <value>Der Chat erreicht den MCP-Server von Inventory nicht: {0}</value>
+  </data>
+  <data name="The endpoint answers and the model calls tools." xml:space="preserve">
+    <value>Der Endpunkt antwortet, und das Modell ruft Werkzeuge auf.</value>
+  </data>
+  <data name="The endpoint answers, but the model did not call the test tool. The chat needs a model with function calling." xml:space="preserve">
+    <value>Der Endpunkt antwortet, aber das Modell hat das Testwerkzeug nicht aufgerufen. Der Chat braucht ein Modell mit Function Calling.</value>
+  </data>
+  <data name="The AI endpoint refused the request ({0}). Check the API key." xml:space="preserve">
+    <value>Der KI-Endpunkt hat die Anfrage abgelehnt ({0}). Prüfen Sie den API-Schlüssel.</value>
+  </data>
+  <data name="The AI endpoint or the model was not found (404). Check the address and the model name." xml:space="preserve">
+    <value>Der KI-Endpunkt oder das Modell wurde nicht gefunden (404). Prüfen Sie Adresse und Modellnamen.</value>
+  </data>
+  <data name="The AI endpoint is busy or the quota is used up (429). Try again later." xml:space="preserve">
+    <value>Der KI-Endpunkt ist ausgelastet oder das Kontingent ist aufgebraucht (429). Versuchen Sie es später noch einmal.</value>
+  </data>
+  <data name="The AI endpoint answered with an error ({0}): {1}" xml:space="preserve">
+    <value>Der KI-Endpunkt hat mit einem Fehler geantwortet ({0}): {1}</value>
+  </data>
+  <data name="The AI endpoint cannot be reached: {0}" xml:space="preserve">
+    <value>Der KI-Endpunkt ist nicht erreichbar: {0}</value>
+  </data>
+  <data name="The AI endpoint did not answer in time." xml:space="preserve">
+    <value>Der KI-Endpunkt hat nicht rechtzeitig geantwortet.</value>
+  </data>
+  <data name="AI chat" xml:space="preserve">
+    <value>KI-Chat</value>
+  </data>
+  <data name="Use the AI chat" xml:space="preserve">
+    <value>KI-Chat nutzen</value>
+  </data>
+  <data name="The chat in the header; which tools it may use follows the MCP column" xml:space="preserve">
+    <value>Der Chat in der Kopfleiste; welche Werkzeuge er nutzen darf, richtet sich nach der Spalte MCP</value>
+  </data>
+  <data name="Questions and everything the tools return for them (computer names, users, IP addresses, software) are sent to the AI endpoint. Use an endpoint your organisation allows for this data, ideally one in your own network." xml:space="preserve">
+    <value>Fragen und alles, was die Werkzeuge dazu liefern (Rechnernamen, Benutzer, IP-Adressen, Software), gehen an den KI-Endpunkt. Nutzen Sie einen Endpunkt, den Ihre Organisation für diese Daten freigegeben hat, am besten einen im eigenen Netz.</value>
+  </data>
+  <data name="AI endpoint" xml:space="preserve">
+    <value>KI-Endpunkt</value>
+  </data>
+  <data name="Any endpoint with the OpenAI chat completions interface and function calling: OpenAI, Azure OpenAI (v1), Ollama, LM Studio, vLLM, LiteLLM, OpenRouter, Mistral and others." xml:space="preserve">
+    <value>Jeder Endpunkt mit der Chat-Completions-Schnittstelle von OpenAI und Function Calling: OpenAI, Azure OpenAI (v1), Ollama, LM Studio, vLLM, LiteLLM, OpenRouter, Mistral und andere.</value>
+  </data>
+  <data name="Endpoint address" xml:space="preserve">
+    <value>Adresse des Endpunkts</value>
+  </data>
+  <data name="The base address, e.g. https://api.openai.com/v1 or http://ollama.example.local:11434/v1. The chat appears once the address and the model are set." xml:space="preserve">
+    <value>Die Basisadresse, z. B. https://api.openai.com/v1 oder http://ollama.example.local:11434/v1. Der Chat erscheint, sobald Adresse und Modell eingetragen sind.</value>
+  </data>
+  <data name="The model name as the endpoint expects it. It must support function calling." xml:space="preserve">
+    <value>Der Modellname, wie der Endpunkt ihn erwartet. Das Modell muss Function Calling beherrschen.</value>
+  </data>
+  <data name="API key" xml:space="preserve">
+    <value>API-Schlüssel</value>
+  </data>
+  <data name="A key is stored (encrypted). Enter a new one to replace it." xml:space="preserve">
+    <value>Ein Schlüssel ist gespeichert (verschlüsselt). Geben Sie einen neuen ein, um ihn zu ersetzen.</value>
+  </data>
+  <data name="Leave empty for endpoints without a key, such as a local Ollama." xml:space="preserve">
+    <value>Leer lassen bei Endpunkten ohne Schlüssel, etwa einem lokalen Ollama.</value>
+  </data>
+  <data name="stored" xml:space="preserve">
+    <value>gespeichert</value>
+  </data>
+  <data name="Remove the stored key" xml:space="preserve">
+    <value>Gespeicherten Schlüssel entfernen</value>
+  </data>
+  <data name="will be removed" xml:space="preserve">
+    <value>wird entfernt</value>
+  </data>
+  <data name="Test the connection" xml:space="preserve">
+    <value>Verbindung testen</value>
+  </data>
+  <data name="Sends a short question with a test tool to the endpoint, with the values entered here." xml:space="preserve">
+    <value>Schickt eine kurze Frage mit einem Testwerkzeug an den Endpunkt, mit den hier eingetragenen Werten.</value>
+  </data>
+  <data name="Behaviour" xml:space="preserve">
+    <value>Verhalten</value>
+  </data>
+  <data name="Tool rounds per question" xml:space="preserve">
+    <value>Werkzeugrunden pro Frage</value>
+  </data>
+  <data name="How often the model may call tools before it has to answer. Actions that change something always wait for a confirmation in the chat." xml:space="preserve">
+    <value>Wie oft das Modell Werkzeuge aufrufen darf, bevor es antworten muss. Aktionen, die etwas ändern, warten immer auf eine Bestätigung im Chat.</value>
+  </data>
+  <data name="Keep conversations (days)" xml:space="preserve">
+    <value>Unterhaltungen aufbewahren (Tage)</value>
+  </data>
+  <data name="Each user sees only their own conversations. Conversations without a new message for this long are removed once a day; 0 keeps them." xml:space="preserve">
+    <value>Jeder Benutzer sieht nur seine eigenen Unterhaltungen. Unterhaltungen ohne neue Nachricht in dieser Zeit werden einmal täglich entfernt; 0 behält sie.</value>
+  </data>
+  <data name="Additional instructions" xml:space="preserve">
+    <value>Zusätzliche Anweisungen</value>
+  </data>
+  <data name="Optional, added to the built-in instructions, e.g. naming conventions of your organisation." xml:space="preserve">
+    <value>Optional, ergänzt die eingebauten Anweisungen, z. B. um Namenskonventionen Ihrer Organisation.</value>
+  </data>
+  <data name="Address of the own MCP server" xml:space="preserve">
+    <value>Adresse des eigenen MCP-Servers</value>
+  </data>
+  <data name="The chat calls the tools through this server's MCP endpoint. Empty = the address the server listens on (HTTP preferred). Only needed if that does not work, e.g. http://localhost:5100/mcp." xml:space="preserve">
+    <value>Der Chat ruft die Werkzeuge über den MCP-Endpunkt dieses Servers auf. Leer = die Adresse, auf der der Server lauscht (HTTP bevorzugt). Nur nötig, wenn das nicht klappt, z. B. http://localhost:5100/mcp.</value>
+  </data>
+  <data name="not set up" xml:space="preserve">
+    <value>nicht eingerichtet</value>
+  </data>
+  <data name="An absolute http or https address" xml:space="preserve">
+    <value>Eine vollständige http- oder https-Adresse</value>
+  </data>
+  <data name="replaced" xml:space="preserve">
+    <value>ersetzt</value>
+  </data>
+  <data name="Conversations" xml:space="preserve">
+    <value>Unterhaltungen</value>
+  </data>
+  <data name="New conversation" xml:space="preserve">
+    <value>Neue Unterhaltung</value>
+  </data>
+  <data name="Delete conversation" xml:space="preserve">
+    <value>Unterhaltung löschen</value>
+  </data>
+  <data name="No conversations yet." xml:space="preserve">
+    <value>Noch keine Unterhaltungen.</value>
+  </data>
+  <data name="Conversations without a new message are removed after the retention time set by the administrator." xml:space="preserve">
+    <value>Unterhaltungen ohne neue Nachricht werden nach der Aufbewahrungszeit entfernt, die der Administrator eingestellt hat.</value>
+  </data>
+  <data name="Delete all" xml:space="preserve">
+    <value>Alle löschen</value>
+  </data>
+  <data name="Ask about computers, software, deployments and the network. The chat uses the same tools as AI assistants over MCP, with your permissions." xml:space="preserve">
+    <value>Fragen Sie nach Rechnern, Software, Verteilungen und dem Netzwerk. Der Chat nutzt dieselben Werkzeuge wie KI-Assistenten über MCP, mit Ihren Berechtigungen.</value>
+  </data>
+  <data name="confirmed" xml:space="preserve">
+    <value>bestätigt</value>
+  </data>
+  <data name="Working …" xml:space="preserve">
+    <value>Arbeitet …</value>
+  </data>
+  <data name="Confirm action" xml:space="preserve">
+    <value>Aktion bestätigen</value>
+  </data>
+  <data name="Run this action?" xml:space="preserve">
+    <value>Diese Aktion ausführen?</value>
+  </data>
+  <data name="Your question" xml:space="preserve">
+    <value>Ihre Frage</value>
+  </data>
+  <data name="Ask a question …" xml:space="preserve">
+    <value>Frage stellen …</value>
+  </data>
+  <data name="Send (Enter)" xml:space="preserve">
+    <value>Senden (Enter)</value>
+  </data>
+  <data name="Send" xml:space="preserve">
+    <value>Senden</value>
+  </data>
+  <data name="Confirm or cancel the action above first." xml:space="preserve">
+    <value>Bestätigen oder verwerfen Sie zuerst die Aktion oben.</value>
+  </data>
+  <data name="Answers can be wrong. Actions run only after you confirm them." xml:space="preserve">
+    <value>Antworten können falsch sein. Aktionen laufen erst, wenn Sie sie bestätigen.</value>
+  </data>
+  <data name="Which computers are missing the most updates?" xml:space="preserve">
+    <value>Welchen Rechnern fehlen die meisten Updates?</value>
+  </data>
+  <data name="Which network devices were found, by type?" xml:space="preserve">
+    <value>Welche Netzwerkgeräte wurden gefunden, nach Typ?</value>
+  </data>
+  <data name="Explain what I see on this page." xml:space="preserve">
+    <value>Erkläre mir, was ich auf dieser Seite sehe.</value>
+  </data>
+  <data name="The chat failed: {0}" xml:space="preserve">
+    <value>Der Chat ist fehlgeschlagen: {0}</value>
+  </data>
+  <data name="Delete all your conversations with the AI chat?" xml:space="preserve">
+    <value>Alle Ihre Unterhaltungen mit dem KI-Chat löschen?</value>
+  </data>
+  <data name="A chat in the header that answers with the tools of the MCP server, through an AI endpoint of your choice." xml:space="preserve">
+    <value>Ein Chat in der Kopfleiste, der mit den Werkzeugen des MCP-Servers antwortet, über einen KI-Endpunkt Ihrer Wahl.</value>
+  </data>
+  <data name="Questions and tool results go to the endpoint: choose one your organisation allows for this data." xml:space="preserve">
+    <value>Fragen und Ergebnisse der Werkzeuge gehen an den Endpunkt: Wählen Sie einen, den Ihre Organisation für diese Daten freigegeben hat.</value>
+  </data>
+  <data name="The chat acts as the signed-in user: role, operator area and the MCP column on the Permissions page decide which tools it gets." xml:space="preserve">
+    <value>Der Chat handelt als der angemeldete Benutzer: Rolle, Operator-Bereich und die Spalte MCP auf der Seite Berechtigungen bestimmen, welche Werkzeuge er bekommt.</value>
+  </data>
+  <data name="Actions that change something wait for a confirmation in the chat and appear in the audit log with the source AI chat." xml:space="preserve">
+    <value>Aktionen, die etwas ändern, warten auf eine Bestätigung im Chat und stehen im Protokoll mit der Quelle KI-Chat.</value>
+  </data>
+  <data name="ai-chat-own-ai-endpoint" xml:space="preserve">
+    <value>ki-chat-eigener-ki-endpunkt</value>
+  </data>
 </root>

@@ -23,6 +23,9 @@ public sealed class ApiTokenHandler(IOptionsMonitor<AuthenticationSchemeOptions>
         if (!header.StartsWith(HeaderPrefix, StringComparison.OrdinalIgnoreCase))
             return AuthenticateResult.NoResult();
 
+        // Tokens des KI-Chats prüft der Zugang zum MCP-Server selbst (McpSetup.UseInventoryMcpGate).
+        if (header[HeaderPrefix.Length..].Trim().StartsWith(Chat.ChatTokenStore.Prefix, StringComparison.Ordinal))
+            return AuthenticateResult.NoResult();
         var token = await tokens.ValidateAsync(header[HeaderPrefix.Length..].Trim(), Context.RequestAborted);
         if (token is null)
             return AuthenticateResult.Fail("Unknown or expired API token");

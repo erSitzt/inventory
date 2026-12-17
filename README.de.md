@@ -1706,6 +1706,41 @@ claude mcp add --transport http inventory https://<server>/mcp --header "Authori
 Die Einstellungsseite zeigt die Adresse des eigenen Servers und den Eintrag für VS Code (`.vscode/mcp.json`). Andere
 Clients nehmen dieselbe Adresse und denselben Header in ihrem eigenen Konfigurationsformat.
 
+### KI-Chat (eigener KI-Endpunkt)
+
+Ohne Claude oder einen anderen MCP-Client kann Inventory einen eigenen Chat anzeigen: Ein Knopf in der Kopfleiste öffnet
+rechts eine Leiste, die beim Wechsel zwischen Seiten offen bleibt. Sie spricht mit einem KI-Endpunkt Ihrer Wahl und
+nutzt dieselben Werkzeuge wie der [MCP-Server](#ki-assistenten-mcp), beantwortet also „welchen Rechnern fehlen Updates“
+oder „starte einen Gerätescan“ wie ein externer Assistent.
+
+Der Chat ist aus und unsichtbar – kein Knopf, kein Einstellungsbereich, keine Berechtigung –, bis er in der
+`appsettings.json` eingeschaltet wird:
+
+```json
+"Inventory": { "Chat": { "Enabled": true } }
+```
+
+Nach einem Neustart trägt ein Administrator unter *Einstellungen → KI-Chat* den Endpunkt ein: jeder Endpunkt mit der
+Chat-Completions-Schnittstelle von OpenAI und Function Calling (OpenAI, Azure OpenAI v1, Ollama, LM Studio, vLLM,
+LiteLLM, OpenRouter, Mistral und andere), dazu das Modell und bei Bedarf den API-Schlüssel (verschlüsselt gespeichert).
+*Testen* prüft, ob das Modell Werkzeuge aufruft.
+
+- **Daten verlassen den Server.** Fragen und alles, was die Werkzeuge dazu liefern (Rechnernamen, Benutzer,
+  IP-Adressen, Software), gehen an den Endpunkt. Wählen Sie einen, den Ihre Organisation für diese Daten freigegeben
+  hat, am besten einen im eigenen Netz.
+- **Dieselben Rechte wie der Benutzer.** Der Chat handelt als der angemeldete Benutzer: Rolle, Operator-Bereich und die
+  Spalte *MCP* unter *Berechtigungen* bestimmen, welche Werkzeuge er bekommt. Wer ihn überhaupt öffnen darf, regelt die
+  Berechtigung *KI-Chat nutzen* (Vorgabe: Betrachter). Der Schalter für externe MCP-Clients muss dafür nicht an sein.
+- **Aktionen erst nach Bestätigung.** Werkzeuge, die nur lesen, laufen direkt; alles, was etwas ändert (Scans, Wecken,
+  Verteilungen, Reservierungen, Plugin-Aktionen), zeigt eine Karte mit Werkzeug und Argumenten und läuft erst nach
+  *Ausführen*. Jeder Werkzeugaufruf steht im Protokoll, mit dem Benutzer und der Quelle *KI-Chat*.
+- **Unterhaltungen pro Benutzer.** Jeder sieht nur seine eigenen Unterhaltungen; Unterhaltungen ohne neue Nachricht
+  werden nach der Aufbewahrungszeit entfernt (Vorgabe 90 Tage, 0 behält sie).
+
+Der Chat erreicht die Werkzeuge über die eigene `/mcp`-Adresse des Servers. Klappt das mit der Adresse, auf der der
+Server lauscht, nicht (etwa bei einer besonderen Bindung), tragen Sie unter *Adresse des eigenen MCP-Servers* die
+vollständige URL ein.
+
 ### Plugins
 
 Plugins erweitern Inventory um Dinge, die nicht ins Produkt gehören: eine Seite für ein hauseigenes System, einen

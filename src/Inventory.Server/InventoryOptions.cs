@@ -27,6 +27,8 @@ public sealed class InventoryOptions
 
     public HttpsOptions Https { get; set; } = new();
 
+    public AiChatOptions Chat { get; set; } = new();
+
     private string[] Modes => (Authentication ?? "").Split([',', ';', ' ', '+'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     public bool OidcEnabled => Modes.Contains("Oidc", StringComparer.OrdinalIgnoreCase);
@@ -268,4 +270,14 @@ public sealed class HttpsOptions
     /// (oder dessen Testumgebung, wenn in den Einstellungen gewählt).
     /// </summary>
     public string? AcmeDirectory { get; set; }
+}
+
+/// <summary>
+/// Der KI-Chat in der Oberfläche (eigener KI-Endpunkt, Werkzeuge über den internen MCP-Server). Ausgeschaltet ist er
+/// vollständig unsichtbar: kein Knopf, kein Abschnitt in den Einstellungen, keine Berechtigung, keine Hilfe.
+/// </summary>
+public sealed class AiChatOptions
+{
+    /// <summary>Standard: aus. Nur in der Konfiguration (appsettings, Umgebungsvariable <c>Inventory__Chat__Enabled</c>).</summary>
+    public bool Enabled { get; set; }
 }

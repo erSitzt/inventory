@@ -7,6 +7,7 @@
 @inject Display Display
 @inject IStringLocalizer<SharedResource> L
 @inject NavigationManager Navigation
+@inject Microsoft.Extensions.Options.IOptions<InventoryOptions> InventoryOptions
 
 @* Mindestrolle je Funktion und Weg (Entwurf A + B): Matrix mit „Alle Wege“, Vorschau rechts, Speicherleiste. *@
 
@@ -280,7 +281,9 @@
     {
         var search = _search?.Trim();
         return Permissions.All.Where(def =>
-            (!_onlyChanged || DiffersFromDefault(def))
+            // Der KI-Chat ist ausgeschaltet unsichtbar, auch hier.
+            (def.Key != Permissions.ChatUse || InventoryOptions.Value.Chat.Enabled)
+            && (!_onlyChanged || DiffersFromDefault(def))
             && (string.IsNullOrEmpty(search)
                 || $"{Display.PermissionArea(def.Area)} {Display.PermissionName(def.Key)} {Display.PermissionDescription(def.Key)} {def.Key}".Contains(search, StringComparison.CurrentCultureIgnoreCase)));
     }

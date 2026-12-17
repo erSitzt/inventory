@@ -35,6 +35,7 @@ public class HelpTopicsTests
     [InlineData("audit", "Audit log")]
     [InlineData("settings#updates", "Settings")]
     [InlineData("settings/updates", "Settings")]
+    [InlineData("settings/ai-chat", "Settings")]
     [InlineData("search?q=pc-01&type=computer", "Search")]
     [InlineData("", "Overview")]
     [InlineData("not-found", "Overview")]
@@ -46,6 +47,15 @@ public class HelpTopicsTests
         Assert.NotEmpty(topic.Intro);
         Assert.NotEmpty(topic.Tips);
         Assert.False(string.IsNullOrEmpty(topic.Section));
+    }
+
+    [Fact]
+    public void ShowsTheChatTopicOnlyWithTheChatSwitchedOn()
+    {
+        var topic = HelpTopics.For("settings/ai-chat", PassthroughLocalizer.Instance, chatEnabled: true);
+
+        Assert.Equal("AI chat", topic.Title);
+        Assert.Equal("ai-chat-own-ai-endpoint", topic.Section);
     }
 
     [Fact]

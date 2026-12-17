@@ -1,0 +1,413 @@
+@using System.Diagnostics
+@using System.Globalization
+@using Inventory.Server.Chat
+@using Microsoft.Extensions.AI
+@implements IDisposable
+@inject ChatService Chat
+@inject ChatHistoryService History
+@inject AuthenticationStateProvider Authentication
+@inject Access Access
+@inject NavigationManager Navigation
+@inject BrowserTime BrowserTime
+@inject IDialogService Dialogs
+@inject IJSRuntime Js
+@inject ILogger<ChatDrawer> Log
+@inject IStringLocalizer<SharedResource> L
+
+@* Nur eingebunden, wenn der Chat in der Konfiguration eingeschaltet ist. Die Leiste lebt im Layout und bleibt beim Seitenwechsel
+   offen, samt laufender Unterhaltung. *@
+<MudDrawer Open="Open" OpenChanged="OpenChanged" Anchor="Anchor.End" Variant="DrawerVariant.Responsive" ClipMode="DrawerClipMode.Always"
+           Width="440px" Elevation="2">
+    <section class="chat-panel" aria-label="@L["AI chat"]">
+        <div class="chat-head">
+            <MudIcon Icon="@Icons.Material.Filled.Forum" Color="Color.Primary" Size="Size.Small" />
+            <span class="chat-title" title="@HeadTitle">@HeadTitle</span>
+            <MudTooltip Text="@L["Conversations"]">
+                <MudIconButton Icon="@Icons.Material.Filled.History" Size="Size.Small" aria-label="@L["Conversations"]" aria-pressed="@(_showList ? "true" : "false")"
+                               Disabled="_sending" OnClick="ToggleListAsync" />
+            </MudTooltip>
+            <MudTooltip Text="@L["New conversation"]">
+                <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" aria-label="@L["New conversation"]" Disabled="_sending" OnClick="New" />
+            </MudTooltip>
+            <MudTooltip Text="@L["Close"]">
+                <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="@L["Close"]" OnClick="@(() => OpenChanged.InvokeAsync(false))" />
+            </MudTooltip>
+        </div>
+
+        @if (_showList)
+        {
+            <div class="chat-list">
+                @foreach (var conversation in _list)
+                {
+                    <div class="@(conversation.Id == _state.Id ? "chat-list-item active" : "chat-list-item")">
+                        <button type="button" class="chat-list-open" @onclick="() => OpenConversationAsync(conversation)">
+                            <span class="chat-list-title">@conversation.Title</span>
+                            <span class="chat-list-date">@BrowserTime.ToLocal(conversation.UpdatedUtc).ToString("g", CultureInfo.CurrentCulture)</span>
+                        </button>
+                        <MudTooltip Text="@L["Delete conversation"]">
+                            <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" aria-label="@L["Delete conversation"]" OnClick="() => DeleteAsync(conversation.Id)" />
+                        </MudTooltip>
+                    </div>
+                }
+                @if (_list.Count == 0)
+                {
+                    <p class="chat-empty">@L["No conversations yet."]</p>
+                }
+                else
+                {
+                    <div class="chat-list-foot">
+                        <span>@L["Conversations without a new message are removed after the retention time set by the administrator."]</span>
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" OnClick="DeleteAllAsync">@L["Delete all"]</MudButton>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            var shown = Shown();
+            var results = ChatView.Results(shown);
+            var declined = ChatView.Declined(shown);
+            var approved = ChatView.Approved(shown);
+            <div class="chat-messages" @ref="_scroller">
+                @if (shown.Count == 0)
+                {
+                    <div class="chat-intro">
+                        <p>@L["Ask about computers, software, deployments and the network. The chat uses the same tools as AI assistants over MCP, with your permissions."]</p>
+                        @foreach (var example in Examples)
+                        {
+                            <button type="button" class="chat-example" @onclick="() => AskAsync(example)">@example</button>
+                        }
+                    </div>
+                }
+                <div aria-live="polite" class="chat-log">
+                    @foreach (var message in shown)
+                    {
+                        if (message.Role == ChatRole.User)
+                        {
+                            if (!string.IsNullOrWhiteSpace(message.Text))
+                            {
+                                <div class="chat-msg chat-user">@message.Text</div>
+                            }
+                        }
+                        else if (message.Role == ChatRole.Assistant)
+                        {
+                            foreach (var content in message.Contents)
+                            {
+                                if (content is TextContent { Text.Length: > 0 } text)
+                                {
+                                    <div class="chat-msg chat-assistant">@((MarkupString)ChatMarkdown.ToHtml(text.Text))</div>
+                                }
+                                else if (content is FunctionCallContent call)
+                                {
+                                    var result = results.GetValueOrDefault(call.CallId);
+                                    var wasDeclined = declined.Contains(call.CallId);
+                                    <details class="chat-tool">
+                                        <summary>
+                                            @if (wasDeclined)
+                                            {
+                                                <MudIcon Icon="@Icons.Material.Filled.Block" Size="Size.Small" Color="Color.Default" />
+                                            }
+                                            else if (result is null)
+                                            {
+                                                @if (_sending)
+                                                {
+                                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="chat-tool-spinner" />
+                                                }
+                                                else
+                                                {
+                                                    <MudIcon Icon="@Icons.Material.Filled.HourglassEmpty" Size="Size.Small" Color="Color.Default" />
+                                                }
+                                            }
+                                            else if (ChatView.IsError(result))
+                                            {
+                                                <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Size="Size.Small" Color="Color.Error" />
+                                            }
+                                            else
+                                            {
+                                                <MudIcon Icon="@Icons.Material.Filled.Build" Size="Size.Small" Color="Color.Default" />
+                                            }
+                                            <span class="chat-tool-name">@Chat.TitleOf(call.Name)</span>
+                                            @if (wasDeclined)
+                                            {
+                                                <span class="chat-tool-state">@L["cancelled"]</span>
+                                            }
+                                            else if (approved.Contains(call.CallId))
+                                            {
+                                                <span class="chat-tool-state">@L["confirmed"]</span>
+                                            }
+                                        </summary>
+                                        <div class="chat-tool-body">
+                                            <code>@call.Name</code>
+                                            @foreach (var (name, value) in ChatView.Arguments(call))
+                                            {
+                                                <div class="chat-arg"><span>@name</span> @value</div>
+                                            }
+                                            @if (result is not null && !wasDeclined)
+                                            {
+                                                <pre class="chat-result">@ChatView.Text(result)</pre>
+                                            }
+                                        </div>
+                                    </details>
+                                }
+                            }
+                        }
+                    }
+                </div>
+                @if (_sending && WaitingForText(shown))
+                {
+                    <div class="chat-working"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /><span>@L["Working …"]</span></div>
+                }
+                @if (_error is not null)
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true">@_error</MudAlert>
+                }
+            </div>
+
+            @if (_pending.Count > 0)
+            {
+                <div class="chat-approvals">
+                    @foreach (var request in _pending)
+                    {
+                        if (request.ToolCall is not FunctionCallContent call)
+                            continue;
+                        <div class="chat-approval" role="group" aria-label="@L["Confirm action"]">
+                            <div class="chat-approval-head">
+                                <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Small" Color="Color.Warning" />
+                                <span>@L["Run this action?"]</span>
+                            </div>
+                            <div class="chat-approval-tool">@Chat.TitleOf(call.Name) <code>@call.Name</code></div>
+                            @foreach (var (name, value) in ChatView.Arguments(call))
+                            {
+                                <div class="chat-arg"><span>@name</span> @value</div>
+                            }
+                            <div class="chat-approval-buttons">
+                                <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="_sending" OnClick="() => DecideAsync(request, false)">@L["Cancel"]</MudButton>
+                                <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Primary" Disabled="_sending" OnClick="() => DecideAsync(request, true)">@L["Run"]</MudButton>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            <div class="chat-input">
+                <MudTextField T="string" InputId="chat-input" @bind-Value="_input" Immediate="true" Lines="2" Sizing="InputSizing.Auto" MaxLines="8"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(_pending.Count > 0)" aria-label="@L["Your question"]"
+                              Placeholder="@L["Ask a question …"]" />
+                @if (_sending)
+                {
+                    <MudTooltip Text="@L["Stop"]">
+                        <MudIconButton Icon="@Icons.Material.Filled.StopCircle" Color="Color.Error" aria-label="@L["Stop"]" OnClick="Stop" />
+                    </MudTooltip>
+                }
+                else
+                {
+                    <MudTooltip Text="@L["Send (Enter)"]">
+                        <MudIconButton id="chat-send" Icon="@Icons.Material.Filled.Send" Color="Color.Primary" aria-label="@L["Send"]"
+                                       Disabled="@(_pending.Count > 0)" OnClick="AskAsync" />
+                    </MudTooltip>
+                }
+            </div>
+            <p class="chat-note">@(_pending.Count > 0 ? L["Confirm or cancel the action above first."] : L["Answers can be wrong. Actions run only after you confirm them."])</p>
+        }
+    </section>
+</MudDrawer>
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+
+    private ChatConversationState _state = new();
+    private string? _title;
+    private string? _input;
+    private string? _error;
+    private bool _sending;
+    private CancellationTokenSource? _cts;
+    /// <summary>Was gerade unterwegs ist: die gesendete Nachricht und die Antwort, bis der Dienst sie in den Verlauf übernimmt.</summary>
+    private ChatMessage? _sent;
+    private int _baseCount;
+    private readonly List<ChatResponseUpdate> _live = [];
+    private List<ToolApprovalRequestContent> _pending = [];
+    private readonly Dictionary<string, bool> _decisions = new(StringComparer.Ordinal);
+    private bool _showList;
+    private List<ChatConversationSummary> _list = [];
+    private ElementReference _scroller;
+    private bool _scroll, _scrollForce, _inputReady;
+
+    private string HeadTitle => _showList ? L["Conversations"] : _title ?? L["AI chat"];
+
+    private IEnumerable<string> Examples =>
+    [
+        L["Which computers are missing the most updates?"],
+        L["Which network devices were found, by type?"],
+        L["Explain what I see on this page."],
+    ];
+
+    /// <summary>Der Verlauf samt dem, was gerade unterwegs ist.</summary>
+    private List<ChatMessage> Shown()
+    {
+        if (!_sending)
+            return _state.Messages;
+        List<ChatMessage> shown = [.. _state.Messages];
+        if (shown.Count < _baseCount && _sent is not null)
+            shown.Add(_sent);
+        if (shown.Count == _baseCount && _live.Count > 0)
+            shown.AddRange(_live.ToChatResponse().Messages);
+        return shown;
+    }
+
+    /// <summary>Noch kein Text seit der letzten Frage oder dem letzten Werkzeugergebnis: der Balken zeigt, dass es weitergeht.</summary>
+    private static bool WaitingForText(List<ChatMessage> shown) =>
+        shown.Count == 0 || shown[^1].Role != ChatRole.Assistant || string.IsNullOrEmpty(shown[^1].Text);
+
+    private async Task AskAsync() => await AskAsync(_input);
+
+    private async Task AskAsync(string? question)
+    {
+        var text = question?.Trim();
+        if (string.IsNullOrEmpty(text) || _sending || _pending.Count > 0)
+            return;
+        _input = "";
+        _title ??= ChatHistoryService.Title(text);
+        await SendAsync(new ChatMessage(ChatRole.User, text));
+    }
+
+    private async Task DecideAsync(ToolApprovalRequestContent request, bool run)
+    {
+        _decisions[request.RequestId] = run;
+        if (_pending.All(r => _decisions.ContainsKey(r.RequestId)))
+            await SendAsync(ChatService.Answer(ChatService.PendingApprovals(_state), _decisions));
+    }
+
+    private async Task SendAsync(ChatMessage input)
+    {
+        if (_sending || !await Access.DemandAsync(Permissions.ChatUse))
+            return;
+        (_error, _sending, _sent, _baseCount, _scroll, _scrollForce) = (null, true, input, _state.Messages.Count + 1, true, true);
+        _live.Clear();
+        _cts = new CancellationTokenSource();
+        var user = (await Authentication.GetAuthenticationStateAsync()).User;
+        var context = new ChatContext("/" + Navigation.ToBaseRelativePath(Navigation.Uri), CultureInfo.CurrentUICulture);
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            await foreach (var update in Chat.SendAsync(user, _state, input, context, _cts.Token))
+            {
+                _live.Add(update);
+                // Höchstens etwa zehnmal pro Sekunde neu zeichnen, sonst bremst die Leitung zum Browser.
+                if (watch.ElapsedMilliseconds >= 100)
+                {
+                    watch.Restart();
+                    _scroll = true;
+                    StateHasChanged();
+                }
+            }
+        }
+        catch (ChatException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // Abgebrochen: die Frage bleibt stehen, die halbe Antwort nicht.
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "AI chat failed");
+            _error = L["The chat failed: {0}", ex.Message];
+        }
+        finally
+        {
+            _sending = false;
+            _sent = null;
+            _live.Clear();
+            _cts.Dispose();
+            _cts = null;
+            _decisions.Clear();
+            _pending = ChatService.Confirmations(_state);
+            _scroll = true;
+        }
+    }
+
+    private void Stop() => _cts?.Cancel();
+
+    private void New()
+    {
+        (_state, _title, _error, _showList, _input) = (new(), null, null, false, "");
+        _pending = [];
+        _inputReady = false;
+    }
+
+    private async Task ToggleListAsync()
+    {
+        _showList = !_showList;
+        _inputReady = false;
+        if (_showList)
+            _list = await History.ListAsync(await OwnerAsync());
+    }
+
+    private async Task OpenConversationAsync(ChatConversationSummary summary)
+    {
+        var user = (await Authentication.GetAuthenticationStateAsync()).User;
+        if (await Chat.LoadAsync(user, summary.Id) is not { } loaded)
+            return;
+        (_state, _title, _error, _showList) = (loaded, summary.Title, null, false);
+        _pending = ChatService.Confirmations(_state);
+        (_scroll, _scrollForce, _inputReady) = (true, true, false);
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        var owner = await OwnerAsync();
+        await History.DeleteAsync(owner, id);
+        if (_state.Id == id)
+        {
+            New();
+            _showList = true;
+        }
+        _list = await History.ListAsync(owner);
+    }
+
+    private async Task DeleteAllAsync()
+    {
+        if (await Dialogs.ShowMessageBoxAsync(L["Delete all"], L["Delete all your conversations with the AI chat?"], L["Delete"], cancelText: L["Cancel"]) != true)
+            return;
+        await History.DeleteAllAsync(await OwnerAsync());
+        New();
+        _showList = true;
+        _list = [];
+    }
+
+    private async Task<string> OwnerAsync() => ChatService.OwnerOf((await Authentication.GetAuthenticationStateAsync()).User);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!Open)
+        {
+            _inputReady = false;
+            return;
+        }
+        try
+        {
+            if (!_inputReady && !_showList)
+            {
+                _inputReady = true;
+                await Js.InvokeVoidAsync("inventoryChat.init", "chat-input", "chat-send");
+            }
+            if (_scroll)
+            {
+                var force = _scrollForce;
+                (_scroll, _scrollForce) = (false, false);
+                await Js.InvokeVoidAsync("inventoryChat.scrollToEnd", _scroller, force);
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}

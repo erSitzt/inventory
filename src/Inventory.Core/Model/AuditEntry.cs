@@ -28,6 +28,8 @@ public enum AuditSource
     System = 5,
     /// <summary>Ein KI-Assistent über den MCP-Server, angemeldet mit einem API-Token.</summary>
     Mcp = 6,
+    /// <summary>Der KI-Chat der Oberfläche: Werkzeuge über den MCP-Server im Namen des angemeldeten Benutzers.</summary>
+    Chat = 7,
 }
 
 /// <summary>Wer einen Protokolleintrag auslöst. Ein bloßer Name genügt, wo Rolle und Herkunft nicht bekannt sind.</summary>

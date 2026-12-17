@@ -58,6 +58,8 @@ public sealed class DataTransferService(IDbContextFactory<InventoryDbContext> db
         SettingKeys.ServerAcmeNames, SettingKeys.ServerAcmeEmail, SettingKeys.ServerAcmeStaging, SettingKeys.ServerAcmeAzureTenant,
         SettingKeys.ServerAcmeAzureClientId, SettingKeys.ServerAcmeAzureSecret, SettingKeys.ServerAcmeAzureSubscription,
         SettingKeys.ServerAcmeAzureResourceGroup, SettingKeys.ServerAcmeAzureZone, SettingKeys.ServerAcmeLastResult, SettingKeys.ServerAcmeLastRunUtc,
+        // Die Adresse, unter der der KI-Chat den eigenen MCP-Server erreicht.
+        SettingKeys.ChatMcpUrl,
     ];
 
     /// <summary>
@@ -365,6 +367,8 @@ public sealed class DataTransferService(IDbContextFactory<InventoryDbContext> db
             communities.Value = Reseal(open, seal, communities.Value, "setting", SettingKeys.DeviceSnmpCommunities);
         if (await db.Settings.FirstOrDefaultAsync(s => s.Key == SettingKeys.DeviceSnmpV3Users, ct) is { } users)
             users.Value = Reseal(open, seal, users.Value, "setting", SettingKeys.DeviceSnmpV3Users);
+        if (await db.Settings.FirstOrDefaultAsync(s => s.Key == SettingKeys.ChatApiKey, ct) is { } chatKey)
+            chatKey.Value = Reseal(open, seal, chatKey.Value, "setting", SettingKeys.ChatApiKey);
         await db.SaveChangesAsync(ct);
     }
 

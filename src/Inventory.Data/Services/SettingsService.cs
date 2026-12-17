@@ -94,6 +94,24 @@ public sealed class SettingsService(IDbContextFactory<InventoryDbContext> dbFact
     public Task SetAuditRetentionDaysAsync(int days, CancellationToken ct = default) =>
         SetAsync(SettingKeys.AuditRetentionDays, Math.Clamp(days, 0, MaxAuditRetentionDays).ToString(), ct);
 
+    public const int DefaultChatRetentionDays = 90;
+    public const int DefaultChatMaxToolRounds = 10;
+    public const int MaxChatMaxToolRounds = 50;
+
+    /// <summary>Aufbewahrungsfrist der Chat-Unterhaltungen in Tagen (seit der letzten Nachricht); 0 = unbegrenzt.</summary>
+    public async Task<int> GetChatRetentionDaysAsync(CancellationToken ct = default) =>
+        int.TryParse(await GetAsync(SettingKeys.ChatRetentionDays, ct), out var days) && days >= 0 ? Math.Min(days, MaxAuditRetentionDays) : DefaultChatRetentionDays;
+
+    public Task SetChatRetentionDaysAsync(int days, CancellationToken ct = default) =>
+        SetAsync(SettingKeys.ChatRetentionDays, Math.Clamp(days, 0, MaxAuditRetentionDays).ToString(), ct);
+
+    /// <summary>Wie oft das Modell je Frage Werkzeuge aufrufen darf, bevor der Chat abbricht.</summary>
+    public async Task<int> GetChatMaxToolRoundsAsync(CancellationToken ct = default) =>
+        int.TryParse(await GetAsync(SettingKeys.ChatMaxToolRounds, ct), out var rounds) && rounds > 0 ? Math.Min(rounds, MaxChatMaxToolRounds) : DefaultChatMaxToolRounds;
+
+    public Task SetChatMaxToolRoundsAsync(int rounds, CancellationToken ct = default) =>
+        SetAsync(SettingKeys.ChatMaxToolRounds, Math.Clamp(rounds, 1, MaxChatMaxToolRounds).ToString(), ct);
+
     public const int DefaultRebootWaitMinutes = 30;
 
     /// <summary>Wartefrist nach einem Neustart-Schritt; danach gilt das Ziel als fehlgeschlagen.</summary>

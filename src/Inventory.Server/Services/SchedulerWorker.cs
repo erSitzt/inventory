@@ -3,7 +3,7 @@ using Inventory.Data.Services;
 namespace Inventory.Server.Services;
 
 /// <summary>Takt für alles Zeitgesteuerte: fällige Zeitpläne, Nachholen von Offline-Rechnern, Heartbeat, AD-, vCenter- und XCP-ng-Abgleich, IP-Subnetze, Datensicherung.</summary>
-public sealed class SchedulerWorker(ScheduleService schedules, DeploymentService deployments, AdSyncService adSync, HypervisorSyncService hypervisors, IpAddressService ipAddresses, HeartbeatService heartbeat, BackupService backups, InventoryStore inventory, AuditService audit, SettingsService settings, UpdateService updates, CatalogService catalog, TrendService trends, AgentService agents, Inventory.Core.Abstractions.IAlertSink alertSink, Microsoft.Extensions.Localization.IStringLocalizer<Inventory.Core.SharedResource> L, ILogger<SchedulerWorker> logger) : BackgroundService
+public sealed class SchedulerWorker(ScheduleService schedules, DeploymentService deployments, AdSyncService adSync, HypervisorSyncService hypervisors, IpAddressService ipAddresses, HeartbeatService heartbeat, BackupService backups, InventoryStore inventory, AuditService audit, SettingsService settings, UpdateService updates, CatalogService catalog, TrendService trends, AgentService agents, Inventory.Core.Abstractions.IAlertSink alertSink, Microsoft.Extensions.Localization.IStringLocalizer<Inventory.Core.SharedResource> L, ILogger<SchedulerWorker> logger, IServiceProvider services) : BackgroundService
 {
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(5);
@@ -67,6 +67,9 @@ public sealed class SchedulerWorker(ScheduleService schedules, DeploymentService
                     await inventory.CleanupChangesAsync(HistoryRetention, stoppingToken);
                     await audit.CleanupAsync(await settings.GetAuditRetentionDaysAsync(stoppingToken), stoppingToken);
                     await deployments.CleanupAsync(await settings.GetDeploymentRetentionDaysAsync(stoppingToken), stoppingToken);
+                    // Nur wenn der KI-Chat eingeschaltet ist; sonst gibt es den Dienst nicht.
+                    if (services.GetService<ChatHistoryService>() is { } chats)
+                        await chats.CleanupAsync(await settings.GetChatRetentionDaysAsync(stoppingToken), stoppingToken);
                     await backups.OptimizeAsync(busy: deployments.AnyRunning, stoppingToken);
                 }
             }

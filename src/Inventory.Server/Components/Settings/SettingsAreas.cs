@@ -16,6 +16,8 @@ public static class SettingsAreas
     public const string ActiveDirectory = "active-directory";
     public const string Virtualization = "virtualization";
     public const string AiAssistants = "ai-assistants";
+    /// <summary>Nur sichtbar, wenn der KI-Chat in der Konfiguration eingeschaltet ist.</summary>
+    public const string AiChat = "ai-chat";
     public const string Plugins = "plugins";
     public const string Updates = "updates";
     public const string Reports = "reports";
@@ -40,6 +42,7 @@ public static class SettingsAreas
         new(ActiveDirectory, Integrations, "Active Directory"),
         new(Virtualization, Integrations, "Virtualization"),
         new(AiAssistants, Integrations, "AI assistants (MCP)"),
+        new(AiChat, Integrations, "AI chat"),
         new(Plugins, Integrations, "Plugins"),
         new(Updates, ServerAndData, "Updates"),
         new(Reports, ServerAndData, "Reports"),

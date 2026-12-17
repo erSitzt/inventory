@@ -114,6 +114,20 @@ public static class SettingKeys
     public const string McpEnabled = "Mcp.Enabled";
     /// <summary>Interne Hosts (Namen, Adressen, CIDR), von denen KI-Assistenten Paketdateien laden lassen dürfen; je Zeile einer.</summary>
     public const string McpDownloadHosts = "Mcp.DownloadHosts";
+    /// <summary>Basis-URL eines OpenAI-kompatiblen Endpunkts für den KI-Chat, z. B. https://api.openai.com/v1.</summary>
+    public const string ChatEndpoint = "Chat.Endpoint";
+    /// <summary>Modellname, wie ihn der Endpunkt erwartet.</summary>
+    public const string ChatModel = "Chat.Model";
+    /// <summary>API-Schlüssel des Endpunkts, verschlüsselt über <see cref="Abstractions.ISecretProtector"/>; leer = ohne Schlüssel (lokale Server).</summary>
+    public const string ChatApiKey = "Chat.ApiKey";
+    /// <summary>Höchstzahl der Runden mit Werkzeugaufrufen je Frage.</summary>
+    public const string ChatMaxToolRounds = "Chat.MaxToolRounds";
+    /// <summary>Aufbewahrungsfrist der Unterhaltungen in Tagen; 0 = unbegrenzt.</summary>
+    public const string ChatRetentionDays = "Chat.RetentionDays";
+    /// <summary>Adresse des eigenen MCP-Servers für den Chat; leer = aus den Adressen, auf denen der Server lauscht.</summary>
+    public const string ChatMcpUrl = "Chat.McpUrl";
+    /// <summary>Zusätzliche Anweisungen an das Modell (Freitext), angehängt an die eingebauten.</summary>
+    public const string ChatInstructions = "Chat.Instructions";
     public const string AdSyncEnabled = "AdSync.Enabled";
     public const string AdSyncServer = "AdSync.Server";
     public const string AdSyncBaseDns = "AdSync.BaseDns";

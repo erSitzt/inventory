@@ -9,6 +9,7 @@
 @inject ISnackbar Snackbar
 @inject Access Access
 @inject IStringLocalizer<SharedResource> L
+@inject Microsoft.Extensions.Options.IOptions<InventoryOptions> InventoryOptions
 
 <PageTitle>@L[_current.Title] – @L["Settings"] – Inventory</PageTitle>
 
@@ -93,6 +94,10 @@
             <SettingsAreaSlot Id="@SettingsAreas.ActiveDirectory" Class="@AreaClass(SettingsAreas.ActiveDirectory)"><ActiveDirectoryArea /></SettingsAreaSlot>
             <SettingsAreaSlot Id="@SettingsAreas.Virtualization" Class="@AreaClass(SettingsAreas.Virtualization)"><VirtualizationArea /></SettingsAreaSlot>
             <SettingsAreaSlot Id="@SettingsAreas.AiAssistants" Class="@AreaClass(SettingsAreas.AiAssistants)"><AiAssistantsArea /></SettingsAreaSlot>
+            @if (ChatEnabled)
+            {
+                <SettingsAreaSlot Id="@SettingsAreas.AiChat" Class="@AreaClass(SettingsAreas.AiChat)"><AiChatArea /></SettingsAreaSlot>
+            }
             @if (PluginSections.Any())
             {
                 <SettingsAreaSlot Id="@SettingsAreas.Plugins" Class="@AreaClass(SettingsAreas.Plugins)"><PluginsArea /></SettingsAreaSlot>
@@ -137,7 +142,10 @@
     private bool _saving;
     private string? _saveError;
 
-    private IEnumerable<SettingsAreas.Area> Visible => SettingsAreas.All.Where(a => a.Id != SettingsAreas.Plugins || PluginSections.Any());
+    private IEnumerable<SettingsAreas.Area> Visible => SettingsAreas.All.Where(a => (a.Id != SettingsAreas.Plugins || PluginSections.Any()) && (a.Id != SettingsAreas.AiChat || ChatEnabled));
+
+    /// <summary>Der KI-Chat ist ausgeschaltet unsichtbar, auch hier.</summary>
+    private bool ChatEnabled => InventoryOptions.Value.Chat.Enabled;
 
     private bool Searching => _query?.Trim().Length >= 2;
 

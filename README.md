@@ -1633,6 +1633,38 @@ claude mcp add --transport http inventory https://<server>/mcp --header "Authori
 The settings page shows the address of the own server and the entry for VS Code (`.vscode/mcp.json`). Other clients take
 the same URL and header in their own configuration format.
 
+### AI chat (own AI endpoint)
+
+Without Claude or another MCP client, Inventory can show a chat of its own: a button in the header opens a panel on the
+right that stays open while you move between pages. It talks to an AI endpoint you choose and uses the same tools as
+the [MCP server](#ai-assistants-mcp), so it answers "which computers are missing updates" or "start a device scan" just
+like an external assistant.
+
+The chat is off and invisible – no button, no settings area, no permission – until it is switched on in
+`appsettings.json`:
+
+```json
+"Inventory": { "Chat": { "Enabled": true } }
+```
+
+After a restart an administrator enters the endpoint under *Settings → AI chat*: any endpoint with the OpenAI chat
+completions interface and function calling (OpenAI, Azure OpenAI v1, Ollama, LM Studio, vLLM, LiteLLM, OpenRouter,
+Mistral and others), the model and, if needed, the API key (stored encrypted). *Test* checks that the model calls tools.
+
+- **Data leaves the server.** Questions and everything the tools return for them (computer names, users, IP addresses,
+  software) go to the endpoint. Choose one your organisation allows for this data, ideally one in your own network.
+- **Same rights as the user.** The chat acts as the signed-in user: role, operator area and the *MCP* column on
+  *Permissions* decide which tools it gets. Who may open it at all is the permission *Use the AI chat* (default: viewers).
+  The switch for external MCP clients does not need to be on.
+- **Actions only after confirmation.** Tools that only read run directly; everything that changes something (scans,
+  wake-up, deployments, reservations, plugin actions) shows a card with the tool and its arguments and runs only after
+  *Run*. Every tool call is in the audit log with the user and the source *AI chat*.
+- **Conversations per user.** Each user sees only their own conversations; conversations without a new message are
+  removed after the retention time (default 90 days, 0 keeps them).
+
+The chat reaches the tools through the server's own `/mcp` address. If the address the server listens on does not work
+for that (e.g. behind a special binding), enter the full URL under *Address of the own MCP server*.
+
 ### Plugins
 
 Plugins extend Inventory for things that don't belong in the product: a page for an in-house system, a tab on the

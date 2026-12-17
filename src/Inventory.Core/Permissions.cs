@@ -78,6 +78,8 @@ public static class Permissions
     public const string AuditRead = "audit.read";
     public const string LicensesEdit = "licenses.edit";
     public const string ReportsEdit = "reports.edit";
+    /// <summary>Den KI-Chat öffnen; nur sichtbar, wenn er in der Konfiguration eingeschaltet ist.</summary>
+    public const string ChatUse = "chat.use";
 
     private const AccessRole V = AccessRole.Viewer, O = AccessRole.Operator, A = AccessRole.Admin, Off = AccessRole.None;
     private const PermissionLock Free = PermissionLock.None, NoTool = PermissionLock.NoTool, NoApi = PermissionLock.NoApi, Never = PermissionLock.NeverAssistant;
@@ -106,6 +108,7 @@ public static class Permissions
         new(NetworkEdit, PermissionArea.Network, [A, Off, Off], [Free, NoApi, NoTool]),
         new(AuditRead, PermissionArea.Administration, [O, O, O], [Free, Free, Free]),
         new(LicensesEdit, PermissionArea.Administration, [A, A, Off], [Free, Free, NoTool]),
+        new(ChatUse, PermissionArea.Inventory, [V, Off, Off], [Free, NoApi, NoTool]),
     ];
 
     private static readonly Dictionary<string, PermissionDef> ByKey = All.ToDictionary(p => p.Key, StringComparer.Ordinal);

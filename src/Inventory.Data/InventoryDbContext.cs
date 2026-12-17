@@ -74,6 +74,8 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
     public DbSet<ScanAttempt> ScanAttempts => Set<ScanAttempt>();
     public DbSet<IpReservation> IpReservations => Set<IpReservation>();
     public DbSet<LogSource> LogSources => Set<LogSource>();
+    public DbSet<ChatConversation> ChatConversations => Set<ChatConversation>();
+    public DbSet<ChatConversationMessage> ChatConversationMessages => Set<ChatConversationMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -432,5 +434,19 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
         modelBuilder.Entity<ApiToken>().HasIndex(t => t.TokenHash).IsUnique();
 
         modelBuilder.Entity<Setting>().HasKey(s => s.Key);
+
+        modelBuilder.Entity<ChatConversation>(e =>
+        {
+            e.Property(c => c.Owner).UseCollation("NOCASE").HasMaxLength(300);
+            e.Property(c => c.Title).HasMaxLength(200);
+            e.HasIndex(c => new { c.Owner, c.UpdatedUtc });
+            e.HasIndex(c => c.UpdatedUtc);
+            e.HasMany(c => c.Messages).WithOne().HasForeignKey(m => m.ConversationId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ChatConversationMessage>(e =>
+        {
+            e.Property(m => m.Role).HasMaxLength(20);
+            e.HasIndex(m => new { m.ConversationId, m.Seq }).IsUnique();
+        });
     }
 }

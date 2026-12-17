@@ -13,7 +13,8 @@ public sealed record HelpTopic(string Title, string Intro, IReadOnlyList<string>
 /// <summary>Hilfetexte je Seite, ausgewählt über den Pfad der aktuellen Adresse.</summary>
 public static class HelpTopics
 {
-    public static HelpTopic For(string relativePath, IStringLocalizer<SharedResource> L)
+    /// <param name="chatEnabled">Ohne den Schalter für den KI-Chat gibt es auch keine Hilfe dazu.</param>
+    public static HelpTopic For(string relativePath, IStringLocalizer<SharedResource> L, bool chatEnabled = false)
     {
         var parts = relativePath.Split('?', '#')[0].Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
         var page = parts.Length > 0 ? parts[0].ToLowerInvariant() : "";
@@ -176,6 +177,13 @@ public static class HelpTopics
             [
                 L["Filter by user, action, period and text; the CSV export takes the filter along."],
             ], L["audit-trail"]),
+            ("settings", true) when chatEnabled && parts[1].Equals("ai-chat", StringComparison.OrdinalIgnoreCase) => new(L["AI chat"],
+                L["A chat in the header that answers with the tools of the MCP server, through an AI endpoint of your choice."],
+            [
+                L["Questions and tool results go to the endpoint: choose one your organisation allows for this data."],
+                L["The chat acts as the signed-in user: role, operator area and the MCP column on the Permissions page decide which tools it gets."],
+                L["Actions that change something wait for a confirmation in the chat and appear in the audit log with the source AI chat."],
+            ], L["ai-chat-own-ai-endpoint"]),
             ("settings", _) => new(L["Settings"], L["Server-wide options: transport, Active Directory, agents, maintenance window, updates and backup."],
             [
                 L["Active Directory imports computers regularly; agents connect computers the server cannot reach."],
