@@ -1,3 +1,4 @@
+using Inventory.Core.Abstractions;
 using Inventory.Core;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
@@ -229,6 +230,40 @@ public class DeviceGroupTests
         var same = await service.SameDeviceAsync(ids["10.0.2.1"]);
         Assert.Equal(["10.0.1.1", "10.0.2.1"], same!.Group.Addresses);
         Assert.Equal([SameDeviceReason.SnmpEngineId], same.Group.Reasons);
+    }
+
+    /// <summary>Antwortet mit der Beobachtung, die der Test gerade vorgibt.</summary>
+    private sealed class ScriptedProbe : IDeviceProbe
+    {
+        public Func<string, DeviceObservation> Next { get; set; } = ip => new DeviceObservation { IpAddress = ip };
+
+        public Task<DeviceObservation> ProbeAsync(System.Net.IPAddress address, SnmpCredentials snmp, CancellationToken ct = default) =>
+            Task.FromResult(Next(address.ToString()));
+
+        public Task<TraceResult> TraceAsync(System.Net.IPAddress target, CancellationToken ct = default) => Task.FromResult(new TraceResult([], false));
+
+        public IReadOnlyDictionary<string, string> LocalNeighbors() => new Dictionary<string, string>();
+    }
+
+    [Fact]
+    public async Task The_engine_id_is_replaced_when_snmp_answers_and_kept_when_it_does_not()
+    {
+        using var db = new TestDb();
+        var probe = new ScriptedProbe();
+        var service = new DeviceService(db, probe, new ReversingProtector());
+        var range = await service.SaveRangeAsync(null, "Firewall", "192.0.2.1", true, null, null);
+        async Task<string?> ScanAsync(Func<string, DeviceObservation> next)
+        {
+            probe.Next = next;
+            await service.ScanAsync(range.Id);
+            return (await service.ListAsync()).Single().SnmpEngineId;
+        }
+
+        Assert.Equal("80000C190441", await ScanAsync(ip => new() { IpAddress = ip, PingReply = true, Snmp = new() { SysName = "fw", EngineId = "80000C190441" } }));
+        // SNMP antwortet diesmal nicht: die Engine-ID vom letzten Mal bleibt.
+        Assert.Equal("80000C190441", await ScanAsync(ip => new() { IpAddress = ip, PingReply = true }));
+        // SNMP antwortet ohne brauchbare Engine-ID (anderes Gerät, ungültige ID): die alte gilt nicht mehr.
+        Assert.Null(await ScanAsync(ip => new() { IpAddress = ip, PingReply = true, Snmp = new() { SysName = "fw-neu" } }));
     }
 
     [Fact]

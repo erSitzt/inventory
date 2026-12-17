@@ -782,7 +782,9 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         device.TlsSubject = o.TlsSubject ?? device.TlsSubject;
         device.TlsFingerprint = o.TlsFingerprint ?? device.TlsFingerprint;
         device.TlsNames = o.TlsNames ?? device.TlsNames;
-        device.SnmpEngineId = o.Snmp?.EngineId ?? device.SnmpEngineId;
+        // Antwortet SNMP, gilt die Engine-ID von jetzt, auch keine: Nach einem Gerätetausch verbände die alte sonst fremde Adressen.
+        if (o.Snmp is { } answered)
+            device.SnmpEngineId = answered.EngineId;
         device.DiscoveredName = o.Snmp?.SysName ?? o.WindowsName ?? o.ReverseName?.Split('.')[0] ?? device.DiscoveredName;
 
         // Antwortet SNMP diesmal nicht (UDP geht verloren, Gerät beschäftigt), bleibt die Einordnung vom letzten Mal.
