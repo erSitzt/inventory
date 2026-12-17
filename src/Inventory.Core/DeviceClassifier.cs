@@ -185,6 +185,10 @@ public static class DeviceClassifier
         if (IsVrrp(o.MacAddress))
             return Result(DeviceKind.Router, "VRRP address");
 
+        // Ein Netzwerk-Betriebssystem im SSH-Banner (Comware: "SSH-2.0-Comware-7.1.070"): ohne SNMP der beste Hinweis, und kein Linux.
+        if (os is { } network && o.SshBanner is not null && NetworkOs(network) is { } networkKind)
+            return Result(networkKind.Kind, $"SSH banner: {network}", networkKind.Vendor);
+
         // Auch Samba und NAS-Systeme nennen über SMB einen Namen; ein SSH-Banner ohne Windows verrät sie.
         if (o.WindowsName is not null && (os is null or "Windows"))
             return Result(DeviceKind.Windows, "SMB", "Microsoft");
@@ -214,6 +218,12 @@ public static class DeviceClassifier
         return Result(DeviceKind.Unknown, macVendor is null ? "" : $"MAC: {ShortVendor(macVendor)}");
     }
 
+    /// <summary>Betriebssysteme von Netzwerkgeräten, die das SSH-Banner nennt, mit der Art Gerät, auf der sie fast immer laufen.</summary>
+    private static (DeviceKind Kind, string? Vendor)? NetworkOs(string os) =>
+        os.StartsWith("Comware", StringComparison.Ordinal) ? (DeviceKind.Switch, null)
+        : os == "RouterOS" ? (DeviceKind.Router, "MikroTik")
+        : null;
+
     /// <summary>Die Private Enterprise Number aus einer sysObjectID (1.3.6.1.4.1.&lt;n&gt;…).</summary>
     public static int? Enterprise(string? sysObjectId)
     {
@@ -230,6 +240,9 @@ public static class DeviceClassifier
     {
         if (o.SshBanner is { } ssh)
         {
+            // HPE/H3C Comware nennt seine Version: "SSH-2.0-Comware-7.1.070".
+            if (Regex.Match(ssh, @"\bComware[-_ ]?(\d+(?:\.\d+)*)?", RegexOptions.IgnoreCase) is { Success: true } comware)
+                return comware.Groups[1].Success ? $"Comware {comware.Groups[1].Value}" : "Comware";
             foreach (var (marker, name) in new[]
             {
                 ("ubuntu", "Ubuntu"), ("debian", "Debian"), ("raspbian", "Raspberry Pi OS"), ("freebsd", "FreeBSD"), ("openbsd", "OpenBSD"),

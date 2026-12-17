@@ -111,6 +111,8 @@ public class DeviceTests
         { "firewall by sysDescr", new() { IpAddress = "1", Snmp = new() { SysDescr = "FortiGate-60F v7.2.8", SysObjectId = "1.3.6.1.4.1.12356.101.1.6005", Forwarding = true } }, null, DeviceKind.Firewall },
         { "NAS on net-snmp", new() { IpAddress = "1", WindowsName = "NAS", Snmp = new() { SysDescr = "Linux DiskStation 4.4.302+", SysObjectId = "1.3.6.1.4.1.8072.3.2.10" } }, null, DeviceKind.Storage },
         { "Linux by SSH", new() { IpAddress = "1", OpenPorts = [22], SshBanner = "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.10" }, null, DeviceKind.Linux },
+        { "Comware by SSH, not Linux", new() { IpAddress = "1", OpenPorts = [22], SshBanner = "SSH-2.0-Comware-7.1.070" }, "Hewlett Packard Enterprise", DeviceKind.Switch },
+        { "MikroTik by SSH", new() { IpAddress = "1", OpenPorts = [22, 8291], SshBanner = "SSH-2.0-ROSSSH" }, null, DeviceKind.Router },
         { "Samba is not Windows", new() { IpAddress = "1", OpenPorts = [22, 445], WindowsName = "FILES", SshBanner = "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u3" }, null, DeviceKind.Linux },
         { "Windows by SMB", new() { IpAddress = "1", OpenPorts = [135, 445], WindowsName = "PC-1" }, null, DeviceKind.Windows },
         { "raw printing port", new() { IpAddress = "1", OpenPorts = [80, 9100] }, null, DeviceKind.Printer },
@@ -134,6 +136,9 @@ public class DeviceTests
     public void Operating_system_and_vendor_are_guessed()
     {
         Assert.Equal("Ubuntu", DeviceClassifier.GuessOs(new() { IpAddress = "1", SshBanner = "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.10" }));
+        Assert.Equal("Comware 7.1.070", DeviceClassifier.GuessOs(new() { IpAddress = "1", SshBanner = "SSH-2.0-Comware-7.1.070" }));
+        var comware = DeviceClassifier.Classify(new() { IpAddress = "1", OpenPorts = [22], SshBanner = "SSH-2.0-Comware-7.1.070" }, "Hewlett Packard Enterprise");
+        Assert.Equal(("SSH banner: Comware 7.1.070", "Hewlett Packard Enterprise", "Comware 7.1.070"), (comware.Reason, comware.Manufacturer, comware.Os));
         Assert.Equal("Linux 5.15.0-112-generic", DeviceClassifier.GuessOs(new() { IpAddress = "1", Snmp = new() { SysDescr = "Linux web-01 5.15.0-112-generic #122-Ubuntu SMP" } }));
         Assert.Equal("Windows (Build 17763)", DeviceClassifier.GuessOs(new() { IpAddress = "1", Snmp = new() { SysDescr = "Hardware: Intel64 Family 6 - Software: Windows Version 6.3 (Build 17763 Multiprocessor Free)" } }));
         Assert.Equal(41112, DeviceClassifier.Enterprise("1.3.6.1.4.1.41112.1.6"));
