@@ -190,6 +190,8 @@
     private List<ItemDraft> _rear = [];
     private int _tab;
     private string _json = "";
+    /// <summary>Der Text, den der JSON-Reiter zuletzt bekam (erzeugt, geladen oder übernommen): Weicht er ab, ist etwas eingefügt und noch nicht übernommen.</summary>
+    private string _jsonBase = "";
     private string? _jsonError;
     /// <summary>Der gültige Entwurf; null, solange er nicht gültig ist (dann steht in <see cref="_error"/> warum).</summary>
     private SwitchLayout? _valid;
@@ -215,7 +217,7 @@
     private string Current => SwitchLayouts.ToJson(Draft());
     /// <summary>Gültig und anders als gespeichert; neue (auch ein unveränderter Entwurf) lassen sich immer speichern.</summary>
     private bool CanSave => _valid is { } valid && _conflict is null && SwitchLayouts.ToJson(valid) != _saved;
-    private bool Dirty => Current != (_saved ?? _initial);
+    private bool Dirty => Current != (_saved ?? _initial) || _json != _jsonBase;
 
     /// <summary>Id, Vorlage und Switch, mit denen die Seite zuletzt geladen wurde.</summary>
     private (int?, string?, int?)? _loaded;
@@ -233,7 +235,7 @@
         if (_id is not null && _id == Id && !Dirty)
             return;
         _loading = true;
-        (_id, _saved, _initial, _json, _jsonError, _tab, _conflict, _replaces) = (null, null, null, "", null, 0, null, null);
+        (_id, _saved, _initial, _json, _jsonBase, _jsonError, _tab, _conflict, _replaces) = (null, null, null, "", "", null, 0, null, null);
         // Auch der Entwurf: Bei einer nicht lesbaren Vorlage lädt LoadAsync kein Formular, der vorige Entwurf darf nicht unter ihrer Id stehen bleiben.
         (_name, _models, _source, _names, _note, _front, _rear, _valid, _error) = ("", "", SwitchLayoutSource.Datasheet, "", "", [], [], null, null);
         // Und die Vorschau: Ohne gültigen Entwurf zeichnet sie nach den Vorlagen, die gerade gelten, nicht nach der vorigen.
@@ -260,7 +262,7 @@
             if (own.Layout is null)
             {
                 // Nicht mehr lesbar: als JSON zum Reparieren; speichern lässt sie sich erst, wenn ein gültiges JSON übernommen ist.
-                _json = own.Json;
+                _json = _jsonBase = own.Json;
                 _jsonError = own.Error;
                 _error = own.Error;
                 _tab = 2;
@@ -365,8 +367,8 @@
     private async Task TabAsync(int tab)
     {
         _tab = tab;
-        if (tab == 2 && _jsonError is null)
-            _json = SwitchLayouts.ToJson(Draft());
+        if (tab == 2 && _jsonError is null && _json == _jsonBase)
+            _json = _jsonBase = SwitchLayouts.ToJson(Draft());
         await Task.CompletedTask;
     }
 
@@ -375,6 +377,7 @@
         try
         {
             Load(SwitchLayouts.Parse(_json, "JSON"));
+            _jsonBase = _json;
             _jsonError = null;
             Snackbar.Add(L["JSON applied."], Severity.Success);
         }
