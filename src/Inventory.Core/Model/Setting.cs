@@ -84,6 +84,8 @@ public static class SettingKeys
     public const string NetworkMapGatewayNames = "NetworkMap.GatewayNames";
     /// <summary>Von Hand zusammengeführte Gateways und Router: JSON-Liste von Adresslisten, je Liste ein Gerät.</summary>
     public const string NetworkMapGatewayGroups = "NetworkMap.GatewayGroups";
+    /// <summary>Als "nicht dasselbe Gerät" abgelehnte Vorschläge: JSON-Liste von Adresslisten, je Liste ein Vorschlag.</summary>
+    public const string NetworkMapNotSameDevice = "NetworkMap.NotSameDevice";
     /// <summary>Die eigenen Adressen des Servers bei der letzten Wegmessung ("ip/prefix", kommagetrennt).</summary>
     public const string NetworkMapServerAddresses = "NetworkMap.ServerAddresses";
     /// <summary>Bis zu diesem Zeitpunkt (UTC, ISO 8601) ist die Download-Seite für den Agenten ohne Anmeldung erreichbar; leer = geschlossen.</summary>

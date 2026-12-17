@@ -18,6 +18,8 @@ public static class SnmpCollector
     private const string IfNumber = "1.3.6.1.2.1.2.1.0";
     private const string IpForwarding = "1.3.6.1.2.1.4.1.0";
     private const string BridgePorts = "1.3.6.1.2.1.17.1.2.0";
+    /// <summary>snmpEngineID (SNMP-FRAMEWORK-MIB): auch über v2c lesbar, je Agent eindeutig.</summary>
+    private const string SnmpEngineId = "1.3.6.1.6.3.10.2.1.1.0";
     // Drucker-MIB (RFC 3805) und Host-Resources-MIB.
     private const string PrinterSerial = "1.3.6.1.2.1.43.5.1.1.17.1";
     private const string PrinterLifeCount = "1.3.6.1.2.1.43.10.2.1.4.1.1";
@@ -141,10 +143,11 @@ public static class SnmpCollector
             UptimeSeconds = system.GetValueOrDefault(SysUpTime)?.AsNumber() / 100,
         };
 
-        var more = await client.GetAsync([IfNumber, IpForwarding, BridgePorts, PrinterSerial, PrinterLifeCount, FirstDeviceDescr, UpsManufacturer, UpsModel, UpsFirmware], ct) ?? [];
+        var more = await client.GetAsync([IfNumber, IpForwarding, BridgePorts, SnmpEngineId, PrinterSerial, PrinterLifeCount, FirstDeviceDescr, UpsManufacturer, UpsModel, UpsFirmware], ct) ?? [];
         facts.InterfaceCount = (int?)more.GetValueOrDefault(IfNumber)?.AsNumber();
         facts.Forwarding = more.GetValueOrDefault(IpForwarding)?.AsNumber() is { } forwarding ? forwarding == 1 : null;
         facts.BridgePorts = (int?)more.GetValueOrDefault(BridgePorts)?.AsNumber();
+        facts.EngineId = EngineIdHex(more.GetValueOrDefault(SnmpEngineId));
         // Manche Switches melden dot1dBaseNumPorts = 0, obwohl ihre Bridge-Port-Tabelle gefüllt ist (HPE 5710, Comware 7.1.070
         // R2612): Dann zählen deren Zeilen, sonst fehlen Ports, MAC-Tabelle, Stack und Teile. Nur bei 0, nicht bei jedem Gerät ohne BRIDGE-MIB.
         if (facts.BridgePorts == 0 && await client.TryWalkAsync(BasePortIfIndex, MaxTableValues, ct) is { Count: > 0 } basePorts)
@@ -756,6 +759,12 @@ public static class SnmpCollector
         }
         return result;
     }
+
+    /// <summary>Die Engine-ID als Hex; null, wenn sie fehlt oder nichts unterscheidet (RFC 3411: 5 bis 32 Bytes, nicht nur Nullen).</summary>
+    internal static string? EngineIdHex(SnmpValue? value) =>
+        value is { Missing: false, Type: SnmpValue.OctetString } && value.AsBytes() is { Length: >= 5 and <= 32 } bytes && bytes.Any(b => b != 0)
+            ? Convert.ToHexString(bytes)
+            : null;
 
     private static string Index(string oid) => oid[(oid.LastIndexOf('.') + 1)..];
 

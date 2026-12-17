@@ -4,6 +4,7 @@ using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -219,7 +220,13 @@ public sealed partial class DeviceProbe : IDeviceProbe
                     continue;
                 }
                 var body = await ReadBodyAsync(response, ct);
-                if (TitlePattern().Match(body) is { Success: true } title && WebUtility.HtmlDecode(title.Groups[1].Value).Trim() is { Length: > 0 } text)
+                // Ein TLS-Port, der unverschlüsseltes HTTP abweist (nginx: "The plain HTTP request was sent to HTTPS port", so die
+                // WatchGuard Firebox auf 8080): Diese Fehlerseite ist nicht der Titel des Geräts, mit TLS noch einmal.
+                if (!tls && (int)response.StatusCode == 400 && body.Contains("HTTPS port", StringComparison.OrdinalIgnoreCase))
+                    return await WebAsync(observation, address, port, tls: true, ct);
+                // Eine Fehlerseite ("403 Forbidden", so die Verwaltung der WatchGuard auf 4117) sagt nichts über das Gerät: weiter zum nächsten Port.
+                if (TitlePattern().Match(body) is { Success: true } title && WebUtility.HtmlDecode(title.Groups[1].Value).Trim() is { Length: > 0 } text
+                    && !((int)response.StatusCode >= 400 && text.StartsWith(((int)response.StatusCode).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)))
                     observation.HttpTitle = Shorten(Regex.Replace(text, @"\s+", " "), 200);
                 break;
             }
@@ -232,6 +239,7 @@ public sealed partial class DeviceProbe : IDeviceProbe
         {
             observation.TlsSubject ??= Shorten(certificate.Subject, 300);
             observation.TlsIssuer ??= Shorten(certificate.Issuer, 300);
+            observation.TlsFingerprint ??= certificate.GetCertHashString(HashAlgorithmName.SHA256);
             certificate.Dispose();
         }
         return observation.HttpTitle is not null;

@@ -51,6 +51,7 @@ public static class DeviceClassifier
         [2435] = ("Brother", DeviceKind.Printer),
         [2604] = ("Sophos", DeviceKind.Firewall),
         [2620] = ("Check Point", DeviceKind.Firewall),
+        [3097] = ("WatchGuard", DeviceKind.Firewall),
         [2636] = ("Juniper", DeviceKind.Unknown),
         [3224] = ("Juniper", DeviceKind.Firewall),
         [3375] = ("F5", DeviceKind.Unknown),
@@ -94,6 +95,7 @@ public static class DeviceClassifier
         (Words("opnsense"), DeviceKind.Firewall, "OPNsense"),
         (Words("sophos|utm|xg firewall"), DeviceKind.Firewall, "Sophos"),
         (Words("sonicwall|sonicos"), DeviceKind.Firewall, "SonicWall"),
+        (Words("watchguard|fireware|firebox"), DeviceKind.Firewall, "WatchGuard"),
         (Words("firewall|asa"), DeviceKind.Firewall, null),
         (Words("fritz!box|fritzbox"), DeviceKind.Router, "AVM"),
         (Words("routeros|mikrotik"), DeviceKind.Router, "MikroTik"),
@@ -118,6 +120,7 @@ public static class DeviceClassifier
         ("American Power Conversion", DeviceKind.Ups), ("Schneider Electric", DeviceKind.Ups),
         ("Ubiquiti", DeviceKind.AccessPoint), ("Ruckus", DeviceKind.AccessPoint), ("Aruba", DeviceKind.AccessPoint),
         ("Fortinet", DeviceKind.Firewall), ("Palo Alto", DeviceKind.Firewall), ("Sophos", DeviceKind.Firewall), ("SonicWall", DeviceKind.Firewall),
+        ("WatchGuard", DeviceKind.Firewall),
         ("AVM", DeviceKind.Router), ("MikroTik", DeviceKind.Router), ("Routerboard", DeviceKind.Router),
         ("Espressif", DeviceKind.Iot), ("Shelly", DeviceKind.Iot), ("Sonos", DeviceKind.Iot), ("Tuya", DeviceKind.Iot),
         ("Raspberry Pi", DeviceKind.Linux), ("Apple", DeviceKind.Apple),
@@ -140,7 +143,8 @@ public static class DeviceClassifier
 
         DeviceClassification Result(DeviceKind kind, string reason, string? vendor = null)
         {
-            var maker = manufacturer ?? vendor ?? ShortVendor(macVendor);
+            // Die VRRP-MAC gehört der IANA, nicht dem Hersteller des Geräts.
+            var maker = manufacturer ?? vendor ?? (IsVrrp(o.MacAddress) ? null : ShortVendor(macVendor));
             // "Linux/Unix" nur aus einem SSH-Banner geschätzt: bei Hypervisoren und Verwaltungsschnittstellen nichtssagend.
             var system = os == "Linux/Unix" && kind is not (DeviceKind.Linux or DeviceKind.Storage or DeviceKind.Unknown) ? DefaultOs(kind, maker) : os ?? DefaultOs(kind, maker);
             return new(kind, reason, maker, system);
@@ -180,6 +184,11 @@ public static class DeviceClassifier
             if (snmp.BridgePorts > 0)
                 return Result(DeviceKind.Switch, "Bridge MIB");
         }
+
+        // Die Verwaltung einer WatchGuard Firebox (WSM/Fireware, Port 4117) hört auf jeder ihrer Adressen, auch der virtuellen
+        // eines Clusters; der Port ist so selten, dass er vor der VRRP-Regel zählt.
+        if (o.OpenPorts.Contains(4117))
+            return Result(DeviceKind.Firewall, "Port 4117", "WatchGuard");
 
         // Virtuelle Router-Adresse (VRRP, 00:00:5E:00:01:xx bzw. :02:xx für IPv6): das Gateway eines redundanten Router-/Firewall-Paars.
         if (IsVrrp(o.MacAddress))

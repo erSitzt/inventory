@@ -2605,6 +2605,9 @@ namespace Inventory.Data.Migrations
                     b.Property<int?>("SerialNumberSource")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("SnmpEngineId")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("SnmpResponded")
                         .HasColumnType("INTEGER");
 
@@ -2630,6 +2633,9 @@ namespace Inventory.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SysObjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TlsFingerprint")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("TlsSubject")

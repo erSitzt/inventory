@@ -7,6 +7,34 @@
     <DialogContent>
         <MudStack Spacing="3">
             <MudText Typo="Typo.body2">@L["Gateways that belong to one device, such as the VLAN interfaces of a central firewall, become one device: in the subnets, the cabling, the switch ports and the path. Inventory does that by itself when the device answers SNMP or shows the same MAC address in every network; otherwise merge them here."]</MudText>
+            @if (_suggestions.Count > 0)
+            {
+                <MudText Typo="Typo.subtitle2">@L["Suggestions"]</MudText>
+                @foreach (var item in _suggestions)
+                {
+                    var suggestion = item.Suggestion;
+                    var names = string.Join(", ", item.Names.Distinct());
+                    var addresses = string.Join(", ", suggestion.Addresses);
+                    <MudPaper Outlined="true" Class="pa-2">
+                        <MudText Typo="Typo.body2"><b>@names</b></MudText>
+                        @* Ohne Namen stehen dort schon die Adressen. *@
+                        @if (addresses != names)
+                        {
+                            <MudText Typo="Typo.body2">@addresses</MudText>
+                        }
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["Same certificate on the web interface: {0}", suggestion.Subject ?? suggestion.Fingerprint]</MudText>
+                        @if (suggestion.Wildcard)
+                        {
+                            <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-1">@L["A wildcard certificate can also be on other devices: merge only if the addresses really belong to one device."]</MudAlert>
+                        }
+                        <MudStack Row="true" Spacing="1" Class="mt-1">
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.MergeType" OnClick="@(() => AcceptAsync(suggestion))">@L["Merge"]</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Close" OnClick="@(() => RejectAsync(suggestion))">@L["Not the same device"]</MudButton>
+                        </MudStack>
+                    </MudPaper>
+                }
+                <MudDivider />
+            }
             <MudSelect T="string" Label="@L["Gateways and routers"]" MultiSelection="true" @bind-SelectedValues="_selected" Variant="Variant.Outlined"
                        MultiSelectionTextFunc="@(ids => string.Join(", ", ids.Select(Label)))" HelperText="@L["Pick at least two."]">
                 @foreach (var node in Nodes)
@@ -60,13 +88,59 @@
 
     private IReadOnlyCollection<string> _selected = [];
     private List<List<string>> _groups = [];
+    private List<GatewaySuggestion> _suggestions = [];
     private bool _changed;
     private string? _error;
 
     protected override async Task OnInitializedAsync()
     {
         _selected = [.. Selected.Where(id => Nodes.Any(n => n.Id == id))];
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
         _groups = await MapService.ListGatewayGroupsAsync();
+        _suggestions = await MapService.SuggestionsAsync(await Access.AllowedComputersForDisplayAsync());
+    }
+
+    /// <summary>Ein Vorschlag stimmt: seine Adressen werden wie von Hand zusammengeführt (und lassen sich so auch wieder trennen).</summary>
+    private async Task AcceptAsync(SameDeviceSuggestion suggestion)
+    {
+        if (!await Access.DemandAsync(Permissions.NetworkEdit))
+            return;
+        _error = null;
+        try
+        {
+            var merged = await MapService.MergeGatewaysAsync(suggestion.Addresses);
+            await Audit.LogAsync(L["Gateways merged"], string.Join(", ", merged));
+        }
+        catch (ArgumentException ex)
+        {
+            _error = ex.Message;
+            return;
+        }
+        _changed = true;
+        await ReloadAsync();
+    }
+
+    private async Task RejectAsync(SameDeviceSuggestion suggestion)
+    {
+        if (!await Access.DemandAsync(Permissions.NetworkEdit))
+            return;
+        _error = null;
+        try
+        {
+            await MapService.RejectSuggestionAsync(suggestion.Addresses);
+            await Audit.LogAsync(L["Gateway suggestion rejected"], string.Join(", ", suggestion.Addresses));
+        }
+        catch (ArgumentException ex)
+        {
+            _error = ex.Message;
+            return;
+        }
+        _changed = true;
+        await ReloadAsync();
     }
 
     /// <summary>Die Adressen eines Knotens: die Karte führt sie im Detail, durch Komma getrennt.</summary>
@@ -96,7 +170,7 @@
         }
         _selected = [];
         _changed = true;
-        _groups = await MapService.ListGatewayGroupsAsync();
+        await ReloadAsync();
     }
 
     private async Task SeparateAsync(List<string> group)
@@ -107,6 +181,6 @@
         if (separated.Count > 0)
             await Audit.LogAsync(L["Gateways separated"], string.Join(", ", separated));
         _changed = true;
-        _groups = await MapService.ListGatewayGroupsAsync();
+        await ReloadAsync();
     }
 }

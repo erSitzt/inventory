@@ -106,6 +106,27 @@ public class SwitchStackTests
     }
 
     [Fact]
+    public async Task The_snmp_engine_id_is_read_as_hex_and_empty_ids_are_left_out()
+    {
+        var table = new Dictionary<string, (byte, byte[])>
+        {
+            ["1.3.6.1.2.1.1.1.0"] = Text("M5800"),
+            ["1.3.6.1.2.1.1.2.0"] = (SnmpValue.ObjectId, Ber.EncodeOid("1.3.6.1.4.1.3097.1.5.91")),
+            ["1.3.6.1.6.3.10.2.1.1.0"] = (SnmpValue.OctetString, [0x80, 0x00, 0x0C, 0x19, 0x04, 0x41, 0x42]),
+        };
+        using (var agent = new FakeSnmpAgent("public", table))
+        {
+            var facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, agent.Port);
+            Assert.Equal("80000C19044142", facts?.EngineId);
+        }
+        // Zu kurz oder nur Nullen: sagt nichts über das Gerät.
+        Assert.Null(SnmpCollector.EngineIdHex(new SnmpValue("x", SnmpValue.OctetString, [0x80, 0x00, 0x0C, 0x19])));
+        Assert.Null(SnmpCollector.EngineIdHex(new SnmpValue("x", SnmpValue.OctetString, new byte[12])));
+        Assert.Null(SnmpCollector.EngineIdHex(new SnmpValue("x", SnmpValue.NoSuchObject, [])));
+        Assert.Null(SnmpCollector.EngineIdHex(null));
+    }
+
+    [Fact]
     public async Task A_switch_reporting_no_bridge_ports_is_read_from_its_bridge_port_table()
     {
         // HPE 5710 (Comware 7.1.070 R2612): dot1dBaseNumPorts = 0, die Bridge-Port-Tabelle ist aber gefüllt.

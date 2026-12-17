@@ -48,7 +48,9 @@
     @* In jeder Ansicht: zusammengeführte Gateways sind auch in Verkabelung, Ports und Pfad ein Gerät. *@
     <Permitted Key="@Permissions.NetworkEdit">
         <MudTooltip Text="@L["Make gateways that belong to one device, such as the VLAN interfaces of the firewall, one device in every view"]">
-            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.MergeType" OnClick="MergeGatewaysAsync">@L["Merge gateways"]</MudButton>
+            <MudBadge Content="@_suggestions" Visible="@(_suggestions > 0)" Color="Color.Warning" Overlap="true">
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.MergeType" OnClick="MergeGatewaysAsync">@L["Merge gateways"]</MudButton>
+            </MudBadge>
         </MudTooltip>
     </Permitted>
     @if (_view == SubnetsView)
@@ -170,6 +172,8 @@ else if (_map is not null)
     private const string CablingView_ = "cabling", SubnetsView = "subnets", OverviewView = "overview", PortsView = "ports", PathView = "path";
     private string _view = SubnetsView;
     private CablingMap? _cabling;
+    /// <summary>Vorschläge, Gateways zusammenzuführen: Zahl am Knopf.</summary>
+    private int _suggestions;
     private string DefaultView => _cabling is { Edges.Count: > 0 } ? CablingView_ : SubnetsView;
     private string ViewOf(string? value) => value is CablingView_ or SubnetsView or OverviewView or PortsView or PathView ? value : DefaultView;
     private string NoCabling => L["No cabling known yet. The device scan reads it from switches over SNMP (LLDP neighbors and MAC tables); set up the access under Devices → SNMP access."];
@@ -354,6 +358,7 @@ else if (_map is not null)
         var allowed = await Access.AllowedComputersForDisplayAsync();
         _map = await MapService.BuildAsync(allowed);
         _cabling = await CablingService.BuildAsync(allowed);
+        _suggestions = (await MapService.SuggestionsAsync(allowed)).Count;
         _kinds = [.. _map.Nodes.Where(n => n.Type == MapNodeType.Device).Select(n => Enum.Parse<DeviceKind>(n.Icon)).Distinct().OrderBy(k => Display.DeviceKind(k))];
         _shownKinds = [.. _kinds.Select(k => k.ToString())];
     }

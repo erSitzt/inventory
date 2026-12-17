@@ -780,6 +780,8 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         device.HttpServer = o.HttpServer ?? device.HttpServer;
         device.HttpTitle = o.HttpTitle ?? device.HttpTitle;
         device.TlsSubject = o.TlsSubject ?? device.TlsSubject;
+        device.TlsFingerprint = o.TlsFingerprint ?? device.TlsFingerprint;
+        device.SnmpEngineId = o.Snmp?.EngineId ?? device.SnmpEngineId;
         device.DiscoveredName = o.Snmp?.SysName ?? o.WindowsName ?? o.ReverseName?.Split('.')[0] ?? device.DiscoveredName;
 
         // Antwortet SNMP diesmal nicht (UDP geht verloren, Gerät beschäftigt), bleibt die Einordnung vom letzten Mal.

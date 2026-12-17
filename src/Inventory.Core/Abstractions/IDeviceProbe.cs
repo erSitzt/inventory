@@ -13,6 +13,8 @@ public sealed class SnmpFacts
     public int? Version { get; set; }
     public string? SysDescr { get; set; }
     public string? SysObjectId { get; set; }
+    /// <summary>snmpEngineID als Hex: je SNMP-Agent eindeutig, auf allen Adressen eines Geräts gleich.</summary>
+    public string? EngineId { get; set; }
     public string? SysName { get; set; }
     public string? SysContact { get; set; }
     public string? SysLocation { get; set; }
@@ -127,6 +129,8 @@ public sealed class DeviceObservation
     /// <summary>Subjekt und Aussteller des TLS-Zertifikats (Port 443 oder ein anderer HTTPS-Port).</summary>
     public string? TlsSubject { get; set; }
     public string? TlsIssuer { get; set; }
+    /// <summary>SHA-256 des ersten gelesenen Zertifikats, Hex ohne Trenner: gleiche Fingerabdrücke deuten auf dasselbe Gerät.</summary>
+    public string? TlsFingerprint { get; set; }
     public SnmpFacts? Snmp { get; set; }
 
     public bool Responded => PingReply || OpenPorts.Count > 0 || Snmp is not null;

@@ -138,6 +138,51 @@ public sealed class NetworkMapService(IDbContextFactory<InventoryDbContext> dbFa
         }
     }
 
+    /// <summary>
+    /// Router und Firewalls, die vermutlich ein Gerät sind (gleiches Zertifikat, <see cref="DeviceGroups.Suggest"/>), ohne die
+    /// abgelehnten. Nur Geräte, die der Benutzer sehen darf, wie in der Karte.
+    /// </summary>
+    /// <param name="allowedComputers">Rechner, die der Benutzer sehen darf; null = alle.</param>
+    public async Task<List<GatewaySuggestion>> SuggestionsAsync(IReadOnlySet<int>? allowedComputers = null, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var devices = (await db.NetworkDevices.AsNoTracking().ToListAsync(ct))
+            .Where(d => d.ComputerId is not { } id || allowedComputers is null || allowedComputers.Contains(id)).ToList();
+        var groups = DeviceGroups.Build(devices, await GatewayGroupsAsync(db, ct));
+        var rejected = await AddressListsAsync(db, SettingKeys.NetworkMapNotSameDevice, ct);
+        var byId = devices.ToDictionary(d => d.Id);
+        return [.. DeviceGroups.Suggest(devices, groups, rejected)
+            .Select(s => new GatewaySuggestion(s, [.. s.Devices.Select(id => byId[id].Name ?? byId[id].DiscoveredName ?? byId[id].IpAddress)]))];
+    }
+
+    /// <summary>Merkt sich einen Vorschlag als "nicht dasselbe Gerät": Er kommt nicht wieder, solange kein weiteres Gerät hinzukommt.</summary>
+    public async Task RejectSuggestionAsync(IEnumerable<string> addresses, CancellationToken ct = default)
+    {
+        var list = addresses.Select(a => a.Trim()).Where(IpRanges.IsUsable).Distinct().OrderBy(IpRanges.SortKey).ToList();
+        if (list.Count < 2)
+            throw new ArgumentException("At least two addresses are needed.", nameof(addresses));
+        await GatewayLock.WaitAsync(ct);
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            var rejected = await AddressListsAsync(db, SettingKeys.NetworkMapNotSameDevice, ct);
+            // Ein früher abgelehnter Teil steckt im neuen Vorschlag: der neue genügt.
+            rejected.RemoveAll(r => r.All(list.Contains));
+            rejected.Add(list);
+            var setting = await db.Settings.FindAsync([SettingKeys.NetworkMapNotSameDevice], ct);
+            var value = JsonSerializer.Serialize(rejected);
+            if (setting is null)
+                db.Settings.Add(new Setting { Key = SettingKeys.NetworkMapNotSameDevice, Value = value });
+            else
+                setting.Value = value;
+            await db.SaveChangesAsync(ct);
+        }
+        finally
+        {
+            GatewayLock.Release();
+        }
+    }
+
     private static async Task SaveGatewayGroupsAsync(InventoryDbContext db, List<List<string>> groups, CancellationToken ct)
     {
         var setting = await db.Settings.FindAsync([SettingKeys.NetworkMapGatewayGroups], ct);
@@ -150,9 +195,13 @@ public sealed class NetworkMapService(IDbContextFactory<InventoryDbContext> dbFa
     }
 
     /// <summary>Die von Hand zusammengeführten Adressen; auch für Verkabelung und Geräteseite (<see cref="DeviceGroups"/>).</summary>
-    internal static async Task<List<List<string>>> GatewayGroupsAsync(InventoryDbContext db, CancellationToken ct)
+    internal static Task<List<List<string>>> GatewayGroupsAsync(InventoryDbContext db, CancellationToken ct) =>
+        AddressListsAsync(db, SettingKeys.NetworkMapGatewayGroups, ct);
+
+    /// <summary>Eine Einstellung mit einer JSON-Liste von Adresslisten; leer, wenn sie fehlt oder unlesbar ist.</summary>
+    private static async Task<List<List<string>>> AddressListsAsync(InventoryDbContext db, string key, CancellationToken ct)
     {
-        var stored = await db.Settings.Where(s => s.Key == SettingKeys.NetworkMapGatewayGroups).Select(s => s.Value).FirstOrDefaultAsync(ct);
+        var stored = await db.Settings.Where(s => s.Key == key).Select(s => s.Value).FirstOrDefaultAsync(ct);
         try
         {
             return stored is null ? [] : JsonSerializer.Deserialize<List<List<string>>>(stored) ?? [];
@@ -215,3 +264,6 @@ public sealed class NetworkMapService(IDbContextFactory<InventoryDbContext> dbFa
 
     private static string[] Split(string? text) => (text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }
+
+/// <summary>Ein Vorschlag, Gateways zusammenzuführen, mit den Namen der Geräte (vergeben, gemeldet oder die Adresse).</summary>
+public sealed record GatewaySuggestion(SameDeviceSuggestion Suggestion, IReadOnlyList<string> Names);

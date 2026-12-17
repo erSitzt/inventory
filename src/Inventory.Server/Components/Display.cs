@@ -144,6 +144,7 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         Inventory.Core.SameDeviceReason.MacAddress => T("same MAC address"),
         Inventory.Core.SameDeviceReason.SerialNumber => T("same serial number"),
         Inventory.Core.SameDeviceReason.SnmpName => T("same SNMP name"),
+        Inventory.Core.SameDeviceReason.SnmpEngineId => T("same SNMP engine ID"),
         _ => T("by hand"),
     };
 

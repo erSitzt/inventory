@@ -97,6 +97,15 @@ public class DeviceTests
     }
 
     [Fact]
+    public void A_vrrp_address_names_no_manufacturer_but_a_watchguard_does()
+    {
+        var vrrp = DeviceClassifier.Classify(new() { IpAddress = "1", OpenPorts = [8080], MacAddress = "00:00:5E:00:01:F0" }, "ICANN, IANA Department");
+        Assert.Equal(("VRRP address", null), (vrrp.Reason, vrrp.Manufacturer));
+        var firebox = DeviceClassifier.Classify(new() { IpAddress = "1", OpenPorts = [8080, 4117], MacAddress = "00:00:5E:00:01:F0" }, "ICANN, IANA Department");
+        Assert.Equal(("Port 4117", "WatchGuard"), (firebox.Reason, firebox.Manufacturer));
+    }
+
+    [Fact]
     public void Text_values_keep_umlauts_and_show_binary_as_hex()
     {
         Assert.Equal("Büro 2", new SnmpValue("x", SnmpValue.OctetString, "Büro 2\0"u8.ToArray()).AsText());
@@ -122,6 +131,9 @@ public class DeviceTests
         { "server management", new() { IpAddress = "1", OpenPorts = [443], HttpTitle = "iLO 5" }, null, DeviceKind.Management },
         { "Apple by MAC", new() { IpAddress = "1", OpenPorts = [] }, "Apple, Inc.", DeviceKind.Apple },
         { "nothing to go by", new() { IpAddress = "1", PingReply = true }, null, DeviceKind.Unknown },
+        { "WatchGuard by sysObjectID", new() { IpAddress = "1", Snmp = new() { SysDescr = "M5800", SysObjectId = "1.3.6.1.4.1.3097.1.5.91" } }, null, DeviceKind.Firewall },
+        { "WatchGuard by its management port, also at a VRRP address", new() { IpAddress = "1", OpenPorts = [8080, 4117], MacAddress = "00:00:5E:00:01:F0" }, "ICANN, IANA Department", DeviceKind.Firewall },
+        { "VRRP address", new() { IpAddress = "1", OpenPorts = [8080], MacAddress = "00:00:5E:00:01:F0" }, "ICANN, IANA Department", DeviceKind.Router },
     };
 
     [Theory]

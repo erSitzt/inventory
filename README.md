@@ -278,7 +278,8 @@ SNMP).
 Subnets, routers, network devices and computers as an interactive diagram, derived from what is already known: the
 address and mask of every computer's network adapters, the interfaces routers report over SNMP (`ipAddrTable`), the
 CIDR ranges of the device scan and the default gateways of the computers. The device scan of all ranges also checks
-these gateways; gateways that turn out to be the same box (shared interfaces, MAC address, serial number or SNMP name)
+these gateways; gateways that turn out to be the same box (shared interfaces, MAC address, serial number, SNMP name or
+SNMP engine ID)
 become one node, typically the central firewall in the middle with the subnets around it. Switches, routers, access
 points and phones that report each other over LLDP are connected by a dashed line; hovering shows the ports of both
 ends. The scan also traces the
@@ -296,7 +297,12 @@ check stay inside these networks. A gateway that serves several subnets is simpl
 Gateways that belong to one device but show none of the signs above (such as the VLAN interfaces of a firewall that
 does not answer SNMP and uses a different MAC address per VLAN) can be merged under "Merge gateways" (in every view of
 the map and on the page of the device); the merge is kept until it is separated again there, and both appear in the
-audit log. A device scanned under several addresses is one device everywhere, not only in the subnets: the cabling,
+audit log. Routers and firewalls whose web interface shows the same TLS certificate are only suggested there (the button
+shows how many): a wildcard or factory certificate can sit on several devices, so they become one device only after
+"Merge", and "Not the same device" hides the suggestion until another device with that certificate turns up. The scan
+also reads the certificate of the WatchGuard management port 4117 and of the Sophos admin port 4444, and tries TLS on an
+HTTP port that rejects plain HTTP (such as 8080 on a WatchGuard Firebox). A WatchGuard is recognised by its
+sysObjectID or, without SNMP, by the open port 4117, also at its virtual (VRRP) addresses. A device scanned under several addresses is one device everywhere, not only in the subnets: the cabling,
 the switch ports and the path show one node with all its addresses (the path search finds it under each of them), and
 the device page lists the other addresses with the evidence. The diagram uses [Cytoscape.js](https://js.cytoscape.org/) (MIT licence), which
 ships with the server.

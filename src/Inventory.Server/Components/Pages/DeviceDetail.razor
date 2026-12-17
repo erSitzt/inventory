@@ -373,6 +373,8 @@
                     @Row(L["Web server"], _device.HttpServer)
                     @Row(L["Web page title"], _device.HttpTitle)
                     @Row(L["TLS certificate"], _device.TlsSubject)
+                    @Row(L["Certificate fingerprint (SHA-256)"], _device.TlsFingerprint, copy: true)
+                    @Row(L["SNMP engine ID"], _device.SnmpEngineId, copy: true)
                 </tbody>
             </MudSimpleTable>
         </MudPaper>

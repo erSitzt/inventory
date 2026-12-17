@@ -3272,8 +3272,8 @@
   <data name="Gateways of the computers: {0} of {1} responded." xml:space="preserve">
     <value>Gateways der Rechner: {0} von {1} haben geantwortet.</value>
   </data>
-  <data name='Gateways that belong to the same router or firewall (same interfaces, MAC address, serial number or SNMP name) are one device in every view; "Merge gateways" joins them by hand. The device scan of all ranges also checks the computers&apos; default gateways.' xml:space="preserve">
-    <value>Gateways, die zum selben Router oder zur selben Firewall gehören (gleiche Schnittstellen, MAC-Adresse, Seriennummer oder SNMP-Name), sind in jeder Ansicht ein Gerät; „Gateways zusammenführen“ fasst sie von Hand zusammen. Der Gerätescan aller Bereiche prüft auch die Standard-Gateways der Rechner.</value>
+  <data name='Gateways that belong to the same router or firewall (same interfaces, MAC address, serial number, SNMP name or SNMP engine ID) are one device in every view; "Merge gateways" joins them by hand and suggests gateways with the same TLS certificate. The device scan of all ranges also checks the computers&apos; default gateways.' xml:space="preserve">
+    <value>Gateways, die zum selben Router oder zur selben Firewall gehören (gleiche Schnittstellen, MAC-Adresse, Seriennummer, SNMP-Name oder SNMP-Engine-ID), sind in jeder Ansicht ein Gerät; „Gateways zusammenführen“ fasst sie von Hand zusammen und schlägt Gateways mit demselben TLS-Zertifikat vor. Der Gerätescan aller Bereiche prüft auch die Standard-Gateways der Rechner.</value>
   </data>
   <data name="general" xml:space="preserve">
     <value>allgemein</value>
@@ -12010,5 +12010,29 @@
   </data>
   <data name="Edit that layout" xml:space="preserve">
     <value>Dieses Layout bearbeiten</value>
+  </data>
+  <data name="same SNMP engine ID" xml:space="preserve">
+    <value>gleiche SNMP-Engine-ID</value>
+  </data>
+  <data name="Certificate fingerprint (SHA-256)" xml:space="preserve">
+    <value>Fingerabdruck des Zertifikats (SHA-256)</value>
+  </data>
+  <data name="SNMP engine ID" xml:space="preserve">
+    <value>SNMP-Engine-ID</value>
+  </data>
+  <data name="Suggestions" xml:space="preserve">
+    <value>Vorschläge</value>
+  </data>
+  <data name="Same certificate on the web interface: {0}" xml:space="preserve">
+    <value>Gleiches Zertifikat auf der Weboberfläche: {0}</value>
+  </data>
+  <data name="A wildcard certificate can also be on other devices: merge only if the addresses really belong to one device." xml:space="preserve">
+    <value>Ein Wildcard-Zertifikat kann auch auf anderen Geräten liegen: Führen Sie nur zusammen, wenn die Adressen wirklich zu einem Gerät gehören.</value>
+  </data>
+  <data name="Not the same device" xml:space="preserve">
+    <value>Nicht dasselbe Gerät</value>
+  </data>
+  <data name="Gateway suggestion rejected" xml:space="preserve">
+    <value>Gateway-Vorschlag abgelehnt</value>
   </data>
 </root>

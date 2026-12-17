@@ -212,4 +212,90 @@ public class DeviceGroupTests
         Assert.False(router.Group.Manual);
         Assert.Null(await service.SameDeviceAsync(ids["10.0.9.9"]));
     }
+
+    [Fact]
+    public void The_same_snmp_engine_id_makes_routers_one_but_not_switches()
+    {
+        var groups = DeviceGroups.Build(
+        [
+            new NetworkDevice { Id = 1, IpAddress = "10.0.1.1", DetectedKind = DeviceKind.Firewall, SnmpEngineId = "80000C190438" },
+            new NetworkDevice { Id = 2, IpAddress = "10.0.2.1", DetectedKind = DeviceKind.Firewall, SnmpEngineId = "80000c190438" },
+            // Geklonte Switches teilen gelegentlich die Engine-ID: Wie MAC und Name zählt sie nur bei Routern.
+            new NetworkDevice { Id = 3, IpAddress = "10.0.3.11", DetectedKind = DeviceKind.Switch, SnmpEngineId = "8000000903" },
+            new NetworkDevice { Id = 4, IpAddress = "10.0.3.12", DetectedKind = DeviceKind.Switch, SnmpEngineId = "8000000903" },
+        ]);
+        var group = Assert.Single(groups);
+        Assert.Equal([1, 2], group.Members.Order());
+        Assert.Equal([SameDeviceReason.SnmpEngineId], group.Reasons);
+    }
+
+    private static NetworkDevice Web(int id, string ip, string? fingerprint, DeviceKind kind = DeviceKind.Router, string? mac = null, string subject = "CN=*.example.com") =>
+        new() { Id = id, IpAddress = ip, DetectedKind = kind, MacAddress = mac, TlsFingerprint = fingerprint, TlsSubject = subject };
+
+    [Fact]
+    public void Routers_with_the_same_certificate_are_suggested_not_merged()
+    {
+        List<NetworkDevice> devices =
+        [
+            // Eine Firewall in drei Netzen, ohne SNMP; zwei Adressen sind schon über die VRRP-MAC eins.
+            Web(1, "10.0.7.1", "AA11", mac: "00:00:5E:00:01:F0"),
+            Web(2, "10.0.0.1", "AA11", mac: "00:00:5E:00:01:F0"),
+            Web(3, "10.0.3.254", "aa11", kind: DeviceKind.Firewall),
+            // Dasselbe Wildcard-Zertifikat auf einem Server und einem Drucker: kein Router, kein Vorschlag.
+            Web(4, "10.0.3.20", "AA11", kind: DeviceKind.Linux),
+            Web(5, "10.0.3.30", "AA11", kind: DeviceKind.Printer),
+            // Ein Router mit eigenem Zertifikat.
+            Web(6, "10.0.9.1", "BB22", subject: "CN=router"),
+        ];
+        var groups = DeviceGroups.Build(devices);
+        Assert.Equal([1, 2], groups.Single().Members.Order());
+
+        var suggestion = Assert.Single(DeviceGroups.Suggest(devices, groups));
+        // Die zusammengeführte Gruppe zählt als ein Gerät, vertreten durch ihr Hauptgerät.
+        Assert.Equal(2, suggestion.Devices.Count);
+        Assert.Contains(3, suggestion.Devices);
+        Assert.Equal(["10.0.0.1", "10.0.3.254", "10.0.7.1"], suggestion.Addresses);
+        Assert.Equal("CN=*.example.com", suggestion.Subject);
+        Assert.True(suggestion.Wildcard);
+
+        // Abgelehnt: kommt nicht wieder, auch nicht für einen Teil davon.
+        Assert.Empty(DeviceGroups.Suggest(devices, groups, [["10.0.0.1", "10.0.3.254", "10.0.7.1"]]));
+        // Kommt ein weiteres Gerät mit dem Zertifikat dazu, ist es ein neuer Vorschlag.
+        devices.Add(Web(7, "10.0.8.1", "AA11", kind: DeviceKind.Firewall));
+        var again = Assert.Single(DeviceGroups.Suggest(devices, DeviceGroups.Build(devices), [["10.0.0.1", "10.0.3.254", "10.0.7.1"]]));
+        Assert.Equal(["10.0.0.1", "10.0.3.254", "10.0.7.1", "10.0.8.1"], again.Addresses);
+
+        // Von Hand zusammengeführt: nichts mehr vorzuschlagen.
+        var merged = DeviceGroups.Build(devices, [again.Addresses]);
+        Assert.Empty(DeviceGroups.Suggest(devices, merged));
+    }
+
+    [Fact]
+    public async Task Suggestions_can_be_merged_or_rejected_and_hidden_devices_stay_out()
+    {
+        using var db = new TestDb();
+        await using (var context = db.CreateDbContext())
+        {
+            context.Computers.Add(new Computer { Id = 50, Name = "PC-50" });
+            context.NetworkDevices.AddRange(
+                new NetworkDevice { IpAddress = "10.0.1.1", DetectedKind = DeviceKind.Firewall, TlsFingerprint = "AA11", TlsSubject = "CN=fw", Name = "fw-01" },
+                new NetworkDevice { IpAddress = "10.0.2.1", DetectedKind = DeviceKind.Firewall, TlsFingerprint = "AA11", TlsSubject = "CN=fw" },
+                new NetworkDevice { IpAddress = "10.0.5.1", DetectedKind = DeviceKind.Router, TlsFingerprint = "CC33", DiscoveredName = "r1" },
+                new NetworkDevice { IpAddress = "10.0.6.1", DetectedKind = DeviceKind.Router, TlsFingerprint = "CC33", ComputerId = 50 });
+            await context.SaveChangesAsync();
+        }
+        var service = new NetworkMapService(db);
+        var all = await service.SuggestionsAsync();
+        Assert.Equal(2, all.Count);
+        Assert.Equal(["fw-01", "10.0.2.1"], all[0].Names);
+        Assert.False(all[0].Suggestion.Wildcard);
+        // Wer den Rechner nicht sehen darf, sieht auch den Vorschlag mit seinem Gerät nicht.
+        Assert.Single(await service.SuggestionsAsync(new HashSet<int>()));
+
+        await service.MergeGatewaysAsync(all[0].Suggestion.Addresses);
+        await service.RejectSuggestionAsync(all[1].Suggestion.Addresses);
+        Assert.Empty(await service.SuggestionsAsync());
+        Assert.Equal([["10.0.1.1", "10.0.2.1"]], await service.ListGatewayGroupsAsync());
+        await Assert.ThrowsAsync<ArgumentException>(() => service.RejectSuggestionAsync(["10.0.1.1"]));
+    }
 }
