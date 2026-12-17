@@ -30,13 +30,21 @@ public static class ChatMarkdown
             // Bilder würden fremde Adressen beim Anzeigen laden.
             link.IsImage = false;
         }
+        // Links in spitzen Klammern (<javascript:…>) sind ein eigener Typ; unsichere bleiben als Text stehen.
+        foreach (var autolink in document.Descendants<AutolinkInline>().Where(a => !a.IsEmail && !Safe(a.Url)).ToList())
+            autolink.ReplaceBy(new LiteralInline(autolink.Url));
         return document.ToHtml(Pipeline);
     }
 
+    /// <summary>
+    /// Nur http(s), mailto und Adressen dieser Anwendung. Backslashes und Steuer- oder Leerzeichen fallen ganz weg: Browser
+    /// machen aus <c>/\evil.example</c> oder <c>/&#9;/evil.example</c> sonst <c>//evil.example</c>, also eine fremde Seite.
+    /// </summary>
     public static bool Safe(string? url) =>
         string.IsNullOrEmpty(url)
-        || url.StartsWith('/') && !url.StartsWith("//", StringComparison.Ordinal)
-        || url.StartsWith('#')
-        || Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto"
-        || !url.Contains(':') && !url.StartsWith("//", StringComparison.Ordinal) && !url.StartsWith('\\') && Uri.TryCreate(url, UriKind.Relative, out _);
+        || !url.Any(c => c == '\\' || char.IsControl(c) || char.IsWhiteSpace(c))
+            && (url.StartsWith('/') && !url.StartsWith("//", StringComparison.Ordinal)
+                || url.StartsWith('#')
+                || Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto"
+                || !url.Contains(':') && !url.StartsWith("//", StringComparison.Ordinal) && Uri.TryCreate(url, UriKind.Relative, out _));
 }
