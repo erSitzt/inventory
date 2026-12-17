@@ -780,8 +780,9 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         device.HttpServer = o.HttpServer ?? device.HttpServer;
         device.HttpTitle = o.HttpTitle ?? device.HttpTitle;
         device.TlsSubject = o.TlsSubject ?? device.TlsSubject;
-        device.TlsFingerprint = o.TlsFingerprint ?? device.TlsFingerprint;
-        device.TlsNames = o.TlsNames ?? device.TlsNames;
+        // Fingerabdruck und Namen gehören zum selben Zertifikat: Ein neues ohne Namen löscht die des alten (sonst bliebe eine alte Wildcard).
+        if (o.TlsFingerprint is not null)
+            (device.TlsFingerprint, device.TlsNames) = (o.TlsFingerprint, o.TlsNames);
         // Antwortet SNMP, gilt die Engine-ID von jetzt, auch keine: Nach einem Gerätetausch verbände die alte sonst fremde Adressen.
         if (o.Snmp is { } answered)
             device.SnmpEngineId = answered.EngineId;

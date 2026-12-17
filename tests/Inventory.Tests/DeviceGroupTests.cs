@@ -267,6 +267,28 @@ public class DeviceGroupTests
     }
 
     [Fact]
+    public async Task A_new_certificate_brings_its_own_names()
+    {
+        using var db = new TestDb();
+        var probe = new ScriptedProbe();
+        var service = new DeviceService(db, probe, new ReversingProtector());
+        var range = await service.SaveRangeAsync(null, "Firewall", "192.0.2.1", true, null, null);
+        async Task<(string?, string?)> ScanAsync(Func<string, DeviceObservation> next)
+        {
+            probe.Next = next;
+            await service.ScanAsync(range.Id);
+            var device = (await service.ListAsync()).Single();
+            return (device.TlsFingerprint, device.TlsNames);
+        }
+
+        Assert.Equal(("AA11", "*.example.com"), await ScanAsync(ip => new() { IpAddress = ip, PingReply = true, TlsSubject = "CN=fw", TlsFingerprint = "AA11", TlsNames = "*.example.com" }));
+        // Kein Zertifikat gelesen (Port gerade nicht erreichbar): beides bleibt.
+        Assert.Equal(("AA11", "*.example.com"), await ScanAsync(ip => new() { IpAddress = ip, PingReply = true }));
+        // Ein neues Zertifikat ohne SAN: auch die alten Namen sind weg.
+        Assert.Equal(("BB22", null), await ScanAsync(ip => new() { IpAddress = ip, PingReply = true, TlsSubject = "CN=fw", TlsFingerprint = "BB22" }));
+    }
+
+    [Fact]
     public void The_same_snmp_engine_id_makes_routers_one_but_not_switches()
     {
         var groups = DeviceGroups.Build(
