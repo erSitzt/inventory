@@ -23,13 +23,13 @@ public enum SameDeviceReason
 /// </summary>
 /// <param name="Fingerprint">SHA-256 des Zertifikats (Hex).</param>
 /// <param name="Subject">Inhaber des Zertifikats, zum Lesen.</param>
+/// <param name="Wildcard">Ein Wildcard-Zertifikat (*.example.com im Inhaber oder im Subject Alternative Name) liegt oft auf vielen Geräten: Vorsicht beim Bestätigen.</param>
 /// <param name="Devices">Je Gerät (oder schon zusammengeführter Gruppe) das Hauptgerät, nach Adresse.</param>
 /// <param name="Addresses">Alle Adressen, die damit eins würden.</param>
-public sealed record SameDeviceSuggestion(string Fingerprint, string? Subject, IReadOnlyList<int> Devices, IReadOnlyList<string> Addresses)
-{
-    /// <summary>Ein Wildcard-Zertifikat (CN=*.example.com) liegt oft auf vielen Geräten: Vorsicht beim Bestätigen.</summary>
-    public bool Wildcard => Subject?.Contains("CN=*.", StringComparison.OrdinalIgnoreCase) == true;
-}
+public sealed record SameDeviceSuggestion(string Fingerprint, string? Subject, bool Wildcard, IReadOnlyList<int> Devices, IReadOnlyList<string> Addresses);
+
+/// <summary>Ein als "nicht dasselbe Gerät" abgelehnter Vorschlag: das Zertifikat und die Adressen, die er damals verband.</summary>
+public sealed record NotSameDevice(string Fingerprint, IReadOnlyList<string> Addresses);
 
 /// <summary>Ein Gerät, das unter mehreren Adressen gescannt wurde, z. B. die Firewall mit einer Adresse in jedem VLAN.</summary>
 /// <param name="Primary">Das Gerät, das in den Karten für alle steht (<see cref="DeviceGroups.Ranked"/>).</param>
@@ -160,8 +160,11 @@ public static class DeviceGroups
     /// Nur Geräte, die Netze verbinden (<see cref="IsRouterLike"/>), wie bei <see cref="SameBox"/>.
     /// </summary>
     /// <param name="groups">Die Gruppen aus <see cref="Build"/>: Was schon eins ist, wird nicht mehr vorgeschlagen.</param>
-    /// <param name="rejected">Als "nicht dasselbe Gerät" abgelehnt, je Vorschlag seine Adressen: Ein Vorschlag, der ganz darin liegt, kommt nicht wieder.</param>
-    public static List<SameDeviceSuggestion> Suggest(IReadOnlyList<NetworkDevice> devices, IReadOnlyList<DeviceGroup> groups, IReadOnlyList<IReadOnlyList<string>>? rejected = null)
+    /// <param name="rejected">
+    /// Als "nicht dasselbe Gerät" abgelehnt: Ein Vorschlag mit demselben Zertifikat, dessen Adressen ganz darin liegen, kommt nicht
+    /// wieder; ein anderes Zertifikat unter denselben Adressen (Gerät getauscht, Zertifikat erneuert) ist ein neuer Vorschlag.
+    /// </param>
+    public static List<SameDeviceSuggestion> Suggest(IReadOnlyList<NetworkDevice> devices, IReadOnlyList<DeviceGroup> groups, IReadOnlyList<NotSameDevice>? rejected = null)
     {
         var groupOf = groups.SelectMany(g => g.Members.Select(m => (Member: m, Group: g))).ToDictionary(x => x.Member, x => x.Group);
         var byId = devices.ToDictionary(d => d.Id);
@@ -176,12 +179,18 @@ public static class DeviceGroups
                 continue;
             var addresses = units.SelectMany(id => groupOf.TryGetValue(id, out var g) ? g.Addresses : Addresses(byId[id]))
                 .Where(IpRanges.IsUsable).Distinct().OrderBy(IpRanges.SortKey).ToList();
-            if (rejected?.Any(r => addresses.All(r.Contains)) == true)
+            if (rejected?.Any(r => string.Equals(r.Fingerprint, same.Key, StringComparison.OrdinalIgnoreCase) && addresses.All(r.Addresses.Contains)) == true)
                 continue;
-            result.Add(new SameDeviceSuggestion(same.Key, same.Select(d => d.TlsSubject).FirstOrDefault(t => t is not null), units, addresses));
+            result.Add(new SameDeviceSuggestion(same.Key, same.Select(d => d.TlsSubject).FirstOrDefault(t => t is not null),
+                same.Any(d => IsWildcard(d.TlsSubject, d.TlsNames)), units, addresses));
         }
         return [.. result.OrderBy(s => IpRanges.SortKey(s.Addresses[0]))];
     }
+
+    /// <summary>Ein Wildcard-Name (*.example.com) als CN des Inhabers oder unter den DNS-Namen des Zertifikats.</summary>
+    public static bool IsWildcard(string? subject, string? dnsNames) =>
+        subject?.Contains("CN=*.", StringComparison.OrdinalIgnoreCase) == true
+        || (dnsNames ?? "").Split(',', StringSplitOptions.TrimEntries).Any(n => n.StartsWith("*.", StringComparison.Ordinal));
 
     /// <summary>
     /// Die Gruppe, wie ein Benutzer sie sieht: nur die Geräte, die er sehen darf (das erste steht für alle), und keine Adresse, die

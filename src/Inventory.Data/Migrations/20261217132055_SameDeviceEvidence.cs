@@ -21,6 +21,12 @@ namespace Inventory.Data.Migrations
                 table: "NetworkDevices",
                 type: "TEXT",
                 nullable: true);
+
+            migrationBuilder.AddColumn<string>(
+                name: "TlsNames",
+                table: "NetworkDevices",
+                type: "TEXT",
+                nullable: true);
         }
 
         /// <inheritdoc />
@@ -32,6 +38,10 @@ namespace Inventory.Data.Migrations
 
             migrationBuilder.DropColumn(
                 name: "TlsFingerprint",
+                table: "NetworkDevices");
+
+            migrationBuilder.DropColumn(
+                name: "TlsNames",
                 table: "NetworkDevices");
         }
     }

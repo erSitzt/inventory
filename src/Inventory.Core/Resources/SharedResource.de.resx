@@ -12035,4 +12035,7 @@
   <data name="Gateway suggestion rejected" xml:space="preserve">
     <value>Gateway-Vorschlag abgelehnt</value>
   </data>
+  <data name="Certificate names (SAN)" xml:space="preserve">
+    <value>Namen im Zertifikat (SAN)</value>
+  </data>
 </root>

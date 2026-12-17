@@ -781,6 +781,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         device.HttpTitle = o.HttpTitle ?? device.HttpTitle;
         device.TlsSubject = o.TlsSubject ?? device.TlsSubject;
         device.TlsFingerprint = o.TlsFingerprint ?? device.TlsFingerprint;
+        device.TlsNames = o.TlsNames ?? device.TlsNames;
         device.SnmpEngineId = o.Snmp?.EngineId ?? device.SnmpEngineId;
         device.DiscoveredName = o.Snmp?.SysName ?? o.WindowsName ?? o.ReverseName?.Split('.')[0] ?? device.DiscoveredName;
 

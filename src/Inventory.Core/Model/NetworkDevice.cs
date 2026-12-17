@@ -150,6 +150,8 @@ public class NetworkDevice
     public string? TlsSubject { get; set; }
     /// <summary>SHA-256 des Zertifikats der Weboberfläche (Hex): Beleg für Vorschläge, dass Adressen ein Gerät sind.</summary>
     public string? TlsFingerprint { get; set; }
+    /// <summary>DNS-Namen aus dem Subject Alternative Name des Zertifikats, kommagetrennt.</summary>
+    public string? TlsNames { get; set; }
     /// <summary>snmpEngineID (Hex): auf allen Adressen eines SNMP-Agenten gleich.</summary>
     public string? SnmpEngineId { get; set; }
     public string? ReverseName { get; set; }

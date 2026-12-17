@@ -229,8 +229,9 @@ public class DeviceGroupTests
         Assert.Equal([SameDeviceReason.SnmpEngineId], group.Reasons);
     }
 
-    private static NetworkDevice Web(int id, string ip, string? fingerprint, DeviceKind kind = DeviceKind.Router, string? mac = null, string subject = "CN=*.example.com") =>
-        new() { Id = id, IpAddress = ip, DetectedKind = kind, MacAddress = mac, TlsFingerprint = fingerprint, TlsSubject = subject };
+    private static NetworkDevice Web(int id, string ip, string? fingerprint, DeviceKind kind = DeviceKind.Router, string? mac = null,
+        string subject = "CN=*.example.com", string? names = null) =>
+        new() { Id = id, IpAddress = ip, DetectedKind = kind, MacAddress = mac, TlsFingerprint = fingerprint, TlsSubject = subject, TlsNames = names };
 
     [Fact]
     public void Routers_with_the_same_certificate_are_suggested_not_merged()
@@ -258,16 +259,34 @@ public class DeviceGroupTests
         Assert.Equal("CN=*.example.com", suggestion.Subject);
         Assert.True(suggestion.Wildcard);
 
-        // Abgelehnt: kommt nicht wieder, auch nicht für einen Teil davon.
-        Assert.Empty(DeviceGroups.Suggest(devices, groups, [["10.0.0.1", "10.0.3.254", "10.0.7.1"]]));
+        // Abgelehnt: kommt nicht wieder; ein anderes Zertifikat unter denselben Adressen schon.
+        NotSameDevice[] rejected = [new("aa11", ["10.0.0.1", "10.0.3.254", "10.0.7.1"])];
+        Assert.Empty(DeviceGroups.Suggest(devices, groups, rejected));
+        Assert.Single(DeviceGroups.Suggest(devices, groups, [new("CC33", ["10.0.0.1", "10.0.3.254", "10.0.7.1"])]));
         // Kommt ein weiteres Gerät mit dem Zertifikat dazu, ist es ein neuer Vorschlag.
         devices.Add(Web(7, "10.0.8.1", "AA11", kind: DeviceKind.Firewall));
-        var again = Assert.Single(DeviceGroups.Suggest(devices, DeviceGroups.Build(devices), [["10.0.0.1", "10.0.3.254", "10.0.7.1"]]));
+        var again = Assert.Single(DeviceGroups.Suggest(devices, DeviceGroups.Build(devices), rejected));
         Assert.Equal(["10.0.0.1", "10.0.3.254", "10.0.7.1", "10.0.8.1"], again.Addresses);
 
         // Von Hand zusammengeführt: nichts mehr vorzuschlagen.
         var merged = DeviceGroups.Build(devices, [again.Addresses]);
         Assert.Empty(DeviceGroups.Suggest(devices, merged));
+    }
+
+    [Fact]
+    public void A_wildcard_only_in_the_alternative_names_is_still_a_wildcard()
+    {
+        List<NetworkDevice> devices =
+        [
+            Web(1, "10.0.1.1", "AA11", subject: "CN=fw.example.com", names: "fw.example.com, *.example.com"),
+            Web(2, "10.0.2.1", "AA11", subject: "CN=fw.example.com", names: "fw.example.com, *.example.com"),
+            Web(3, "10.0.5.1", "BB22", subject: "CN=router.example.com", names: "router.example.com"),
+            Web(4, "10.0.6.1", "BB22", subject: "CN=router.example.com", names: "router.example.com"),
+        ];
+        var suggestions = DeviceGroups.Suggest(devices, DeviceGroups.Build(devices));
+        Assert.Equal([true, false], suggestions.Select(s => s.Wildcard));
+        Assert.True(DeviceGroups.IsWildcard("CN=*.example.com, O=Example", null));
+        Assert.False(DeviceGroups.IsWildcard("CN=fw.example.com", "fw.example.com"));
     }
 
     [Fact]
@@ -293,9 +312,30 @@ public class DeviceGroupTests
         Assert.Single(await service.SuggestionsAsync(new HashSet<int>()));
 
         await service.MergeGatewaysAsync(all[0].Suggestion.Addresses);
-        await service.RejectSuggestionAsync(all[1].Suggestion.Addresses);
+        await service.RejectSuggestionAsync(all[1].Suggestion.Fingerprint, all[1].Suggestion.Addresses);
         Assert.Empty(await service.SuggestionsAsync());
         Assert.Equal([["10.0.1.1", "10.0.2.1"]], await service.ListGatewayGroupsAsync());
-        await Assert.ThrowsAsync<ArgumentException>(() => service.RejectSuggestionAsync(["10.0.1.1"]));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.RejectSuggestionAsync("CC33", ["10.0.1.1"]));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.RejectSuggestionAsync(" ", ["10.0.5.1", "10.0.6.1"]));
+    }
+
+    [Fact]
+    public async Task A_suggestion_with_a_hidden_member_of_a_merged_group_stays_hidden()
+    {
+        using var db = new TestDb();
+        await using (var context = db.CreateDbContext())
+        {
+            context.Computers.Add(new Computer { Id = 50, Name = "PC-50" });
+            context.NetworkDevices.AddRange(
+                new NetworkDevice { IpAddress = "10.0.1.1", DetectedKind = DeviceKind.Firewall, TlsFingerprint = "AA11" },
+                new NetworkDevice { IpAddress = "10.0.2.1", DetectedKind = DeviceKind.Firewall, TlsFingerprint = "AA11" },
+                // Von Hand mit 10.0.2.1 zusammengeführt, gehört aber zu einem Rechner, den der Benutzer nicht sehen darf.
+                new NetworkDevice { IpAddress = "10.0.3.1", DetectedKind = DeviceKind.Router, ComputerId = 50 });
+            await context.SaveChangesAsync();
+        }
+        var service = new NetworkMapService(db);
+        await service.MergeGatewaysAsync(["10.0.2.1", "10.0.3.1"]);
+        Assert.Equal(["10.0.1.1", "10.0.2.1", "10.0.3.1"], Assert.Single(await service.SuggestionsAsync()).Suggestion.Addresses);
+        Assert.Empty(await service.SuggestionsAsync(new HashSet<int>()));
     }
 }

@@ -2638,6 +2638,9 @@ namespace Inventory.Data.Migrations
                     b.Property<string>("TlsFingerprint")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("TlsNames")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("TlsSubject")
                         .HasColumnType("TEXT");
 

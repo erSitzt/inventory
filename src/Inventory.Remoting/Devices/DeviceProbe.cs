@@ -240,9 +240,24 @@ public sealed partial class DeviceProbe : IDeviceProbe
             observation.TlsSubject ??= Shorten(certificate.Subject, 300);
             observation.TlsIssuer ??= Shorten(certificate.Issuer, 300);
             observation.TlsFingerprint ??= certificate.GetCertHashString(HashAlgorithmName.SHA256);
+            observation.TlsNames ??= DnsNames(certificate);
             certificate.Dispose();
         }
         return observation.HttpTitle is not null;
+    }
+
+    /// <summary>Die DNS-Namen im Subject Alternative Name, kommagetrennt; null ohne Erweiterung oder wenn sie unlesbar ist.</summary>
+    internal static string? DnsNames(X509Certificate2 certificate)
+    {
+        try
+        {
+            var names = certificate.Extensions.OfType<X509SubjectAlternativeNameExtension>().SelectMany(e => e.EnumerateDnsNames()).Distinct().ToList();
+            return names.Count > 0 ? Shorten(string.Join(", ", names), 300) : null;
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
     }
 
     private static async Task<string> ReadBodyAsync(HttpResponseMessage response, CancellationToken ct)

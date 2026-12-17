@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Inventory.Data.Migrations
 {
     [DbContext(typeof(InventoryDbContext))]
-    [Migration("20261217123759_SameDeviceEvidence")]
+    [Migration("20261217132055_SameDeviceEvidence")]
     partial class SameDeviceEvidence
     {
         /// <inheritdoc />
@@ -2639,6 +2639,9 @@ namespace Inventory.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("TlsFingerprint")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TlsNames")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("TlsSubject")

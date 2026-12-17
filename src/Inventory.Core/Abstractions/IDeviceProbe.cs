@@ -131,6 +131,8 @@ public sealed class DeviceObservation
     public string? TlsIssuer { get; set; }
     /// <summary>SHA-256 des ersten gelesenen Zertifikats, Hex ohne Trenner: gleiche Fingerabdrücke deuten auf dasselbe Gerät.</summary>
     public string? TlsFingerprint { get; set; }
+    /// <summary>DNS-Namen aus dem Subject Alternative Name des Zertifikats, kommagetrennt: Ein Wildcard-Name steht oft nur dort.</summary>
+    public string? TlsNames { get; set; }
     public SnmpFacts? Snmp { get; set; }
 
     public bool Responded => PingReply || OpenPorts.Count > 0 || Snmp is not null;

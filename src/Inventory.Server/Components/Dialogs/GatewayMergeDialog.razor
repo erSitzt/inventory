@@ -131,7 +131,7 @@
         _error = null;
         try
         {
-            await MapService.RejectSuggestionAsync(suggestion.Addresses);
+            await MapService.RejectSuggestionAsync(suggestion.Fingerprint, suggestion.Addresses);
             await Audit.LogAsync(L["Gateway suggestion rejected"], string.Join(", ", suggestion.Addresses));
         }
         catch (ArgumentException ex)
