@@ -395,11 +395,14 @@ else if (_map is not null)
         }
     }
 
-    /// <summary>Symbole (MudBlazor-Pfade) je Geräteart und Rechnerrolle: als weiße SVG-Daten für die Knoten und roh für die Symbolleiste der Subnetze.</summary>
+    /// <summary>
+    /// Symbole (MudBlazor-Pfade) je Geräteart und Rechnerrolle: als weiße SVG-Daten für die Knoten und roh für die Symbolleiste der Subnetze.
+    /// Breite und Höhe müssen im SVG stehen, sonst zeichnet Cytoscape es je nach Zoomstufe zu klein in die linke obere Ecke.
+    /// </summary>
     private object NodeIcons()
     {
         var paths = Display.MapIconPaths();
-        var icons = paths.ToDictionary(p => p.Key, p => "data:image/svg+xml;utf8," + Uri.EscapeDataString($"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#ffffff\">{p.Value}</svg>"));
+        var icons = paths.ToDictionary(p => p.Key, p => "data:image/svg+xml;utf8," + Uri.EscapeDataString($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"#ffffff\">{p.Value}</svg>"));
         return new { icons, paths };
     }
 

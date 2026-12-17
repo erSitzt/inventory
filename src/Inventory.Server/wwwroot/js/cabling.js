@@ -37,10 +37,13 @@ window.inventoryCabling = (() => {
                 ghostCard: css('--mud-palette-surface', '#ffffff'), group: css('--mud-palette-background-gray', '#eef2f7'), hot: '#c2410c', select: '#c2410c' };
         }
 
-        /** Ein MudBlazor-Symbol als SVG in einer Farbe; der unsichtbare Rahmenpfad (fill="none") bleibt leer. */
+        /**
+         * Ein MudBlazor-Symbol als SVG in einer Farbe; der unsichtbare Rahmenpfad (fill="none") bleibt leer. Breite und Höhe müssen
+         * drinstehen: Ohne sie zeichnet Cytoscape das Bild je nach Zoomstufe zu klein in die linke obere Ecke.
+         */
         function icon(kind, color) {
             const path = paths[kind] || paths.Unknown || '';
-            return 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${color}">${path}</svg>`);
+            return 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="${color}">${path}</svg>`);
         }
 
         /** Lange Portlisten kurz: bis zu drei Ports einzeln, sonst ihre Anzahl. */
