@@ -945,12 +945,12 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         // Nur was die Gruppierung braucht, nicht die ganzen Geräte.
         var devices = (await db.NetworkDevices.AsNoTracking()
-                .Select(d => new { d.Id, d.IpAddress, d.MacAddress, d.Name, d.DiscoveredName, d.SerialNumber, d.SnmpResponded, d.InterfaceAddresses, d.DetectedKind, d.KindOverride, d.ComputerId })
+                .Select(d => new { d.Id, d.IpAddress, d.MacAddress, d.Name, d.DiscoveredName, d.SerialNumber, d.SnmpEngineId, d.SnmpResponded, d.InterfaceAddresses, d.DetectedKind, d.KindOverride, d.ComputerId })
                 .ToListAsync(ct))
             .Select(d => new NetworkDevice
             {
                 Id = d.Id, IpAddress = d.IpAddress, MacAddress = d.MacAddress, Name = d.Name, DiscoveredName = d.DiscoveredName, SerialNumber = d.SerialNumber,
-                SnmpResponded = d.SnmpResponded, InterfaceAddresses = d.InterfaceAddresses, DetectedKind = d.DetectedKind, KindOverride = d.KindOverride,
+                SnmpEngineId = d.SnmpEngineId, SnmpResponded = d.SnmpResponded, InterfaceAddresses = d.InterfaceAddresses, DetectedKind = d.DetectedKind, KindOverride = d.KindOverride,
                 ComputerId = d.ComputerId,
             })
             .ToList();

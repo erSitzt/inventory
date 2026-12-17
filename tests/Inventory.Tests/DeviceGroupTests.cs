@@ -214,6 +214,24 @@ public class DeviceGroupTests
     }
 
     [Fact]
+    public async Task The_device_page_groups_by_the_snmp_engine_id()
+    {
+        using var db = new TestDb();
+        await using (var context = db.CreateDbContext())
+        {
+            context.NetworkDevices.AddRange(
+                new NetworkDevice { IpAddress = "10.0.1.1", DetectedKind = DeviceKind.Firewall, SnmpEngineId = "80000C190438" },
+                new NetworkDevice { IpAddress = "10.0.2.1", DetectedKind = DeviceKind.Firewall, SnmpEngineId = "80000C190438" });
+            await context.SaveChangesAsync();
+        }
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        var ids = (await service.ListAsync()).ToDictionary(d => d.IpAddress, d => d.Id);
+        var same = await service.SameDeviceAsync(ids["10.0.2.1"]);
+        Assert.Equal(["10.0.1.1", "10.0.2.1"], same!.Group.Addresses);
+        Assert.Equal([SameDeviceReason.SnmpEngineId], same.Group.Reasons);
+    }
+
+    [Fact]
     public void The_same_snmp_engine_id_makes_routers_one_but_not_switches()
     {
         var groups = DeviceGroups.Build(
