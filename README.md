@@ -1660,7 +1660,8 @@ Mistral and others), the model and, if needed, the API key (stored encrypted). *
   wake-up, deployments, reservations, plugin actions) shows a card with the tool and its arguments and runs only after
   *Run*. Every tool call is in the audit log with the user and the source *AI chat*.
 - **Conversations per user.** Each user sees only their own conversations; conversations without a new message are
-  removed after the retention time (default 90 days, 0 keeps them).
+  removed after the retention time (default 90 days, 0 keeps them). Without sign-in nothing is stored: a conversation
+  ends when the page is reloaded.
 
 The chat reaches the tools through the server's own `/mcp` address. If the address the server listens on does not work
 for that (e.g. behind a special binding), enter the full URL under *Address of the own MCP server*.

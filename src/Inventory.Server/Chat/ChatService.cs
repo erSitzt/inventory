@@ -44,9 +44,13 @@ public sealed class ChatService(ChatSettingsStore settings, IChatClientFactory c
     /// <summary>Lesbarer Name eines Werkzeugs (Titel aus dem MCP-Server), sobald der Chat die Werkzeuge einmal geladen hat.</summary>
     public string TitleOf(string tool) => _titles.GetValueOrDefault(tool, tool);
 
-    /// <summary>Unter diesem Namen gehören Unterhaltungen dem Benutzer (wie im Protokoll).</summary>
-    public static string OwnerOf(ClaimsPrincipal user) =>
-        user.Identity is { IsAuthenticated: true, Name: { Length: > 0 } name } ? name : "(not signed in)";
+    /// <summary>
+    /// Unter diesem Namen gehören Unterhaltungen dem Benutzer (wie im Protokoll). Ohne Anmeldung gibt es niemanden, dem sie
+    /// gehören könnten: dann bleibt die Unterhaltung nur in der offenen Leiste und wird nicht gespeichert, sonst sähe jeder
+    /// Besucher die Fragen und Ergebnisse der anderen.
+    /// </summary>
+    public static string? OwnerOf(ClaimsPrincipal user) =>
+        user.Identity is { IsAuthenticated: true, Name: { Length: > 0 } name } ? name : null;
 
     /// <summary>
     /// Schickt <paramref name="input"/> (eine Frage oder die Antworten auf Freigabeanfragen) und liefert die Antwort Stück für
@@ -58,7 +62,8 @@ public sealed class ChatService(ChatSettingsStore settings, IChatClientFactory c
         var endpoint = await settings.EndpointAsync(ct) ?? throw new ChatException(L["The AI chat is not set up yet: an administrator enters the endpoint and the model under Settings > AI chat."]);
         var current = await settings.LoadAsync(ct);
         var owner = OwnerOf(user);
-        conversation.Id ??= await history.CreateAsync(owner, input.Text is { Length: > 0 } text ? text : L["Conversation"], ct);
+        if (owner is not null)
+            conversation.Id ??= await history.CreateAsync(owner, input.Text is { Length: > 0 } text ? text : L["Conversation"], ct);
         var saved = conversation.Messages.Count;
         conversation.Messages.Add(input);
         var token = tokens.Issue(user);
@@ -92,7 +97,8 @@ public sealed class ChatService(ChatSettingsStore settings, IChatClientFactory c
             if (client is not null)
                 await client.DisposeAsync();
             // Auch nach einem Fehler: die Frage bleibt in der Unterhaltung, damit sie nach dem Neuladen nicht fehlt.
-            await history.AppendAsync(owner, conversation.Id.Value, conversation.Messages.Skip(saved).Select(Store), CancellationToken.None);
+            if (owner is not null && conversation.Id is { } id)
+                await history.AppendAsync(owner, id, conversation.Messages.Skip(saved).Select(Store), CancellationToken.None);
         }
     }
 
@@ -202,7 +208,7 @@ public sealed class ChatService(ChatSettingsStore settings, IChatClientFactory c
     /// <summary>Eine gespeicherte Unterhaltung, wie die Leiste sie wieder aufnimmt; null, wenn sie dem Benutzer nicht gehört.</summary>
     public async Task<ChatConversationState?> LoadAsync(ClaimsPrincipal user, int id, CancellationToken ct = default)
     {
-        if (await history.MessagesAsync(OwnerOf(user), id, ct) is not { } stored)
+        if (OwnerOf(user) is not { } owner || await history.MessagesAsync(owner, id, ct) is not { } stored)
             return null;
         var conversation = new ChatConversationState { Id = id };
         conversation.Messages.AddRange(stored.Select(Restore).OfType<ChatMessage>());

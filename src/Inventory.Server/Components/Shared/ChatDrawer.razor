@@ -22,10 +22,13 @@
         <div class="chat-head">
             <MudIcon Icon="@Icons.Material.Filled.Forum" Color="Color.Primary" Size="Size.Small" />
             <span class="chat-title" title="@HeadTitle">@HeadTitle</span>
-            <MudTooltip Text="@L["Conversations"]">
-                <MudIconButton Icon="@Icons.Material.Filled.History" Size="Size.Small" aria-label="@L["Conversations"]" aria-pressed="@(_showList ? "true" : "false")"
-                               Disabled="_sending" OnClick="ToggleListAsync" />
-            </MudTooltip>
+            @if (_owner is not null)
+            {
+                <MudTooltip Text="@L["Conversations"]">
+                    <MudIconButton Icon="@Icons.Material.Filled.History" Size="Size.Small" aria-label="@L["Conversations"]" aria-pressed="@(_showList ? "true" : "false")"
+                                   Disabled="_sending" OnClick="ToggleListAsync" />
+                </MudTooltip>
+            }
             <MudTooltip Text="@L["New conversation"]">
                 <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" aria-label="@L["New conversation"]" Disabled="_sending" OnClick="New" />
             </MudTooltip>
@@ -73,6 +76,10 @@
                 {
                     <div class="chat-intro">
                         <p>@L["Ask about computers, software, deployments and the network. The chat uses the same tools as AI assistants over MCP, with your permissions."]</p>
+                        @if (_owner is null)
+                        {
+                            <p>@L["Sign-in is switched off, so conversations are not kept: they end when the page is reloaded."]</p>
+                        }
                         @foreach (var example in Examples)
                         {
                             <button type="button" class="chat-example" @onclick="() => AskAsync(example)">@example</button>
@@ -231,6 +238,8 @@
     private bool _showList;
     private List<ChatConversationSummary> _list = [];
     private ElementReference _scroller;
+    /// <summary>Wem die Unterhaltungen gehören; null ohne Anmeldung (dann werden sie nicht gespeichert).</summary>
+    private string? _owner;
     private bool _scroll, _scrollForce, _inputReady;
 
     private string HeadTitle => _showList ? L["Conversations"] : _title ?? L["AI chat"];
@@ -341,8 +350,8 @@
     {
         _showList = !_showList;
         _inputReady = false;
-        if (_showList)
-            _list = await History.ListAsync(await OwnerAsync());
+        if (_showList && _owner is not null)
+            _list = await History.ListAsync(_owner);
     }
 
     private async Task OpenConversationAsync(ChatConversationSummary summary)
@@ -357,7 +366,8 @@
 
     private async Task DeleteAsync(int id)
     {
-        var owner = await OwnerAsync();
+        if (_owner is not { } owner)
+            return;
         await History.DeleteAsync(owner, id);
         if (_state.Id == id)
         {
@@ -371,13 +381,16 @@
     {
         if (await Dialogs.ShowMessageBoxAsync(L["Delete all"], L["Delete all your conversations with the AI chat?"], L["Delete"], cancelText: L["Cancel"]) != true)
             return;
-        await History.DeleteAllAsync(await OwnerAsync());
+        if (_owner is null)
+            return;
+        await History.DeleteAllAsync(_owner);
         New();
         _showList = true;
         _list = [];
     }
 
-    private async Task<string> OwnerAsync() => ChatService.OwnerOf((await Authentication.GetAuthenticationStateAsync()).User);
+    protected override async Task OnInitializedAsync() =>
+        _owner = ChatService.OwnerOf((await Authentication.GetAuthenticationStateAsync()).User);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

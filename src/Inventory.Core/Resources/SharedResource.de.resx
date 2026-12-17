@@ -12239,4 +12239,7 @@
   <data name="ai-chat-own-ai-endpoint" xml:space="preserve">
     <value>ki-chat-eigener-ki-endpunkt</value>
   </data>
+  <data name="Sign-in is switched off, so conversations are not kept: they end when the page is reloaded." xml:space="preserve">
+    <value>Die Anmeldung ist ausgeschaltet, darum werden Unterhaltungen nicht gespeichert: Sie enden, wenn die Seite neu geladen wird.</value>
+  </data>
 </root>

@@ -54,6 +54,23 @@ public sealed class ChatHistoryService(IDbContextFactory<InventoryDbContext> dbF
     /// <summary>Hängt Nachrichten an; false, wenn es die Unterhaltung für diesen Besitzer nicht (mehr) gibt.</summary>
     public async Task<bool> AppendAsync(string owner, int id, IEnumerable<ChatStoredMessage> messages, CancellationToken ct = default)
     {
+        // Die Nummern kommen aus dem höchsten gespeicherten Wert: zwei gleichzeitige Antworten (zwei Tabs) bekämen sonst
+        // dieselbe und eine ginge am eindeutigen Index verloren. Ein Server, ein Dienst: die Sperre reicht.
+        await _append.WaitAsync(ct);
+        try
+        {
+            return await AppendLockedAsync(owner, id, messages, ct);
+        }
+        finally
+        {
+            _append.Release();
+        }
+    }
+
+    private readonly SemaphoreSlim _append = new(1, 1);
+
+    private async Task<bool> AppendLockedAsync(string owner, int id, IEnumerable<ChatStoredMessage> messages, CancellationToken ct)
+    {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var conversation = await db.ChatConversations.FirstOrDefaultAsync(c => c.Id == id && c.Owner == owner, ct);
         if (conversation is null)

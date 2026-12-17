@@ -1735,7 +1735,8 @@ LiteLLM, OpenRouter, Mistral und andere), dazu das Modell und bei Bedarf den API
   Verteilungen, Reservierungen, Plugin-Aktionen), zeigt eine Karte mit Werkzeug und Argumenten und läuft erst nach
   *Ausführen*. Jeder Werkzeugaufruf steht im Protokoll, mit dem Benutzer und der Quelle *KI-Chat*.
 - **Unterhaltungen pro Benutzer.** Jeder sieht nur seine eigenen Unterhaltungen; Unterhaltungen ohne neue Nachricht
-  werden nach der Aufbewahrungszeit entfernt (Vorgabe 90 Tage, 0 behält sie).
+  werden nach der Aufbewahrungszeit entfernt (Vorgabe 90 Tage, 0 behält sie). Ohne Anmeldung wird nichts gespeichert:
+  Eine Unterhaltung endet, wenn die Seite neu geladen wird.
 
 Der Chat erreicht die Werkzeuge über die eigene `/mcp`-Adresse des Servers. Klappt das mit der Adresse, auf der der
 Server lauscht, nicht (etwa bei einer besonderen Bindung), tragen Sie unter *Adresse des eigenen MCP-Servers* die

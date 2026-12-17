@@ -286,6 +286,23 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
     }
 
     [Fact]
+    public async Task Without_sign_in_nothing_is_stored()
+    {
+        await SetUpAsync();
+        var anonymous = new ClaimsPrincipal(new ClaimsIdentity());
+        var conversation = new ChatConversationState();
+
+        // Mit eingerichteter Anmeldung bekommt ein anonymer Chat keine Werkzeuge; gespeichert wird so oder so nichts.
+        var error = await Assert.ThrowsAsync<ChatException>(() => AskAsync(anonymous, conversation, new ChatMessage(ChatRole.User, "Hello?")));
+
+        Assert.Contains("403", error.Message);
+        Assert.Equal("Hello?", Assert.Single(conversation.Messages).Text);
+        Assert.Null(conversation.Id);
+        Assert.Null(ChatService.OwnerOf(anonymous));
+        Assert.Null(await _app.Services.GetRequiredService<ChatService>().LoadAsync(anonymous, 1));
+    }
+
+    [Fact]
     public async Task Endpoint_errors_become_readable_messages()
     {
         await SetUpAsync();
@@ -420,5 +437,18 @@ public sealed class ChatHistoryTests
         Assert.Equal([recent], (await history.ListAsync("alice")).Select(c => c.Id));
         Assert.Equal(0, await history.CleanupAsync(0));
         Assert.Equal(1, await history.DeleteAllAsync("alice"));
+    }
+
+    [Fact]
+    public async Task Simultaneous_answers_get_their_own_numbers()
+    {
+        using var db = new TestDb();
+        var history = new ChatHistoryService(db, TimeProvider.System);
+        var id = await history.CreateAsync("alice", "two tabs");
+
+        var appended = await Task.WhenAll(Enumerable.Range(0, 20).Select(i => Task.Run(() => history.AppendAsync("alice", id, [new("user", $"{{\"n\":{i}}}"), new("assistant", "{}")]))));
+
+        Assert.All(appended, Assert.True);
+        Assert.Equal(40, (await history.MessagesAsync("alice", id))!.Count);
     }
 }
