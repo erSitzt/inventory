@@ -145,6 +145,10 @@ public static class SnmpCollector
         facts.InterfaceCount = (int?)more.GetValueOrDefault(IfNumber)?.AsNumber();
         facts.Forwarding = more.GetValueOrDefault(IpForwarding)?.AsNumber() is { } forwarding ? forwarding == 1 : null;
         facts.BridgePorts = (int?)more.GetValueOrDefault(BridgePorts)?.AsNumber();
+        // Manche Switches melden dot1dBaseNumPorts = 0, obwohl ihre Bridge-Port-Tabelle gefüllt ist (HPE 5710, Comware 7.1.070
+        // R2612): Dann zählen deren Zeilen, sonst fehlen Ports, MAC-Tabelle, Stack und Teile. Nur bei 0, nicht bei jedem Gerät ohne BRIDGE-MIB.
+        if (facts.BridgePorts == 0 && await client.TryWalkAsync(BasePortIfIndex, MaxTableValues, ct) is { Count: > 0 } basePorts)
+            facts.BridgePorts = basePorts.Count;
 
         if (more.ContainsKey(PrinterLifeCount) || more.ContainsKey(PrinterSerial))
         {

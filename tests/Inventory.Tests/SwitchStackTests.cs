@@ -106,6 +106,33 @@ public class SwitchStackTests
     }
 
     [Fact]
+    public async Task A_switch_reporting_no_bridge_ports_is_read_from_its_bridge_port_table()
+    {
+        // HPE 5710 (Comware 7.1.070 R2612): dot1dBaseNumPorts = 0, die Bridge-Port-Tabelle ist aber gefüllt.
+        var table = Irf();
+        table["1.3.6.1.2.1.17.1.2.0"] = Number(0);
+        foreach (var port in new[] { 1, 2, 3 })
+            table[$"1.3.6.1.2.1.17.1.4.1.2.{port}"] = Number(port);
+        using (var agent = new FakeSnmpAgent("public", table))
+        {
+            var facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, agent.Port);
+            Assert.Equal(3, facts!.BridgePorts);
+            Assert.True(facts.StackRead);
+            Assert.Equal(3, Assert.IsType<StackFacts>(facts.Stack).Members.Count);
+        }
+
+        // Ohne Bridge-Port-Tabelle bleibt es bei 0: kein Switch, kein Stack.
+        foreach (var port in new[] { 1, 2, 3 })
+            table.Remove($"1.3.6.1.2.1.17.1.4.1.2.{port}");
+        using (var agent = new FakeSnmpAgent("public", table))
+        {
+            var facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, agent.Port);
+            Assert.Equal(0, facts!.BridgePorts);
+            Assert.Null(facts.Stack);
+        }
+    }
+
+    [Fact]
     public async Task Irf_reports_members_roles_and_the_ports_bound_to_irf_ports()
     {
         using var agent = new FakeSnmpAgent("public", Irf());
