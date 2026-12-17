@@ -1,6 +1,7 @@
 @inherits SettingsArea
 @using Inventory.Server.Chat
 @inject ChatSettingsStore Store
+@inject Microsoft.AspNetCore.Hosting.Server.IServer Server
 @inject ChatService Chat
 @inject Auditor Audit
 @inject IStringLocalizer<SharedResource> L
@@ -70,7 +71,7 @@
                       Lines="3" Sizing="InputSizing.Auto" MaxLines="10" />
     </SettingRow>
     <SettingRow Label="@L["Address of the own MCP server"]" For="set-chat-mcp" Changed="@(_mcpUrl != _saved.McpUrl)"
-                Help="@L["The chat calls the tools through this server's MCP endpoint. Empty = the address the server listens on (HTTP preferred). Only needed if that does not work, e.g. http://localhost:5100/mcp. It must be an address of this server."]">
+                Help="@L["The chat calls the tools through this server's MCP endpoint. Empty = the address the server listens on (HTTP preferred). Only needed if that does not work, e.g. http://localhost:5100/mcp. It must be an address and port this server listens on."]">
         <MudTextField T="string" InputId="set-chat-mcp" @bind-Value="_mcpUrl" @bind-Value:after="McpEdited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
                       Class="setting-mono" Error="@(McpError is not null)" ErrorText="@McpError" />
     </SettingRow>
@@ -117,22 +118,24 @@
     {
         if (EndpointError is not null || McpError is not null)
             return false;
-        if (Clean(_mcpUrl) is { } mcp && ChatSettingsStore.ParseEndpoint(mcp) is { } address && (await LoopbackMcpConnection.ThisMachineAsync(address.Host, default)).Length == 0)
+        if (Clean(_mcpUrl) is { } mcp && ChatSettingsStore.ParseEndpoint(mcp) is { } address
+            && (await LoopbackMcpConnection.TargetsAsync(address, LoopbackMcpConnection.Listening(Server), default)).Length == 0)
         {
-            _mcpRemote = L["Not an address of this server: the chat sends the user's token only to its own MCP server."];
+            _mcpRemote = L["Not an MCP address of this server: scheme, address and port must be ones the server listens on, the path /mcp. The chat sends the user's token only there."];
             // Gespeichert wird aus der Leiste der Seite: ohne das zeigte der Bereich die Meldung erst beim nächsten Tastendruck.
             StateHasChanged();
             return false;
         }
         var changed = new List<string>();
         void Note(bool differs, string label, string? value) { if (differs) changed.Add(value is null ? label : $"{label}: {value}"); }
-        Note(Clean(_endpoint) != _saved.Endpoint, L["Endpoint address"], Clean(_endpoint));
+        // Ohne Benutzerinfo und Abfrage: dort stehen manchmal Zugangsdaten, und das Protokoll lesen auch andere.
+        Note(Clean(_endpoint) != _saved.Endpoint, L["Endpoint address"], ChatSettingsStore.ForLog(Clean(_endpoint)));
         Note(Clean(_model) != _saved.Model, L["Model"], Clean(_model));
         // Der Schlüssel selbst kommt nie ins Protokoll.
         Note(_apiKey is not null, L["API key"], _apiKey == "" ? L["removed"] : L["replaced"]);
         Note(_rounds != _saved.MaxToolRounds, L["Tool rounds per question"], _rounds.ToString());
         Note(_days != _saved.RetentionDays, L["Keep conversations (days)"], _days == 0 ? L["unlimited"] : _days.ToString());
-        Note(Clean(_mcpUrl) != _saved.McpUrl, L["Address of the own MCP server"], Clean(_mcpUrl));
+        Note(Clean(_mcpUrl) != _saved.McpUrl, L["Address of the own MCP server"], ChatSettingsStore.ForLog(Clean(_mcpUrl)));
         Note(Clean(_instructions) != _saved.Instructions, L["Additional instructions"], null);
         if (changed.Count == 0)
             return true;

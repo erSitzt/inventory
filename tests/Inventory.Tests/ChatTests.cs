@@ -274,7 +274,7 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
         {
             var connection = ActivatorUtilities.CreateInstance<LoopbackMcpConnection>(_app.Services);
             var error = await Assert.ThrowsAnyAsync<Exception>(() => connection.ConnectAsync("chat_test", new CancellationTokenSource(TimeSpan.FromSeconds(20)).Token));
-            Assert.Contains("192.0.2.10 is not an address of this server", Flatten(error));
+            Assert.Contains("http://192.0.2.10:5100 is not an MCP address of this server", Flatten(error));
         }
         finally
         {
@@ -289,6 +289,34 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
             return text;
         }
     }
+
+    [Theory]
+    [InlineData("http://[::]:5100", "http://localhost:5100/mcp", true)]
+    [InlineData("http://[::]:5100", "http://127.0.0.1:5100/mcp/", true)]
+    [InlineData("http://+:5100", "http://localhost:5100/MCP", true)]
+    [InlineData("https://localhost:5101", "https://127.0.0.1:5101/mcp", true)]
+    [InlineData("http://127.0.0.1:5100", "http://127.0.0.1:5100/mcp", true)]
+    [InlineData("http://0.0.0.0:5100", "http://127.0.0.1:5100/mcp", true)]
+    // Ein anderer Dienst auf diesem Rechner: anderer Port, anderes Schema, andere Adresse als die gebundene.
+    [InlineData("http://[::]:5100", "http://localhost:1234/mcp", false)]
+    [InlineData("http://[::]:5100", "https://localhost:5100/mcp", false)]
+    [InlineData("http://127.0.0.1:5100", "http://[::1]:5100/mcp", false)]
+    [InlineData("http://0.0.0.0:5100", "http://[::1]:5100/mcp", false)]
+    // Ein anderer Pfad, Zugangsdaten in der Adresse, ein anderer Rechner.
+    [InlineData("http://[::]:5100", "http://localhost:5100/api", false)]
+    [InlineData("http://[::]:5100", "http://user:pw@localhost:5100/mcp", false)]
+    [InlineData("http://[::]:5100", "http://localhost:5100/mcp?token=x", false)]
+    [InlineData("http://[::]:5100", "http://192.0.2.10:5100/mcp", false)]
+    public async Task The_chat_token_only_goes_to_an_endpoint_the_server_listens_on(string listening, string endpoint, bool allowed) =>
+        Assert.Equal(allowed, (await LoopbackMcpConnection.TargetsAsync(new Uri(endpoint), [listening], default)).Length > 0);
+
+    [Theory]
+    [InlineData("https://user:secret@api.example.org/v1", "https://api.example.org/v1")]
+    [InlineData("https://api.example.org/v1?api-key=secret", "https://api.example.org/v1?…")]
+    [InlineData("http://ollama.example.local:11434/v1", "http://ollama.example.local:11434/v1")]
+    [InlineData(null, null)]
+    public void Addresses_in_the_audit_log_carry_no_credentials(string? url, string? logged) =>
+        Assert.Equal(logged, ChatSettingsStore.ForLog(url));
 
     [Fact]
     public void The_loopback_connection_trusts_a_valid_certificate_or_exactly_its_own()
@@ -411,6 +439,43 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
         // Die Frage bleibt in der Unterhaltung und in der Datenbank.
         Assert.Equal("Hello?", Assert.Single(conversation.Messages).Text);
         Assert.Single(await _app.Services.GetRequiredService<ChatHistoryService>().ListAsync(ChatService.OwnerOf(User("erik", AccessRole.Viewer))!));
+    }
+
+    [Fact]
+    public async Task A_tool_call_that_ran_stays_when_the_answer_fails()
+    {
+        await SetUpAsync();
+        var user = User("fritz", AccessRole.Operator);
+        _app.Model.Script.Enqueue(_ => Call("f1", "list_subnets"));
+        _app.Model.Script.Enqueue(_ => throw new HttpRequestException("connection reset"));
+        var conversation = new ChatConversationState();
+        await Assert.ThrowsAsync<ChatException>(() => AskAsync(user, conversation, new ChatMessage(ChatRole.User, "Subnets?")));
+
+        // Der Aufruf ist gelaufen: er steht mit seinem Ergebnis im Verlauf, auch nach dem Neuladen.
+        var contents = conversation.Messages.SelectMany(m => m.Contents).ToList();
+        Assert.Contains(contents, c => c is FunctionCallContent { CallId: "f1" });
+        Assert.Contains(contents, c => c is FunctionResultContent { CallId: "f1" });
+        var restored = (await _app.Services.GetRequiredService<ChatService>().LoadAsync(user, conversation.Id!.Value))!;
+        Assert.Contains(restored.Messages.SelectMany(m => m.Contents), c => c is FunctionResultContent { CallId: "f1" });
+
+        // Die Folgefrage schickt den Aufruf als erledigt mit, statt ihn noch einmal auszulösen.
+        _app.Model.Script.Enqueue(messages => Say(messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Any(r => r.CallId == "f1") ? "known" : "missing"));
+        await AskAsync(user, restored, new ChatMessage(ChatRole.User, "And?"));
+        Assert.Equal("known", restored.Messages[^1].Text);
+    }
+
+    [Fact]
+    public void An_aborted_answer_keeps_only_calls_with_a_result()
+    {
+        List<ChatMessage> partial =
+        [
+            new(ChatRole.Assistant, [new FunctionCallContent("done", "list_subnets"), new FunctionCallContent("open", "list_devices")]),
+            new(ChatRole.Tool, [new FunctionResultContent("done", "[]")]),
+            new(ChatRole.Assistant, "Half an ans"),
+        ];
+        var kept = ChatService.Settled(partial).ToList();
+        Assert.Equal(["done"], kept.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Select(c => c.CallId));
+        Assert.Equal("Half an ans", kept[^1].Text);
     }
 
     [Fact]

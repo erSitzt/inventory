@@ -60,6 +60,15 @@ public sealed class ChatSettingsStore(SettingsService settings, ISecretProtector
     public async Task<string?> ApiKeyAsync(CancellationToken ct = default) =>
         await settings.GetAsync(SettingKeys.ChatApiKey, ct) is { Length: > 0 } stored ? protector.Unprotect(stored) : null;
 
+    /// <summary>
+    /// Eine Adresse fürs Protokoll: ohne Benutzerinfo (https://name:geheim@…) und ohne die Werte der Abfrage, in denen
+    /// manche Anbieter Schlüssel erwarten.
+    /// </summary>
+    public static string? ForLog(string? url) =>
+        url is not null && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            ? uri.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped) + (uri.Query.Length > 1 ? "?…" : "")
+            : url;
+
     public static Uri? ParseEndpoint(string value) =>
         Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) ? uri : null;
 

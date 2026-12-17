@@ -75,6 +75,8 @@ public sealed class ChatService(ChatSettingsStore settings, IChatClientFactory c
         conversation.Messages.Add(input);
         var token = tokens.Issue(user);
         McpClient? client = null;
+        var updates = new List<ChatResponseUpdate>();
+        var complete = false;
         try
         {
             (client, var tools) = await ToolsAsync(token, ct);
@@ -87,7 +89,6 @@ public sealed class ChatService(ChatSettingsStore settings, IChatClientFactory c
                 .Build();
             List<ChatMessage> messages = [new(ChatRole.System, SystemPrompt(user, context, current.Instructions)), .. ForModel(conversation.Messages)];
             var options = new ChatOptions { Tools = tools, ModelId = endpoint.Model };
-            var updates = new List<ChatResponseUpdate>();
             await using (var stream = Stream(chat, messages, options, ct).GetAsyncEnumerator(ct))
             {
                 while (await stream.MoveNextAsync())
@@ -97,15 +98,43 @@ public sealed class ChatService(ChatSettingsStore settings, IChatClientFactory c
                 }
             }
             conversation.Messages.AddRange(updates.ToChatResponse().Messages);
+            complete = true;
         }
         finally
         {
+            // Bricht die Antwort ab (Fehler des Endpunkts, Stopp), bleibt, was schon gelaufen ist: sonst fehlte ein ausgeführter
+            // Aufruf im Verlauf, die Anzeige wüsste nichts davon, und eine Folgefrage könnte ihn wiederholen.
+            if (!complete && updates.Count > 0)
+                conversation.Messages.AddRange(Settled(updates.ToChatResponse().Messages));
             tokens.Revoke(token);
             if (client is not null)
                 await client.DisposeAsync();
             // Auch nach einem Fehler: die Frage bleibt in der Unterhaltung, damit sie nach dem Neuladen nicht fehlt.
             if (owner is not null && conversation.Id is { } id)
                 await history.AppendAsync(owner, id, conversation.Messages.Skip(saved).Select(Store), CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    /// Was von einer abgebrochenen Antwort bleibt: Text und Aufrufe mit Ergebnis. Ein Aufruf ohne Ergebnis (nicht gelaufen)
+    /// und eine Freigabeanfrage ohne Antwort fallen weg; das Modell lehnte einen Verlauf mit offenem Aufruf sonst ab.
+    /// </summary>
+    public static IEnumerable<ChatMessage> Settled(IEnumerable<ChatMessage> messages)
+    {
+        var list = messages.ToList();
+        var results = list.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Select(r => r.CallId).ToHashSet(StringComparer.Ordinal);
+        foreach (var message in list)
+        {
+            var contents = message.Contents.Where(c => c switch
+            {
+                FunctionCallContent call => results.Contains(call.CallId),
+                ToolApprovalRequestContent { ToolCall: FunctionCallContent call } => results.Contains(call.CallId),
+                _ => true,
+            }).ToList();
+            if (contents.Count == message.Contents.Count)
+                yield return message;
+            else if (contents.Count > 0)
+                yield return new ChatMessage(message.Role, contents) { AuthorName = message.AuthorName, MessageId = message.MessageId };
         }
     }
 

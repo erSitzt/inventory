@@ -1665,8 +1665,8 @@ Mistral and others), the model and, if needed, the API key (stored encrypted). *
 
 The chat reaches the tools through the server's own `/mcp` address. If the address the server listens on does not work
 for that (e.g. behind a special binding), enter the full URL under *Address of the own MCP server*. It must be an
-address of this server (localhost or one of its own names or IP addresses): the chat sends the user's token nowhere
-else and does not use a proxy for it.
+endpoint this server listens on (scheme, address and port, path `/mcp`): the chat sends the user's token nowhere else,
+not to another service on the same machine either, and uses no proxy for it.
 
 ### Plugins
 

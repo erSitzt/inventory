@@ -1740,8 +1740,9 @@ LiteLLM, OpenRouter, Mistral und andere), dazu das Modell und bei Bedarf den API
 
 Der Chat erreicht die Werkzeuge über die eigene `/mcp`-Adresse des Servers. Klappt das mit der Adresse, auf der der
 Server lauscht, nicht (etwa bei einer besonderen Bindung), tragen Sie unter *Adresse des eigenen MCP-Servers* die
-vollständige URL ein. Sie muss zu diesem Server gehören (localhost oder einer seiner eigenen Namen oder IP-Adressen): Der
-Chat schickt das Token des Benutzers nirgendwo anders hin und nimmt dafür keinen Proxy.
+vollständige URL ein. Sie muss ein Endpunkt sein, auf dem dieser Server lauscht (Schema, Adresse und Port, Pfad `/mcp`):
+Der Chat schickt das Token des Benutzers nirgendwo anders hin, auch nicht an einen anderen Dienst auf demselben Rechner,
+und nimmt dafür keinen Proxy.
 
 ### Plugins
 
