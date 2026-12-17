@@ -236,6 +236,8 @@
         (_id, _saved, _initial, _json, _jsonError, _tab, _conflict, _replaces) = (null, null, null, "", null, 0, null, null);
         // Auch der Entwurf: Bei einer nicht lesbaren Vorlage lädt LoadAsync kein Formular, der vorige Entwurf darf nicht unter ihrer Id stehen bleiben.
         (_name, _models, _source, _names, _note, _front, _rear, _valid, _error) = ("", "", SwitchLayoutSource.Datasheet, "", "", [], [], null, null);
+        // Und die Vorschau: Ohne gültigen Entwurf zeichnet sie nach den Vorlagen, die gerade gelten, nicht nach der vorigen.
+        (_previewLayouts, _mismatch) = (null, null);
         await LoadAsync();
     }
 
