@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Security;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Inventory.Core;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
@@ -250,6 +253,27 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
         Assert.NotNull(await chat.LoadAsync(first, conversation.Id!.Value));
         Assert.Null(await chat.LoadAsync(second, conversation.Id!.Value));
         Assert.Empty(await _app.Services.GetRequiredService<ChatHistoryService>().ListAsync(ChatService.OwnerOf(second)!));
+    }
+
+    [Fact]
+    public void The_loopback_connection_trusts_a_valid_certificate_or_exactly_its_own()
+    {
+        using var own = SelfSigned("CN=inventory.example.invalid");
+        using var other = SelfSigned("CN=inventory.example.invalid");
+        // Selbstsigniert und auf einen anderen Namen als localhost: das eigene Zertifikat gilt trotzdem.
+        Assert.True(LoopbackMcpConnection.Trusted(own, SslPolicyErrors.RemoteCertificateNameMismatch | SslPolicyErrors.RemoteCertificateChainErrors, own));
+        // Ein fremdes mit demselben Namen nicht, auch kein fehlendes, und ohne eigenes Zertifikat nur ein gültiges.
+        Assert.False(LoopbackMcpConnection.Trusted(other, SslPolicyErrors.RemoteCertificateChainErrors, own));
+        Assert.False(LoopbackMcpConnection.Trusted(null, SslPolicyErrors.RemoteCertificateNotAvailable, own));
+        Assert.False(LoopbackMcpConnection.Trusted(other, SslPolicyErrors.RemoteCertificateNameMismatch, null));
+        Assert.True(LoopbackMcpConnection.Trusted(other, SslPolicyErrors.None, null));
+
+        static X509Certificate2 SelfSigned(string subject)
+        {
+            using var key = RSA.Create(2048);
+            return new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+                .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        }
     }
 
     [Fact]

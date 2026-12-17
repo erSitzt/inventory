@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Inventory.Server.Https;
 using Inventory.Server.Mcp;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -22,6 +24,14 @@ public interface IMcpConnection
 public sealed class LoopbackMcpConnection(IServer server, ChatSettingsStore settings, ServerCertificateService certificates, ILoggerFactory loggers)
     : IMcpConnection
 {
+    /// <summary>
+    /// Ein gültiges Zertifikat oder genau das eigene des Servers (per Fingerabdruck): selbstsigniert oder auf einen anderen
+    /// Namen ausgestellt ist es auf der Loopback-Adresse trotzdem der eigene Server. Ein fremdes, ungültiges nie.
+    /// </summary>
+    public static bool Trusted(X509Certificate? certificate, SslPolicyErrors errors, X509Certificate2? own) =>
+        errors == SslPolicyErrors.None
+        || certificate is not null && own is not null && certificate.GetCertHashString(HashAlgorithmName.SHA256) == own.GetCertHashString(HashAlgorithmName.SHA256);
+
     public async Task<McpClient> ConnectAsync(string bearerToken, CancellationToken ct)
     {
         var configured = (await settings.LoadAsync(ct)).McpUrl;
@@ -34,8 +44,7 @@ public sealed class LoopbackMcpConnection(IServer server, ChatSettingsStore sett
             // Der eigene Server: sein Zertifikat ist bekannt, auch wenn es selbstsigniert ist oder auf einen anderen Namen lautet.
             SslOptions = new SslClientAuthenticationOptions
             {
-                RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
-                    errors == SslPolicyErrors.None || certificate is not null && certificates.Certificate is { } own && certificate.GetCertHashString() == own.GetCertHashString(),
+                RemoteCertificateValidationCallback = (_, certificate, _, errors) => Trusted(certificate, errors, certificates.Certificate),
             },
         };
         var transport = new HttpClientTransport(new HttpClientTransportOptions
