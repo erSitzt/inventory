@@ -437,7 +437,8 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
 
         modelBuilder.Entity<ChatConversation>(e =>
         {
-            e.Property(c => c.Owner).UseCollation("NOCASE").HasMaxLength(300);
+            // Kennung des Kontos (oidc:Aussteller|sub, windows:SID); sub unterscheidet Groß- und Kleinschreibung.
+            e.Property(c => c.Owner).HasMaxLength(300);
             e.Property(c => c.Title).HasMaxLength(200);
             e.HasIndex(c => new { c.Owner, c.UpdatedUtc });
             e.HasIndex(c => c.UpdatedUtc);

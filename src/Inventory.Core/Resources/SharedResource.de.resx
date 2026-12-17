@@ -12242,4 +12242,7 @@
   <data name="Sign-in is switched off, so conversations are not kept: they end when the page is reloaded." xml:space="preserve">
     <value>Die Anmeldung ist ausgeschaltet, darum werden Unterhaltungen nicht gespeichert: Sie enden, wenn die Seite neu geladen wird.</value>
   </data>
+  <data name="Sign out and in again to keep conversations; until then they end when the page is reloaded." xml:space="preserve">
+    <value>Melden Sie sich ab und wieder an, damit Unterhaltungen gespeichert werden; bis dahin enden sie, wenn die Seite neu geladen wird.</value>
+  </data>
 </root>

@@ -78,7 +78,8 @@
                         <p>@L["Ask about computers, software, deployments and the network. The chat uses the same tools as AI assistants over MCP, with your permissions."]</p>
                         @if (_owner is null)
                         {
-                            <p>@L["Sign-in is switched off, so conversations are not kept: they end when the page is reloaded."]</p>
+                            <p>@(_signedIn ? L["Sign out and in again to keep conversations; until then they end when the page is reloaded."]
+                                           : L["Sign-in is switched off, so conversations are not kept: they end when the page is reloaded."])</p>
                         }
                         @foreach (var example in Examples)
                         {
@@ -240,6 +241,7 @@
     private ElementReference _scroller;
     /// <summary>Wem die Unterhaltungen gehören; null ohne Anmeldung (dann werden sie nicht gespeichert).</summary>
     private string? _owner;
+    private bool _signedIn;
     private bool _scroll, _scrollForce, _inputReady;
 
     private string HeadTitle => _showList ? L["Conversations"] : _title ?? L["AI chat"];
@@ -389,8 +391,11 @@
         _list = [];
     }
 
-    protected override async Task OnInitializedAsync() =>
-        _owner = ChatService.OwnerOf((await Authentication.GetAuthenticationStateAsync()).User);
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Authentication.GetAuthenticationStateAsync()).User;
+        (_owner, _signedIn) = (ChatService.OwnerOf(user), user.Identity?.IsAuthenticated == true);
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

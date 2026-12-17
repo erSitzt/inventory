@@ -45,12 +45,19 @@ public sealed class ChatService(ChatSettingsStore settings, IChatClientFactory c
     public string TitleOf(string tool) => _titles.GetValueOrDefault(tool, tool);
 
     /// <summary>
-    /// Unter diesem Namen gehören Unterhaltungen dem Benutzer (wie im Protokoll). Ohne Anmeldung gibt es niemanden, dem sie
-    /// gehören könnten: dann bleibt die Unterhaltung nur in der offenen Leiste und wird nicht gespeichert, sonst sähe jeder
-    /// Besucher die Fragen und Ergebnisse der anderen.
+    /// Wem Unterhaltungen gehören: die unveränderliche Kennung des Kontos, nicht der Name (bei OIDC kann das ein Anzeigename
+    /// sein, den zwei Konten teilen). null heißt, es wird nichts gespeichert: ohne Anmeldung (sonst sähe jeder Besucher die
+    /// Fragen und Ergebnisse der anderen) und bei einer Sitzung von vor diesem Update, bis zur nächsten Anmeldung.
     /// </summary>
-    public static string? OwnerOf(ClaimsPrincipal user) =>
-        user.Identity is { IsAuthenticated: true, Name: { Length: > 0 } name } ? name : null;
+    public static string? OwnerOf(ClaimsPrincipal user)
+    {
+        if (user.Identity is not { IsAuthenticated: true } identity)
+            return null;
+        if (user.FindFirst(AccessControl.SubjectClaim)?.Value is { Length: > 0 } subject)
+            return subject;
+        // Reine Windows-Anmeldung ohne Sitzungs-Cookie: das Windows-Konto selbst.
+        return identity.AuthenticationType is "Negotiate" or "Kerberos" or "NTLM" ? AccessControl.WindowsSubject(user) : null;
+    }
 
     /// <summary>
     /// Schickt <paramref name="input"/> (eine Frage oder die Antworten auf Freigabeanfragen) und liefert die Antwort Stück für

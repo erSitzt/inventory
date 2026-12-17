@@ -35,6 +35,22 @@ public static class AccessControl
     public const string ScopedClaim = "inventory:scoped";
 
     /// <summary>
+    /// Unveränderliche Kennung des Kontos in der Sitzung (OIDC: Aussteller und sub, Windows: SID). Der Name kann bei OIDC ein
+    /// Anzeigename sein, den zwei Konten teilen; was einem Konto gehört (Unterhaltungen des KI-Chats), hängt an dieser Kennung.
+    /// </summary>
+    public const string SubjectClaim = "inventory:subject";
+
+    /// <summary>Die Kennung aus der OIDC-Anmeldung; null ohne sub.</summary>
+    public static string? OidcSubject(ClaimsPrincipal user) =>
+        user.FindFirst("sub") is { Value.Length: > 0 } sub ? $"oidc:{sub.Issuer}|{sub.Value}" : null;
+
+    /// <summary>Die Kennung aus der Windows-Anmeldung: die SID, sonst der Kontoname (DOMÄNE\name ist eindeutig).</summary>
+    public static string? WindowsSubject(ClaimsPrincipal user) =>
+        user.FindFirst(ClaimTypes.PrimarySid)?.Value is { Length: > 0 } sid ? "windows:" + sid
+        : user.Identity?.Name is { Length: > 0 } name ? "windows:" + name.ToUpperInvariant()
+        : null;
+
+    /// <summary>
     /// Sammlungen, auf deren Rechnern der Benutzer handeln darf; null = keine Beschränkung (Administratoren, unbeschränkte
     /// Benutzer). Gilt für jede Rolle unter Administrator: erlaubt die Seite „Berechtigungen“ einem Betrachter das
     /// Scannen, bleibt er so beschränkt wie ein Operator aus denselben Gruppen.
@@ -163,7 +179,7 @@ public static class AccessControl
                         return;
                     }
                     // Nur das Nötige ins Sitzungs-Cookie: bei vielen Gruppen würde es sonst zu groß.
-                    context.Principal = SessionPrincipal(name, "oidc", role, options.ScopeOf(user, oidc: true));
+                    context.Principal = SessionPrincipal(name, "oidc", role, options.ScopeOf(user, oidc: true), OidcSubject(user));
                     await signIns.SignedInAsync(new AuditActor(name, role, AuditSource.Web), L["Signed in"], options.Oidc.DisplayName);
                 };
             });
@@ -238,7 +254,7 @@ public static class AccessControl
                     await signIns.DeniedAsync(name, L["Sign-in denied"], "Windows");
                     return Results.Redirect("/denied");
                 }
-                await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, SessionPrincipal(name, "windows", role, options.ScopeOf(result.Principal, oidc: false)));
+                await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, SessionPrincipal(name, "windows", role, options.ScopeOf(result.Principal, oidc: false), WindowsSubject(result.Principal)));
                 await signIns.SignedInAsync(new AuditActor(name, role, AuditSource.Web), L["Signed in"], "Windows");
                 return Results.Redirect(LocalUrl(returnUrl));
             }).AllowAnonymous();
@@ -259,8 +275,11 @@ public static class AccessControl
             "text/html; charset=utf-8", statusCode: StatusCodes.Status403Forbidden)).AllowAnonymous();
     }
 
-    private static ClaimsPrincipal SessionPrincipal(string name, string method, AccessRole role, string[]? scope) => new(new ClaimsIdentity(
-        [new Claim(ClaimTypes.Name, name), new Claim(AccessClaim, method), new Claim(RoleClaim, role.ToString()), .. ScopeClaims(role, scope)],
+    private static ClaimsPrincipal SessionPrincipal(string name, string method, AccessRole role, string[]? scope, string? subject) => new(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.Name, name), new Claim(AccessClaim, method), new Claim(RoleClaim, role.ToString()), .. ScopeClaims(role, scope),
+            .. subject is null ? [] : (Claim[])[new Claim(SubjectClaim, subject)],
+        ],
         CookieAuthenticationDefaults.AuthenticationScheme));
 
     /// <summary>Nur Ziele innerhalb der Anwendung; verhindert, dass ein präparierter Link nach der Anmeldung woandershin führt.</summary>

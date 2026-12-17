@@ -122,9 +122,13 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
         }
     }
 
-    private static ClaimsPrincipal User(string name, AccessRole role, params string[] scope) => new(new ClaimsIdentity(
+    /// <summary>Wie eine OIDC-Sitzung: Name, Rolle, Bereich und die Kennung des Kontos (standardmäßig aus dem Namen).</summary>
+    private static ClaimsPrincipal User(string name, AccessRole role, params string[] scope) => User(name, $"oidc:https://login.example.invalid|{name}", role, scope);
+
+    private static ClaimsPrincipal User(string name, string? subject, AccessRole role, params string[] scope) => new(new ClaimsIdentity(
     [
         new Claim(ClaimTypes.Name, name), new Claim(AccessControl.AccessClaim, "oidc"), new Claim(AccessControl.RoleClaim, role.ToString()),
+        .. subject is null ? [] : (Claim[])[new Claim(AccessControl.SubjectClaim, subject)],
         .. scope.Length == 0 ? [] : (Claim[])[new Claim(AccessControl.ScopedClaim, "1"), .. scope.Select(s => new Claim(AccessControl.ScopeClaim, s))],
     ], "Test"));
 
@@ -220,7 +224,7 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
 
         var chat = _app.Services.GetRequiredService<ChatService>();
         var history = _app.Services.GetRequiredService<ChatHistoryService>();
-        var saved = Assert.Single(await history.ListAsync("alice"));
+        var saved = Assert.Single(await history.ListAsync(ChatService.OwnerOf(User("alice", AccessRole.Operator))!));
         Assert.Equal("Which subnets are there?", saved.Title);
         var restored = await chat.LoadAsync(User("alice", AccessRole.Operator), saved.Id);
         Assert.NotNull(restored);
@@ -228,8 +232,40 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
         Assert.Equal(conversation.Messages.SelectMany(m => m.Contents).Select(c => c.GetType()), restored.Messages.SelectMany(m => m.Contents).Select(c => c.GetType()));
         Assert.Equal("Two subnets.", restored.Messages[^1].Text);
         Assert.Null(await chat.LoadAsync(User("bob", AccessRole.Admin), saved.Id));
-        Assert.Empty(await history.ListAsync("bob"));
-        Assert.True(await history.DeleteAsync("alice", saved.Id));
+        Assert.Empty(await history.ListAsync(ChatService.OwnerOf(User("bob", AccessRole.Admin))!));
+        Assert.True(await history.DeleteAsync(ChatService.OwnerOf(User("alice", AccessRole.Operator))!, saved.Id));
+    }
+
+    [Fact]
+    public async Task Two_accounts_with_the_same_name_do_not_see_each_others_conversations()
+    {
+        await SetUpAsync();
+        // Ohne preferred_username und email ist der Name bei OIDC der Anzeigename, den zwei Konten teilen können.
+        var first = User("Max Muster", "oidc:https://login.example.invalid|sub-1", AccessRole.Operator);
+        var second = User("Max Muster", "oidc:https://login.example.invalid|sub-2", AccessRole.Operator);
+        _app.Model.Script.Enqueue(_ => Say("Hi."));
+        var conversation = await AskAsync(first, new ChatConversationState(), new ChatMessage(ChatRole.User, "Mine"));
+
+        var chat = _app.Services.GetRequiredService<ChatService>();
+        Assert.NotNull(await chat.LoadAsync(first, conversation.Id!.Value));
+        Assert.Null(await chat.LoadAsync(second, conversation.Id!.Value));
+        Assert.Empty(await _app.Services.GetRequiredService<ChatHistoryService>().ListAsync(ChatService.OwnerOf(second)!));
+    }
+
+    [Fact]
+    public void The_owner_is_the_account_id_not_the_name()
+    {
+        Assert.Equal("oidc:https://issuer.example|abc", ChatService.OwnerOf(User("Max", "oidc:https://issuer.example|abc", AccessRole.Viewer)));
+        // Eine Sitzung von vor dem Update hat keine Kennung: nichts speichern statt nach dem Namen zu gehen.
+        Assert.Null(ChatService.OwnerOf(User("Max", null, AccessRole.Viewer)));
+        // Reine Windows-Anmeldung ohne Sitzung: die SID, sonst der Kontoname.
+        var windows = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, @"CORP\max"), new Claim(ClaimTypes.PrimarySid, "S-1-5-21-1-2-3-1001")], "Negotiate"));
+        Assert.Equal("windows:S-1-5-21-1-2-3-1001", ChatService.OwnerOf(windows));
+        var kerberos = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, @"corp\max")], "Kerberos"));
+        Assert.Equal(@"windows:CORP\MAX", ChatService.OwnerOf(kerberos));
+        // Die OIDC-Kennung nimmt den Aussteller mit, sub allein ist nur je Aussteller eindeutig.
+        var oidc = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "abc", ClaimValueTypes.String, "https://issuer.example")], "oidc"));
+        Assert.Equal("oidc:https://issuer.example|abc", AccessControl.OidcSubject(oidc));
     }
 
     [Fact]
@@ -315,7 +351,7 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
         Assert.Contains("connection refused", error.Message);
         // Die Frage bleibt in der Unterhaltung und in der Datenbank.
         Assert.Equal("Hello?", Assert.Single(conversation.Messages).Text);
-        Assert.Single(await _app.Services.GetRequiredService<ChatHistoryService>().ListAsync("erik"));
+        Assert.Single(await _app.Services.GetRequiredService<ChatHistoryService>().ListAsync(ChatService.OwnerOf(User("erik", AccessRole.Viewer))!));
     }
 
     [Fact]
