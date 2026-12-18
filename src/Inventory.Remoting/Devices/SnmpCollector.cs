@@ -711,7 +711,8 @@ public static class SnmpCollector
 
     /// <summary>
     /// Sophos Firewall (SFOS): das Modell aus dem Gerätetyp, die Seriennummer aus dem Appliance Key und die Laufzeit des Geräts
-    /// statt der des Agenten. "Not Available" ist kein Wert.
+    /// statt der des Agenten. "Not Available" ist kein Wert, eine Laufzeit von 0 Ticks ebenso wenig: Das Gerät läuft mindestens
+    /// so lange wie der Agent, der gerade antwortet; dann bleibt dessen Laufzeit die bessere Schätzung.
     /// </summary>
     private static async Task SophosAsync(SnmpClient client, SnmpFacts facts, CancellationToken ct)
     {

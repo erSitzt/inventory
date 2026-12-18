@@ -196,7 +196,7 @@ public class DeviceModelTests
     }
 
     [Fact]
-    public async Task Without_the_sophos_mib_the_agent_uptime_stays()
+    public async Task Without_sophos_values_the_agent_uptime_stays()
     {
         using var agent = new FakeSnmpAgent("public", new()
         {
@@ -204,6 +204,8 @@ public class DeviceModelTests
             ["1.3.6.1.2.1.1.2.0"] = (SnmpValue.ObjectId, Ber.EncodeOid("1.3.6.1.4.1.2604.5")),
             ["1.3.6.1.2.1.1.3.0"] = (SnmpValue.TimeTicks, Ber.EncodeInteger(21_976_293)),
             ["1.3.6.1.4.1.2604.5.1.1.2.0"] = (SnmpValue.OctetString, "Not Available"u8.ToArray()),
+            // 0 Ticks kann nicht stimmen, solange der Agent schon läuft.
+            ["1.3.6.1.4.1.2604.5.1.2.2.0"] = (SnmpValue.TimeTicks, Ber.EncodeInteger(0)),
         });
         var facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, agent.Port);
         Assert.NotNull(facts);
