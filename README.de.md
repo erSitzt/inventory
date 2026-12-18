@@ -212,9 +212,10 @@ Bereich) und stellt fest, was antwortet – ohne Anmeldung an den Geräten und o
   gespeichert; ohne Eintrag `public`): Name, Beschreibung, Standort, Kontakt, Laufzeit, Modell, Seriennummer und
   Firmware (ENTITY-MIB), Erkennung von Routern und Switches (IP-Forwarding, Bridge-MIB) und die ARP-Tabelle von
   Routern, aus der die MAC-Adressen von Geräten in anderen Subnetzen kommen. Drucker melden **Verbrauchsmaterial und
-  Seitenzähler** (Drucker-MIB), USVs ihr Modell (USV-MIB).
+  Seitenzähler** (Drucker-MIB), USVs ihr Modell (USV-MIB), Sophos-Firewalls Modell, Firmware, Seriennummer und die
+  Laufzeit des Geräts statt der des SNMP-Agenten (SFOS-FIREWALL-MIB).
 - **Modell, Artikelnummer, Seriennummer und Firmware** kommen je aus der ersten Quelle, die einen Wert liefert: einer
-  MIB des Geräts selbst (Drucker, USV, NAS), dem Gehäuse-Eintrag der ENTITY-MIB, der Tabelle bekannter sysObjectIDs in
+  MIB des Geräts selbst (Drucker, USV, NAS, Sophos-Firewall), dem Gehäuse-Eintrag der ENTITY-MIB, der Tabelle bekannter sysObjectIDs in
   [`models`](models) für Geräte ohne ENTITY-MIB (etwa HP 1810 und 1820) und Mustern für die sysDescr von Comware-,
   ProCurve/ArubaOS-Switch- und HP-Web-Smart-Switches. Die Geräteseite zeigt neben jedem Wert die Quelle; ein Wert aus
   einer besseren Quelle bleibt, wenn diese einmal nicht antwortet. Alle vier lassen sich unter **Bearbeiten** von Hand

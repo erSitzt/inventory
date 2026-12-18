@@ -146,6 +146,18 @@ public static partial class DeviceModels
         return null;
     }
 
+    /// <summary>
+    /// Das Modell einer Sophos Firewall aus sfosDeviceType (Modell_Hardware_Betriebssystem): "XGS128_XN01_SFOS" wird
+    /// "XGS 128", "XG86w_XN03_SFOS" wird "XG 86w"; andere Typen (virtuelle Geräte wie "SFVUNL_VM01_SFOS") bleiben, wie sie sind.
+    /// </summary>
+    public static string? SophosModel(string? deviceType)
+    {
+        var type = deviceType?.Trim().Split('_')[0];
+        if (string.IsNullOrEmpty(type) || type.Any(char.IsWhiteSpace))
+            return null;
+        return SophosType().Match(type) is { Success: true } match ? $"{match.Groups["series"].Value} {match.Groups["size"].Value}" : type;
+    }
+
     /// <summary>Ein Wort ohne Leerzeichen mit mindestens einer Ziffer gilt als Artikelnummer (JG963A, J9729A, WS-C2960X-48FPD-L).</summary>
     internal static string? PartNumberOf(string? modelName) =>
         modelName?.Trim() is { Length: >= 3 and <= 40 } text && !text.Any(char.IsWhiteSpace) && text.Any(char.IsDigit) ? text : null;
@@ -245,4 +257,8 @@ public static partial class DeviceModels
 
     [GeneratedRegex(@"^\d+(?:\.\d+)+$")]
     private static partial Regex OidPattern();
+
+    // Baureihe in Großbuchstaben, dann die Größe, bei WLAN-Modellen mit kleinem "w" (XGS 87w).
+    [GeneratedRegex(@"^(?<series>[A-Z]+)(?<size>\d+[a-z]*)$")]
+    private static partial Regex SophosType();
 }

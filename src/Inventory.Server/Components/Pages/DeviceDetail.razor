@@ -677,7 +677,7 @@
     private string SourceHint(DeviceFactSource source) => source switch
     {
         DeviceFactSource.Manual => L["Entered by hand; the scan does not overwrite it."],
-        DeviceFactSource.DeviceMib => L["Reported by the device in its own MIB (printer, UPS, NAS)."],
+        DeviceFactSource.DeviceMib => L["Reported by the device in its own MIB (printer, UPS, NAS, Sophos firewall)."],
         DeviceFactSource.EntityMib => L["Reported by the device in the chassis entry of the ENTITY-MIB."],
         DeviceFactSource.SysObjectId => L["From Inventory's table of known models, by the sysObjectID of the device."],
         _ => L["Read from the sysDescr of the device by the pattern of its device family."],

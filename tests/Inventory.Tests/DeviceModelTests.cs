@@ -1,8 +1,10 @@
+using System.Net;
 using Inventory.Core;
 using Inventory.Core.Abstractions;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
 using Inventory.Remoting;
+using Inventory.Remoting.Devices;
 
 namespace Inventory.Tests;
 
@@ -148,6 +150,66 @@ public class DeviceModelTests
         Check(printer.Model, "HP LaserJet MFP M426fdn", DeviceFactSource.DeviceMib);
         Check(printer.SerialNumber, "PHB0TEST04", DeviceFactSource.DeviceMib);
         Check(printer.Firmware, "2409081_052610", DeviceFactSource.EntityMib);
+    }
+
+    [Theory]
+    [InlineData("XGS128_XN01_SFOS", "XGS 128")]
+    [InlineData("XGS2100_XN01_SFOS", "XGS 2100")]
+    [InlineData("XG86w_XN03_SFOS", "XG 86w")]
+    [InlineData("SFVUNL_VM01_SFOS", "SFVUNL")]
+    [InlineData("Not Available", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void The_sophos_model_comes_from_the_device_type(string? type, string? expected) =>
+        Assert.Equal(expected, DeviceModels.SophosModel(type));
+
+    [Fact]
+    public async Task A_sophos_firewall_reports_model_firmware_serial_and_its_own_uptime()
+    {
+        // Wie eine XGS 128 antwortet (Seriennummer erfunden): sysDescr und sysUpTime sagen nichts über das Gerät.
+        using var agent = new FakeSnmpAgent("public", new()
+        {
+            ["1.3.6.1.2.1.1.1.0"] = (SnmpValue.OctetString, "Linux localhost 4.14.302 #2 SMP Fri Sep 27 16:12:38 UTC 2024 x86_64"u8.ToArray()),
+            ["1.3.6.1.2.1.1.2.0"] = (SnmpValue.ObjectId, Ber.EncodeOid("1.3.6.1.4.1.2604.5")),
+            ["1.3.6.1.2.1.1.3.0"] = (SnmpValue.TimeTicks, Ber.EncodeInteger(21_976_293)),
+            ["1.3.6.1.2.1.1.5.0"] = (SnmpValue.OctetString, "Sophos XGS SNMP"u8.ToArray()),
+            ["1.3.6.1.2.1.4.1.0"] = (SnmpValue.Integer, Ber.EncodeInteger(1)),
+            ["1.3.6.1.4.1.2604.5.1.1.1.0"] = (SnmpValue.OctetString, "X12000TEST0001"u8.ToArray()),
+            ["1.3.6.1.4.1.2604.5.1.1.2.0"] = (SnmpValue.OctetString, "XGS128_XN01_SFOS"u8.ToArray()),
+            ["1.3.6.1.4.1.2604.5.1.1.3.0"] = (SnmpValue.OctetString, "21.0.0 GA-Build169"u8.ToArray()),
+            ["1.3.6.1.4.1.2604.5.1.1.4.0"] = (SnmpValue.OctetString, "X12000TEST0001"u8.ToArray()),
+            ["1.3.6.1.4.1.2604.5.1.1.5.0"] = (SnmpValue.OctetString, "Not Available"u8.ToArray()),
+            ["1.3.6.1.4.1.2604.5.1.2.2.0"] = (SnmpValue.TimeTicks, Ber.EncodeInteger(49_047_374)),
+        });
+        var facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, agent.Port);
+        Assert.NotNull(facts);
+        Assert.Equal(490_473, facts.UptimeSeconds);
+
+        var info = DeviceModels.Resolve(facts, []);
+        Check(info.Model, "XGS 128", DeviceFactSource.DeviceMib);
+        Check(info.SerialNumber, "X12000TEST0001", DeviceFactSource.DeviceMib);
+        Check(info.Firmware, "21.0.0 GA-Build169", DeviceFactSource.DeviceMib);
+        Check(info.PartNumber, null, null);
+
+        var kind = DeviceClassifier.Classify(new DeviceObservation { IpAddress = "1", Snmp = facts }, null);
+        Assert.Equal((DeviceKind.Firewall, "Sophos"), (kind.Kind, kind.Manufacturer));
+    }
+
+    [Fact]
+    public async Task Without_the_sophos_mib_the_agent_uptime_stays()
+    {
+        using var agent = new FakeSnmpAgent("public", new()
+        {
+            ["1.3.6.1.2.1.1.1.0"] = (SnmpValue.OctetString, "Linux localhost"u8.ToArray()),
+            ["1.3.6.1.2.1.1.2.0"] = (SnmpValue.ObjectId, Ber.EncodeOid("1.3.6.1.4.1.2604.5")),
+            ["1.3.6.1.2.1.1.3.0"] = (SnmpValue.TimeTicks, Ber.EncodeInteger(21_976_293)),
+            ["1.3.6.1.4.1.2604.5.1.1.2.0"] = (SnmpValue.OctetString, "Not Available"u8.ToArray()),
+        });
+        var facts = await SnmpCollector.CollectAsync(IPAddress.Loopback, SnmpCredentials.FromCommunities("public"), CancellationToken.None, agent.Port);
+        Assert.NotNull(facts);
+        Assert.Equal(219_762, facts.UptimeSeconds);
+        Assert.Null(facts.Model);
+        Assert.Null(facts.SerialNumber);
     }
 
     [Theory]

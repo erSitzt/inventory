@@ -11720,8 +11720,8 @@
   <data name="sysObjectID table" xml:space="preserve">
     <value>sysObjectID-Tabelle</value>
   </data>
-  <data name="Reported by the device in its own MIB (printer, UPS, NAS)." xml:space="preserve">
-    <value>Vom Gerät in seiner eigenen MIB gemeldet (Drucker, USV, NAS).</value>
+  <data name="Reported by the device in its own MIB (printer, UPS, NAS, Sophos firewall)." xml:space="preserve">
+    <value>Vom Gerät in seiner eigenen MIB gemeldet (Drucker, USV, NAS, Sophos-Firewall).</value>
   </data>
   <data name="Reported by the device in the chassis entry of the ENTITY-MIB." xml:space="preserve">
     <value>Vom Gerät im Gehäuse-Eintrag der ENTITY-MIB gemeldet.</value>

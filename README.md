@@ -205,9 +205,10 @@ finds out what answers – without signing in to the devices and without an agen
 - **SNMP** with the SNMPv3 users and communities you store under *SNMP access* (encrypted; `public` if none): name,
   description, location, contact, uptime, model, serial number and firmware (ENTITY MIB), router and switch detection
   (IP forwarding, bridge MIB) and the ARP table of routers, which supplies MAC addresses for devices in other subnets.
-  Printers report their **supplies and page count** (printer MIB), UPS units their model (UPS MIB).
+  Printers report their **supplies and page count** (printer MIB), UPS units their model (UPS MIB), Sophos firewalls
+  model, firmware, serial number and the uptime of the device rather than of its SNMP agent (SFOS-FIREWALL-MIB).
 - **Model, product number, serial number and firmware** each come from the first source that has a value: a MIB of the
-  device itself (printer, UPS, NAS), the chassis entry of the ENTITY MIB, the table of known sysObjectIDs in
+  device itself (printer, UPS, NAS, Sophos firewall), the chassis entry of the ENTITY MIB, the table of known sysObjectIDs in
   [`models`](models) for devices without ENTITY MIB (such as the HP 1810 and 1820), and patterns for the sysDescr of
   Comware, ProCurve/ArubaOS-Switch and HP Web-Smart switches. The device page shows the source next to each value; a
   value from a better source stays when that source does not answer once. Each of the four can be set by hand under

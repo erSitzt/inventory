@@ -44,6 +44,12 @@ public static class SnmpCollector
     private const string ApcModel = "1.3.6.1.4.1.318.1.1.1.1.1.1.0";
     private const string ApcSerial = "1.3.6.1.4.1.318.1.1.1.1.2.3.0";
     private const string ApcFirmware = "1.3.6.1.4.1.318.1.1.1.1.2.1.0";
+    // SFOS-FIREWALL-MIB (Sophos Firewall): Gerätetyp ("XGS128_XN01_SFOS"), Firmware, Appliance Key (= Seriennummer) und die
+    // Laufzeit des Geräts. Die sysDescr sagt dort nur "Linux localhost …", sysUpTime zählt nur die Laufzeit des SNMP-Agenten.
+    private const string SophosDeviceType = "1.3.6.1.4.1.2604.5.1.1.2.0";
+    private const string SophosFirmware = "1.3.6.1.4.1.2604.5.1.1.3.0";
+    private const string SophosApplianceKey = "1.3.6.1.4.1.2604.5.1.1.4.0";
+    private const string SophosUptime = "1.3.6.1.4.1.2604.5.1.2.2.0";
     // LLDP-MIB (IEEE 802.1AB): eigene Chassis-ID, eigene Ports, Nachbarn und deren Verwaltungsadressen.
     private const string LldpLocChassisIdSubtype = "1.0.8802.1.1.2.1.3.1.0";
     private const string LldpLocChassisId = "1.0.8802.1.1.2.1.3.2.0";
@@ -174,6 +180,8 @@ public static class SnmpCollector
             await VendorAsync(client, facts, SynologyModel, SynologySerial, SynologyVersion, ct);
         else if (enterprise == 318)
             await VendorAsync(client, facts, ApcModel, ApcSerial, ApcFirmware, ct);
+        else if (enterprise == 2604)
+            await SophosAsync(client, facts, ct);
         // Immer: auch wo die MIB des Geräts Modell und Seriennummer liefert, kann das Gehäuse Artikelnummer oder Firmware
         // beitragen; welche Quelle je Wert gilt, entscheidet DeviceModels.
         await EntityAsync(client, facts, ct);
@@ -699,6 +707,21 @@ public static class SnmpCollector
         facts.Model ??= Text(values, model);
         facts.SerialNumber ??= Text(values, serial);
         facts.Firmware ??= Text(values, firmware);
+    }
+
+    /// <summary>
+    /// Sophos Firewall (SFOS): das Modell aus dem Gerätetyp, die Seriennummer aus dem Appliance Key und die Laufzeit des Geräts
+    /// statt der des Agenten. "Not Available" ist kein Wert.
+    /// </summary>
+    private static async Task SophosAsync(SnmpClient client, SnmpFacts facts, CancellationToken ct)
+    {
+        var values = await client.GetAsync([SophosDeviceType, SophosFirmware, SophosApplianceKey, SophosUptime], ct) ?? [];
+        string? Available(string oid) => Text(values, oid)?.Trim() is { Length: > 0 } text && !text.Equals("Not Available", StringComparison.OrdinalIgnoreCase) ? text : null;
+        facts.Model ??= DeviceModels.SophosModel(Available(SophosDeviceType));
+        facts.SerialNumber ??= Available(SophosApplianceKey);
+        facts.Firmware ??= Available(SophosFirmware);
+        if (values.GetValueOrDefault(SophosUptime)?.AsNumber() is long ticks and > 0)
+            facts.UptimeSeconds = ticks / 100;
     }
 
     private static async Task<List<SupplyFacts>> SuppliesAsync(SnmpClient client, CancellationToken ct)
