@@ -88,10 +88,10 @@ public sealed class PackageTools(McpCaller caller, PackageService packages, Depl
         var target = await AiPackageAsync(package, ct);
         if ((url is null) == (contentBase64 is null))
             throw new McpException("Give either url or contentBase64.");
-        // Erst die Freigabe zurückziehen, dann die Datei ändern (wie beim Hochladen über die API).
-        await packages.RevokeApprovalAsync(target.Id, ct);
+        // Freigabe davor und danach aufgehoben, keine Freigabe und kein anderer Schreiber dazwischen (wie beim Hochladen über die API).
         try
         {
+            await using var change = await packages.BeginFileChangeAsync(target.Id, ct);
             if (contentBase64 is not null)
             {
                 var bytes = Convert.FromBase64String(contentBase64);
@@ -103,14 +103,12 @@ public sealed class PackageTools(McpCaller caller, PackageService packages, Depl
             {
                 await DownloadAsync(target.Id, path, url!, sha256, ct);
             }
-            // Noch einmal nach dem Schreiben: ein Administrator, der den Stand während des Schreibens gesehen hat, gibt sonst ungesehenen Inhalt frei.
-            await packages.RevokeApprovalAsync(target.Id, ct);
         }
         catch (FormatException)
         {
             throw new McpException("contentBase64 is not valid Base64.");
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException or PackageBusyException)
         {
             throw new McpException(ex.Message);
         }

@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Inventory.Contracts;
 using Inventory.Core.Abstractions;
 using Inventory.Core.Model;
@@ -183,6 +184,8 @@ public sealed class PackageTests : IDisposable
         Assert.Equal(TargetStatus.Cancelled, target.Status);
         Assert.Contains("may still be running", target.Error);
         Assert.NotNull(target.FinishedUtc);
+        // Der hängende Lauf hält das Paket nicht mehr fest: Dateien und Ersatz gehen wieder.
+        await using (await _packages.BeginFileChangeAsync(package.Id)) { }
 
         // Meldet sich die Verbindung doch noch, räumt der alte Lauf nur auf und überschreibt den gespeicherten Stand nicht.
         transport.Release.SetResult();
@@ -711,5 +714,324 @@ public sealed class PackageTests : IDisposable
                 await Task.Delay(Timeout.Infinite, ct);
             return new JobResult();
         }
+    }
+
+    /// <summary>
+    /// Ein laufender Job hält die Pakete fest, die er gebaut hat; ersetzt wird erst danach. Maßgeblich ist der gebaute Job,
+    /// nicht das aktuelle Geflecht oder der Stand des Deployments in der Datenbank.
+    /// </summary>
+    [Fact]
+    public async Task A_package_in_a_running_job_is_not_replaced()
+    {
+        var inner = await _packages.SaveAsync(null, "Innen", null, null);
+        await _packages.SaveStepAsync(inner.Id, null, Command("innen"), null);
+        var outer = await _packages.SaveAsync(null, "Außen", null, null);
+        await _packages.SaveStepAsync(outer.Id, null, Command("innen"), inner.Id);
+        var built = await _packages.BuildJobAsync(outer.Id);
+        Assert.Contains(inner.Id, built.PackageIds);
+        var draft = new Package { Name = "x", Steps = [new PackageStep { Definition = Command("neu") }] };
+
+        await using (await _packages.PinAsync(built.PackageIds, DateTime.UtcNow))
+        {
+            // Auch das Geflecht bleibt, solange der Job läuft.
+            await Assert.ThrowsAsync<PackageBusyException>(() => _packages.SetDependenciesAsync(outer.Id, [inner.Id]));
+            var refused = await Assert.ThrowsAsync<PackageBusyException>(() => _packages.ReplaceAsync(inner.Id, draft));
+            Assert.Contains("being deployed right now", refused.Message);
+            // Auch Dateien nicht: der laufende Job läse sie erst beim Übertragen, mit dem alten Manifest.
+            await Assert.ThrowsAsync<PackageBusyException>(() => _packages.BeginFileChangeAsync(inner.Id));
+        }
+        await using (await _packages.BeginFileChangeAsync(inner.Id)) { }
+        await _packages.ReplaceAsync(inner.Id, draft);
+    }
+
+    /// <summary>Wird die Freigabe zwischen der Prüfung und dem Festhalten zurückgezogen, startet ein strenges Deployment nicht.</summary>
+    [Fact]
+    public async Task A_strict_pin_refuses_a_package_changed_since_the_job_was_built()
+    {
+        var package = await _packages.SaveAsync(null, "Setup", null, null);
+        await _packages.SaveStepAsync(package.Id, null, Command("alt"), null);
+        await _packages.ApproveAsync(package.Id, "admin");
+        var builtUtc = DateTime.UtcNow;
+        await _packages.SaveStepAsync(package.Id, null, Command("neu"), null);
+        await Assert.ThrowsAsync<PackageBusyException>(() => _packages.PinAsync([package.Id], builtUtc, requireApproved: true));
+        // Ohne Strenge ebenso: der gebaute Job kennt den neuen Schritt nicht.
+        await Assert.ThrowsAsync<PackageBusyException>(() => _packages.PinAsync([package.Id], builtUtc));
+    }
+
+    /// <summary>Eine Dateiänderung, die zwischen Bauen und Festhalten schon fertig wurde, lässt den gebauten Job nicht starten.</summary>
+    [Fact]
+    public async Task A_job_built_before_a_finished_file_change_is_not_pinned()
+    {
+        var package = await _packages.SaveAsync(null, "Setup", null, null);
+        await _packages.SaveStepAsync(package.Id, null, Command("alt"), null);
+        var builtUtc = DateTime.UtcNow;
+        await using (await _packages.BeginFileChangeAsync(package.Id))
+            await _packages.Repository.SaveAsync(package.Id, "setup.exe", new MemoryStream("neu"u8.ToArray()));
+        await Assert.ThrowsAsync<PackageBusyException>(() => _packages.PinAsync([package.Id], builtUtc));
+        await using (await _packages.PinAsync([package.Id], DateTime.UtcNow)) { }
+    }
+
+    /// <summary>Ein Vorgang, der nichts ändert (keine Schattenkopie, nichts geschrieben), hält einen vorher gebauten Job nicht an.</summary>
+    [Fact]
+    public async Task A_file_change_that_changes_nothing_does_not_block_a_pin()
+    {
+        var package = await _packages.SaveAsync(null, "Setup", null, null);
+        await _packages.SaveStepAsync(package.Id, null, Command("alt"), null);
+        var builtUtc = DateTime.UtcNow;
+        await using (await _packages.BeginFileChangeAsync(package.Id, revokeFirst: false)) { }
+        Assert.False(await _packages.UndoReplaceAsync(package.Id));
+        await using (await _packages.PinAsync([package.Id], builtUtc)) { }
+    }
+
+    /// <summary>Ersetzen wartet auf einen laufenden Dateischreiber: neue Schritte und dessen Dateien mischen sich nicht.</summary>
+    [Fact]
+    public async Task Replace_waits_for_a_running_file_change()
+    {
+        var package = await _packages.SaveAsync(null, "Setup", null, null);
+        await _packages.SaveStepAsync(package.Id, null, Command("alt"), null);
+        Task replace;
+        await using (await _packages.BeginFileChangeAsync(package.Id))
+        {
+            replace = _packages.ReplaceAsync(package.Id, new Package { Name = "x", Steps = [new PackageStep { Definition = Command("neu") }] });
+            await Task.Delay(300);
+            Assert.False(replace.IsCompleted);
+        }
+        await replace.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("neu", Assert.Single((await _packages.GetAsync(package.Id))!.Steps).Definition.Name);
+    }
+
+    /// <summary>Ein Paket, das ein laufender Job festhält, wird nicht gelöscht: der Job kopiert seine Dateien womöglich noch.</summary>
+    [Fact]
+    public async Task A_package_in_a_running_job_is_not_deleted()
+    {
+        var package = await _packages.SaveAsync(null, "Setup", null, null);
+        await _packages.SaveStepAsync(package.Id, null, Command("x"), null);
+        await using (await _packages.PinAsync([package.Id], DateTime.UtcNow))
+            await Assert.ThrowsAsync<PackageBusyException>(() => _packages.DeleteAsync(package.Id));
+        Assert.NotNull(await _packages.GetAsync(package.Id));
+        await _packages.DeleteAsync(package.Id);
+        Assert.Null(await _packages.GetAsync(package.Id));
+    }
+
+    /// <summary>Schritte, Erkennung und Voraussetzungen eines festgehaltenen Pakets bleiben: eine Fortsetzung nach Neustart setzt beim gemerkten Schritt fort.</summary>
+    [Fact]
+    public async Task Steps_of_a_package_in_a_running_job_are_not_changed()
+    {
+        var package = await _packages.SaveAsync(null, "Setup", null, null);
+        await _packages.SaveStepAsync(package.Id, null, Command("a"), null);
+        await _packages.SaveStepAsync(package.Id, null, Command("b"), null);
+        var steps = (await _packages.GetAsync(package.Id))!.Steps.OrderBy(s => s.Order).ToList();
+        await using (await _packages.PinAsync([package.Id], DateTime.UtcNow))
+        {
+            await Assert.ThrowsAsync<PackageBusyException>(() => _packages.SaveStepAsync(package.Id, null, Command("c"), null));
+            await Assert.ThrowsAsync<PackageBusyException>(() => _packages.DeleteStepAsync(package.Id, steps[0].Id));
+            await Assert.ThrowsAsync<PackageBusyException>(() => _packages.MoveStepAsync(package.Id, steps[0].Id, 1));
+            await Assert.ThrowsAsync<PackageBusyException>(() => _packages.SaveDetectionAsync(package.Id, new() { FileExists = @"C:\x" }, false));
+            await Assert.ThrowsAsync<PackageBusyException>(() => _packages.SetDependenciesAsync(package.Id, []));
+        }
+        Assert.Equal(["a", "b"], (await _packages.GetAsync(package.Id))!.Steps.OrderBy(s => s.Order).Select(s => s.Definition.Name));
+        await _packages.MoveStepAsync(package.Id, steps[0].Id, 1);
+        Assert.Equal(["b", "a"], (await _packages.GetAsync(package.Id))!.Steps.OrderBy(s => s.Order).Select(s => s.Definition.Name));
+    }
+
+    /// <summary>Auch ohne verlangte Freigabe hält ein Job, der vor einer Schrittänderung gebaut wurde, nichts fest: er liefe veraltet.</summary>
+    [Fact]
+    public async Task A_job_built_before_a_step_edit_is_not_pinned()
+    {
+        var package = await _packages.SaveAsync(null, "Setup", null, null);
+        await _packages.SaveStepAsync(package.Id, null, Command("a"), null);
+        var builtUtc = DateTime.UtcNow;
+        var built = await _packages.BuildJobAsync(package.Id);
+        await Task.Delay(20);
+        await _packages.SaveStepAsync(package.Id, null, Command("b"), null);
+        await Assert.ThrowsAsync<PackageBusyException>(() => _packages.PinAsync(built.PackageIds, builtUtc));
+        await using (await _packages.PinAsync(built.PackageIds, DateTime.UtcNow)) { }
+    }
+
+    /// <summary>Ein neu angelegtes Paket ist bis zum Ende seiner Befüllung gesperrt: kein Job hält es halb fertig fest.</summary>
+    [Fact]
+    public async Task A_package_created_for_files_is_locked_until_filled()
+    {
+        var (package, change) = await _packages.CreateForFilesAsync("Neu", null, null);
+        await using (change)
+        {
+            await _packages.SaveStepAsync(package.Id, null, Command("a"), null);
+            await Assert.ThrowsAsync<PackageBusyException>(() => _packages.PinAsync([package.Id], DateTime.UtcNow));
+        }
+        await using (await _packages.PinAsync([package.Id], DateTime.UtcNow)) { }
+        await using (await _packages.BeginFileChangeAsync(package.Id)) { }
+    }
+
+    /// <summary>Wurde ein Paket seit dem Bauen ersetzt, startet der gebaute Job nicht: der nächste Versuch baut neu.</summary>
+    [Fact]
+    public async Task A_job_built_before_a_replacement_is_not_pinned()
+    {
+        var package = await _packages.SaveAsync(null, "Setup", null, null);
+        await _packages.SaveStepAsync(package.Id, null, Command("alt"), null);
+        var builtUtc = DateTime.UtcNow;
+        await _packages.ReplaceAsync(package.Id, new Package { Name = "x", Steps = [new PackageStep { Definition = Command("neu") }] });
+        await Assert.ThrowsAsync<PackageBusyException>(() => _packages.PinAsync([package.Id], builtUtc));
+        await using (await _packages.PinAsync([package.Id], DateTime.UtcNow)) { }
+    }
+
+    /// <summary>Wiederhergestellt wird nur die Kopie, die der Aufrufer geprüft hat.</summary>
+    [Fact]
+    public async Task Restoring_refuses_a_shadow_copy_other_than_the_checked_one()
+    {
+        var package = await _packages.SaveAsync(null, "Viewer", null, null);
+        await _packages.SaveStepAsync(package.Id, null, Command("alt"), null);
+        await _packages.ReplaceAsync(package.Id, new Package { Name = "x", Steps = [new PackageStep { Definition = Command("neu") }] });
+        var checkedCopy = (await _packages.GetAsync(package.Id))!.ReplacedDefinition;
+        await _packages.ApproveAsync(package.Id, "admin");
+        await _packages.ReplaceAsync(package.Id, new Package { Name = "x", Steps = [new PackageStep { Definition = Command("neuer") }] });
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => _packages.UndoReplaceAsync(package.Id, checkedCopy));
+        Assert.Contains("changed meanwhile", refused.Message);
+        Assert.True(await _packages.UndoReplaceAsync(package.Id, (await _packages.GetAsync(package.Id))!.ReplacedDefinition));
+    }
+
+    /// <summary>Während Dateien eines enthaltenen Pakets geschrieben werden, startet kein Deployment: es bekäme alte Schritte mit neuen Dateien.</summary>
+    [Fact]
+    public async Task A_deployment_does_not_start_while_files_of_its_package_change()
+    {
+        var package = await _packages.SaveAsync(null, "Setup", null, null);
+        await _packages.SaveStepAsync(package.Id, null, Command("x"), null);
+        var computer = (await _computers.ImportAsync("PC1"))[0];
+        await using (await _packages.BeginFileChangeAsync(package.Id))
+        {
+            var refused = await Assert.ThrowsAsync<PackageBusyException>(() => CreateDeployments(new SimulatedTransport(TransportKind.SmbService)).StartAsync(package.Id, [computer.Id], scanAfter: false));
+            Assert.Contains("being changed", refused.Message);
+        }
+    }
+
+    /// <summary>Wiederherstellen wartet auf einen Import, der noch Dateien kopiert.</summary>
+    [Fact]
+    public async Task Restoring_waits_for_a_running_file_change()
+    {
+        var package = await _packages.SaveAsync(null, "Viewer", null, null);
+        await _packages.SaveStepAsync(package.Id, null, Command("alt"), null);
+        await _packages.ReplaceAsync(package.Id, new Package { Name = "x", Steps = [new PackageStep { Definition = Command("neu") }] });
+        Task<bool> undo;
+        await using (await _packages.BeginFileChangeAsync(package.Id))
+        {
+            undo = _packages.UndoReplaceAsync(package.Id);
+            await Task.Delay(200);
+            Assert.False(undo.IsCompleted);
+        }
+        Assert.True(await undo);
+    }
+
+    [Fact]
+    public async Task Replacing_keeps_a_shadow_copy_that_can_be_restored_until_the_next_approval()
+    {
+        var other = await _packages.SaveAsync(null, "Voraussetzung", null, null);
+        await _packages.SaveStepAsync(other.Id, null, Command("x"), null);
+        var package = await _packages.SaveAsync(null, "Viewer", "1.0", "alt");
+        await _packages.SaveStepAsync(package.Id, null, Command("alt"), null);
+        await _packages.SetDependenciesAsync(package.Id, [other.Id]);
+        await _packages.ApproveAsync(package.Id, "admin");
+
+        await _packages.ReplaceAsync(package.Id, new Package { Name = "egal", Version = "2.0", Folder = "Firma", Steps = [new PackageStep { Definition = Command("neu") }, new PackageStep { Definition = Command("Voraussetzung"), NestedPackageId = other.Id }] });
+        // Ein zweites Ersetzen behält die Kopie des freigegebenen Stands.
+        await _packages.ReplaceAsync(package.Id, new Package { Name = "egal", Version = "3.0", Steps = [new PackageStep { Definition = Command("neuer") }] });
+        var replaced = (await _packages.GetAsync(package.Id))!;
+        Assert.Equal(("Viewer", "3.0", false), (replaced.Name, replaced.Version, replaced.IsApproved));
+        Assert.Equal(["neuer"], replaced.Steps.Select(s => s.Definition.Name));
+        Assert.NotNull(replaced.ReplacedUtc);
+
+        Assert.True(await _packages.UndoReplaceAsync(package.Id));
+        var restored = (await _packages.GetAsync(package.Id))!;
+        // Ohne Freigabe: die Dateien sind nicht Teil der Kopie und können sich geändert haben.
+        Assert.Equal(("1.0", "alt", null, null), (restored.Version, restored.Description, restored.Folder, restored.ApprovedBy));
+        Assert.Equal(["alt"], restored.Steps.Select(s => s.Definition.Name));
+        Assert.Equal([other.Id], restored.Dependencies.Select(d => d.RequiredPackageId));
+        Assert.Null(restored.ReplacedDefinition);
+        // Der Wechsel zurück ist für laufende Deployments ebenso ungeprüft wie der Import: die Zeit bleibt bis zur Freigabe.
+        Assert.True(restored.ReplacedUtc >= replaced.ReplacedUtc);
+        Assert.False(await _packages.UndoReplaceAsync(package.Id));
+
+        // Mit der Freigabe verschwindet die Kopie.
+        await _packages.ReplaceAsync(package.Id, new Package { Name = "egal", Steps = [new PackageStep { Definition = Command("neu") }] });
+        await _packages.ApproveAsync(package.Id, "admin");
+        Assert.Null((await _packages.GetAsync(package.Id))!.ReplacedDefinition);
+        // Die Zeit des Ersetzens bleibt: Fortsetzungen nach Neustart brauchen sie auch nach der Freigabe.
+        Assert.NotNull((await _packages.GetAsync(package.Id))!.ReplacedUtc);
+        Assert.False(await _packages.UndoReplaceAsync(package.Id));
+    }
+
+    [Fact]
+    public async Task Replacing_takes_the_new_detection_and_undo_refuses_a_cycle()
+    {
+        var b = await _packages.SaveAsync(null, "B", null, null);
+        await _packages.SaveStepAsync(b.Id, null, Command("b"), null);
+        var a = await _packages.SaveAsync(null, "A", null, null);
+        await _packages.SaveStepAsync(a.Id, null, Command("B"), b.Id);
+        await _packages.SaveDetectionAsync(a.Id, new StepConditions { FileExists = @"C:lt.exe" }, verifyAfterInstall: true);
+
+        await _packages.ReplaceAsync(a.Id, new Package { Name = "A", Steps = [new PackageStep { Definition = Command("neu") }] });
+        var replaced = (await _packages.GetAsync(a.Id))!;
+        Assert.Equal((null, false), (replaced.Detection, replaced.VerifyAfterInstall));
+
+        // Nach dem Ersetzen bettet B nun A ein; der alte Stand von A (mit B) ergäbe A → B → A.
+        await _packages.SaveStepAsync(b.Id, null, Command("A"), a.Id);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _packages.UndoReplaceAsync(a.Id));
+        Assert.Equal(["neu"], (await _packages.GetAsync(a.Id))!.Steps.Select(s => s.Definition.Name));
+    }
+
+    /// <summary>Während Dateien kopiert werden, lässt sich nicht freigeben; danach ist die Freigabe aufgehoben.</summary>
+    [Fact]
+    public async Task Approval_is_blocked_while_files_are_copied()
+    {
+        var p = await _packages.SaveAsync(null, "P", null, null);
+        await _packages.SaveStepAsync(p.Id, null, Command("p"), null);
+        await _packages.ApproveAsync(p.Id, "vorher");
+
+        var change = await _packages.BeginFileChangeAsync(p.Id);
+        Assert.False((await _packages.GetAsync(p.Id))!.IsApproved);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _packages.ApproveAsync(p.Id, "währenddessen"));
+        await change.DisposeAsync();
+
+        var after = (await _packages.GetAsync(p.Id))!;
+        Assert.False(after.IsApproved);
+        Assert.True(await _packages.ApproveIfUnchangedAsync(p.Id, "danach", after.ModifiedUtc));
+    }
+
+    /// <summary>
+    /// Zwei Schreiber desselben Pakets laufen nacheinander (sonst Schritte des einen mit Dateien des anderen); die Freigabe
+    /// bleibt gesperrt, bis auch der wartende fertig ist.
+    /// </summary>
+    [Fact]
+    public async Task File_changes_of_one_package_run_one_after_another()
+    {
+        var p = await _packages.SaveAsync(null, "P", null, null);
+        await _packages.SaveStepAsync(p.Id, null, Command("p"), null);
+
+        var first = await _packages.BeginFileChangeAsync(p.Id);
+        var waiting = _packages.BeginFileChangeAsync(p.Id);
+        await Task.Delay(100);
+        Assert.False(waiting.IsCompleted);
+        await first.DisposeAsync();
+        var second = await waiting.WaitAsync(TimeSpan.FromSeconds(10));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _packages.ApproveAsync(p.Id, "währenddessen"));
+        await second.DisposeAsync();
+        await _packages.ApproveAsync(p.Id, "danach");
+    }
+
+    /// <summary>Ohne Aufheben vorab und ohne Änderung bleibt die Freigabe (ein abgelehntes Ersetzen nimmt sie nicht weg).</summary>
+    [Fact]
+    public async Task A_file_change_without_revoke_keeps_the_approval()
+    {
+        var p = await _packages.SaveAsync(null, "P", null, null);
+        await _packages.SaveStepAsync(p.Id, null, Command("p"), null);
+        await _packages.ApproveAsync(p.Id, "vorher");
+        await (await _packages.BeginFileChangeAsync(p.Id, revokeFirst: false)).DisposeAsync();
+        Assert.True((await _packages.GetAsync(p.Id))!.IsApproved);
+    }
+
+    [Fact]
+    public void Folders_are_limited_in_depth_and_length()
+    {
+        Assert.Equal(Package.MaxFolderLevels, PackageService.NormalizeFolder(string.Join('\\', Enumerable.Range(1, 50)))!.Split('\\').Length);
+        Assert.True(PackageService.NormalizeFolder(new string('x', 300) + "\\" + new string('y', 300))!.Length <= Package.MaxFolderLength);
     }
 }

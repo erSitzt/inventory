@@ -109,6 +109,13 @@ public sealed class CatalogService(IDbContextFactory<InventoryDbContext> dbFacto
         return items.OrderBy(i => i.Entry.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
+    /// <summary>Der ganze Suchindex über winget, ungefiltert: zum Abgleich vieler Namen auf einmal statt je Name einer Suche.</summary>
+    public async Task<IReadOnlyList<CatalogEntry>> IndexAsync(CancellationToken ct = default)
+    {
+        await RefreshIndexAsync(false, ct);
+        return Index?.Packages ?? [];
+    }
+
     /// <summary>Sucht im Index über ganz winget nach Programmen, die nicht zur Grundauswahl gehören und noch nicht importiert sind.</summary>
     public async Task<List<CatalogItem>> SearchAsync(string text, int limit = 50, CancellationToken ct = default)
     {
@@ -254,41 +261,65 @@ public sealed class CatalogService(IDbContextFactory<InventoryDbContext> dbFacto
         await _lock.WaitAsync(ct);
         try
         {
-            var package = await packages.GetAsync(packageId, ct);
-            var entry = Find(package?.CatalogId);
-            if (package is null || entry is null || VersionComparer.Compare(package.Version, entry.Version) >= 0)
-                return false;
-
-            var previous = package.Version;
-            var oldFiles = packages.Repository.List(packageId).Select(f => f.RelativePath).ToList();
-            // Erst die Freigabe zurückziehen, dann den Inhalt ändern – auch wenn weiter unten kein Schritt angepasst wird.
-            await packages.RevokeApprovalAsync(packageId, ct);
-            await DownloadCuratedAsync(packageId, entry, ct);
-
-            // Den Schritt anpassen, der bisher das alte Setup installiert hat; eigene Zusatzschritte bleiben erhalten.
-            var step = package.Steps.FirstOrDefault(s => s.NestedPackageId is null && s.Definition.Type == StepType.Install && oldFiles.Contains(s.Definition.File ?? ""));
-            if (step is not null)
+            // Erst die Sperre ohne Aufheben, dann Paket und Dateien neu lesen: ein Hochladen, das vorher dran war, ist so im
+            // gelesenen Stand (und hat die Freigabe schon aufgehoben) und wird nicht mit freigegeben. Die Sperre hält Hochladen
+            // und PDQ-Import fern, bis Dateien, Schritt und Version zusammenpassen.
+            Package package;
+            CatalogEntry entry;
+            string? previous;
+            DateTime updatedUtc;
+            await using (var change = await packages.BeginFileChangeAsync(packageId, ct, revokeFirst: false))
             {
-                var definition = step.Definition;
-                definition.File = entry.FileName;
-                definition.Arguments = entry.Arguments;
-                definition.SuccessCodes = entry.SuccessCodes;
-                await packages.SaveStepAsync(packageId, step.Id, definition, null, ct);
+                var current = await packages.GetAsync(packageId, ct);
+                var found = Find(current?.CatalogId);
+                if (current is null || found is null || VersionComparer.Compare(current.Version, found.Version) >= 0)
+                    return false;
+                (package, entry, previous) = (current, found, current.Version);
+                var oldFiles = packages.Repository.List(packageId).Select(f => f.RelativePath).ToList();
+                // Erst die Freigabe zurückziehen, dann den Inhalt ändern – auch wenn weiter unten kein Schritt angepasst wird.
+                await packages.RevokeApprovalAsync(packageId, ct);
+                change.Revoke = true;
+                await DownloadCuratedAsync(packageId, entry, ct);
+
+                // Den Schritt anpassen, der bisher das alte Setup installiert hat; eigene Zusatzschritte bleiben erhalten.
+                var step = package.Steps.FirstOrDefault(s => s.NestedPackageId is null && s.Definition.Type == StepType.Install && oldFiles.Contains(s.Definition.File ?? ""));
+                if (step is not null)
+                {
+                    var definition = step.Definition;
+                    definition.File = entry.FileName;
+                    definition.Arguments = entry.Arguments;
+                    definition.SuccessCodes = entry.SuccessCodes;
+                    await packages.SaveStepAsync(packageId, step.Id, definition, null, ct);
+                }
+                foreach (var old in oldFiles.Where(f => !f.Equals(entry.FileName, StringComparison.OrdinalIgnoreCase) && IsCatalogFile(f, package.CatalogId!)))
+                    packages.Repository.Delete(packageId, old);
+
+                await packages.SaveAsync(packageId, package.Name, entry.Version, Describe(entry), ct);
+                // Eine selbst eingetragene Erkennung bleibt; die aus der Bibliothek wandert mit der Version mit.
+                if (package.Detection is null || IsCatalogDetection(package.Detection, entry))
+                    await packages.SaveDetectionAsync(packageId, Detection(entry), package.VerifyAfterInstall, ct);
+                if (package.CatalogCollectionId is { } collectionId && await collections.GetAsync(collectionId, ct) is { } collection)
+                    await collections.SaveAsync(collectionId, collection.Name, collection.Description, true, collection.MatchAll, [OutdatedRule(entry)], ct: ct);
+
+                // Freigegeben wird genau dieser Stand: am Ende nicht noch einmal aufheben, sondern die Änderungszeit merken.
+                change.Revoke = false;
+                updatedUtc = (await packages.GetAsync(packageId, ct))!.ModifiedUtc;
+
+                // Die Schritte haben sich geändert, die Freigabe ist damit erloschen. Ein Administrator, der selbst aktualisiert,
+                // gibt die neue Version damit frei; unbeaufsichtigt entscheidet die Einstellung. Noch unter der Sperre, damit eine
+                // Fortsetzung, die Freigabe verlangt, das Paket nie ungeprüft und unbesetzt sieht. Wartet schon ein anderer
+                // Schreiber, bleibt das Paket ungeprüft, statt dessen Änderung mit freizugeben.
+                if (package.IsApproved && (!automatic || await AutoApproveAsync(ct)))
+                {
+                    try
+                    {
+                        await change.ApproveIfUnchangedAsync(automatic ? package.ApprovedBy ?? user.User : user.User, updatedUtc, ct);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                    }
+                }
             }
-            foreach (var old in oldFiles.Where(f => !f.Equals(entry.FileName, StringComparison.OrdinalIgnoreCase) && IsCatalogFile(f, package.CatalogId!)))
-                packages.Repository.Delete(packageId, old);
-
-            await packages.SaveAsync(packageId, package.Name, entry.Version, Describe(entry), ct);
-            // Eine selbst eingetragene Erkennung bleibt; die aus der Bibliothek wandert mit der Version mit.
-            if (package.Detection is null || IsCatalogDetection(package.Detection, entry))
-                await packages.SaveDetectionAsync(packageId, Detection(entry), package.VerifyAfterInstall, ct);
-            if (package.CatalogCollectionId is { } collectionId && await collections.GetAsync(collectionId, ct) is { } collection)
-                await collections.SaveAsync(collectionId, collection.Name, collection.Description, true, collection.MatchAll, [OutdatedRule(entry)], ct: ct);
-
-            // Die Schritte haben sich geändert, die Freigabe ist damit erloschen. Ein Administrator, der selbst aktualisiert,
-            // gibt die neue Version damit frei; unbeaufsichtigt entscheidet die Einstellung.
-            if (package.IsApproved && (!automatic || await AutoApproveAsync(ct)))
-                await packages.ApproveAsync(packageId, automatic ? package.ApprovedBy ?? user.User : user.User, ct);
             await audit.LogAsync(user, L["Package updated from library"], $"{package.Name}: {previous} → {entry.Version}", ct);
             return true;
         }
@@ -319,6 +350,10 @@ public sealed class CatalogService(IDbContextFactory<InventoryDbContext> dbFacto
             catch (RemoteException ex)
             {
                 await audit.LogAsync(AuditActor.System(L["(automatic)"]), L["Package update failed"], $"{item.Package!.Name}: {ex.Message}", ct);
+            }
+            catch (PackageBusyException)
+            {
+                // Wird gerade verteilt oder geändert: der nächste Takt holt das Update nach.
             }
         }
         return updated;

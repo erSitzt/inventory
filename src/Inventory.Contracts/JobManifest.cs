@@ -199,6 +199,8 @@ namespace Inventory.Contracts
         public string? ProductCode { get; set; }
         /// <summary>Install: zusätzliche Parameter für den Installer. Uninstall: Parameter für die stille Deinstallation, falls der Runner sie nicht selbst kennt.</summary>
         public string? Arguments { get; set; }
+        /// <summary>Install: im Ordner des Installers starten statt im Ordner <see cref="JobFiles.FilesFolder"/>, wie PDQ Deploy (Import setzt es).</summary>
+        public bool StartInFileFolder { get; set; }
         /// <summary>FileCopy: Zielpfad auf dem Rechner; Umgebungsvariablen wie %ProgramFiles% werden aufgelöst.</summary>
         public string? Destination { get; set; }
         /// <summary>

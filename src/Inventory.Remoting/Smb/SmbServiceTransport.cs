@@ -47,6 +47,10 @@ public sealed partial class SmbServiceTransport(RunnerPackage runner, IStringLoc
         Task.Factory.StartNew(() => RunImpersonated(target, () => RunCore(target.Host, job, files, progress, ct, JobSecrets.Needed(job) ? target.RunAsAccount : null)),
             ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
+    /// <summary>Führt <paramref name="action"/> mit den Zugangsdaten des Ziels für Netzwerkzugriffe aus (z. B. Dateien auf einer Freigabe lesen).</summary>
+    public Task<T> RunAsAsync<T>(RemoteTarget target, Func<T> action, CancellationToken ct) =>
+        Task.Factory.StartNew(() => RunImpersonated(target, action), ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
     private T RunImpersonated<T>(RemoteTarget target, Func<T> action)
     {
         if (target.Credential is null)
@@ -98,6 +102,8 @@ public sealed partial class SmbServiceTransport(RunnerPackage runner, IStringLoc
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 File.Copy(file.LocalPath, destination, overwrite: true);
             }
+            // Ein abgebrochener (auch hart beendeter) Lauf startet nie einen Job: dessen Pakete können schon wieder geändert werden.
+            ct.ThrowIfCancellationRequested();
             File.WriteAllText(Path.Combine(jobDir, JobFiles.Manifest), JobJson.Serialize(job, indented: true), new UTF8Encoding(false));
         }
         catch (OperationCanceledException)

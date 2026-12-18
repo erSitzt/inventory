@@ -58,6 +58,25 @@ public sealed class CatalogTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => _catalog.ImportAsync("7zip.7zip", false, false, "anna"));
     }
 
+    /// <summary>Wartet schon ein anderer Schreiber, bleibt die neue Version ungeprüft; die Aktualisierung selbst gelingt trotzdem.</summary>
+    [Fact]
+    public async Task An_update_with_another_writer_waiting_completes_without_approval()
+    {
+        _source.Publish("7zip.7zip", "7-Zip", "24.08", "");
+        await _catalog.RefreshAsync();
+        var package = await _catalog.ImportAsync("7zip.7zip", autoUpdate: false, createCollection: false, "anna");
+        Assert.True(package.IsApproved);
+        _source.Publish("7zip.7zip", "7-Zip", "25.01", "");
+        await _catalog.RefreshAsync(force: true);
+        Task<PackageService.FileChange>? waiting = null;
+        _source.OnDownload = () => waiting ??= _packages.BeginFileChangeAsync(package.Id);
+
+        Assert.True(await _catalog.UpdateAsync(package.Id, "anna"));
+        await using (await waiting!) { }
+        var updated = (await _packages.GetAsync(package.Id))!;
+        Assert.Equal(("25.01", false), (updated.Version, updated.IsApproved));
+    }
+
     [Fact]
     public async Task Update_replaces_the_setup_keeps_own_steps_and_moves_the_collection_threshold()
     {
@@ -216,7 +235,7 @@ public sealed class CatalogTests : IDisposable
         Assert.Single(await _catalog.ListAsync());
     }
 
-    private sealed class FakeCatalog : ICatalogSource
+    internal sealed class FakeCatalog : ICatalogSource
     {
         private readonly Dictionary<string, CatalogEntry> _entries = [];
         public bool Corrupt { get; set; }
@@ -256,8 +275,11 @@ public sealed class CatalogTests : IDisposable
             location == "index" ? FailIndex is null ? Task.FromResult(new Catalog { Packages = [.. _index.Values] }) : throw new RemoteException(FailIndex) :
             Fail is null ? Task.FromResult(new Catalog { Generated = DateTime.UtcNow, Packages = [.. _entries.Values] }) : throw new RemoteException(Fail);
 
+        public Action? OnDownload { get; set; }
+
         public Task DownloadAsync(string url, string path, CancellationToken ct = default)
         {
+            OnDownload?.Invoke();
             File.WriteAllBytes(path, Corrupt ? [.. Content(url), 0] : Content(url));
             return Task.CompletedTask;
         }

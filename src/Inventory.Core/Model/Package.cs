@@ -9,6 +9,24 @@ public class Package
     public required string Name { get; set; }
     public string? Version { get; set; }
     public string? Description { get; set; }
+    /// <summary>Ordner in der Baumansicht, Ebenen mit \ getrennt (z. B. Firma\Tools); null = oberste Ebene. Ordnet nur.</summary>
+    public string? Folder { get; set; }
+
+    /// <summary>Tiefer bzw. länger wird ein Ordner nicht: die Baumansicht zerlegt den Pfad je Ebene neu.</summary>
+    public const int MaxFolderLevels = 10, MaxFolderLength = 400;
+
+    /// <summary>Die Ebenen bis zu den Grenzen oben, mit \ verbunden; nichts übrig = null.</summary>
+    public static string? ClampFolder(IEnumerable<string> levels)
+    {
+        var kept = new List<string>();
+        foreach (var level in levels.Take(MaxFolderLevels))
+        {
+            if (kept.Sum(l => l.Length + 1) + level.Length > MaxFolderLength)
+                break;
+            kept.Add(level);
+        }
+        return kept.Count == 0 ? null : string.Join('\\', kept);
+    }
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
     public DateTime ModifiedUtc { get; set; } = DateTime.UtcNow;
     public List<PackageStep> Steps { get; set; } = [];
@@ -44,6 +62,14 @@ public class Package
     /// </summary>
     public string? AiCreatedBy { get; set; }
     public bool IsAiGenerated => AiCreatedBy is not null;
+
+    /// <summary>
+    /// Schattenkopie (JSON) des Stands vor dem letzten Ersetzen durch einen Import; lässt sich bis zur nächsten Freigabe
+    /// wiederherstellen und verschwindet mit ihr. null = nichts zum Zurücknehmen.
+    /// </summary>
+    public string? ReplacedDefinition { get; set; }
+    /// <summary>Letztes Ersetzen oder Wiederherstellen; bleibt nach der Freigabe, damit Fortsetzungen den Wechsel erkennen.</summary>
+    public DateTime? ReplacedUtc { get; set; }
 
     /// <summary>
     /// Vor dem Start den angemeldeten Benutzer fragen; er darf <see cref="MaxDeferrals"/>-mal um <see cref="DeferMinutes"/>
@@ -145,6 +171,8 @@ public class Deployment
     public bool RespectMaintenanceWindow { get; set; }
     /// <summary>Nicht erreichbare Rechner per Wake-on-LAN wecken, bevor sie als wartend gelten.</summary>
     public bool WakeTargets { get; set; }
+    /// <summary>Gestartet nur mit freigegebenen Paketen: auch Fortsetzungen laufen nur mit freigegebenen.</summary>
+    public bool RequireApproved { get; set; }
     /// <summary>
     /// Gestufter Rollout: die Sammlung, deren Mitglieder unter den Zielen zuerst laufen (Pilotgruppe); null = alle zugleich.
     /// Die übrigen Ziele warten als <see cref="TargetStatus.WaitingPilot"/>.

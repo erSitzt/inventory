@@ -92,7 +92,9 @@ public sealed class DeploymentRequestTests : IDisposable
         Assert.Equal((DeploymentRequestStatus.Started, "admin", deployment.Id), (decided.Status, decided.DecidedBy, decided.DeploymentId));
         await Assert.ThrowsAsync<InvalidOperationException>(() => _requests.ApproveAsync(request.Id, "admin", current));
 
-        // Jede spätere Änderung zieht die Freigabe zurück.
+        // Solange das Deployment läuft, bleiben die Schritte; danach zieht jede Änderung die Freigabe zurück.
+        await Assert.ThrowsAsync<PackageBusyException>(() => _requests.SetStepsAsync(package.Id, [Script]));
+        await _deployments.CancelAsync(deployment.Id);
         await _requests.SetStepsAsync(package.Id, [Script]);
         Assert.False((await _packages.GetAsync(package.Id))!.IsApproved);
     }

@@ -143,4 +143,23 @@ public sealed class UserNoticeTests : IDisposable
         var deployment = await _deployments.StartAsync(packageId, [computer.Id], new DeploymentOptions(ScanAfter: false));
         Assert.Equal(TargetStatus.Succeeded, (await WaitAsync(deployment.Id)).Status);
     }
+
+    /// <summary>Ein Import ersetzt das Paket, während der Benutzer verschoben hat: der ungeprüfte Stand läuft nicht.</summary>
+    [Fact]
+    public async Task A_postponed_target_does_not_run_a_package_replaced_meanwhile()
+    {
+        var packageId = await PackageAsync(askUser: true, maxDeferrals: 2, minutes: 30);
+        await _packages.ApproveAsync(packageId, "admin");
+        var computer = (await _computers.ImportAsync("PC-DEFER-3")).Single();
+        var deployment = await _deployments.StartAsync(packageId, [computer.Id], new DeploymentOptions(ScanAfter: false));
+        var target = await WaitAsync(deployment.Id);
+        Assert.Equal(TargetStatus.WaitingUser, target.Status);
+
+        await _packages.ReplaceAsync(packageId, new Package { Name = "x", Steps = [new PackageStep { Definition = new JobStep { Name = "neu", Type = StepType.Command, Script = "echo" } }] });
+        await ExpireAsync(target.Id);
+        Assert.Equal(0, await _deployments.ResumeDeferredAsync());
+        target = (await _deployments.GetAsync(deployment.Id))!.Targets.Single();
+        Assert.Equal(TargetStatus.Failed, target.Status);
+        Assert.Contains("was changed after the deployment started", target.Error);
+    }
 }

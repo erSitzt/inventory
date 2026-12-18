@@ -131,7 +131,7 @@ public static class ManagementEndpoints
             await service.DeleteAsync(id, ct);
             await audit.LogAsync(http.Actor(), "Package deleted via API", package.Name, ct);
             return Results.NoContent();
-        }).WithSummary("Delete package").WithDescription("Deletes the package including its files. Past deployments stay in the history.").Produces(204).Produces(404);
+        }).WithSummary("Delete package").WithDescription("Deletes the package including its files. Past deployments stay in the history. 409 while a running deployment uses the package.").Produces(204).Produces(404).Produces(409);
 
         packages.MapPost("{id:int}/steps", async (int id, StepRequest request, PackageService service, AuditService audit, HttpContext http, CancellationToken ct) =>
         {
@@ -201,11 +201,12 @@ public static class ManagementEndpoints
         {
             if (await service.GetAsync(id, ct) is not { } package)
                 return Results.NotFound();
-            await service.RevokeApprovalAsync(id, ct);
-            service.Repository.Delete(id, path);
+            await using (await service.BeginFileChangeAsync(id, ct))
+                service.Repository.Delete(id, path);
             await audit.LogAsync(http.Actor(), "Package file deleted via API", $"{package.Name}: {path}", ct);
             return Results.NoContent();
-        }).WithSummary("Delete file").Produces(204).Produces(400).Produces(404);
+        }).WithSummary("Delete file").WithDescription("409 while a running deployment uses the package; try again when it is done.")
+            .Produces(204).Produces(400).Produces(404).Produces(409);
 
         var deployments = app.MapGroup("/api/deployments").WithTags("Deployments").AddEndpointFilter(MapErrors).WritesRequire(Permissions.DeployStart);
 
@@ -489,6 +490,11 @@ public static class ManagementEndpoints
         catch (KeyNotFoundException ex)
         {
             return Results.NotFound(ex.Message);
+        }
+        // Vorübergehend wie beim Hochladen: ein laufendes Deployment hält das Paket, später erneut versuchen.
+        catch (PackageBusyException ex)
+        {
+            return Results.Conflict(ex.Message);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
