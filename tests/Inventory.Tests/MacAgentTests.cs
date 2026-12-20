@@ -314,6 +314,35 @@ public class MacAgentTests
     }
 
     [Fact]
+    public async Task A_cancelled_mac_job_shows_the_step_it_stopped_in_as_cancelled()
+    {
+        var jobDir = Directory.CreateTempSubdirectory("inventory-macjob-").FullName;
+        try
+        {
+            var manifest = new JobManifest
+            {
+                Steps = [new JobStep { Type = StepType.Sleep, Name = "Wait", Seconds = 60 }, new JobStep { Type = StepType.Sleep, Name = "Later", Seconds = 1 }],
+            };
+            File.WriteAllText(Path.Combine(jobDir, JobFiles.Manifest), JobJson.Serialize(manifest));
+            var job = new MacJob(jobDir, "MAC-01", jobDir);
+
+            var running = Task.Run(job.Run);
+            await Task.Delay(300);
+            job.Cancel();
+            var result = await running.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.False(result.Success);
+            Assert.Equal(MacJob.Cancelled, result.Error);
+            Assert.Equal([StepStatus.Failed, StepStatus.Skipped], result.Steps.Select(s => s.Status));
+            Assert.Equal(MacJob.Cancelled, result.Steps[0].Error);
+        }
+        finally
+        {
+            Directory.Delete(jobDir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void A_mac_is_expected_under_its_full_host_name()
     {
         // Gefunden auf einem echten MacBook: die Windows-Kürzung auf 15 Zeichen (NetBIOS) gilt für Macs nicht.

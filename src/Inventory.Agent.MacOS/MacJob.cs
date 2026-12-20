@@ -10,6 +10,9 @@ namespace Inventory.Agent.MacOS;
 /// <param name="agentDirectory">Der Ordner des Agenten; ihn räumt "Agent entfernen" ab.</param>
 internal sealed class MacJob(string jobDir, string hostName, string agentDirectory) : IAgentJob
 {
+    /// <summary>Wie beim Runner unter Windows und in der Agent-Schleife.</summary>
+    internal const string Cancelled = "Abgebrochen";
+
     private volatile bool _cancelled;
 
     public JobResult Run()
@@ -50,7 +53,7 @@ internal sealed class MacJob(string jobDir, string hostName, string agentDirecto
             if (_cancelled && result.Success)
             {
                 result.Success = false;
-                result.Error = "Cancelled";
+                result.Error = Cancelled;
             }
         }
         catch (Exception ex)
@@ -77,6 +80,13 @@ internal sealed class MacJob(string jobDir, string hostName, string agentDirecto
                 {
                     result.Inventory = new MacInventoryCollector(hostName).Collect();
                     stepResult.Output = result.Inventory.Warnings.Count == 0 ? "" : string.Join("\n", result.Inventory.Warnings);
+                    // Der Abbruch beendet die laufende Abfrage: Das Inventar hätte Lücken und überschriebe den gespeicherten Stand.
+                    if (_cancelled)
+                    {
+                        result.Inventory = null;
+                        stepResult.Status = StepStatus.Failed;
+                        stepResult.Error = Cancelled;
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -91,6 +101,12 @@ internal sealed class MacJob(string jobDir, string hostName, string agentDirecto
             case StepType.Sleep:
                 for (var waited = 0; waited < step.Seconds && !_cancelled; waited++)
                     Thread.Sleep(1000);
+                // Zeigt, wo der Job stand, als der Abbruch kam.
+                if (_cancelled)
+                {
+                    stepResult.Status = StepStatus.Failed;
+                    stepResult.Error = Cancelled;
+                }
                 break;
             default:
                 stepResult.Status = StepStatus.Failed;
