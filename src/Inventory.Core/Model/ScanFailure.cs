@@ -26,6 +26,6 @@ public enum ScanFailure
     AccessDenied = 8,
     /// <summary>Der Rechner antwortet, aber ADMIN$, die Dienststeuerung oder WinRM sind gesperrt (Firewall, Endpunktschutz).</summary>
     Blocked = 9,
-    /// <summary>Der Agent arbeitete länger an einem anderen Job, als der dauern darf; der Scan kam nicht an die Reihe.</summary>
+    /// <summary>Der Agent arbeitete länger an einem anderen Job, als dieser dauern darf; der Scan kam nicht an die Reihe.</summary>
     AgentBusy = 10,
 }

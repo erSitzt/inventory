@@ -49,7 +49,7 @@ namespace Inventory.Contracts
         AgentNotConnected,
         /// <summary>Agentenloser Zugriff ist in den Einstellungen abgeschaltet.</summary>
         AgentlessDisabled,
-        /// <summary>Der Agent arbeitete länger an einem anderen Job, als der dauern darf, und kam nicht zu diesem.</summary>
+        /// <summary>Der Agent arbeitete länger an einem anderen Job, als dieser dauern darf, und kam nicht zu diesem.</summary>
         AgentBusy,
     }
 

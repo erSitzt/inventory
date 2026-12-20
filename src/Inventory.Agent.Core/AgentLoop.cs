@@ -257,27 +257,29 @@ namespace Inventory.Agent
             try
             {
                 Directory.CreateDirectory(jobDir);
-                for (var i = 0; i < offer.Files.Count; i++)
-                {
-                    var target = Path.Combine(jobDir, JobFiles.FilesFolder, offer.Files[i]);
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    using (var response = _http.GetAsync($"{AgentProtocol.JobsPath}/{jobId}/files/{i}", HttpCompletionOption.ResponseHeadersRead, _stop.Token).GetAwaiter().GetResult())
-                    {
-                        response.EnsureSuccessStatusCode();
-                        using (var file = File.Create(target))
-                            response.Content.CopyToAsync(file).GetAwaiter().GetResult();
-                    }
-                }
-                File.WriteAllText(Path.Combine(jobDir, JobFiles.Manifest), JobJson.Serialize(offer.Manifest), new UTF8Encoding(false));
-
-                var executor = _platform.CreateJob(jobDir);
-                _running = executor;
+                // Schon während des Herunterladens: ein großes Paket über eine langsame Leitung braucht Minuten, und der Server
+                // soll auch dann wissen, dass der Agent an diesem Job arbeitet.
                 using (var pump = new Timer(_ =>
                        {
                            AnswerSecret(jobId, jobDir);
                            SendProgress(jobId, jobDir);
                        }, null, 1000, 1000))
                 {
+                    for (var i = 0; i < offer.Files.Count; i++)
+                    {
+                        var target = Path.Combine(jobDir, JobFiles.FilesFolder, offer.Files[i]);
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        using (var response = _http.GetAsync($"{AgentProtocol.JobsPath}/{jobId}/files/{i}", HttpCompletionOption.ResponseHeadersRead, _stop.Token).GetAwaiter().GetResult())
+                        {
+                            response.EnsureSuccessStatusCode();
+                            using (var file = File.Create(target))
+                                response.Content.CopyToAsync(file).GetAwaiter().GetResult();
+                        }
+                    }
+                    File.WriteAllText(Path.Combine(jobDir, JobFiles.Manifest), JobJson.Serialize(offer.Manifest), new UTF8Encoding(false));
+
+                    var executor = _platform.CreateJob(jobDir);
+                    _running = executor;
                     result = executor.Run();
                     pump.Change(Timeout.Infinite, Timeout.Infinite);
                 }

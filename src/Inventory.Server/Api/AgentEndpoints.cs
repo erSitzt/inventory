@@ -152,10 +152,18 @@ public static class AgentEndpoints
                 limit.MaxRequestBodySize = 64 * 1024 * 1024;
             if (hub.Find(jobId, computer.Name) is { } job)
             {
-                if (await ReadAsync<JobResult>(http, ct) is not { } result)
-                    return Results.BadRequest();
-                hub.Complete(job, result);
-                return Results.NoContent();
+                job.ReceivingResult(true);
+                try
+                {
+                    if (await ReadAsync<JobResult>(http, ct) is not { } result)
+                        return Results.BadRequest();
+                    hub.Complete(job, result);
+                    return Results.NoContent();
+                }
+                finally
+                {
+                    job.ReceivingResult(false);
+                }
             }
             // Der Server kennt den Job nicht mehr, weil er inzwischen neu gestartet wurde: das Ergebnis gehört dann zu einem
             // unterbrochenen Ziel. Alles andere (unbekannt oder schon übernommen) meldet 404; der Agent verwirft es daraufhin.
@@ -176,7 +184,8 @@ public static class AgentEndpoints
         if (await agents.AuthenticateAsync(http.Request.Headers[AgentProtocol.KeyHeader], null, ct) is not { } computer
             || hub.Find(jobId, computer.Name) is not { } job)
             return null;
-        // Jede Meldung zum Job (Dateien, Fortschritt, auch ohne neue Zeilen) zeigt: der Agent arbeitet noch daran.
+        // Jede Meldung zum Job (Dateien, Fortschritt, auch ohne neue Zeilen) zeigt: der Agent arbeitet noch daran. Das Ergebnis
+        // zählt eigens, solange es ankommt (siehe AgentJob.ReceivingResult).
         job.Touch();
         return job;
     }

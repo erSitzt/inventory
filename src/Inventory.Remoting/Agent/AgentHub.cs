@@ -22,6 +22,7 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
     /// </summary>
     private int _state;
     private long _pickedUpTicks, _lastSignTicks;
+    private int _receiving;
 
     /// <summary>Zugangsdaten je <see cref="JobStep.CredentialId"/>, die der Verbindung unter <see cref="ConnectionAccount"/>.</summary>
     private readonly ConcurrentDictionary<int, NetworkCredential> _secrets = new();
@@ -49,6 +50,19 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
 
     /// <summary>Der Agent meldet sich zu diesem Job: er arbeitet noch daran.</summary>
     public void Touch() => Interlocked.Exchange(ref _lastSignTicks, DateTime.UtcNow.Ticks);
+
+    /// <summary>
+    /// Das Ergebnis kommt gerade an. Ein großes (bis 64 MB) braucht über eine langsame Leitung Minuten, in denen der Agent sonst
+    /// nichts meldet; so lange arbeitet er noch an diesem Job.
+    /// </summary>
+    public void ReceivingResult(bool receiving)
+    {
+        Interlocked.Exchange(ref _receiving, receiving ? 1 : 0);
+        Touch();
+    }
+
+    /// <summary>Der Agent hat sich seit <paramref name="since"/> zu diesem Job gemeldet oder liefert gerade sein Ergebnis.</summary>
+    internal bool LiveSince(DateTime since) => Volatile.Read(ref _receiving) == 1 || LastSignUtc >= since;
 
     internal bool TryTake()
     {
@@ -149,7 +163,7 @@ public sealed class AgentHub
     {
         var since = DateTime.UtcNow - LiveWithin;
         return _active.Values
-            .Where(j => j != except && j.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && j.LastSignUtc >= since)
+            .Where(j => j != except && j.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && j.LiveSince(since))
             .OrderBy(j => j.PickedUpUtc)
             .FirstOrDefault();
     }

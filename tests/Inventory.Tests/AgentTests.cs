@@ -326,6 +326,23 @@ public class AgentTests
     }
 
     [Fact]
+    public async Task A_job_whose_result_is_still_arriving_counts_as_running()
+    {
+        var hub = new AgentHub { LiveWithin = TimeSpan.FromMilliseconds(50) };
+        var job = hub.Enqueue("PC-01", Install(600), [], null);
+        Assert.Same(job, await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(1), CancellationToken.None));
+
+        // Ein großes Ergebnis über eine langsame Leitung: währenddessen meldet sich der Agent sonst nicht.
+        job.ReceivingResult(true);
+        await Task.Delay(150);
+        Assert.Same(job, hub.Running("PC-01"));
+
+        job.ReceivingResult(false);
+        await Task.Delay(150);
+        Assert.Null(hub.Running("PC-01"));
+    }
+
+    [Fact]
     public async Task A_job_the_agent_took_cannot_be_withdrawn_and_a_withdrawn_one_is_never_handed_out()
     {
         var hub = new AgentHub();
