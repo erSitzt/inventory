@@ -49,7 +49,8 @@ public sealed record DeviceGroup(int Primary, IReadOnlyList<int> Members, IReadO
 /// </summary>
 /// <remarks>
 /// MAC, Seriennummer, SNMP-Name und Engine-ID zählen nur bei Geräten, die Netze verbinden (<see cref="IsRouterLike"/>): Switches mit dem
-/// Werksnamen wären sonst eins. Die eigene Schnittstellentabelle eines Routers und die Hand gelten für jedes Gerät.
+/// Werksnamen wären sonst eins. Die eigene Schnittstellentabelle eines Routers und die Hand gelten für jedes Gerät. Nachweislich
+/// verschiedene Geräte (<see cref="Different"/>) führt nur die Hand zusammen.
 /// </remarks>
 public static class DeviceGroups
 {
@@ -66,15 +67,40 @@ public static class DeviceGroups
 
     /// <summary>
     /// Dasselbe Gerät unter verschiedenen Adressen, wie die zentrale Firewall, die in jedem Netz das Gateway ist: gleiche MAC-Adresse,
-    /// gleiche Seriennummer, gleiche snmpEngineID oder gleicher SNMP-Name. null = kein Beleg.
+    /// gleiche Seriennummer, gleiche snmpEngineID oder gleicher SNMP-Name. null = kein Beleg, oder die beiden sind nachweislich
+    /// verschiedene Geräte (<see cref="Different"/>).
     /// </summary>
     public static SameDeviceReason? SameBox(NetworkDevice a, NetworkDevice b) =>
-        a.MacAddress is not null && a.MacAddress == b.MacAddress ? SameDeviceReason.MacAddress
-        : !string.IsNullOrWhiteSpace(a.SerialNumber) && string.Equals(a.SerialNumber, b.SerialNumber, StringComparison.OrdinalIgnoreCase) ? SameDeviceReason.SerialNumber
-        : !string.IsNullOrWhiteSpace(a.SnmpEngineId) && string.Equals(a.SnmpEngineId, b.SnmpEngineId, StringComparison.OrdinalIgnoreCase) ? SameDeviceReason.SnmpEngineId
+        Different(a, b) ? null
+        : a.MacAddress is not null && a.MacAddress == b.MacAddress ? SameDeviceReason.MacAddress
+        : Known(a.SerialNumber) && SameText(a.SerialNumber, b.SerialNumber) ? SameDeviceReason.SerialNumber
+        : Known(a.SnmpEngineId) && SameText(a.SnmpEngineId, b.SnmpEngineId) ? SameDeviceReason.SnmpEngineId
         : a.SnmpResponded && b.SnmpResponded && !string.IsNullOrWhiteSpace(a.DiscoveredName) && string.Equals(a.DiscoveredName, b.DiscoveredName, StringComparison.OrdinalIgnoreCase)
             ? SameDeviceReason.SnmpName
             : null;
+
+    /// <summary>
+    /// Nachweislich zwei Geräte: verschiedene Seriennummern, oder, wo eine fehlt, verschiedene snmpEngineIDs. Das wiegt schwerer als
+    /// ein gleicher SNMP-Name (zwei Sophos-Firewalls heißen ab Werk beide "Sophos XGS SNMP") und eine gleiche MAC aus einer
+    /// ARP-Tabelle (Proxy-ARP, eine Adresse doppelt in der Tabelle).
+    /// </summary>
+    public static bool Different(NetworkDevice a, NetworkDevice b) =>
+        Known(a.SerialNumber) && Known(b.SerialNumber) ? !SameText(a.SerialNumber, b.SerialNumber)
+        : Known(a.SnmpEngineId) && Known(b.SnmpEngineId) && !SameText(a.SnmpEngineId, b.SnmpEngineId);
+
+    /// <summary>
+    /// Schnittstellenadressen, die zwei nachweislich verschiedene Geräte als ihre melden: Sie gehören keinem allein und verbinden
+    /// nichts, z. B. die Standardadressen der SSL-VPN- und internen Schnittstellen jeder Sophos-Firewall (10.81.0.1, 10.255.0.1)
+    /// oder eine virtuelle VRRP-Adresse, die beide Router melden.
+    /// </summary>
+    public static HashSet<string> SharedInterfaces(IEnumerable<NetworkDevice> devices) =>
+        [.. devices.SelectMany(d => Interfaces(d).Select(i => (i.Ip, Device: d))).GroupBy(c => c.Ip)
+            .Where(g => g.Select(c => c.Device).Distinct().ToList() is var owners && owners.Any(a => owners.Any(b => Different(a, b))))
+            .Select(g => g.Key)];
+
+    private static bool Known(string? value) => !string.IsNullOrWhiteSpace(value);
+
+    private static bool SameText(string? a, string? b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Die Geräte in der Reihenfolge, in der eines für alle steht: das mit den meisten Schnittstellen (es kennt die anderen), dann
@@ -95,21 +121,23 @@ public static class DeviceGroups
     /// <param name="manual">Von Hand zusammengeführt: je Gerät seine Adressen.</param>
     public static List<DeviceGroup> Build(IReadOnlyList<NetworkDevice> devices, IReadOnlyList<IReadOnlyList<string>>? manual = null)
     {
-        var root = devices.ToDictionary(d => d.Id, d => d.Id);
-        int Find(int id) => root[id] == id ? id : root[id] = Find(root[id]);
+        var sets = new DeviceSets<int>();
+        foreach (var device in devices)
+            sets.Add(device.Id, device);
+        int Find(int id) => sets.Find(id);
         var links = new List<(int A, int B, SameDeviceReason Reason)>();
         void Union(int a, int b, SameDeviceReason reason)
         {
-            links.Add((a, b, reason));
-            var (ra, rb) = (Find(a), Find(b));
-            if (ra != rb)
-                root[ra] = rb;
+            if (sets.Union(a, b, reason == SameDeviceReason.Manual))
+                links.Add((a, b, reason));
         }
 
-        // Die eigene Schnittstellentabelle eines Routers: Wer unter einer dieser Adressen gescannt wurde, ist er selbst.
+        // Die eigene Schnittstellentabelle eines Routers: Wer unter einer dieser Adressen gescannt wurde, ist er selbst. Außer die
+        // Adresse melden zwei verschiedene Geräte als ihre.
         var byAddress = devices.GroupBy(d => d.IpAddress).ToDictionary(g => g.Key, g => g.Select(d => d.Id).ToList());
+        var shared = SharedInterfaces(devices);
         foreach (var router in devices)
-            foreach (var (ip, _) in Interfaces(router))
+            foreach (var (ip, _) in Interfaces(router).Where(i => !shared.Contains(i.Ip)))
                 foreach (var other in byAddress.GetValueOrDefault(ip) ?? [])
                     if (other != router.Id)
                         Union(router.Id, other, SameDeviceReason.Interfaces);
@@ -211,4 +239,70 @@ public static class DeviceGroups
 
     /// <summary>Die Adresse eines Geräts und die seiner Schnittstellen.</summary>
     private static IEnumerable<string> Addresses(NetworkDevice device) => Interfaces(device).Select(i => i.Ip).Prepend(device.IpAddress);
+}
+
+/// <summary>
+/// Union-Find über Geräte oder ihre Adressen, das zwei Gruppen nur verbindet, wenn darin keine nachweislich verschiedenen Geräte
+/// zusammenkämen (<see cref="DeviceGroups.Different"/>). Sonst verbände eine Kette schwacher Belege, der Name hier, die MAC dort, zwei
+/// Geräte doch. Von Hand Zusammengeführtes gilt immer.
+/// </summary>
+internal sealed class DeviceSets<TKey> where TKey : notnull
+{
+    private readonly Dictionary<TKey, TKey> root = [];
+    // Je Gruppe die Seriennummern und Engine-IDs ihrer Geräte.
+    private readonly Dictionary<TKey, (HashSet<string> Serials, HashSet<string> Engines)> identity = [];
+
+    public IEnumerable<TKey> Keys => root.Keys;
+
+    public bool Contains(TKey key) => root.ContainsKey(key);
+
+    public TKey Find(TKey key)
+    {
+        if (!root.TryGetValue(key, out var parent))
+            return root[key] = key;
+        return EqualityComparer<TKey>.Default.Equals(parent, key) ? key : root[key] = Find(parent);
+    }
+
+    /// <summary>Das Gerät hinter dem Schlüssel: Seine Seriennummer und Engine-ID gehen in die Prüfung jeder Verbindung ein.</summary>
+    public void Add(TKey key, NetworkDevice device)
+    {
+        var r = Find(key);
+        if (!identity.TryGetValue(r, out var sets))
+            identity[r] = sets = ([], []);
+        if (!string.IsNullOrWhiteSpace(device.SerialNumber))
+            sets.Serials.Add(device.SerialNumber.Trim().ToUpperInvariant());
+        if (!string.IsNullOrWhiteSpace(device.SnmpEngineId))
+            sets.Engines.Add(device.SnmpEngineId.Trim().ToUpperInvariant());
+    }
+
+    /// <summary>Verbindet die Gruppen der beiden; false, wenn sie nachweislich verschiedene Geräte enthalten und getrennt bleiben.</summary>
+    /// <param name="manual">Von Hand zusammengeführt: gilt auch gegen die Belege, etwa für ein Cluster aus zwei Geräten.</param>
+    public bool Union(TKey a, TKey b, bool manual = false)
+    {
+        var (ra, rb) = (Find(a), Find(b));
+        if (EqualityComparer<TKey>.Default.Equals(ra, rb))
+            return true;
+        var (ia, ib) = (identity.GetValueOrDefault(ra), identity.GetValueOrDefault(rb));
+        if (!manual && Conflict(ia, ib))
+            return false;
+        root[ra] = rb;
+        if (ia.Serials is not null)
+        {
+            identity.Remove(ra);
+            if (ib.Serials is null)
+                identity[rb] = ia;
+            else
+            {
+                ib.Serials.UnionWith(ia.Serials);
+                ib.Engines.UnionWith(ia.Engines);
+            }
+        }
+        return true;
+    }
+
+    // Wie DeviceGroups.Different, für Gruppen: keine gemeinsame Seriennummer, oder wo eine Seite keine hat, keine gemeinsame Engine-ID.
+    private static bool Conflict((HashSet<string> Serials, HashSet<string> Engines) a, (HashSet<string> Serials, HashSet<string> Engines) b) =>
+        a.Serials is not null && b.Serials is not null
+        && (a.Serials.Count > 0 && b.Serials.Count > 0 ? !a.Serials.Overlaps(b.Serials)
+            : a.Engines.Count > 0 && b.Engines.Count > 0 && !a.Engines.Overlaps(b.Engines));
 }

@@ -293,7 +293,10 @@ Subnetze, Router, Netzwerkgeräte und Rechner als interaktives Diagramm, abgelei
 Adresse und Maske der Netzwerkadapter jedes Rechners, die Schnittstellen, die Router per SNMP melden (`ipAddrTable`),
 die CIDR-Bereiche des Gerätescans und die Standard-Gateways der Rechner. Der Gerätescan aller Bereiche prüft auch diese
 Gateways; stellen sie sich als dasselbe Gerät heraus (gemeinsame Schnittstellen, MAC-Adresse, Seriennummer, SNMP-Name
-oder SNMP-Engine-ID), werden sie ein Knoten – typischerweise die zentrale Firewall in der Mitte, die Subnetze darum. Switches,
+oder SNMP-Engine-ID), werden sie ein Knoten – typischerweise die zentrale Firewall in der Mitte, die Subnetze darum. Zwei
+Geräte mit verschiedenen Seriennummern (oder, wo eine fehlt, verschiedenen SNMP-Engine-IDs) werden nie von selbst eins, auch
+nicht mit gleichem SNMP-Namen oder einer Adresse, die beide melden, etwa den Standard-VPN-Adressen jeder Sophos-Firewall; das
+geht nur von Hand. Switches,
 Router, Access Points und Telefone, die sich per LLDP gegenseitig melden, verbindet eine gestrichelte Linie; beim
 Darüberfahren stehen die Ports beider Enden daran. Außerdem verfolgt der
 Scan den Weg vom Server zu je einem Ziel in jedem Subnetz (ICMP mit steigender TTL, wie `tracert`): aufeinanderfolgende

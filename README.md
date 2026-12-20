@@ -282,7 +282,9 @@ address and mask of every computer's network adapters, the interfaces routers re
 CIDR ranges of the device scan and the default gateways of the computers. The device scan of all ranges also checks
 these gateways; gateways that turn out to be the same box (shared interfaces, MAC address, serial number, SNMP name or
 SNMP engine ID)
-become one node, typically the central firewall in the middle with the subnets around it. Switches, routers, access
+become one node, typically the central firewall in the middle with the subnets around it. Two devices with different
+serial numbers (or, without one, different SNMP engine IDs) never become one on their own, even with the same SNMP name
+or an address both report, such as the default VPN addresses of every Sophos firewall; only a merge by hand joins them. Switches, routers, access
 points and phones that report each other over LLDP are connected by a dashed line; hovering shows the ports of both
 ends. The scan also traces the
 path from the server to one target in every subnet (ICMP with rising TTL, like `tracert`): consecutive hops connect

@@ -141,26 +141,21 @@ public static class NetworkMapBuilder
         // typisch das Gateway eines anderen Netzes an derselben Firewall. Es zählt dann als Gateway, nicht als Netz des Servers.
         var adjacent = direct.Where(t => local.Count == 0 ? IsRouterAddress(t) : !local.Any(n => IpRanges.Contains(n, t))).ToHashSet();
         gateways.UnionWith(adjacent);
-        // Dazu, wer unter einer Adresse gescannt wurde, die ein Router als seine Schnittstelle meldet: Das ist er selbst.
-        var owned = devices.SelectMany(d => Interfaces(d)).Select(i => i.Ip).ToHashSet();
+        // Dazu, wer unter einer Adresse gescannt wurde, die ein Router als seine Schnittstelle meldet: Das ist er selbst. Eine Adresse,
+        // die zwei verschiedene Geräte melden, verbindet sie nicht, wird kein eigener Knoten und macht ihr Gerät nicht zum Router.
+        var shared = DeviceGroups.SharedInterfaces(devices);
+        var owned = devices.SelectMany(d => Interfaces(d)).Select(i => i.Ip).Where(ip => !shared.Contains(ip)).ToHashSet();
         var routerDevices = devices.Where(d => DeviceGroups.IsRouterLike(d) || gateways.Contains(d.IpAddress) || hopAddresses.Contains(d.IpAddress)
             || owned.Contains(d.IpAddress)).ToList();
-        var root = new Dictionary<string, string>();
-        string Find(string ip)
-        {
-            if (!root.TryGetValue(ip, out var parent))
-                return root[ip] = ip;
-            return parent == ip ? ip : root[ip] = Find(parent);
-        }
-        void Union(string a, string b)
-        {
-            var (ra, rb) = (Find(a), Find(b));
-            if (ra != rb)
-                root[ra] = rb;
-        }
+        // Nachweislich verschiedene Geräte (DeviceGroups.Different) landen nie in einem Knoten, auch nicht über eine Kette schwacher Belege.
+        var root = new DeviceSets<string>();
+        foreach (var device in routerDevices)
+            root.Add(device.IpAddress, device);
+        string Find(string ip) => root.Find(ip);
+        void Union(string a, string b, bool manual = false) => root.Union(a, b, manual);
 
         foreach (var device in routerDevices)
-            foreach (var (ip, _) in Interfaces(device))
+            foreach (var (ip, _) in Interfaces(device).Where(i => !shared.Contains(i.Ip)))
                 Union(ip, device.IpAddress);
         for (var i = 0; i < routerDevices.Count; i++)
             for (var j = i + 1; j < routerDevices.Count; j++)
@@ -174,9 +169,9 @@ public static class NetworkMapBuilder
         // dem Traceroute, damit dessen Kandidaten eindeutig werden. Adressen, die die Karte nicht mehr kennt, bleiben außen vor.
         foreach (var group in gatewayGroups ?? [])
         {
-            var known = group.Where(root.ContainsKey).ToList();
+            var known = group.Where(root.Contains).ToList();
             for (var i = 1; i < known.Count; i++)
-                Union(known[i], known[0]);
+                Union(known[i], known[0], manual: true);
         }
         // Der erste Router der Wege: in der Regel das Gateway des Servers, das auch die direkt antwortenden Adressen trägt.
         if (traces.Select(t => t.HopList.FirstOrDefault()).OfType<string>().GroupBy(h => h).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key is { } firstRouter)
@@ -190,7 +185,8 @@ public static class NetworkMapBuilder
                 continue;
             // Das Gateway des Zielnetzes: von den Rechnern gemeldet oder eine Router-Schnittstelle in diesem Netz.
             var candidates = gateways.Where(g => IpRanges.Contains(subnet, g))
-                .Concat(routerDevices.SelectMany(d => Interfaces(d).Select(i => i.Ip).Append(d.IpAddress)).Where(ip => IpRanges.Contains(subnet, ip)))
+                .Concat(routerDevices.SelectMany(d => Interfaces(d).Select(i => i.Ip).Where(ip => !shared.Contains(ip)).Append(d.IpAddress))
+                    .Where(ip => IpRanges.Contains(subnet, ip)))
                 .Select(Find).Distinct().ToList();
             if (candidates.Count == 1)
                 Union(last, candidates[0]);
