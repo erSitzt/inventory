@@ -566,6 +566,9 @@ namespace Inventory.Agent
         /// sie als „nicht abgeholt“ aufzugeben; die Anzeige „Agent verbunden“ bleibt dabei aktuell.
         /// </summary>
         public TimeSpan HeartbeatInterval { get; set; } = TimeSpan.FromSeconds(15);
+
+        /// <summary>Höchstens so lange wartet eine Fortschrittsmeldung auf den Server (der Job gilt dort nach einer Minute als verlassen).</summary>
+        private static readonly TimeSpan ProgressPostTimeout = TimeSpan.FromSeconds(30);
         /// <summary>Die zuletzt behandelte Anfrage: Sie liegt noch da, bis der Runner die Antwort gelesen hat.</summary>
         private string? _secretRequest;
         private readonly object _secretLock = new object();
@@ -633,7 +636,13 @@ namespace Inventory.Agent
                 // Nichts Neues: nur als Lebenszeichen, wenn das letzte zu lange her ist.
                 if (events.Count == 0 && DateTime.UtcNow - _progressSentUtc < HeartbeatInterval)
                     return;
-                _http.PostAsync($"{AgentProtocol.JobsPath}/{jobId}/progress", Json(events)).GetAwaiter().GetResult().Dispose();
+                // Kürzer als die Zeit, nach der der Server den Job für verlassen hält: Hängt eine Meldung, versucht es der nächste
+                // Takt neu (mit denselben Zeilen), statt das Lebenszeichen zwei Minuten lang zu blockieren.
+                using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token))
+                {
+                    timeout.CancelAfter(ProgressPostTimeout);
+                    _http.PostAsync($"{AgentProtocol.JobsPath}/{jobId}/progress", Json(events), timeout.Token).GetAwaiter().GetResult().Dispose();
+                }
                 _progressOffset += end;
                 _progressSentUtc = DateTime.UtcNow;
             }

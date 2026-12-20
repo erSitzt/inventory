@@ -94,8 +94,9 @@ public sealed class AgentTransport(AgentHub hub, IStringLocalizer<SharedResource
             }
             else
             {
+                // Erst jetzt ist der Agent erkennbar frei: ab hier zählt die Frist zum Abholen, nicht ab der letzten Prüfung davor.
                 if (wasBusy)
-                    (ranOut, wasBusy) = (now >= busyUntil, false);
+                    (ranOut, wasBusy, idleSince) = (now >= busyUntil, false, now);
                 wait = idleSince + PickupTimeout - now;
                 if (wait <= TimeSpan.Zero)
                 {
