@@ -27,6 +27,7 @@ public class ScanFailureTests
         // Zugestellt und auf dem Rechner gescheitert: ein echter Fehler, eine Prüfung braucht es nicht.
         { null, null, ScanFailure.Failed, null, null },
         { DeliveryFailure.AgentNotConnected, null, ScanFailure.AgentOffline, null, null },
+        { DeliveryFailure.AgentBusy, null, ScanFailure.AgentBusy, null, null },
         { DeliveryFailure.AgentlessDisabled, null, ScanFailure.AgentOnly, null, null },
         // „Der Zielkontoname ist ungültig“: unter der Adresse aus dem DNS sitzt ein anderer Rechner.
         { DeliveryFailure.WrongTarget, Answer("192.0.2.11", "PC-02"), ScanFailure.AddressTaken, "192.0.2.11", "PC-02" },

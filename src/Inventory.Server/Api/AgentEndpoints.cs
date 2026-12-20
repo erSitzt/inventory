@@ -171,8 +171,15 @@ public static class AgentEndpoints
         return app;
     }
 
-    private static async Task<AgentJob?> FindJobAsync(HttpContext http, AgentService agents, AgentHub hub, string jobId, CancellationToken ct) =>
-        await agents.AuthenticateAsync(http.Request.Headers[AgentProtocol.KeyHeader], null, ct) is { } computer ? hub.Find(jobId, computer.Name) : null;
+    private static async Task<AgentJob?> FindJobAsync(HttpContext http, AgentService agents, AgentHub hub, string jobId, CancellationToken ct)
+    {
+        if (await agents.AuthenticateAsync(http.Request.Headers[AgentProtocol.KeyHeader], null, ct) is not { } computer
+            || hub.Find(jobId, computer.Name) is not { } job)
+            return null;
+        // Jede Meldung zum Job (Dateien, Fortschritt, auch ohne neue Zeilen) zeigt: der Agent arbeitet noch daran.
+        job.Touch();
+        return job;
+    }
 
     // Agent und Server teilen sich das Format aus den Contracts (JobJson), nicht die JSON-Einstellungen der übrigen API.
     private static async Task<T?> ReadAsync<T>(HttpContext http, CancellationToken ct)

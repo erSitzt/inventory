@@ -61,7 +61,7 @@ public sealed class ScanService(RemoteJobService jobs, InventoryStore store, ISt
             return ScanFailures.Classify(null, delivery, null, VpnRanges.None);
         var vpn = settings is null ? VpnRanges.None : await settings.GetVpnRangesAsync(ct);
         ComputerProbeResult? checkedAddress = null;
-        if (probe is not null && !computer.IsMac && delivery is not (null or DeliveryFailure.AgentNotConnected or DeliveryFailure.AgentlessDisabled))
+        if (probe is not null && !computer.IsMac && delivery is not (null or DeliveryFailure.AgentNotConnected or DeliveryFailure.AgentBusy or DeliveryFailure.AgentlessDisabled))
         {
             try
             {

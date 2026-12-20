@@ -12,12 +12,17 @@ namespace Inventory.Remoting.Agent;
 /// ausgehende Verbindung ab. Funktioniert damit auch für Rechner, die der Server nicht direkt erreicht.
 /// </summary>
 public sealed class AgentTransport(AgentHub hub, IStringLocalizer<SharedResource>? localizer = null) : IRemoteTransport
-{    private readonly IStringLocalizer<SharedResource> L = localizer ?? PassthroughLocalizer.Instance;
+{
+    private readonly IStringLocalizer<SharedResource> L = localizer ?? PassthroughLocalizer.Instance;
 
-
-    /// <summary>Der Agent fragt im Normalfall ununterbrochen nach; meldet er sich so lange nicht, ist er offline.</summary>
+    /// <summary>
+    /// Der Agent fragt im Normalfall ununterbrochen nach; meldet er sich so lange nicht, ist er offline. Arbeitet er gerade an
+    /// einem anderen Job, zählt die Frist erst ab dessen Ende.
+    /// </summary>
     public TimeSpan PickupTimeout { get; init; } = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan Slack = TimeSpan.FromMinutes(10);
+
+    /// <summary>Wie oft der Server nachsieht, ob der Agent noch an seinem anderen Job arbeitet.</summary>
+    public TimeSpan BusyCheckInterval { get; init; } = TimeSpan.FromSeconds(10);
 
     public TransportKind Kind => TransportKind.Agent;
 
@@ -26,21 +31,11 @@ public sealed class AgentTransport(AgentHub hub, IStringLocalizer<SharedResource
         var pending = hub.Enqueue(target.Host, job, files, progress, target.RunAsAccount);
         try
         {
-            try
-            {
-                await pending.PickedUp.Task.WaitAsync(PickupTimeout, ct);
-            }
-            catch (TimeoutException)
-            {
-                throw new RemoteException(L["The agent on {0} did not pick up the job – the computer is off or the agent is not running.", target.Host],
-                    failure: DeliveryFailure.AgentNotConnected);
-            }
+            await WaitForPickupAsync(pending, target.Host, progress, ct);
 
-            // Die Schritte haben eigene Zeitlimits; die Obergrenze fängt nur einen mitten im Job verschwundenen Agenten ab.
-            var limit = TimeSpan.FromSeconds(job.Steps.Sum(s => (long)Math.Max(s.TimeoutSeconds, 60))) + Slack;
             try
             {
-                return await pending.Completion.Task.WaitAsync(limit, ct);
+                return await pending.Completion.Task.WaitAsync(pending.Limit, ct);
             }
             catch (TimeoutException)
             {
@@ -53,4 +48,83 @@ public sealed class AgentTransport(AgentHub hub, IStringLocalizer<SharedResource
             hub.Withdraw(pending);
         }
     }
+
+    /// <summary>
+    /// Wartet, bis der Agent den Job abholt. Der Agent arbeitet einen Job nach dem anderen ab: Solange er an einem anderen
+    /// arbeitet und sich dazu meldet, wartet der Job, längstens bis zu dessen Zeitlimit. Ein leichter Job (<see cref="AgentLanes"/>:
+    /// Scan, Protokolle, Wecken) wartet nicht so lange: Scans im Hintergrund liefen sonst stundenlang, und wer ein Protokoll
+    /// lesen will, wartet keine halbe Stunde. Kehrt zurück, sobald der Job abgeholt ist; sonst eine <see cref="RemoteException"/>
+    /// mit dem Grund.
+    /// </summary>
+    private async Task WaitForPickupAsync(AgentJob pending, string host, IProgress<ProgressEvent>? progress, CancellationToken ct)
+    {
+        var giveUpWhileBusy = AgentLanes.IsLight(pending.Manifest) ? DateTime.UtcNow + PickupTimeout : DateTime.MaxValue;
+        // Seit wann der Agent nicht (mehr erkennbar) an einem anderen Job arbeitet: ab da läuft die Frist zum Abholen.
+        var idleSince = DateTime.UtcNow;
+        AgentJob? reported = null;
+        DateTime busyUntil = default;
+        var wasBusy = false;
+        // Der andere Job ist erst nach seinem Zeitlimit verschwunden (sein Transport hat aufgegeben): Der Agent war die ganze
+        // Zeit beschäftigt, nicht weg.
+        var ranOut = false;
+        while (true)
+        {
+            var now = DateTime.UtcNow;
+            TimeSpan wait;
+            if (hub.Running(host, pending) is { } running && running.PickedUpUtc is { } started)
+            {
+                (idleSince, wasBusy, busyUntil) = (now, true, started + running.Limit);
+                if (now >= busyUntil || now >= giveUpWhileBusy)
+                {
+                    if (AgentHub.TryWithdraw(pending))
+                        throw Busy(host, running);
+                    return;
+                }
+                if (reported != running)
+                {
+                    reported = running;
+                    progress?.Report(new ProgressEvent
+                    {
+                        Kind = ProgressKind.Output,
+                        Text = L["Waiting: the agent is busy with another job ({0}, since {1}).", running.Description, Clock(started)],
+                    });
+                }
+                var next = busyUntil < giveUpWhileBusy ? busyUntil : giveUpWhileBusy;
+                wait = next - now < BusyCheckInterval ? next - now : BusyCheckInterval;
+            }
+            else
+            {
+                if (wasBusy)
+                    (ranOut, wasBusy) = (now >= busyUntil, false);
+                wait = idleSince + PickupTimeout - now;
+                if (wait <= TimeSpan.Zero)
+                {
+                    if (AgentHub.TryWithdraw(pending))
+                        throw ranOut && reported is not null
+                            ? Busy(host, reported)
+                            : new RemoteException(L["The agent on {0} did not pick up the job – the computer is off or the agent is not running.", host],
+                                failure: DeliveryFailure.AgentNotConnected);
+                    // In diesem Moment doch abgeholt: dann läuft er, und das Ergebnis kommt.
+                    return;
+                }
+                if (wait > BusyCheckInterval)
+                    wait = BusyCheckInterval;
+            }
+            try
+            {
+                await pending.PickedUp.Task.WaitAsync(wait, ct);
+                return;
+            }
+            catch (TimeoutException)
+            {
+            }
+        }
+    }
+
+    /// <summary>Kein Ausweichen auf einen anderen Weg: zwei Installationen zugleich kämen sich in die Quere.</summary>
+    private RemoteException Busy(string host, AgentJob running) =>
+        new(L["The agent on {0} is still busy with another job ({1}, since {2}) and did not get to this one.", host, running.Description,
+            running.PickedUpUtc is { } started ? Clock(started) : "?"], noFallback: true, failure: DeliveryFailure.AgentBusy);
+
+    private static string Clock(DateTime utc) => utc.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 }

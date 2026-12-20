@@ -14,11 +14,54 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
     public IProgress<ProgressEvent>? Progress { get; } = progress;
     internal TaskCompletionSource PickedUp { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal TaskCompletionSource<JobResult> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    internal volatile bool Withdrawn;
+
+    private const int Queued = 0, Taken = 1, Withdrawn = 2;
+    /// <summary>
+    /// Wartet, abgeholt oder zurückgezogen. Abholen und Zurückziehen schließen sich aus: ein Job, den der Server nach Ablauf der
+    /// Frist aufgibt, läuft nicht doch noch auf dem Agenten (und ein abgeholter nicht zusätzlich auf anderem Weg).
+    /// </summary>
+    private int _state;
+    private long _pickedUpTicks, _lastSignTicks;
+
     /// <summary>Zugangsdaten je <see cref="JobStep.CredentialId"/>, die der Verbindung unter <see cref="ConnectionAccount"/>.</summary>
     private readonly ConcurrentDictionary<int, NetworkCredential> _secrets = new();
     /// <summary>IDs der Zugangsdaten auf dem Server beginnen bei 1.</summary>
     private const int ConnectionAccount = 0;
+
+    /// <summary>Wann der Agent den Job abgeholt hat; null, solange er wartet.</summary>
+    public DateTime? PickedUpUtc => Interlocked.Read(ref _pickedUpTicks) is > 0 and var ticks ? new DateTime(ticks, DateTimeKind.Utc) : null;
+
+    /// <summary>Wann sich der Agent zuletzt zu diesem Job gemeldet hat (Abholen, Dateien, Fortschritt, Zugangsdaten).</summary>
+    public DateTime? LastSignUtc => Interlocked.Read(ref _lastSignTicks) is > 0 and var ticks ? new DateTime(ticks, DateTimeKind.Utc) : null;
+
+    /// <summary>So lange darf der Job nach der Abholung dauern (<see cref="AgentHub.LimitOf"/>); danach gibt der Server ihn auf.</summary>
+    public TimeSpan Limit { get; init; }
+
+    /// <summary>Was der Job tut, für Meldungen: die Namen seiner Schritte.</summary>
+    public string Description
+    {
+        get
+        {
+            var names = Manifest.Steps.Select(s => string.IsNullOrWhiteSpace(s.Name) ? s.Type.ToString() : s.Name.Trim()).Distinct().ToList();
+            return names.Count <= 3 ? string.Join(", ", names) : string.Join(", ", names.Take(3)) + ", …";
+        }
+    }
+
+    /// <summary>Der Agent meldet sich zu diesem Job: er arbeitet noch daran.</summary>
+    public void Touch() => Interlocked.Exchange(ref _lastSignTicks, DateTime.UtcNow.Ticks);
+
+    internal bool TryTake()
+    {
+        if (Interlocked.CompareExchange(ref _state, Taken, Queued) != Queued)
+            return false;
+        var now = DateTime.UtcNow.Ticks;
+        Interlocked.Exchange(ref _pickedUpTicks, now);
+        Interlocked.Exchange(ref _lastSignTicks, now);
+        return true;
+    }
+
+    /// <summary>Zieht den Job zurück, sofern der Agent ihn noch nicht abgeholt hat.</summary>
+    internal bool TryWithdraw() => Interlocked.CompareExchange(ref _state, Withdrawn, Queued) == Queued;
 
     /// <summary>Zugangsdaten für <see cref="StepRunAs.CredentialsUser"/>: nur die, nach denen die Schritte des Jobs fragen können.</summary>
     internal void KeepSecrets(Func<int?, NetworkCredential?>? accounts)
@@ -42,10 +85,29 @@ public sealed class AgentHub
     private readonly ConcurrentDictionary<string, Channel<AgentJob>> _queues = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, AgentJob> _active = new();
 
+    /// <summary>
+    /// Meldet sich der Agent so lange nicht zu seinem laufenden Job, arbeitet er nicht mehr daran (Rechner aus, vom Netz).
+    /// Der Agent meldet sich während eines Jobs mindestens alle 15 Sekunden.
+    /// </summary>
+    public TimeSpan LiveWithin { get; init; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>Zuschlag auf die Zeitlimits der Schritte, ehe der Server einen abgeholten Job aufgibt.</summary>
+    public TimeSpan Slack { get; init; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>Jeder Schritt zählt mindestens so lange, auch mit kürzerem Zeitlimit.</summary>
+    public TimeSpan MinimumStepTime { get; init; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// Wie lange ein Job nach der Abholung dauern darf: die Zeitlimits seiner Schritte und ein Zuschlag. Die Schritte haben eigene
+    /// Zeitlimits; die Obergrenze fängt nur einen mitten im Job verschwundenen Agenten ab.
+    /// </summary>
+    public TimeSpan LimitOf(JobManifest manifest) =>
+        TimeSpan.FromSeconds(manifest.Steps.Sum(s => Math.Max(s.TimeoutSeconds, MinimumStepTime.TotalSeconds))) + Slack;
+
     /// <param name="accounts">Zugangsdaten, nach denen der Runner für <see cref="StepRunAs.CredentialsUser"/> fragt (<see cref="RemoteTarget.RunAsAccount"/>).</param>
     public AgentJob Enqueue(string host, JobManifest manifest, IReadOnlyList<JobFile> files, IProgress<ProgressEvent>? progress, Func<int?, NetworkCredential?>? accounts = null)
     {
-        var job = new AgentJob(host, manifest, files, progress);
+        var job = new AgentJob(host, manifest, files, progress) { Limit = LimitOf(manifest) };
         job.KeepSecrets(accounts);
         Queue(host).Writer.TryWrite(job);
         return job;
@@ -61,7 +123,8 @@ public sealed class AgentHub
             while (true)
             {
                 var job = await Queue(host).Reader.ReadAsync(timeout.Token);
-                if (job.Withdrawn)
+                // Zurückgezogen, weil der Server nicht mehr wartet: überspringen.
+                if (!job.TryTake())
                     continue;
                 _active[job.Manifest.JobId] = job;
                 job.PickedUp.TrySetResult();
@@ -78,15 +141,32 @@ public sealed class AgentHub
     public AgentJob? Find(string jobId, string host) =>
         _active.TryGetValue(jobId, out var job) && job.Host.Equals(host, StringComparison.OrdinalIgnoreCase) ? job : null;
 
+    /// <summary>
+    /// Der Job, an dem der Agent des Rechners gerade arbeitet (außer <paramref name="except"/>); null, wenn er keinen hat oder
+    /// sich seit <see cref="LiveWithin"/> nicht mehr dazu gemeldet hat.
+    /// </summary>
+    public AgentJob? Running(string host, AgentJob? except = null)
+    {
+        var since = DateTime.UtcNow - LiveWithin;
+        return _active.Values
+            .Where(j => j != except && j.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && j.LastSignUtc >= since)
+            .OrderBy(j => j.PickedUpUtc)
+            .FirstOrDefault();
+    }
+
     public void Complete(AgentJob job, JobResult result)
     {
         _active.TryRemove(job.Manifest.JobId, out _);
         job.Completion.TrySetResult(result);
     }
 
+    /// <summary>Zieht einen wartenden Job zurück; false, wenn der Agent ihn schon abgeholt hat.</summary>
+    internal static bool TryWithdraw(AgentJob job) => job.TryWithdraw();
+
+    /// <summary>Der Server wartet nicht mehr auf den Job: er wird nicht mehr abgeholt, und Meldungen dazu laufen ins Leere.</summary>
     internal void Withdraw(AgentJob job)
     {
-        job.Withdrawn = true;
+        job.TryWithdraw();
         _active.TryRemove(job.Manifest.JobId, out _);
     }
 
