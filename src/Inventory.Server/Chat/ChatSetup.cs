@@ -6,13 +6,12 @@ namespace Inventory.Server.Chat;
 public static class ChatSetup
 {
     /// <summary>
-    /// Nur wenn der Chat in der Konfiguration eingeschaltet ist; sonst gibt es seine Dienste gar nicht, und jede Stelle der
-    /// Oberfläche, die ihn zeigen würde, fragt <see cref="InventoryOptions.Chat"/> ab.
+    /// Die Dienste gibt es immer; ob der Chat zu sehen ist und Tokens gelten, entscheidet <see cref="ChatSwitch"/>, den jede
+    /// Stelle der Oberfläche und der MCP-Server abfragt.
     /// </summary>
-    public static void AddInventoryChat(this IServiceCollection services, InventoryOptions options)
+    public static void AddInventoryChat(this IServiceCollection services)
     {
-        if (!options.Chat.Enabled)
-            return;
+        services.AddSingleton<ChatSwitch>();
         services.AddSingleton<ChatTokenStore>();
         services.AddSingleton<ChatSettingsStore>();
         services.AddSingleton<ChatHistoryService>();

@@ -114,6 +114,8 @@ public static class SettingKeys
     public const string McpEnabled = "Mcp.Enabled";
     /// <summary>Interne Hosts (Namen, Adressen, CIDR), von denen KI-Assistenten Paketdateien laden lassen dürfen; je Zeile einer.</summary>
     public const string McpDownloadHosts = "Mcp.DownloadHosts";
+    /// <summary>KI-Chat eingeschaltet (bool); solange nicht gesetzt, gilt Inventory:Chat:Enabled aus der Konfiguration.</summary>
+    public const string ChatEnabled = "Chat.Enabled";
     /// <summary>Basis-URL eines OpenAI-kompatiblen Endpunkts für den KI-Chat, z. B. https://api.openai.com/v1.</summary>
     public const string ChatEndpoint = "Chat.Endpoint";
     /// <summary>Modellname, wie ihn der Endpunkt erwartet.</summary>

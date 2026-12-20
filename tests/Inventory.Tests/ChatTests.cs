@@ -73,7 +73,7 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
         }
     }
 
-    /// <summary>Wie <see cref="App"/>, aber ohne den Schalter in der Konfiguration.</summary>
+    /// <summary>Wie <see cref="App"/>, aber ohne den alten Schalter in der Konfiguration: wie jede neue Installation.</summary>
     public sealed class DisabledApp : App
     {
         protected override bool ChatEnabled => false;
@@ -126,7 +126,7 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
     }
 
     /// <summary>Wie eine OIDC-Sitzung: Name, Rolle, Bereich und die Kennung des Kontos (standardmäßig aus dem Namen).</summary>
-    private static ClaimsPrincipal User(string name, AccessRole role, params string[] scope) => User(name, $"oidc:https://login.example.invalid|{name}", role, scope);
+    internal static ClaimsPrincipal User(string name, AccessRole role, params string[] scope) => User(name, $"oidc:https://login.example.invalid|{name}", role, scope);
 
     private static ClaimsPrincipal User(string name, string? subject, AccessRole role, params string[] scope) => new(new ClaimsIdentity(
     [
@@ -157,9 +157,12 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
         return conversation;
     }
 
-    private async Task<HttpStatusCode> PostAsync(string token)
+    private Task<HttpStatusCode> PostAsync(string token) => PostAsync(_app, token);
+
+    /// <summary>tools/list mit dem Token, wie ein MCP-Client.</summary>
+    internal static async Task<HttpStatusCode> PostAsync(App app, string token)
     {
-        using var http = _app.CreateClient();
+        using var http = app.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, McpSetup.Path)
         {
             Content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", System.Text.Encoding.UTF8, "application/json"),
@@ -185,6 +188,26 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
         }
         await using (var op = await connection.ConnectAsync(tokens.Issue(User("otto", AccessRole.Operator)), default))
             Assert.Contains("start_device_scan", (await op.ListToolsAsync()).Select(t => t.Name));
+    }
+
+    [Fact]
+    public async Task The_old_configuration_switch_counts_until_the_switch_in_the_app_is_saved()
+    {
+        var chatSwitch = _app.Services.GetRequiredService<ChatSwitch>();
+        var token = _app.Services.GetRequiredService<ChatTokenStore>().Issue(User("otto", AccessRole.Operator));
+        Assert.True(await chatSwitch.IsEnabledAsync());
+        try
+        {
+            // Ausgeschaltet in der Oberfläche gilt vor Inventory:Chat:Enabled = true.
+            await chatSwitch.SetAsync(false);
+            Assert.False(await chatSwitch.IsEnabledAsync());
+            Assert.Equal(HttpStatusCode.Unauthorized, await PostAsync(token));
+        }
+        finally
+        {
+            await chatSwitch.SetAsync(true);
+        }
+        Assert.Equal(HttpStatusCode.OK, await PostAsync(token));
     }
 
     [Fact]
@@ -568,21 +591,39 @@ public sealed class ChatTests : IClassFixture<ChatTests.App>
     }
 }
 
-/// <summary>Ohne den Schalter in der Konfiguration gibt es den Chat nicht: keine Dienste, keine Tokens.</summary>
-public sealed class ChatDisabledTests(ChatTests.DisabledApp app) : IClassFixture<ChatTests.DisabledApp>
+/// <summary>Der Schalter unter Einstellungen → KI-Chat: aus, bis ihn ein Administrator einschaltet, und ohne Neustart.</summary>
+public sealed class ChatSwitchTests(ChatTests.DisabledApp app) : IClassFixture<ChatTests.DisabledApp>
 {
     [Fact]
-    public async Task Without_the_switch_nothing_of_the_chat_exists()
+    public async Task The_switch_in_the_app_turns_the_chat_on_and_off_without_a_restart()
     {
-        Assert.Null(app.Services.GetService<ChatService>());
-        Assert.Null(app.Services.GetService<ChatTokenStore>());
-        using var http = app.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, McpSetup.Path)
+        var chatSwitch = app.Services.GetRequiredService<ChatSwitch>();
+        var user = ChatTests.User("otto", AccessRole.Operator);
+        var token = app.Services.GetRequiredService<ChatTokenStore>().Issue(user);
+        var switched = 0;
+        chatSwitch.Changed += () => switched++;
+
+        // Aus: Chat-Tokens gelten nicht, und der Chat antwortet nicht, auch wenn eine Leiste noch offen ist.
+        Assert.False(await chatSwitch.IsEnabledAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await ChatTests.PostAsync(app, "chat_anything"));
+        Assert.Equal(HttpStatusCode.Unauthorized, await ChatTests.PostAsync(app, token));
+        var chat = app.Services.GetRequiredService<ChatService>();
+        var error = await Assert.ThrowsAsync<ChatException>(async () =>
         {
-            Content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", System.Text.Encoding.UTF8, "application/json"),
-        };
-        request.Headers.Authorization = new("Bearer", "chat_anything");
-        Assert.Equal(HttpStatusCode.Unauthorized, (await http.SendAsync(request)).StatusCode);
+            await foreach (var _ in chat.SendAsync(user, new ChatConversationState(), new ChatMessage(ChatRole.User, "Hello?"), new ChatContext("", CultureInfo.InvariantCulture)))
+            {
+            }
+        });
+        Assert.Equal("The AI chat is switched off.", error.Message);
+
+        await chatSwitch.SetAsync(true);
+        Assert.True(await chatSwitch.IsEnabledAsync());
+        Assert.Equal(HttpStatusCode.OK, await ChatTests.PostAsync(app, token));
+
+        await chatSwitch.SetAsync(false);
+        Assert.Equal(HttpStatusCode.Unauthorized, await ChatTests.PostAsync(app, token));
+        // Offene Fenster erfahren beides sofort: Knopf und Leiste erscheinen oder verschwinden.
+        Assert.Equal(2, switched);
     }
 }
 

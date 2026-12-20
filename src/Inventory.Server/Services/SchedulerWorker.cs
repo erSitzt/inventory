@@ -67,9 +67,8 @@ public sealed class SchedulerWorker(ScheduleService schedules, DeploymentService
                     await inventory.CleanupChangesAsync(HistoryRetention, stoppingToken);
                     await audit.CleanupAsync(await settings.GetAuditRetentionDaysAsync(stoppingToken), stoppingToken);
                     await deployments.CleanupAsync(await settings.GetDeploymentRetentionDaysAsync(stoppingToken), stoppingToken);
-                    // Nur wenn der KI-Chat eingeschaltet ist; sonst gibt es den Dienst nicht.
-                    if (services.GetService<ChatHistoryService>() is { } chats)
-                        await chats.CleanupAsync(await settings.GetChatRetentionDaysAsync(stoppingToken), stoppingToken);
+                    // Auch bei ausgeschaltetem KI-Chat: Unterhaltungen von früher sollen nicht länger bleiben als eingestellt.
+                    await services.GetRequiredService<ChatHistoryService>().CleanupAsync(await settings.GetChatRetentionDaysAsync(stoppingToken), stoppingToken);
                     await backups.OptimizeAsync(busy: deployments.AnyRunning, stoppingToken);
                 }
             }

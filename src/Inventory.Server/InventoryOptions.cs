@@ -273,11 +273,14 @@ public sealed class HttpsOptions
 }
 
 /// <summary>
-/// Der KI-Chat in der Oberfläche (eigener KI-Endpunkt, Werkzeuge über den internen MCP-Server). Ausgeschaltet ist er
-/// vollständig unsichtbar: kein Knopf, kein Abschnitt in den Einstellungen, keine Berechtigung, keine Hilfe.
+/// Der KI-Chat in der Oberfläche (eigener KI-Endpunkt, Werkzeuge über den internen MCP-Server). Eingeschaltet wird er unter
+/// Einstellungen → KI-Chat (<see cref="Chat.ChatSwitch"/>).
 /// </summary>
 public sealed class AiChatOptions
 {
-    /// <summary>Standard: aus. Nur in der Konfiguration (appsettings, Umgebungsvariable <c>Inventory__Chat__Enabled</c>).</summary>
+    /// <summary>
+    /// Vorgabe für den Schalter, solange in der Oberfläche nichts gespeichert ist (Standard: aus); vor 0.58 der einzige Schalter
+    /// (appsettings, Umgebungsvariable <c>Inventory__Chat__Enabled</c>).
+    /// </summary>
     public bool Enabled { get; set; }
 }

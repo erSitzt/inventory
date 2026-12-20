@@ -12680,4 +12680,16 @@
   <data name="Not an MCP address of this server: scheme, address and port must be ones the server listens on, the path /mcp. The chat sends the user's token only there." xml:space="preserve">
     <value>Keine MCP-Adresse dieses Servers: Schema, Adresse und Port müssen zu einem Endpunkt gehören, auf dem der Server lauscht, der Pfad ist /mcp. Nur dorthin schickt der Chat das Token des Benutzers.</value>
   </data>
+  <data name="A chat panel for everyone with the permission: questions about the inventory, answered with the same tools AI assistants get over MCP. Actions run only after a confirmation. Switched off, nothing of it is visible." xml:space="preserve">
+    <value>Eine Chat-Leiste für alle mit der Berechtigung: Fragen zum Inventar, beantwortet mit denselben Werkzeugen, die KI-Assistenten über MCP bekommen. Aktionen laufen erst nach einer Bestätigung. Ausgeschaltet ist nichts davon zu sehen.</value>
+  </data>
+  <data name="Switch on the AI chat" xml:space="preserve">
+    <value>KI-Chat einschalten</value>
+  </data>
+  <data name="Then enter your AI endpoint here. Who may open the chat is set under Permissions." xml:space="preserve">
+    <value>Danach tragen Sie hier Ihren KI-Endpunkt ein. Wer den Chat öffnen darf, regeln die Berechtigungen.</value>
+  </data>
+  <data name="The AI chat is switched off." xml:space="preserve">
+    <value>Der KI-Chat ist ausgeschaltet.</value>
+  </data>
 </root>

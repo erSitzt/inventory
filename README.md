@@ -1699,16 +1699,12 @@ right that stays open while you move between pages. It talks to an AI endpoint y
 the [MCP server](#ai-assistants-mcp), so it answers "which computers are missing updates" or "start a device scan" just
 like an external assistant.
 
-The chat is off and invisible – no button, no settings area, no permission – until it is switched on in
-`appsettings.json`:
-
-```json
-"Inventory": { "Chat": { "Enabled": true } }
-```
-
-After a restart an administrator enters the endpoint under *Settings → AI chat*: any endpoint with the OpenAI chat
-completions interface and function calling (OpenAI, Azure OpenAI v1, Ollama, LM Studio, vLLM, LiteLLM, OpenRouter,
-Mistral and others), the model and, if needed, the API key (stored encrypted). *Test* checks that the model calls tools.
+The chat is off. Switched off it is invisible – no button, no panel, no permission, no help – except for its switch
+under *Settings → AI chat*. An administrator switches it on there and enters the endpoint: any endpoint with the OpenAI
+chat completions interface and function calling (OpenAI, Azure OpenAI v1, Ollama, LM Studio, vLLM, LiteLLM, OpenRouter,
+Mistral and others), the model and, if needed, the API key (stored encrypted). *Test* checks that the model calls tools. The button appears without a restart, once endpoint and model are set.
+Until the switch has been saved in the app once, `"Inventory": { "Chat": { "Enabled": true } }` in `appsettings.json`
+(the switch before 0.58) still turns the chat on.
 
 - **Data leaves the server.** Questions and everything the tools return for them (computer names, users, IP addresses,
   software) go to the endpoint. Choose one your organisation allows for this data, ideally one in your own network.

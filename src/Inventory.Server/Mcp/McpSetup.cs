@@ -69,14 +69,15 @@ public static class McpSetup
     /// Vor der Autorisierung: ausgeschaltet = 404; mit Anmeldung nur API-Tokens (Cookies und Windows-Anmeldung würden
     /// sonst eine Anmeldeseite statt eines Statuscodes liefern, und viele MCP-Clients können kein Negotiate).
     /// Der KI-Chat der Oberfläche kommt mit einem eigenen kurzlebigen Token und unabhängig vom Schalter für externe Clients,
-    /// aber nur, wenn er in der Konfiguration eingeschaltet ist.
+    /// aber nur, wenn er eingeschaltet ist (<see cref="Chat.ChatSwitch"/>).
     /// </summary>
     public static void UseInventoryMcpGate(this WebApplication app, InventoryOptions options) =>
         app.UseWhen(context => context.Request.Path.StartsWithSegments(Path), branch => branch.Use(async (context, next) =>
         {
             if (Chat.ChatTokenStore.FromRequest(context.Request) is { } chatToken)
             {
-                if (!options.Chat.Enabled || context.RequestServices.GetService<Chat.ChatTokenStore>()?.Validate(chatToken) is not { } chatUser)
+                if (!await context.RequestServices.GetRequiredService<Chat.ChatSwitch>().IsEnabledAsync(context.RequestAborted)
+                    || context.RequestServices.GetRequiredService<Chat.ChatTokenStore>().Validate(chatToken) is not { } chatUser)
                 {
                     context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                     return;

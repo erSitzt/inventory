@@ -34,7 +34,7 @@ public sealed class ChatException(string message, Exception? inner = null) : Exc
 /// MCP-Servers, aufgerufen im Namen des angemeldeten Benutzers. Lesende Werkzeuge laufen direkt; alle anderen kommen als
 /// Freigabeanfrage zurück und laufen erst, wenn der Benutzer zustimmt.
 /// </summary>
-public sealed class ChatService(ChatSettingsStore settings, IChatClientFactory clients, IMcpConnection mcp, ChatTokenStore tokens,
+public sealed class ChatService(ChatSwitch chatSwitch, ChatSettingsStore settings, IChatClientFactory clients, IMcpConnection mcp, ChatTokenStore tokens,
     ChatHistoryService history, ILoggerFactory loggers, IStringLocalizer<SharedResource> L)
 {
     private static JsonSerializerOptions Json => AIJsonUtilities.DefaultOptions;
@@ -66,6 +66,9 @@ public sealed class ChatService(ChatSettingsStore settings, IChatClientFactory c
     public async IAsyncEnumerable<ChatResponseUpdate> SendAsync(ClaimsPrincipal user, ChatConversationState conversation, ChatMessage input, ChatContext context,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
+        // Eine offene Leiste kann das Ausschalten überleben, bis ihr Fenster davon erfährt.
+        if (!await chatSwitch.IsEnabledAsync(ct))
+            throw new ChatException(L["The AI chat is switched off."]);
         var endpoint = await settings.EndpointAsync(ct) ?? throw new ChatException(L["The AI chat is not set up yet: an administrator enters the endpoint and the model under Settings > AI chat."]);
         var current = await settings.LoadAsync(ct);
         var owner = OwnerOf(user);

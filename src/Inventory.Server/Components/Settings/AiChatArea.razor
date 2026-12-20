@@ -1,81 +1,93 @@
 @inherits SettingsArea
 @using Inventory.Server.Chat
 @inject ChatSettingsStore Store
+@inject ChatSwitch Switch
 @inject Microsoft.AspNetCore.Hosting.Server.IServer Server
 @inject ChatService Chat
 @inject Auditor Audit
 @inject IStringLocalizer<SharedResource> L
 
-@* Nur eingebunden, wenn der Chat in der Konfiguration eingeschaltet ist (Inventory:Chat:Enabled). *@
-<MudAlert Severity="Severity.Warning" Dense="true" Class="mb-4">
-    @L["Questions and everything the tools return for them (computer names, users, IP addresses, software) are sent to the AI endpoint. Use an endpoint your organisation allows for this data, ideally one in your own network."]
-</MudAlert>
-
-<SettingsCard Title="@L["AI endpoint"]" Note="@L["Any endpoint with the OpenAI chat completions interface and function calling: OpenAI, Azure OpenAI (v1), Ollama, LM Studio, vLLM, LiteLLM, OpenRouter, Mistral and others."]">
-    <SettingRow Label="@L["Endpoint address"]" For="set-chat-endpoint" Changed="@(_endpoint != _saved.Endpoint)"
-                Help="@L["The base address, e.g. https://api.openai.com/v1 or http://ollama.example.local:11434/v1. The chat appears once the address and the model are set."]">
-        <MudTextField T="string" InputId="set-chat-endpoint" @bind-Value="_endpoint" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
-                      Class="setting-mono" Error="@(EndpointError is not null)" ErrorText="@EndpointError" />
-    </SettingRow>
-    <SettingRow Label="@L["Model"]" For="set-chat-model" Changed="@(_model != _saved.Model)" Help="@L["The model name as the endpoint expects it. It must support function calling."]">
-        <MudTextField T="string" InputId="set-chat-model" @bind-Value="_model" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="setting-mono" />
-    </SettingRow>
-    <SettingRow Label="@L["API key"]" For="set-chat-key" Changed="@(_apiKey is not null)"
-                Help="@(_saved.HasApiKey ? L["A key is stored (encrypted). Enter a new one to replace it."] : L["Leave empty for endpoints without a key, such as a local Ollama."])">
-        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
-            <MudTextField T="string" InputId="set-chat-key" Value="@(_apiKey ?? "")" ValueChanged="@(v => { _apiKey = string.IsNullOrEmpty(v) ? null : v; Edited(); })"
-                          Immediate="true" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense"
-                          Placeholder="@(_saved.HasApiKey && _apiKey != "" ? L["stored"].Value : null)" autocomplete="new-password" />
-            @if (_saved.HasApiKey && _apiKey != "")
-            {
-                <MudTooltip Text="@L["Remove the stored key"]">
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="@L["Remove the stored key"]" OnClick="@(() => { _apiKey = ""; Edited(); })" />
-                </MudTooltip>
-            }
-            else if (_apiKey == "")
-            {
-                <MudText Typo="Typo.caption">@L["will be removed"]</MudText>
-            }
-        </MudStack>
-    </SettingRow>
-    <SettingRow Label="@L["Test the connection"]" Help="@L["Sends a short question with a test tool to the endpoint, with the values entered here."]">
-        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-            <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_testing || string.IsNullOrWhiteSpace(_endpoint) || string.IsNullOrWhiteSpace(_model) || EndpointError is not null)"
-                       StartIcon="@Icons.Material.Filled.NetworkCheck" OnClick="TestAsync">@L["Test"]</MudButton>
-            @if (_testing)
-            {
-                <MudProgressCircular Size="Size.Small" Indeterminate="true" />
-            }
-            else if (_test is not null)
-            {
-                <MudText Typo="Typo.body2" Color="@(_test.CallsTools ? Color.Success : _test.Reachable ? Color.Warning : Color.Error)">@_test.Message</MudText>
-            }
-        </MudStack>
+@* Ausgeschaltet steht hier nur der Schalter; alles Übrige des Chats erscheint erst, wenn er an ist. *@
+<SettingsCard Title="@L["AI chat"]"
+              Note="@L["A chat panel for everyone with the permission: questions about the inventory, answered with the same tools AI assistants get over MCP. Actions run only after a confirmation. Switched off, nothing of it is visible."]">
+    <SettingRow Label="@L["Switch on the AI chat"]" Changed="@(_enabled != _savedEnabled)"
+                Help="@(_enabled ? null : L["Then enter your AI endpoint here. Who may open the chat is set under Permissions."])">
+        <MudSwitch T="bool" @bind-Value="_enabled" @bind-Value:after="Edited" Color="Color.Primary" AriaLabel="@L["Switch on the AI chat"]" />
     </SettingRow>
 </SettingsCard>
 
-<SettingsCard Title="@L["Behaviour"]">
-    <SettingRow Label="@L["Tool rounds per question"]" For="set-chat-rounds" Changed="@(_rounds != _saved.MaxToolRounds)"
-                Help="@L["How often the model may call tools before it has to answer. Actions that change something always wait for a confirmation in the chat."]">
-        <MudNumericField T="int" InputId="set-chat-rounds" @bind-Value="_rounds" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
-                         Min="1" Max="@Inventory.Data.Services.SettingsService.MaxChatMaxToolRounds" />
-    </SettingRow>
-    <SettingRow Label="@L["Keep conversations (days)"]" For="set-chat-days" Changed="@(_days != _saved.RetentionDays)"
-                Help="@L["Each user sees only their own conversations. Conversations without a new message for this long are removed once a day; 0 keeps them."]">
-        <MudNumericField T="int" InputId="set-chat-days" @bind-Value="_days" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
-                         Min="0" Max="@Inventory.Data.Services.SettingsService.MaxAuditRetentionDays" />
-    </SettingRow>
-    <SettingRow Label="@L["Additional instructions"]" For="set-chat-instructions" Changed="@(_instructions != _saved.Instructions)"
-                Help="@L["Optional, added to the built-in instructions, e.g. naming conventions of your organisation."]">
-        <MudTextField T="string" InputId="set-chat-instructions" @bind-Value="_instructions" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
-                      Lines="3" Sizing="InputSizing.Auto" MaxLines="10" />
-    </SettingRow>
-    <SettingRow Label="@L["Address of the own MCP server"]" For="set-chat-mcp" Changed="@(_mcpUrl != _saved.McpUrl)"
-                Help="@L["The chat calls the tools through this server's MCP endpoint. Empty = the address the server listens on (HTTP preferred). Only needed if that does not work, e.g. http://localhost:5100/mcp. It must be an address and port this server listens on."]">
-        <MudTextField T="string" InputId="set-chat-mcp" @bind-Value="_mcpUrl" @bind-Value:after="McpEdited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
-                      Class="setting-mono" Error="@(McpError is not null)" ErrorText="@McpError" />
-    </SettingRow>
-</SettingsCard>
+@if (_enabled)
+{
+    <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-4">
+        @L["Questions and everything the tools return for them (computer names, users, IP addresses, software) are sent to the AI endpoint. Use an endpoint your organisation allows for this data, ideally one in your own network."]
+    </MudAlert>
+
+    <SettingsCard Title="@L["AI endpoint"]" Note="@L["Any endpoint with the OpenAI chat completions interface and function calling: OpenAI, Azure OpenAI (v1), Ollama, LM Studio, vLLM, LiteLLM, OpenRouter, Mistral and others."]">
+        <SettingRow Label="@L["Endpoint address"]" For="set-chat-endpoint" Changed="@(_endpoint != _saved.Endpoint)"
+                    Help="@L["The base address, e.g. https://api.openai.com/v1 or http://ollama.example.local:11434/v1. The chat appears once the address and the model are set."]">
+            <MudTextField T="string" InputId="set-chat-endpoint" @bind-Value="_endpoint" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Class="setting-mono" Error="@(EndpointError is not null)" ErrorText="@EndpointError" />
+        </SettingRow>
+        <SettingRow Label="@L["Model"]" For="set-chat-model" Changed="@(_model != _saved.Model)" Help="@L["The model name as the endpoint expects it. It must support function calling."]">
+            <MudTextField T="string" InputId="set-chat-model" @bind-Value="_model" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="setting-mono" />
+        </SettingRow>
+        <SettingRow Label="@L["API key"]" For="set-chat-key" Changed="@(_apiKey is not null)"
+                    Help="@(_saved.HasApiKey ? L["A key is stored (encrypted). Enter a new one to replace it."] : L["Leave empty for endpoints without a key, such as a local Ollama."])">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                <MudTextField T="string" InputId="set-chat-key" Value="@(_apiKey ?? "")" ValueChanged="@(v => { _apiKey = string.IsNullOrEmpty(v) ? null : v; Edited(); })"
+                              Immediate="true" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              Placeholder="@(_saved.HasApiKey && _apiKey != "" ? L["stored"].Value : null)" autocomplete="new-password" />
+                @if (_saved.HasApiKey && _apiKey != "")
+                {
+                    <MudTooltip Text="@L["Remove the stored key"]">
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="@L["Remove the stored key"]" OnClick="@(() => { _apiKey = ""; Edited(); })" />
+                    </MudTooltip>
+                }
+                else if (_apiKey == "")
+                {
+                    <MudText Typo="Typo.caption">@L["will be removed"]</MudText>
+                }
+            </MudStack>
+        </SettingRow>
+        <SettingRow Label="@L["Test the connection"]" Help="@L["Sends a short question with a test tool to the endpoint, with the values entered here."]">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_testing || string.IsNullOrWhiteSpace(_endpoint) || string.IsNullOrWhiteSpace(_model) || EndpointError is not null)"
+                           StartIcon="@Icons.Material.Filled.NetworkCheck" OnClick="TestAsync">@L["Test"]</MudButton>
+                @if (_testing)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                }
+                else if (_test is not null)
+                {
+                    <MudText Typo="Typo.body2" Color="@(_test.CallsTools ? Color.Success : _test.Reachable ? Color.Warning : Color.Error)">@_test.Message</MudText>
+                }
+            </MudStack>
+        </SettingRow>
+    </SettingsCard>
+
+    <SettingsCard Title="@L["Behaviour"]">
+        <SettingRow Label="@L["Tool rounds per question"]" For="set-chat-rounds" Changed="@(_rounds != _saved.MaxToolRounds)"
+                    Help="@L["How often the model may call tools before it has to answer. Actions that change something always wait for a confirmation in the chat."]">
+            <MudNumericField T="int" InputId="set-chat-rounds" @bind-Value="_rounds" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                             Min="1" Max="@Inventory.Data.Services.SettingsService.MaxChatMaxToolRounds" />
+        </SettingRow>
+        <SettingRow Label="@L["Keep conversations (days)"]" For="set-chat-days" Changed="@(_days != _saved.RetentionDays)"
+                    Help="@L["Each user sees only their own conversations. Conversations without a new message for this long are removed once a day; 0 keeps them."]">
+            <MudNumericField T="int" InputId="set-chat-days" @bind-Value="_days" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                             Min="0" Max="@Inventory.Data.Services.SettingsService.MaxAuditRetentionDays" />
+        </SettingRow>
+        <SettingRow Label="@L["Additional instructions"]" For="set-chat-instructions" Changed="@(_instructions != _saved.Instructions)"
+                    Help="@L["Optional, added to the built-in instructions, e.g. naming conventions of your organisation."]">
+            <MudTextField T="string" InputId="set-chat-instructions" @bind-Value="_instructions" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Lines="3" Sizing="InputSizing.Auto" MaxLines="10" />
+        </SettingRow>
+        <SettingRow Label="@L["Address of the own MCP server"]" For="set-chat-mcp" Changed="@(_mcpUrl != _saved.McpUrl)"
+                    Help="@L["The chat calls the tools through this server's MCP endpoint. Empty = the address the server listens on (HTTP preferred). Only needed if that does not work, e.g. http://localhost:5100/mcp. It must be an address and port this server listens on."]">
+            <MudTextField T="string" InputId="set-chat-mcp" @bind-Value="_mcpUrl" @bind-Value:after="McpEdited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Class="setting-mono" Error="@(McpError is not null)" ErrorText="@McpError" />
+        </SettingRow>
+    </SettingsCard>
+}
 
 @code {
     public override string Id => SettingsAreas.AiChat;
@@ -89,11 +101,13 @@
     private int _days = Inventory.Data.Services.SettingsService.DefaultChatRetentionDays;
     private bool _testing;
     private ChatTestResult? _test;
+    private bool _enabled, _savedEnabled;
 
-    public override int Changes => Count(_endpoint != _saved.Endpoint, _model != _saved.Model, _apiKey is not null, _rounds != _saved.MaxToolRounds,
-        _days != _saved.RetentionDays, _mcpUrl != _saved.McpUrl, _instructions != _saved.Instructions);
+    // Ausgeschaltet zählt nur der Schalter: die übrigen Felder sind dann nicht zu sehen.
+    public override int Changes => !_enabled ? Count(_enabled != _savedEnabled) : Count(_enabled != _savedEnabled, _endpoint != _saved.Endpoint, _model != _saved.Model,
+        _apiKey is not null, _rounds != _saved.MaxToolRounds, _days != _saved.RetentionDays, _mcpUrl != _saved.McpUrl, _instructions != _saved.Instructions);
 
-    public override string? Status => _saved.Configured ? _saved.Model : L["not set up"];
+    public override string? Status => !_savedEnabled ? L["off"] : _saved.Configured ? _saved.Model : L["not set up"];
 
     private string? EndpointError => !string.IsNullOrWhiteSpace(_endpoint) && ChatSettingsStore.ParseEndpoint(_endpoint) is null ? L["An absolute http or https address"].Value : null;
 
@@ -110,12 +124,19 @@
     protected override async Task OnInitializedAsync()
     {
         _saved = await Store.LoadAsync();
+        _savedEnabled = await Switch.IsEnabledAsync();
         Discard();
         Edited();
     }
 
     public override async Task<bool> SaveAsync()
     {
+        if (!_enabled)
+        {
+            // Ausgeschaltet sind die Felder nicht zu sehen: Was dort geändert war, wird nicht gespeichert.
+            Discard();
+            _enabled = false;
+        }
         if (EndpointError is not null || McpError is not null)
             return false;
         if (Clean(_mcpUrl) is { } mcp && ChatSettingsStore.ParseEndpoint(mcp) is { } address
@@ -137,11 +158,19 @@
         Note(_days != _saved.RetentionDays, L["Keep conversations (days)"], _days == 0 ? L["unlimited"] : _days.ToString());
         Note(Clean(_mcpUrl) != _saved.McpUrl, L["Address of the own MCP server"], ChatSettingsStore.ForLog(Clean(_mcpUrl)));
         Note(Clean(_instructions) != _saved.Instructions, L["Additional instructions"], null);
-        if (changed.Count == 0)
-            return true;
-        await Store.SaveAsync(new ChatSettings(Clean(_endpoint), Clean(_model), _saved.HasApiKey, _rounds, _days, Clean(_mcpUrl), Clean(_instructions)), _apiKey);
-        await Audit.LogAsync(L["Setting changed"], $"{L["AI chat"]}: {string.Join("; ", changed)}");
+        if (changed.Count > 0)
+        {
+            await Store.SaveAsync(new ChatSettings(Clean(_endpoint), Clean(_model), _saved.HasApiKey, _rounds, _days, Clean(_mcpUrl), Clean(_instructions)), _apiKey);
+            await Audit.LogAsync(L["Setting changed"], $"{L["AI chat"]}: {string.Join("; ", changed)}");
+        }
+        // Zuletzt: Eingeschaltet erscheint der Knopf erst, wenn die Werte schon gespeichert sind.
+        if (_enabled != _savedEnabled)
+        {
+            await Switch.SetAsync(_enabled);
+            await Audit.LogAsync(L["Setting changed"], $"{L["AI chat"]}: {(_enabled ? L["switched on"] : L["switched off"])}");
+        }
         _saved = await Store.LoadAsync();
+        _savedEnabled = await Switch.IsEnabledAsync();
         Discard();
         return true;
     }
@@ -149,6 +178,7 @@
     public override void Discard()
     {
         (_endpoint, _model, _mcpUrl, _instructions, _rounds, _days) = (_saved.Endpoint, _saved.Model, _saved.McpUrl, _saved.Instructions, _saved.MaxToolRounds, _saved.RetentionDays);
+        _enabled = _savedEnabled;
         _apiKey = null;
         StateHasChanged();
     }

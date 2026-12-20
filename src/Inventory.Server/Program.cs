@@ -258,7 +258,7 @@ builder.Services.AddSingleton<PluginInstances>();
 builder.Services.AddScoped<PluginActions>();
 builder.Services.AddHostedService<PluginJobWorker>();
 builder.Services.AddInventoryMcp(plugins.McpToolTypes);
-builder.Services.AddInventoryChat(options);
+builder.Services.AddInventoryChat();
 
 var app = builder.Build();
 

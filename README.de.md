@@ -1775,17 +1775,13 @@ rechts eine Leiste, die beim Wechsel zwischen Seiten offen bleibt. Sie spricht m
 nutzt dieselben Werkzeuge wie der [MCP-Server](#ki-assistenten-mcp), beantwortet also „welchen Rechnern fehlen Updates“
 oder „starte einen Gerätescan“ wie ein externer Assistent.
 
-Der Chat ist aus und unsichtbar – kein Knopf, kein Einstellungsbereich, keine Berechtigung –, bis er in der
-`appsettings.json` eingeschaltet wird:
-
-```json
-"Inventory": { "Chat": { "Enabled": true } }
-```
-
-Nach einem Neustart trägt ein Administrator unter *Einstellungen → KI-Chat* den Endpunkt ein: jeder Endpunkt mit der
-Chat-Completions-Schnittstelle von OpenAI und Function Calling (OpenAI, Azure OpenAI v1, Ollama, LM Studio, vLLM,
+Der Chat ist aus. Ausgeschaltet ist er unsichtbar – kein Knopf, keine Leiste, keine Berechtigung, keine Hilfe –, bis auf
+seinen Schalter unter *Einstellungen → KI-Chat*. Dort schaltet ihn ein Administrator ein und trägt den Endpunkt ein: jeder
+Endpunkt mit der Chat-Completions-Schnittstelle von OpenAI und Function Calling (OpenAI, Azure OpenAI v1, Ollama, LM Studio, vLLM,
 LiteLLM, OpenRouter, Mistral und andere), dazu das Modell und bei Bedarf den API-Schlüssel (verschlüsselt gespeichert).
-*Testen* prüft, ob das Modell Werkzeuge aufruft.
+*Testen* prüft, ob das Modell Werkzeuge aufruft. Der Knopf erscheint ohne Neustart, sobald Endpunkt und Modell eingetragen
+sind. Solange der Schalter in der Oberfläche noch nie gespeichert wurde, schaltet auch
+`"Inventory": { "Chat": { "Enabled": true } }` in der `appsettings.json` (der Schalter vor 0.58) den Chat ein.
 
 - **Daten verlassen den Server.** Fragen und alles, was die Werkzeuge dazu liefern (Rechnernamen, Benutzer,
   IP-Adressen, Software), gehen an den Endpunkt. Wählen Sie einen, den Ihre Organisation für diese Daten freigegeben
