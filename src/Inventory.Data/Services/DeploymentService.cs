@@ -287,8 +287,12 @@ public sealed class DeploymentService(IDbContextFactory<InventoryDbContext> dbFa
         _ = Task.Run(() => RunAsync(deployment, targets, built, pin, checkOnline, cts));
     }
 
-    /// <summary>So lange darf ein abgebrochenes Deployment noch selbst zu Ende kommen, bevor es hart beendet wird.</summary>
-    public TimeSpan CancelGrace { get; init; } = TimeSpan.FromSeconds(15);
+    /// <summary>
+    /// So lange darf ein abgebrochenes Deployment noch selbst zu Ende kommen, bevor es hart beendet wird. Ein Agent erfährt vom
+    /// Abbruch erst mit seinem nächsten Lebenszeichen (bis zu 15 Sekunden in einem stillen Schritt), bricht dann ab und meldet,
+    /// wie weit er kam; dafür reicht die Zeit. Antwortet alles früher, endet das Warten früher.
+    /// </summary>
+    public TimeSpan CancelGrace { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// Bricht laufende Ziele ab; wartende (auch auf Offline-Rechner) werden nicht mehr gestartet. Kommt ein laufendes Ziel

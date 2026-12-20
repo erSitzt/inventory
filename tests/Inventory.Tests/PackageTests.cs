@@ -162,6 +162,36 @@ public sealed class PackageTests : IDisposable
     }
 
     [Fact]
+    public async Task Cancel_reaches_the_agent_and_the_target_keeps_how_far_its_job_got()
+    {
+        var package = await _packages.SaveAsync(null, "Updates", null, null);
+        await _packages.SaveStepAsync(package.Id, null, Command("Installieren"), null);
+        var computer = (await _computers.ImportAsync("pc-01"))[0];
+        await _computers.UpdateAsync(computer.Id, null, TransportKind.Agent, null);
+        var hub = new Inventory.Remoting.Agent.AgentHub();
+        var deployments = CreateDeployments(new Inventory.Remoting.Agent.AgentTransport(hub));
+
+        var started = await deployments.StartAsync(package.Id, [computer.Id], false);
+        var job = (await hub.DequeueAsync("pc-01", TimeSpan.FromSeconds(5), CancellationToken.None))!;
+        var cancelling = deployments.CancelAsync(started.Id);
+        // Der Agent erfährt den Abbruch mit seiner nächsten Meldung, bricht ab und liefert sein Ergebnis.
+        for (var i = 0; i < 100 && !job.CancelRequested; i++)
+            await Task.Delay(50);
+        Assert.True(job.CancelRequested);
+        hub.Complete(job, new JobResult
+        {
+            JobId = job.Manifest.JobId, Error = "Abgebrochen",
+            Steps = [new StepResult { Index = 0, Name = "Installieren", Status = StepStatus.Failed, Error = "Abgebrochen" }],
+        });
+        await cancelling;
+
+        var target = Assert.Single((await WaitAsync(deployments, started.Id)).Targets);
+        Assert.Equal(TargetStatus.Cancelled, target.Status);
+        Assert.DoesNotContain("may still be running", target.Error);
+        Assert.Equal("Abgebrochen", Assert.Single(target.Steps).Error);
+    }
+
+    [Fact]
     public async Task Cancel_ends_a_target_whose_computer_no_longer_answers_so_updates_are_not_blocked()
     {
         var package = await _packages.SaveAsync(null, "Updates", null, null);

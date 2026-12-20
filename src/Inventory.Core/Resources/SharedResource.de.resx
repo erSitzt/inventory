@@ -12698,6 +12698,9 @@
   <data name="Waiting: the agent is busy with another job ({0}, since {1})." xml:space="preserve">
     <value>Warte: Der Agent arbeitet an einem anderen Job ({0}, seit {1}).</value>
   </data>
+  <data name="Cancelled: the agent on {0} stops the job and reports how far it got." xml:space="preserve">
+    <value>Abgebrochen: Der Agent auf {0} bricht den Job ab und meldet, wie weit er kam.</value>
+  </data>
   <data name="agent busy" xml:space="preserve">
     <value>Agent beschäftigt</value>
   </data>

@@ -41,6 +41,11 @@ namespace Inventory.Contracts
         public const string PinsHeader = "X-Inventory-Pins";
         /// <summary>Antwortet mit 204, wenn der Schlüssel des Agenten gilt; ändert nichts. Zum Prüfen einer neuen Adresse.</summary>
         public const string PingPath = "api/agent/ping";
+        /// <summary>
+        /// Antwort-Kopfzeile auf die Fortschrittsmeldung eines Jobs: Der Job wurde abgebrochen. Der Agent bricht den laufenden
+        /// Schritt ab, überspringt die übrigen und meldet sein Ergebnis wie sonst. Ältere Agenten übergehen sie.
+        /// </summary>
+        public const string CancelHeader = "X-Inventory-Cancel";
 
         /// <summary>
         /// Pin auf den Schlüssel eines Zertifikats: SHA-256 über den öffentlichen Schlüssel, Base64. Bleibt bei einer Erneuerung

@@ -343,6 +343,74 @@ public class AgentTests
     }
 
     [Fact]
+    public async Task Cancelling_a_waiting_job_withdraws_it_so_it_never_starts()
+    {
+        var hub = new AgentHub();
+        var transport = new AgentTransport(hub);
+        using var cancel = new CancellationTokenSource();
+        var running = transport.RunAsync(new RemoteTarget("PC-01", null), Command(), [], null, cancel.Token);
+
+        await cancel.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+        Assert.Null(await hub.DequeueAsync("PC-01", TimeSpan.FromMilliseconds(50), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Cancelling_a_running_job_tells_the_agent_and_returns_how_far_it_got()
+    {
+        var hub = new AgentHub();
+        var transport = new AgentTransport(hub);
+        var events = new List<string?>();
+        using var cancel = new CancellationTokenSource();
+        var running = transport.RunAsync(new RemoteTarget("PC-01", null), Install(600), [], new ListProgress(events), cancel.Token);
+        var job = (await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None))!;
+        Assert.False(job.CancelRequested);
+
+        await cancel.CancelAsync();
+        for (var i = 0; i < 100 && !job.CancelRequested; i++)
+            await Task.Delay(20);
+        Assert.True(job.CancelRequested);
+        Assert.False(running.IsCompleted);
+        // Der Agent bricht den Schritt ab und meldet sein Ergebnis wie sonst.
+        hub.Complete(job, new JobResult
+        {
+            JobId = job.Manifest.JobId, Error = "Abgebrochen",
+            Steps = [new StepResult { Index = 0, Name = "7-Zip", Status = StepStatus.Failed, Error = "Abgebrochen" }],
+        });
+
+        var result = await running;
+        Assert.Equal("Abgebrochen", result.Error);
+        Assert.Equal(StepStatus.Failed, Assert.Single(result.Steps).Status);
+        Assert.Contains(events, e => e!.Contains("stops the job"));
+    }
+
+    [Fact]
+    public async Task A_cancelled_job_does_not_wait_long_for_an_agent_that_does_not_answer()
+    {
+        // Ein Agent, der den Abbruch nicht kennt (ältere Version), arbeitet weiter: nur kurz auf sein Ergebnis warten.
+        var hub = new AgentHub();
+        var transport = new AgentTransport(hub) { CancelGrace = TimeSpan.FromMilliseconds(200) };
+        using var cancel = new CancellationTokenSource();
+        var running = transport.RunAsync(new RemoteTarget("PC-01", null), Install(600), [], null, cancel.Token);
+        var job = (await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None))!;
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(job.CancelRequested);
+
+        // Ohne Lebenszeichen arbeitet der Agent gar nicht mehr an dem Job: dann sofort.
+        var silent = new AgentHub { LiveWithin = TimeSpan.FromMilliseconds(50) };
+        var gone = new AgentTransport(silent) { CancelGrace = TimeSpan.FromMinutes(5) };
+        using var stop = new CancellationTokenSource();
+        var abandoned = gone.RunAsync(new RemoteTarget("PC-01", null), Install(600), [], null, stop.Token);
+        var left = (await silent.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None))!;
+        await Task.Delay(150);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(left.CancelRequested);
+    }
+
+    [Fact]
     public async Task A_job_the_agent_took_cannot_be_withdrawn_and_a_withdrawn_one_is_never_handed_out()
     {
         var hub = new AgentHub();
