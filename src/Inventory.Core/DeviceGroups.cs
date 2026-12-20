@@ -301,6 +301,9 @@ internal sealed class DeviceSets<TKey> where TKey : notnull
     }
 
     // Wie DeviceGroups.Different, für Gruppen: keine gemeinsame Seriennummer, oder wo eine Seite keine hat, keine gemeinsame Engine-ID.
+    // Mengen statt Paare mit Absicht: Mehrere Engine-IDs kommen in eine Gruppe nur über dieselbe Seriennummer (die Engine-ID hat
+    // sich geändert) oder von Hand, mehrere Seriennummern nur von Hand. Alle sind dann Kennungen desselben Geräts; ein Gerät mit
+    // einer davon gehört dazu, auch wenn es sich von einem einzelnen Mitglied unterscheidet (der alten Engine-ID).
     private static bool Conflict((HashSet<string> Serials, HashSet<string> Engines) a, (HashSet<string> Serials, HashSet<string> Engines) b) =>
         a.Serials is not null && b.Serials is not null
         && (a.Serials.Count > 0 && b.Serials.Count > 0 ? !a.Serials.Overlaps(b.Serials)

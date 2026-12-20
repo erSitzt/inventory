@@ -116,6 +116,12 @@ public class DeviceGroupTests
         var before = new NetworkDevice { Id = 7, IpAddress = "10.0.7.1", DetectedKind = DeviceKind.Router, SerialNumber = "SN-0007", SnmpEngineId = "8000000701" };
         var after = new NetworkDevice { Id = 8, IpAddress = "10.0.8.1", DetectedKind = DeviceKind.Router, SerialNumber = "sn-0007 ", SnmpEngineId = "8000000702" };
         Assert.Equal(SameDeviceReason.SerialNumber, DeviceGroups.SameBox(before, after));
+        // Eine dritte Adresse ohne Seriennummer mit der neuen Engine-ID ist dasselbe Gerät, obwohl sie sich von der alten
+        // unterscheidet: Die Gruppe kennt beide Engine-IDs.
+        var third = new NetworkDevice { Id = 9, IpAddress = "10.0.9.1", DetectedKind = DeviceKind.Router, SnmpEngineId = "8000000702" };
+        Assert.True(DeviceGroups.Different(before, third));
+        Assert.Equal([7, 8, 9], Assert.Single(DeviceGroups.Build([before, after, third])).Members.Order());
+
         // Ohne Seriennummer unterscheidet die Engine-ID.
         before.SerialNumber = null;
         Assert.True(DeviceGroups.Different(before, after));
