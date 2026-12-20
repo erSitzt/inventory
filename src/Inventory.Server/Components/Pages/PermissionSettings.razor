@@ -8,6 +8,7 @@
 @inject IStringLocalizer<SharedResource> L
 @inject NavigationManager Navigation
 @inject Inventory.Server.Chat.ChatSwitch ChatSwitch
+@implements IDisposable
 
 @* Mindestrolle je Funktion und Weg (Entwurf A + B): Matrix mit „Alle Wege“, Vorschau rechts, Speicherleiste. *@
 
@@ -218,12 +219,22 @@
     protected override async Task OnInitializedAsync()
     {
         _saved = await PermissionService.CurrentAsync();
+        ChatSwitch.Changed += OnChatSwitched;
         _chatEnabled = await ChatSwitch.IsEnabledAsync();
         Discard();
     }
 
-    // Der KI-Chat ist ausgeschaltet unsichtbar, auch hier: ohne die Zeile "KI-Chat nutzen".
+    // Der KI-Chat ist ausgeschaltet unsichtbar, auch hier: ohne die Zeile "KI-Chat nutzen", auch wenn er in einem anderen
+    // Fenster umgeschaltet wird, während diese Seite offen ist.
     private bool _chatEnabled;
+
+    private void OnChatSwitched() => _ = InvokeAsync(async () =>
+    {
+        _chatEnabled = await ChatSwitch.IsEnabledAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose() => ChatSwitch.Changed -= OnChatSwitched;
 
     protected override void OnParametersSet()
     {
