@@ -125,6 +125,14 @@ public class DeviceGroupTests
         // Ohne Seriennummer unterscheidet die Engine-ID.
         before.SerialNumber = null;
         Assert.True(DeviceGroups.Different(before, after));
+
+        // Die Engine-ID eines Geräts ohne Seriennummer bleibt der Gruppe erhalten, in die es über die MAC kommt: Ein Gerät mit
+        // einer anderen Engine-ID und derselben MAC gehört nicht dazu.
+        var mac = "02:00:00:00:00:0A";
+        var serialOnly = new NetworkDevice { Id = 10, IpAddress = "10.0.10.1", DetectedKind = DeviceKind.Router, MacAddress = mac, SerialNumber = "SN-0010" };
+        var engineOnly = new NetworkDevice { Id = 11, IpAddress = "10.0.10.2", DetectedKind = DeviceKind.Router, MacAddress = mac, SnmpEngineId = "8000000A01" };
+        var other = new NetworkDevice { Id = 12, IpAddress = "10.0.10.3", DetectedKind = DeviceKind.Router, MacAddress = mac, SnmpEngineId = "8000000A02" };
+        Assert.Equal([10, 11], Assert.Single(DeviceGroups.Build([serialOnly, engineOnly, other])).Members.Order());
     }
 
     [Fact]

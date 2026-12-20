@@ -286,16 +286,16 @@ internal sealed class DeviceSets<TKey> where TKey : notnull
         if (!manual && Conflict(ia, ib))
             return false;
         root[ra] = rb;
-        if (ia.Serials is not null)
+        // Alle Seriennummern und Engine-IDs gehen in die neue Gruppe über, auch die eines Geräts ohne Seriennummer.
+        if (identity.Remove(ra, out var moved))
         {
-            identity.Remove(ra);
-            if (ib.Serials is null)
-                identity[rb] = ia;
-            else
+            if (identity.TryGetValue(rb, out var target))
             {
-                ib.Serials.UnionWith(ia.Serials);
-                ib.Engines.UnionWith(ia.Engines);
+                target.Serials.UnionWith(moved.Serials);
+                target.Engines.UnionWith(moved.Engines);
             }
+            else
+                identity[rb] = moved;
         }
         return true;
     }
