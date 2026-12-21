@@ -63,6 +63,7 @@ public class SwitchLayoutTests
     [InlineData("""{ "name": "X", "models": ["X  1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "single spaces")]
     [InlineData("""{ "name": "X", "models": [" X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "single spaces")]
     [InlineData("""{ "name": "X", "models": ["X1,X2"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "product numbers")]
+    [InlineData("""{ "name": "X", "models": ["5710 \"24SFP+"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "product numbers")]
     [InlineData("""{ "name": "X", "models": [""], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "product numbers")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "rumour", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "source")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj11" } ] }""", "kind")]

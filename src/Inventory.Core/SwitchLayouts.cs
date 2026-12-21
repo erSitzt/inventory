@@ -188,7 +188,8 @@ public static partial class SwitchLayouts
         }
         Check(!string.IsNullOrWhiteSpace(layout.Name), "name is missing.");
         // Mehrere Wörter nur mit je einem Leerzeichen: So steht ein Modell nur auf eine Art in der Datei und gleicht anderen Vorlagen.
-        Check(layout.Models.Count > 0 && layout.Models.All(m => m.Split(' ').All(w => w.Length > 0 && !Words().IsMatch(w))),
+        // Ohne Anführungszeichen: Im Editor fassen sie mehrere Wörter zu einem Modell zusammen, ein Modell mit einem davon käme dort anders zurück.
+        Check(layout.Models.Count > 0 && layout.Models.All(m => m.Split(' ').All(w => w.Length > 0 && !Words().IsMatch(w) && !w.Contains('"'))),
             "models must be product numbers or model names; one of several words only with single spaces between them.");
         Check(SwitchLayoutSource.All.Contains(layout.Source), $"source must be one of {string.Join(", ", SwitchLayoutSource.All)}.");
         Check(layout.Names.Count > 0 && layout.Names.All(n => n.Contains("{n}", StringComparison.Ordinal)), "every name pattern needs {n}.");
