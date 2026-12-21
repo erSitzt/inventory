@@ -257,27 +257,29 @@ namespace Inventory.Agent
             try
             {
                 Directory.CreateDirectory(jobDir);
-                for (var i = 0; i < offer.Files.Count; i++)
-                {
-                    var target = Path.Combine(jobDir, JobFiles.FilesFolder, offer.Files[i]);
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    using (var response = _http.GetAsync($"{AgentProtocol.JobsPath}/{jobId}/files/{i}", HttpCompletionOption.ResponseHeadersRead, _stop.Token).GetAwaiter().GetResult())
-                    {
-                        response.EnsureSuccessStatusCode();
-                        using (var file = File.Create(target))
-                            response.Content.CopyToAsync(file).GetAwaiter().GetResult();
-                    }
-                }
-                File.WriteAllText(Path.Combine(jobDir, JobFiles.Manifest), JobJson.Serialize(offer.Manifest), new UTF8Encoding(false));
-
-                var executor = _platform.CreateJob(jobDir);
-                _running = executor;
+                // Schon während des Herunterladens: ein großes Paket über eine langsame Leitung braucht Minuten, und der Server
+                // soll auch dann wissen, dass der Agent an diesem Job arbeitet.
                 using (var pump = new Timer(_ =>
                        {
                            AnswerSecret(jobId, jobDir);
                            SendProgress(jobId, jobDir);
                        }, null, 1000, 1000))
                 {
+                    for (var i = 0; i < offer.Files.Count; i++)
+                    {
+                        var target = Path.Combine(jobDir, JobFiles.FilesFolder, offer.Files[i]);
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        using (var response = _http.GetAsync($"{AgentProtocol.JobsPath}/{jobId}/files/{i}", HttpCompletionOption.ResponseHeadersRead, _stop.Token).GetAwaiter().GetResult())
+                        {
+                            response.EnsureSuccessStatusCode();
+                            using (var file = File.Create(target))
+                                response.Content.CopyToAsync(file).GetAwaiter().GetResult();
+                        }
+                    }
+                    File.WriteAllText(Path.Combine(jobDir, JobFiles.Manifest), JobJson.Serialize(offer.Manifest), new UTF8Encoding(false));
+
+                    var executor = _platform.CreateJob(jobDir);
+                    _running = executor;
                     result = executor.Run();
                     pump.Change(Timeout.Infinite, Timeout.Infinite);
                 }
@@ -555,7 +557,18 @@ namespace Inventory.Agent
 
         private long _progressOffset;
         private string? _progressJob;
+        private DateTime _progressSentUtc;
         private readonly object _progressLock = new object();
+
+        /// <summary>
+        /// Während eines Jobs meldet sich der Agent mindestens so oft, auch ohne neue Zeilen (ein langer Schritt schreibt oft
+        /// minutenlang nichts): Der Server sieht daran, dass der Agent noch am Job arbeitet, und lässt weitere Jobs warten statt
+        /// sie als „nicht abgeholt“ aufzugeben; die Anzeige „Agent verbunden“ bleibt dabei aktuell.
+        /// </summary>
+        public TimeSpan HeartbeatInterval { get; set; } = TimeSpan.FromSeconds(15);
+
+        /// <summary>Höchstens so lange wartet eine Fortschrittsmeldung auf den Server (der Job gilt dort nach einer Minute als verlassen).</summary>
+        private static readonly TimeSpan ProgressPostTimeout = TimeSpan.FromSeconds(30);
         /// <summary>Die zuletzt behandelte Anfrage: Sie liegt noch da, bis der Runner die Antwort gelesen hat.</summary>
         private string? _secretRequest;
         private readonly object _secretLock = new object();
@@ -616,31 +629,22 @@ namespace Inventory.Agent
                 {
                     _progressJob = jobId;
                     _progressOffset = 0;
+                    _progressSentUtc = DateTime.MinValue;
                 }
-                var path = Path.Combine(jobDir, JobFiles.Progress);
-                if (!File.Exists(path))
-                    return;
-                byte[] buffer;
-                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                {
-                    if (stream.Length <= _progressOffset)
-                        return;
-                    stream.Seek(_progressOffset, SeekOrigin.Begin);
-                    buffer = new byte[stream.Length - _progressOffset];
-                    stream.Read(buffer, 0, buffer.Length);
-                }
-                var end = Array.LastIndexOf(buffer, (byte)'\n') + 1;
-                if (end == 0)
-                    return;
                 var events = new List<ProgressEvent>();
-                foreach (var line in Encoding.UTF8.GetString(buffer, 0, end).Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                var end = ReadProgress(Path.Combine(jobDir, JobFiles.Progress), events);
+                // Nichts Neues: nur als Lebenszeichen, wenn das letzte zu lange her ist.
+                if (events.Count == 0 && DateTime.UtcNow - _progressSentUtc < HeartbeatInterval)
+                    return;
+                // Kürzer als die Zeit, nach der der Server den Job für verlassen hält: Hängt eine Meldung, versucht es der nächste
+                // Takt neu (mit denselben Zeilen), statt das Lebenszeichen zwei Minuten lang zu blockieren.
+                using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token))
                 {
-                    var e = JobJson.Deserialize<ProgressEvent>(line);
-                    if (e != null)
-                        events.Add(e);
+                    timeout.CancelAfter(ProgressPostTimeout);
+                    _http.PostAsync($"{AgentProtocol.JobsPath}/{jobId}/progress", Json(events), timeout.Token).GetAwaiter().GetResult().Dispose();
                 }
-                _http.PostAsync($"{AgentProtocol.JobsPath}/{jobId}/progress", Json(events)).GetAwaiter().GetResult().Dispose();
                 _progressOffset += end;
+                _progressSentUtc = DateTime.UtcNow;
             }
             catch (Exception)
             {
@@ -650,6 +654,35 @@ namespace Inventory.Agent
             {
                 Monitor.Exit(_progressLock);
             }
+        }
+
+        /// <summary>
+        /// Liest die vollständigen neuen Zeilen der Fortschrittsdatei ab <see cref="_progressOffset"/>; liefert, wie viele Bytes
+        /// sie umfassen (0, wenn die Datei fehlt oder noch keine ganze Zeile dazukam).
+        /// </summary>
+        private long ReadProgress(string path, List<ProgressEvent> events)
+        {
+            if (!File.Exists(path))
+                return 0;
+            byte[] buffer;
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                if (stream.Length <= _progressOffset)
+                    return 0;
+                stream.Seek(_progressOffset, SeekOrigin.Begin);
+                buffer = new byte[stream.Length - _progressOffset];
+                stream.Read(buffer, 0, buffer.Length);
+            }
+            var end = Array.LastIndexOf(buffer, (byte)'\n') + 1;
+            if (end == 0)
+                return 0;
+            foreach (var line in Encoding.UTF8.GetString(buffer, 0, end).Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var e = JobJson.Deserialize<ProgressEvent>(line);
+                if (e != null)
+                    events.Add(e);
+            }
+            return end;
         }
 
         /// <summary>Die HTTPS-Adresse, solange sie nicht wiederholt scheitert; dann abwechselnd die Adresse aus der Installation.</summary>

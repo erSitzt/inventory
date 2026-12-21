@@ -218,6 +218,145 @@ public class AgentTests
         Assert.Null(await hub.DequeueAsync("PC-01", TimeSpan.FromMilliseconds(50), CancellationToken.None));
     }
 
+    private static JobManifest Install(int timeoutSeconds) =>
+        new() { Steps = [new JobStep { Type = StepType.Install, Name = "7-Zip", TimeoutSeconds = timeoutSeconds }] };
+
+    private static JobManifest Scan() => new() { Steps = [new JobStep { Type = StepType.InventoryScan, Name = "Inventory", TimeoutSeconds = 60 }] };
+
+    private static JobManifest Command() => new() { Steps = [new JobStep { Type = StepType.Command, Name = "Command", Script = "whoami", TimeoutSeconds = 60 }] };
+
+    [Fact]
+    public async Task A_job_waits_while_the_agent_works_on_another_and_runs_after_it()
+    {
+        var hub = new AgentHub();
+        var transport = new AgentTransport(hub) { PickupTimeout = TimeSpan.FromMilliseconds(200), BusyCheckInterval = TimeSpan.FromMilliseconds(50) };
+        var (first, second) = (Install(600), Command());
+        var target = new RemoteTarget("PC-01", null);
+        var events = new List<string?>();
+        var running = transport.RunAsync(target, first, [], null, CancellationToken.None);
+        var install = (await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None))!;
+        var waiting = transport.RunAsync(target, second, [], new ListProgress(events), CancellationToken.None);
+
+        // Viel länger als die Frist zum Abholen; der Agent meldet sich währenddessen zu seinem Job.
+        for (var i = 0; i < 8; i++)
+        {
+            install.Touch();
+            await Task.Delay(100);
+        }
+        Assert.False(waiting.IsCompleted);
+        Assert.Contains(events, e => e!.Contains("busy with another job (7-Zip"));
+
+        hub.Complete(install, new JobResult { JobId = first.JobId, Success = true });
+        Assert.True((await running).Success);
+        var command = (await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None))!;
+        Assert.Same(second, command.Manifest);
+        hub.Complete(command, new JobResult { JobId = second.JobId, Success = true });
+        Assert.True((await waiting).Success);
+    }
+
+    [Fact]
+    public async Task A_scan_does_not_wait_long_for_a_busy_agent_and_names_the_reason()
+    {
+        var hub = new AgentHub();
+        var transport = new AgentTransport(hub) { PickupTimeout = TimeSpan.FromMilliseconds(200), BusyCheckInterval = TimeSpan.FromMilliseconds(50) };
+        var target = new RemoteTarget("PC-01", null);
+        _ = transport.RunAsync(target, Install(600), [], null, CancellationToken.None);
+        var install = (await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None))!;
+        using var stop = new CancellationTokenSource();
+        var touching = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                install.Touch();
+                await Task.Delay(30);
+            }
+        });
+
+        var error = await Assert.ThrowsAsync<RemoteException>(() => transport.RunAsync(target, Scan(), [], null, CancellationToken.None));
+        await stop.CancelAsync();
+        await touching;
+
+        Assert.Equal(DeliveryFailure.AgentBusy, error.Failure);
+        Assert.Contains("still busy with another job (7-Zip", error.Message);
+    }
+
+    [Fact]
+    public async Task A_job_gives_up_as_agent_busy_once_the_other_job_ran_past_its_limit()
+    {
+        var hub = new AgentHub { Slack = TimeSpan.FromMilliseconds(400), MinimumStepTime = TimeSpan.Zero };
+        var transport = new AgentTransport(hub) { PickupTimeout = TimeSpan.FromMilliseconds(100), BusyCheckInterval = TimeSpan.FromMilliseconds(50) };
+        var target = new RemoteTarget("PC-01", null);
+        var running = transport.RunAsync(target, Install(0), [], null, CancellationToken.None);
+        var install = (await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None))!;
+        var waiting = transport.RunAsync(target, Command(), [], null, CancellationToken.None);
+        using var stop = new CancellationTokenSource();
+        var touching = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                install.Touch();
+                await Task.Delay(30);
+            }
+        });
+
+        var error = await Assert.ThrowsAsync<RemoteException>(() => waiting);
+        await stop.CancelAsync();
+        await touching;
+
+        Assert.Equal(DeliveryFailure.AgentBusy, error.Failure);
+        Assert.True(error.NoFallback);
+        Assert.Contains("still busy with another job (7-Zip", error.Message);
+        Assert.Null(await hub.DequeueAsync("PC-01", TimeSpan.FromMilliseconds(50), CancellationToken.None));
+        Assert.True((await Assert.ThrowsAsync<RemoteException>(() => running)).ResultMayFollow);
+    }
+
+    [Fact]
+    public async Task A_job_without_signs_from_its_agent_does_not_keep_others_waiting()
+    {
+        var hub = new AgentHub { LiveWithin = TimeSpan.FromMilliseconds(100) };
+        var transport = new AgentTransport(hub) { PickupTimeout = TimeSpan.FromMilliseconds(200), BusyCheckInterval = TimeSpan.FromMilliseconds(50) };
+        var target = new RemoteTarget("PC-01", null);
+        _ = transport.RunAsync(target, Install(600), [], null, CancellationToken.None);
+        Assert.NotNull(await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None));
+
+        // Der Agent ist mitten im Job verschwunden: der nächste Job gilt nach der üblichen Frist als nicht abgeholt.
+        var error = await Assert.ThrowsAsync<RemoteException>(() => transport.RunAsync(target, Scan(), [], null, CancellationToken.None));
+
+        Assert.Equal(DeliveryFailure.AgentNotConnected, error.Failure);
+    }
+
+    [Fact]
+    public async Task A_job_whose_result_is_still_arriving_counts_as_running()
+    {
+        var hub = new AgentHub { LiveWithin = TimeSpan.FromMilliseconds(50) };
+        var job = hub.Enqueue("PC-01", Install(600), [], null);
+        Assert.Same(job, await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(1), CancellationToken.None));
+
+        // Ein großes Ergebnis über eine langsame Leitung: währenddessen meldet sich der Agent sonst nicht.
+        job.ReceivingResult(true);
+        await Task.Delay(150);
+        Assert.Same(job, hub.Running("PC-01"));
+
+        job.ReceivingResult(false);
+        await Task.Delay(150);
+        Assert.Null(hub.Running("PC-01"));
+    }
+
+    [Fact]
+    public async Task A_job_the_agent_took_cannot_be_withdrawn_and_a_withdrawn_one_is_never_handed_out()
+    {
+        var hub = new AgentHub();
+        var taken = hub.Enqueue("PC-01", Scan(), [], null);
+        Assert.Same(taken, await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(1), CancellationToken.None));
+        Assert.False(AgentHub.TryWithdraw(taken));
+        Assert.NotNull(taken.PickedUpUtc);
+
+        var withdrawn = hub.Enqueue("PC-01", Scan(), [], null);
+        Assert.True(AgentHub.TryWithdraw(withdrawn));
+        Assert.Null(await hub.DequeueAsync("PC-01", TimeSpan.FromMilliseconds(50), CancellationToken.None));
+        Assert.Null(withdrawn.PickedUpUtc);
+    }
+
     [Fact]
     public async Task Install_job_needs_a_server_url_and_installs_the_running_runner_with_config()
     {

@@ -340,6 +340,7 @@ public sealed class Display(IStringLocalizer<SharedResource> localizer, BrowserT
         ScanFailure.AddressTaken => Icons.Material.Filled.SwapHoriz,
         ScanFailure.VpnUnreachable or ScanFailure.VpnAddressTaken => Icons.Material.Filled.VpnLock,
         ScanFailure.AgentOffline or ScanFailure.AgentOnly => Icons.Material.Filled.SettingsRemote,
+        ScanFailure.AgentBusy => Icons.Material.Filled.HourglassTop,
         ScanFailure.AccessDenied => Icons.Material.Filled.Lock,
         ScanFailure.Blocked => Icons.Material.Filled.Block,
         _ => Icons.Material.Filled.ErrorOutline,

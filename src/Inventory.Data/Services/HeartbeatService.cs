@@ -74,7 +74,7 @@ public sealed class HeartbeatService(ComputerService computers, SettingsService 
 
     /// <summary>Der Rechner war beim Versuch nicht zu erreichen; das ist vorbei, wenn der Heartbeat ihn online sieht.</summary>
     private static bool WasUnreachable(ScanFailure? kind) => kind is ScanFailure.Offline or ScanFailure.NotInDns or ScanFailure.AddressTaken
-        or ScanFailure.VpnUnreachable or ScanFailure.VpnAddressTaken or ScanFailure.AgentOffline;
+        or ScanFailure.VpnUnreachable or ScanFailure.VpnAddressTaken or ScanFailure.AgentOffline or ScanFailure.AgentBusy;
 
     /// <summary>Prüft, wenn der Heartbeat aktiv und das Intervall abgelaufen ist; liefert true, wenn ein Lauf stattfand.</summary>
     public async Task<bool> RunIfDueAsync(CancellationToken ct = default)

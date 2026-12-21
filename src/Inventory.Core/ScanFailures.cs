@@ -17,7 +17,7 @@ public static class ScanFailures
 {
     /// <summary>Gründe, die kein Fehler sind: der Rechner ist nur gerade nicht da, wo der DNS ihn vermutet.</summary>
     public static bool IsExpected(ScanFailure? kind) => kind is ScanFailure.Offline or ScanFailure.NotInDns or ScanFailure.AddressTaken
-        or ScanFailure.VpnUnreachable or ScanFailure.VpnAddressTaken or ScanFailure.AgentOffline or ScanFailure.AgentOnly;
+        or ScanFailure.VpnUnreachable or ScanFailure.VpnAddressTaken or ScanFailure.AgentOffline or ScanFailure.AgentOnly or ScanFailure.AgentBusy;
 
     /// <summary>
     /// Der letzte Scan ist an etwas gescheitert, um das sich jemand kümmern muss. Ein Fehler ohne Einordnung (aus einer älteren
@@ -38,6 +38,8 @@ public static class ScanFailures
                 return new ScanFailureInfo(ScanFailure.Failed);
             case DeliveryFailure.AgentNotConnected:
                 return new ScanFailureInfo(ScanFailure.AgentOffline);
+            case DeliveryFailure.AgentBusy:
+                return new ScanFailureInfo(ScanFailure.AgentBusy);
             case DeliveryFailure.AgentlessDisabled:
                 return new ScanFailureInfo(ScanFailure.AgentOnly);
         }
@@ -100,6 +102,7 @@ public static class ScanFailures
         ScanFailure.VpnUnreachable => L["VPN, not reachable"],
         ScanFailure.VpnAddressTaken => answeringName is { } name ? L["VPN address now with {0}", Short(name)] : L["VPN address reassigned"],
         ScanFailure.AgentOffline => L["agent not connected"],
+        ScanFailure.AgentBusy => L["agent busy"],
         ScanFailure.AgentOnly => L["agent only"],
         ScanFailure.AccessDenied => L["access denied"],
         ScanFailure.Blocked => L["access blocked"],
@@ -133,6 +136,7 @@ public static class ScanFailures
                 ? L["The DNS entry points to the VPN address {0}, which another computer has meanwhile. VPN addresses change owners within hours, and the old DNS entry stays behind. Install the agent on mobile computers: it needs no DNS.", address ?? "?"]
                 : L["The DNS entry points to the VPN address {0}, which the computer {1} has meanwhile. VPN addresses change owners within hours, and the old DNS entry stays behind. Install the agent on mobile computers: it needs no DNS.", address ?? "?", name],
             ScanFailure.AgentOffline => L["The agent did not pick up the scan: the computer is off or the agent is not running. Nothing to do – the next scan catches up once the agent reports again."],
+            ScanFailure.AgentBusy => L["The agent was busy with another job for longer than that job may take, so the scan did not get its turn. Nothing to do – the next scan catches up; if it happens again, look at the deployments of this computer."],
             ScanFailure.AgentOnly => L["Agentless access is switched off in the settings, and this computer has no agent. Install the agent, or allow agentless access in the settings."],
             ScanFailure.AccessDenied => L["The computer answers but refuses access: the stored credentials are wrong, locked, or lack local administrator rights on it."],
             ScanFailure.Blocked => address is null

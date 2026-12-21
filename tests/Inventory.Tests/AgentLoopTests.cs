@@ -50,6 +50,8 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
         }
     }
 
+    private static readonly TimeSpan SilentStep = TimeSpan.FromMilliseconds(2500);
+
     /// <summary>Beantwortet einen Inventar-Scan mit festen Daten.</summary>
     private sealed class FakePlatform(string directory, string hostName, string runtime) : IAgentPlatform
     {
@@ -72,9 +74,12 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
                 if (manifest.Steps.Any(s => s.RunAs == StepRunAs.CredentialsUser))
                     return AsCredentialsUser(manifest);
                 var step = manifest.Steps.Single();
+                // Ein langer Schritt, der nichts ausgibt (wie eine große MSI-Installation).
+                if (step.Type == StepType.Sleep)
+                    Thread.Sleep(SilentStep);
                 return new JobResult
                 {
-                    JobId = manifest.JobId, Success = step.Type is StepType.InventoryScan or StepType.UninstallAgent, StartedUtc = DateTime.UtcNow, FinishedUtc = DateTime.UtcNow,
+                    JobId = manifest.JobId, Success = step.Type is StepType.InventoryScan or StepType.UninstallAgent or StepType.Sleep, StartedUtc = DateTime.UtcNow, FinishedUtc = DateTime.UtcNow,
                     Steps = [new StepResult { Index = 0, Name = step.Name, Status = StepStatus.Succeeded }],
                     Inventory = step.Type == StepType.InventoryScan
                         ? new InventoryData { ComputerName = hostName, OsName = "Test OS 1.0", Manufacturer = "Test Inc.", MemoryBytes = 8L << 30 }
@@ -212,6 +217,53 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
         {
             loop.Stop();
             // Läuft die Schleife weiter, arbeitete sie im Datenordner, den der Testaufbau gleich löscht.
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "The agent loop did not stop.");
+        }
+    }
+
+    [Fact]
+    public async Task During_a_long_silent_step_the_agent_shows_it_still_works_on_the_job()
+    {
+        var agents = _app.Services.GetRequiredService<AgentService>();
+        var runner = _app.Services.GetRequiredService<RunnerPackage>();
+        var directory = Path.Combine(_app.DataDirectory, "agent-heartbeat");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, AgentProtocol.ConfigFile),
+            JobJson.Serialize(new AgentConfig { ServerUrl = "http://localhost", EnrollmentToken = await agents.GetEnrollmentTokenAsync() }));
+        File.WriteAllText(Path.Combine(directory, AgentProtocol.VersionFile), runner.For(RunnerRuntimes.Framework)!.Hash);
+
+        var loop = new AgentLoop(new FakePlatform(directory, "AGENT-05", RunnerRuntimes.Framework), _app.Server.CreateHandler())
+        {
+            HeartbeatInterval = TimeSpan.FromMilliseconds(200),
+        };
+        var thread = new Thread(loop.Run) { IsBackground = true };
+        thread.Start();
+        try
+        {
+            var factory = _app.Services.GetRequiredService<IDbContextFactory<Inventory.Data.InventoryDbContext>>();
+            var enrolled = false;
+            for (var i = 0; i < 100 && !enrolled; i++)
+            {
+                await using (var db = await factory.CreateDbContextAsync())
+                    enrolled = await db.Computers.AnyAsync(c => c.Name == "AGENT-05" && c.AgentKeyHash != null);
+                if (!enrolled)
+                    await Task.Delay(100);
+            }
+            Assert.True(enrolled);
+
+            var hub = _app.Services.GetRequiredService<Inventory.Remoting.Agent.AgentHub>();
+            var job = hub.Enqueue("AGENT-05", new JobManifest { Steps = [new JobStep { Type = StepType.Sleep, Name = "Wait", TimeoutSeconds = 60 }] }, [], null);
+            await job.PickedUp.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            await Task.Delay(SilentStep - TimeSpan.FromMilliseconds(500));
+
+            // Der Schritt schreibt keine Zeile, trotzdem kamen Lebenszeichen: weitere Jobs warten auf diesen Agenten.
+            Assert.True(job.LastSignUtc > job.PickedUpUtc + TimeSpan.FromMilliseconds(800), $"last sign {job.LastSignUtc:O}, picked up {job.PickedUpUtc:O}");
+            Assert.Same(job, hub.Running("AGENT-05"));
+            Assert.True((await job.Completion.Task.WaitAsync(TimeSpan.FromSeconds(30))).Success);
+        }
+        finally
+        {
+            loop.Stop();
             Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "The agent loop did not stop.");
         }
     }

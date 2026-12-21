@@ -12692,4 +12692,16 @@
   <data name="The AI chat is switched off." xml:space="preserve">
     <value>Der KI-Chat ist ausgeschaltet.</value>
   </data>
+  <data name="The agent on {0} is still busy with another job ({1}, since {2}) and did not get to this one." xml:space="preserve">
+    <value>Der Agent auf {0} arbeitet noch an einem anderen Job ({1}, seit {2}) und ist nicht zu diesem gekommen.</value>
+  </data>
+  <data name="Waiting: the agent is busy with another job ({0}, since {1})." xml:space="preserve">
+    <value>Warte: Der Agent arbeitet an einem anderen Job ({0}, seit {1}).</value>
+  </data>
+  <data name="agent busy" xml:space="preserve">
+    <value>Agent beschäftigt</value>
+  </data>
+  <data name="The agent was busy with another job for longer than that job may take, so the scan did not get its turn. Nothing to do – the next scan catches up; if it happens again, look at the deployments of this computer." xml:space="preserve">
+    <value>Der Agent arbeitete länger an einem anderen Job, als dieser dauern darf, und der Scan kam nicht an die Reihe. Nichts zu tun – der nächste Scan holt es nach; kommt es wieder vor, sehen Sie sich die Deployments dieses Rechners an.</value>
+  </data>
 </root>
