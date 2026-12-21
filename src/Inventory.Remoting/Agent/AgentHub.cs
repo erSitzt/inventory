@@ -84,6 +84,9 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
         return true;
     }
 
+    /// <summary>Weder abgeholt noch zurückgezogen.</summary>
+    internal bool Waiting => Volatile.Read(ref _state) == Queued;
+
     /// <summary>Zieht den Job zurück, sofern der Agent ihn noch nicht abgeholt hat.</summary>
     internal bool TryWithdraw() => Interlocked.CompareExchange(ref _state, Withdrawn, Queued) == Queued;
 
@@ -134,6 +137,11 @@ public sealed class AgentHub
         public TaskCompletionSource Finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         /// <summary>Die zuletzt beendeten Jobs des Rechners: Nennt eine Abfrage einen davon als laufend, ist sie überholt.</summary>
         public ConcurrentQueue<string> Ended { get; } = new();
+        /// <summary>
+        /// Wartende Jobs, die Agent oder Rechner beenden (<see cref="AgentLanes.IsExclusive"/>): Wer hinter einem davon wartet, wartet
+        /// wie dieser auf alles, was gerade läuft.
+        /// </summary>
+        public ConcurrentDictionary<AgentJob, byte> Exclusive { get; } = new();
     }
 
     /// <summary>So viele beendete Jobs je Rechner merkt sich der Server (<see cref="HostQueues.Ended"/>).</summary>
@@ -169,6 +177,8 @@ public sealed class AgentHub
         var job = new AgentJob(host, manifest, files, progress) { Limit = LimitOf(manifest), Order = Interlocked.Increment(ref _order) };
         job.KeepSecrets(accounts);
         var queues = Queues(host);
+        if (AgentLanes.IsExclusive(manifest))
+            queues.Exclusive[job] = 0;
         (AgentLanes.IsLight(manifest) ? queues.Light : queues.Heavy).Writer.TryWrite(job);
         return job;
     }
@@ -204,7 +214,8 @@ public sealed class AgentHub
                 var heavy = take.HasFlag(AgentLaneSet.Heavy) && queues.Heavy.Reader.TryPeek(out var second) ? second : null;
                 // Ein Job, der Agent oder Rechner beendet, geht nur an einen Agenten, der sonst nichts tut: Er bleibt vorn in seiner
                 // Spur, bis der Agent mit beiden fragt (dann weckt ihn das Ende des laufenden Jobs), und nichts überholt ihn dort.
-                var held = heavy is not null && take != AgentLaneSet.Any && AgentLanes.IsExclusive(heavy.Manifest);
+                // Ein zurückgezogener hält nichts auf: Er wird gelesen und übersprungen.
+                var held = heavy is not null && take != AgentLaneSet.Any && heavy.Waiting && AgentLanes.IsExclusive(heavy.Manifest);
                 if (held)
                     heavy = null;
                 var next = light is not null && (heavy is null || light.Order < heavy.Order) ? queues.Light.Reader : heavy is not null ? queues.Heavy.Reader : null;
@@ -214,6 +225,7 @@ public sealed class AgentHub
                     if (!next.TryRead(out var job))
                         continue;
                     // Zurückgezogen, weil der Server nicht mehr wartet: überspringen.
+                    queues.Exclusive.TryRemove(job, out _);
                     if (!job.TryTake())
                         continue;
                     _active[job.Manifest.JobId] = job;
@@ -252,12 +264,17 @@ public sealed class AgentHub
     /// Der Job, an dem der Agent des Rechners gerade arbeitet (außer <paramref name="except"/>); null, wenn er keinen hat oder
     /// sich seit <see cref="LiveWithin"/> nicht mehr dazu gemeldet hat. Mit <paramref name="except"/> nur einer, der ihn aufhält:
     /// Kennt der Agent die Spuren, hält ein schwerer Job einen leichten nicht auf und umgekehrt, außer einer der beiden beendet
-    /// Agent oder Rechner (<see cref="AgentLanes.IsExclusive"/>): der läuft allein.
+    /// Agent oder Rechner (<see cref="AgentLanes.IsExclusive"/>): der läuft allein. Ebenso, wenn vor <paramref name="except"/> ein
+    /// solcher Job wartet: Er geht erst, wenn der Agent nichts mehr tut, und was hinter ihm wartet, wartet mit.
     /// </summary>
     public AgentJob? Running(string host, AgentJob? except = null)
     {
         var since = DateTime.UtcNow - LiveWithin;
-        var lane = except is not null && Queues(host).Lanes && !AgentLanes.IsExclusive(except.Manifest) ? AgentLanes.IsLight(except.Manifest) : (bool?)null;
+        var queues = Queues(host);
+        foreach (var gone in queues.Exclusive.Keys.Where(j => !j.Waiting))
+            queues.Exclusive.TryRemove(gone, out _);
+        var alone = except is not null && (AgentLanes.IsExclusive(except.Manifest) || queues.Exclusive.Keys.Any(j => j.Order < except.Order));
+        var lane = except is not null && queues.Lanes && !alone ? AgentLanes.IsLight(except.Manifest) : (bool?)null;
         return _active.Values
             .Where(j => j != except && j.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && j.LiveSince(since)
                         && (lane is null || AgentLanes.IsLight(j.Manifest) == lane || AgentLanes.IsExclusive(j.Manifest)))
@@ -288,6 +305,7 @@ public sealed class AgentHub
     internal void Withdraw(AgentJob job)
     {
         job.TryWithdraw();
+        Queues(job.Host).Exclusive.TryRemove(job, out _);
         _active.TryRemove(job.Manifest.JobId, out _);
     }
 

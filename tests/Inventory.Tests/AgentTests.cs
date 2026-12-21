@@ -457,8 +457,9 @@ public class AgentTests
         var install = hub.Enqueue("PC-15", Install(600), [], null);
 
         // Der Scan läuft: Der Agent fragt nach schweren Jobs, bekommt aber weder den Neustart noch die spätere Installation.
-        // Der Neustart wartet als abgeholt geltend auf den Scan, statt als „nicht abgeholt“ zu scheitern.
+        // Beide warten auf den Scan, statt als „nicht abgeholt“ zu scheitern; die Installation, weil der Neustart vor ihr dran ist.
         Assert.Same(scan, hub.Running("PC-15", restart));
+        Assert.Same(scan, hub.Running("PC-15", install));
         var held = hub.DequeueAsync("PC-15", TimeSpan.FromSeconds(30), CancellationToken.None, AgentLaneSet.Heavy);
         await Task.Delay(300);
         Assert.False(held.IsCompleted);
@@ -466,8 +467,26 @@ public class AgentTests
         hub.Complete(scan, new JobResult { JobId = scan.Manifest.JobId, Success = true });
         Assert.Null(await held.WaitAsync(TimeSpan.FromSeconds(2)));
         Assert.Same(restart, await hub.DequeueAsync("PC-15", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Any));
+        Assert.Same(restart, hub.Running("PC-15", install));
         hub.Complete(restart, new JobResult { JobId = restart.Manifest.JobId, Success = true });
+        Assert.Null(hub.Running("PC-15", install));
         Assert.Same(install, await hub.DequeueAsync("PC-15", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Any));
+    }
+
+    [Fact]
+    public async Task A_withdrawn_restart_holds_up_nothing()
+    {
+        var hub = new AgentHub();
+        var scan = hub.Enqueue("PC-16", Scan(), [], null);
+        Assert.Same(scan, await hub.DequeueAsync("PC-16", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Any));
+        var restart = hub.Enqueue("PC-16", new JobManifest { Steps = [new JobStep { Type = StepType.Reboot, Name = "Restart" }] }, [], null);
+        var install = hub.Enqueue("PC-16", Install(600), [], null);
+        Assert.Same(scan, hub.Running("PC-16", install));
+
+        // Der Server wartet nicht mehr auf den Neustart (abgebrochen): Die Installation läuft neben dem Scan wie sonst.
+        hub.Withdraw(restart);
+        Assert.Null(hub.Running("PC-16", install));
+        Assert.Same(install, await hub.DequeueAsync("PC-16", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Heavy));
     }
 
     [Theory]
