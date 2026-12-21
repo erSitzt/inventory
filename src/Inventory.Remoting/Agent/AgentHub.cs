@@ -264,8 +264,9 @@ public sealed class AgentHub
     /// Der Job, an dem der Agent des Rechners gerade arbeitet (außer <paramref name="except"/>); null, wenn er keinen hat oder
     /// sich seit <see cref="LiveWithin"/> nicht mehr dazu gemeldet hat. Mit <paramref name="except"/> nur einer, der ihn aufhält:
     /// Kennt der Agent die Spuren, hält ein schwerer Job einen leichten nicht auf und umgekehrt, außer einer der beiden beendet
-    /// Agent oder Rechner (<see cref="AgentLanes.IsExclusive"/>): der läuft allein. Ebenso, wenn vor <paramref name="except"/> ein
-    /// solcher Job wartet: Er geht erst, wenn der Agent nichts mehr tut, und was hinter ihm wartet, wartet mit.
+    /// Agent oder Rechner (<see cref="AgentLanes.IsExclusive"/>): der läuft allein. Ebenso ein schwerer Job, vor dem ein solcher
+    /// wartet: Der geht erst, wenn der Agent nichts mehr tut, und der schwere nach ihm. Ein leichter läuft dagegen neben einem
+    /// schweren auch vor einem wartenden Neustart; der wartet dann noch auf ihn, nicht aber auf spätere.
     /// </summary>
     public AgentJob? Running(string host, AgentJob? except = null)
     {
@@ -273,7 +274,8 @@ public sealed class AgentHub
         var queues = Queues(host);
         foreach (var gone in queues.Exclusive.Keys.Where(j => !j.Waiting))
             queues.Exclusive.TryRemove(gone, out _);
-        var alone = except is not null && (AgentLanes.IsExclusive(except.Manifest) || queues.Exclusive.Keys.Any(j => j.Order < except.Order));
+        var alone = except is not null && (AgentLanes.IsExclusive(except.Manifest)
+                                           || !AgentLanes.IsLight(except.Manifest) && queues.Exclusive.Keys.Any(j => j.Order < except.Order));
         var lane = except is not null && queues.Lanes && !alone ? AgentLanes.IsLight(except.Manifest) : (bool?)null;
         return _active.Values
             .Where(j => j != except && j.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && j.LiveSince(since)

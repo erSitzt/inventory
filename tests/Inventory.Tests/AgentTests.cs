@@ -474,6 +474,28 @@ public class AgentTests
     }
 
     [Fact]
+    public async Task A_read_only_job_runs_next_to_an_install_also_before_a_waiting_restart()
+    {
+        var hub = new AgentHub();
+        var install = hub.Enqueue("PC-17", Install(600), [], null);
+        Assert.Same(install, await hub.DequeueAsync("PC-17", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Any));
+        var restart = hub.Enqueue("PC-17", new JobManifest { Steps = [new JobStep { Type = StepType.Reboot, Name = "Restart" }] }, [], null);
+        var scan = hub.Enqueue("PC-17", Scan(), [], null);
+
+        // Der Neustart wartet ohnehin auf die Installation; der Scan läuft daneben und hält den Neustart danach nur noch kurz auf.
+        Assert.Same(install, hub.Running("PC-17", restart));
+        Assert.Null(hub.Running("PC-17", scan));
+        Assert.Same(scan, await hub.DequeueAsync("PC-17", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Light));
+
+        // Danach geht der Neustart vor jedem späteren Scan.
+        var later = hub.Enqueue("PC-17", Scan(), [], null);
+        hub.Complete(install, new JobResult { JobId = install.Manifest.JobId, Success = true });
+        hub.Complete(scan, new JobResult { JobId = scan.Manifest.JobId, Success = true });
+        Assert.Same(restart, await hub.DequeueAsync("PC-17", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Any));
+        Assert.Same(restart, hub.Running("PC-17", later));
+    }
+
+    [Fact]
     public async Task A_withdrawn_restart_holds_up_nothing()
     {
         var hub = new AgentHub();
