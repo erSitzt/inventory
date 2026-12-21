@@ -97,19 +97,22 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
     /// </summary>
     private static async Task SelfLoopsAsync(InventoryDbContext db, CablingMap map, List<NetworkDevice> devices, List<DeviceNeighbor> neighbors, CancellationToken ct)
     {
-        var self = neighbors.Where(n => n.NeighborDeviceId == n.NetworkDeviceId).GroupBy(n => n.NetworkDeviceId).ToList();
+        // Je Gerät, wie es in der Karte steht: Meldet ein weiteres Mitglied seiner Gruppe (dasselbe Gerät unter anderer Adresse) sich
+        // selbst oder das Hauptgerät, hört das Gerät sich selbst.
+        var self = neighbors.Where(n => n.NeighborDeviceId is { } other && map.Shown(other) == map.Shown(n.NetworkDeviceId))
+            .GroupBy(n => map.Shown(n.NetworkDeviceId)).ToList();
         if (self.Count == 0)
             return;
-        var ids = self.Select(g => g.Key).ToList();
+        var ids = self.SelectMany(g => g.Select(n => n.NetworkDeviceId).Append(g.Key)).Distinct().ToList();
         var stackPorts = (await db.StackPorts.AsNoTracking().Where(p => ids.Contains(p.NetworkDeviceId) && p.Interfaces != null)
                 .Select(p => new { p.NetworkDeviceId, p.Interfaces }).ToListAsync(ct))
             .SelectMany(p => p.Interfaces!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(i => (p.NetworkDeviceId, Port: i.ToLowerInvariant())))
+                .Select(i => (Device: map.Shown(p.NetworkDeviceId), Port: i.ToLowerInvariant())))
             .ToHashSet();
         var byId = devices.ToDictionary(d => d.Id);
         foreach (var group in self)
         {
-            if (!byId.TryGetValue(group.Key, out var device) || device.StackKind != StackKind.None && !stackPorts.Any(p => p.NetworkDeviceId == device.Id))
+            if (!byId.TryGetValue(group.Key, out var device) || device.StackKind != StackKind.None && !stackPorts.Any(p => p.Device == device.Id))
                 continue;
             // Der eigene Verwaltungsport an einem Port des Switches ist keine Schleife: Er gehört nicht zur Bridge.
             static bool Management(string? port) => port is not null

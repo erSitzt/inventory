@@ -362,6 +362,41 @@ public class CablingMapTests
     }
 
     [Fact]
+    public async Task A_switch_hearing_itself_under_its_second_address_is_one_hint_at_the_switch_in_the_map()
+    {
+        using var db = new TestDb();
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        var range = await service.SaveRangeAsync(null, "Office", "10.0.0.1-100", true, null, null);
+        await service.ScanAsync(range.Id);
+        var sw = (await service.ListAsync()).Single(d => d.IpAddress == "10.0.0.2");
+        int second;
+        await using (var context = db.CreateDbContext())
+        {
+            // Derselbe Switch unter einer zweiten Adresse (er meldet sie als seine Schnittstelle); beide melden das Kabel von 21 nach 22.
+            var device = await context.NetworkDevices.FindAsync(sw.Id) ?? throw new InvalidOperationException();
+            device.InterfaceAddresses = "10.0.0.2/24,192.0.2.12/24";
+            var other = new NetworkDevice { IpAddress = "192.0.2.12", Name = "sw-second", KindOverride = DeviceKind.Switch,
+                FirstSeenUtc = DateTime.UtcNow, LastSeenUtc = DateTime.UtcNow };
+            context.NetworkDevices.Add(other);
+            await context.SaveChangesAsync();
+            second = other.Id;
+            context.DeviceNeighbors.AddRange(
+                new DeviceNeighbor { NetworkDeviceId = second, NeighborDeviceId = second, LocalPort = "21", PortId = "22", SystemName = sw.DisplayName },
+                new DeviceNeighbor { NetworkDeviceId = second, NeighborDeviceId = sw.Id, LocalPort = "22", PortId = "21", SystemName = sw.DisplayName },
+                new DeviceNeighbor { NetworkDeviceId = sw.Id, NeighborDeviceId = second, LocalPort = "21", PortId = "22", SystemName = sw.DisplayName });
+            await context.SaveChangesAsync();
+        }
+
+        var map = await new CablingMapService(db, new VirtualizationService(db)).BuildAsync();
+
+        Assert.Equal(sw.Id, map.Shown(second));
+        var loop = Assert.Single(map.Findings, f => f.Code == CablingFindingCode.SelfLoop);
+        Assert.Equal([CablingMapBuilder.DeviceNode(sw.Id)], loop.Nodes);
+        Assert.Contains(map.Nodes, n => n.Id == CablingMapBuilder.DeviceNode(sw.Id));
+        Assert.Equal([sw.DisplayName, "21, 22"], loop.Args);
+    }
+
+    [Fact]
     public async Task The_service_builds_the_cabling_of_the_simulated_network()
     {
         using var db = new TestDb();
