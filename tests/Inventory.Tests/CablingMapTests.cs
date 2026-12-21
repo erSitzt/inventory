@@ -63,6 +63,34 @@ public class CablingMapTests
     }
 
     [Fact]
+    public void Access_points_outside_the_inventory_are_one_finding_and_an_esxi_host_sending_lldp_is_its_host()
+    {
+        const LldpCapabilities ap = LldpCapabilities.Bridge | LldpCapabilities.AccessPoint;
+        var map = Build([Device(2, "sw-01", DeviceKind.Switch), Device(3, "sw-02", DeviceKind.Switch)],
+            [
+                Lldp(2, "1", capabilities: ap, name: "ap-03", chassis: "02:00:5E:00:0A:03", address: "192.0.2.13"),
+                Lldp(2, "2", capabilities: ap, name: "ap-01", chassis: "02:00:5E:00:0A:01", address: "192.0.2.11"),
+                Lldp(3, "5", capabilities: ap, name: "ap-02", chassis: "02:00:5E:00:0A:02", address: "198.51.100.12"),
+                Lldp(3, "48", name: "sw-store", chassis: "02:00:5E:00:00:48"),
+                // ESXi über den Distributed Switch: Name und vmnic, keine Chassis-MAC.
+                Lldp(2, "20", name: "esx-01.example.test", portId: "vmnic1"), Lldp(3, "20", name: "esx-01.example.test", portId: "vmnic3"),
+            ],
+            hosts: [new CablingHost("v1", "esx-01", null, "virtualization/hosts/v1", [new CablingVm("vm-01", null, true)])]);
+
+        var aps = Assert.Single(map.Findings, f => f.Code == CablingFindingCode.UnknownAccessPoints);
+        Assert.Equal(CablingSeverity.Info, aps.Severity);
+        Assert.Equal(["3", "ap-01, ap-02, ap-03", "192.0.2.0/24, 198.51.100.0/24"], aps.Args);
+        Assert.Equal(3, map.Nodes.Count(n => n.Type == CablingNodeType.Neighbor && n.Icon == nameof(DeviceKind.AccessPoint)));
+        Assert.Equal("sw-store", Assert.Single(map.Findings, f => f.Code == CablingFindingCode.UnknownNeighbor).Args[0]);
+        // Der Host steht an beiden Ports, als bekannter Nachbar.
+        Assert.DoesNotContain(map.Nodes, n => n.Label.StartsWith("esx-01.", StringComparison.Ordinal));
+        var esx = map.Ports.Where(p => p.Name == "20").ToList();
+        Assert.Equal(2, esx.Count);
+        Assert.All(esx, p => Assert.Equal((CablingPortCategory.Host, "esx-01", true, "virtualization/hosts/v1"),
+            (p.Category, p.Neighbor!.Name, p.Neighbor.Known, p.Neighbor.Href)));
+    }
+
+    [Fact]
     public void Computers_are_grouped_per_switch_with_port_vlan_and_the_phone_in_between()
     {
         var map = Build([Device(2, "sw-01", DeviceKind.Switch)],
@@ -300,6 +328,37 @@ public class CablingMapTests
         Assert.DoesNotContain(map.Nodes, n => n.Type == CablingNodeType.Host);
         // In den Summen zählen Host und VM trotzdem.
         Assert.Equal((1, 1, 0), (map.Hosts, map.VirtualMachines, map.VmsWithoutHost));
+    }
+
+    [Fact]
+    public async Task A_switch_hearing_itself_outside_its_irf_ports_is_a_hint_but_its_own_management_port_is_not()
+    {
+        using var db = new TestDb();
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        var range = await service.SaveRangeAsync(null, "Office", "10.0.0.1-100", true, null, null);
+        await service.ScanAsync(range.Id);
+        var sw = (await service.ListAsync()).Single(d => d.IpAddress == "10.0.0.2");
+        await using (var context = db.CreateDbContext())
+        {
+            // Ein Kabel von 21 nach 22 und der eigene Verwaltungsport an 23.
+            context.DeviceNeighbors.AddRange(
+                new DeviceNeighbor { NetworkDeviceId = sw.Id, NeighborDeviceId = sw.Id, LocalPort = "21", PortId = "22", SystemName = sw.DisplayName },
+                new DeviceNeighbor { NetworkDeviceId = sw.Id, NeighborDeviceId = sw.Id, LocalPort = "22", PortId = "21", SystemName = sw.DisplayName },
+                new DeviceNeighbor { NetworkDeviceId = sw.Id, NeighborDeviceId = sw.Id, LocalPort = "23", PortId = "M-GigabitEthernet0/0/0",
+                    PortDescription = "M-GigabitEthernet0/0/0 Interface", SystemName = sw.DisplayName });
+            await context.SaveChangesAsync();
+        }
+
+        var map = await new CablingMapService(db, new VirtualizationService(db)).BuildAsync();
+
+        var loop = Assert.Single(map.Findings, f => f.Code == CablingFindingCode.SelfLoop);
+        Assert.Equal(CablingSeverity.Hint, loop.Severity);
+        Assert.Equal([sw.DisplayName, "21, 22"], loop.Args);
+        Assert.DoesNotContain(map.Findings, f => f.Code == CablingFindingCode.UnknownNeighbor && f.Args[0] == sw.DisplayName);
+        // An den Ports steht der Switch selbst, und seinen Platz sucht die Pfadsuche nicht an seinen eigenen Ports.
+        var self = Assert.Single(map.Ports, p => p.Switch == sw.Id && p.Name == "21").Neighbor;
+        Assert.Equal((sw.DisplayName, true), (self?.Name, self?.Known ?? false));
+        Assert.NotEqual(sw.Id, (await service.LocateDeviceAsync(sw.Id))?.SwitchId);
     }
 
     [Fact]

@@ -323,7 +323,9 @@ marks that host as the likely one. A click on a node lists its connections with 
 with switch port and VLAN, and its findings; a VLAN filter and switches for the devices at ports and the port labels
 thin the picture out. **Subnets** is the map described above. **Overview** puts key figures (switches, occupied ports,
 VMs with and without a known host, findings) next to a dark version of the cabling and a list of findings: LLDP
-neighbors that are not in the inventory, VMs without a known host, ports with five or more addresses but no LLDP
+neighbors that are not in the inventory (access points among them as one finding with their names and subnets; an ESXi
+host that sends LLDP through its distributed switch counts as that host, with its name in place of a device), switches
+connected to themselves outside their IRF ports (a cable between two of their own ports), VMs without a known host, ports with five or more addresses but no LLDP
 neighbor (probably an unmanaged switch), devices that still answer SNMP v1/v2c although SNMPv3 users are configured,
 switches without a MAC table, devices that answered SNMP before but no longer do although they are reachable (their
 SNMP access for the server changed, so their ports are missing or out of date), and switches the last scan of their

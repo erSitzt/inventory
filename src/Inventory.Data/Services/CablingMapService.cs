@@ -79,6 +79,7 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
         foreach (var device in rawDevices.Where(d => stacks.ContainsKey(d.Id)))
             if (CablingMap.StackFinding(device.Id, device.DisplayName, stacks[device.Id]) is { } finding)
                 map.Findings.Add(finding);
+        await SelfLoopsAsync(db, map, rawDevices, neighbors, ct);
         return map with
         {
             Hardware = rawDevices.Where(d => withPorts.Contains(d.Id)).ToDictionary(d => d.Id, d => new CablingHardware(d.ModelText,
@@ -87,6 +88,39 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
                 places[d.Id].ToDictionary(l => l.Member, l => (l.Location, l.RackUnit)), d.SysLocation, Locations.PlatformOf(d.SysObjectId, d.SysDescr))),
             Layouts = await SwitchLayoutService.CombinedAsync(db, ct),
         };
+    }
+
+    /// <summary>
+    /// Ein Switch, der sich selbst per LLDP hört, an Ports, die keine IRF-Ports sind: ein Kabel zwischen zwei eigenen Ports, ohne
+    /// Spanning Tree eine Schleife. An IRF-Ports ist das gewollt, am eigenen Verwaltungsport harmlos. Bei einem Stack, dessen Stack-Ports der Switch nicht nennt, bleibt
+    /// es offen.
+    /// </summary>
+    private static async Task SelfLoopsAsync(InventoryDbContext db, CablingMap map, List<NetworkDevice> devices, List<DeviceNeighbor> neighbors, CancellationToken ct)
+    {
+        var self = neighbors.Where(n => n.NeighborDeviceId == n.NetworkDeviceId).GroupBy(n => n.NetworkDeviceId).ToList();
+        if (self.Count == 0)
+            return;
+        var ids = self.Select(g => g.Key).ToList();
+        var stackPorts = (await db.StackPorts.AsNoTracking().Where(p => ids.Contains(p.NetworkDeviceId) && p.Interfaces != null)
+                .Select(p => new { p.NetworkDeviceId, p.Interfaces }).ToListAsync(ct))
+            .SelectMany(p => p.Interfaces!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(i => (p.NetworkDeviceId, Port: i.ToLowerInvariant())))
+            .ToHashSet();
+        var byId = devices.ToDictionary(d => d.Id);
+        foreach (var group in self)
+        {
+            if (!byId.TryGetValue(group.Key, out var device) || device.StackKind != StackKind.None && !stackPorts.Any(p => p.NetworkDeviceId == device.Id))
+                continue;
+            // Der eigene Verwaltungsport an einem Port des Switches ist keine Schleife: Er gehört nicht zur Bridge.
+            static bool Management(string? port) => port is not null
+                && CablingFront.IsManagement(port.Replace(" Interface", "", StringComparison.OrdinalIgnoreCase).Trim());
+            var ports = group.Where(n => !Management(n.LocalPort) && !Management(n.PortId) && !Management(n.PortDescription))
+                .Select(n => n.LocalPort).Where(p => !stackPorts.Contains((device.Id, p.ToLowerInvariant())))
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(p => p, PortNameComparer.Instance).ToList();
+            if (ports.Count > 0)
+                map.Findings.Add(new CablingFinding(CablingFindingCode.SelfLoop, CablingSeverity.Hint, [CablingMapBuilder.DeviceNode(device.Id)],
+                    [device.DisplayName, string.Join(", ", ports)]));
+        }
     }
 
     private static string Key(VirtualHostView host) => (host.Source == VirtualHostSource.HyperV ? "c" : "v") + host.Id;

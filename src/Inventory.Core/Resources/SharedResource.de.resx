@@ -12833,4 +12833,22 @@
   <data name="No longer answering SNMP, so their MAC tables are missing or out of date: {0}." xml:space="preserve">
     <value>Antworten nicht mehr auf SNMP, ihre MAC-Tabellen fehlen deshalb oder sind veraltet: {0}.</value>
   </data>
+  <data name="An access point is not in the inventory" xml:space="preserve">
+    <value>Ein Access Point ist nicht im Inventar</value>
+  </data>
+  <data name="{0} access points are not in the inventory" xml:space="preserve">
+    <value>{0} Access Points sind nicht im Inventar</value>
+  </data>
+  <data name="{0}. Switches report them via LLDP; their management addresses are in {1}. Add that range to a device scan to see them with model and state." xml:space="preserve">
+    <value>{0}. Switches melden sie per LLDP; ihre Verwaltungsadressen liegen in {1}. Nehmen Sie diesen Bereich in einen Gerätescan auf, um sie mit Modell und Zustand zu sehen.</value>
+  </data>
+  <data name="{0}. Switches report them via LLDP. Add their addresses to a device scan range to see them with model and state." xml:space="preserve">
+    <value>{0}. Switches melden sie per LLDP. Nehmen Sie ihre Adressen in einen Gerätescan-Bereich auf, um sie mit Modell und Zustand zu sehen.</value>
+  </data>
+  <data name="{0} is connected to itself" xml:space="preserve">
+    <value>{0} ist mit sich selbst verbunden</value>
+  </data>
+  <data name="At port {0} the switch receives its own LLDP: a cable between two of its own ports. Without spanning tree that is a loop; if it is meant as an IRF or stacking link, the switch does not report it as one." xml:space="preserve">
+    <value>An Port {0} empfängt der Switch sein eigenes LLDP: ein Kabel zwischen zwei seiner eigenen Ports. Ohne Spanning Tree ist das eine Schleife; ist es als IRF- oder Stacking-Verbindung gedacht, meldet der Switch es nicht als solche.</value>
+  </data>
 </root>
