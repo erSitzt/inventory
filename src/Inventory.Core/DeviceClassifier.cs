@@ -153,7 +153,11 @@ public static class DeviceClassifier
         DeviceClassification Result(DeviceKind kind, string reason, string? vendor = null)
         {
             // Die VRRP-MAC gehört der IANA, nicht dem Hersteller des Geräts.
-            var maker = manufacturer ?? vendor ?? (IsVrrp(o.MacAddress) ? null : ShortVendor(macVendor)) ?? (platform ? Clean(enterpriseVendor) : null);
+            // Bei einer Plattform (Broadcom FASTPATH) nennt das Entity-MIB oft deren Hersteller statt des Geräts: dann erst sysDescr und MAC.
+            var platformMaker = platform && manufacturer is not null && enterpriseVendor is not null
+                && manufacturer.Contains(enterpriseVendor, StringComparison.OrdinalIgnoreCase);
+            var maker = (platformMaker ? null : manufacturer) ?? vendor ?? (IsVrrp(o.MacAddress) ? null : ShortVendor(macVendor))
+                ?? (platform ? manufacturer ?? Clean(enterpriseVendor) : null);
             // "Linux/Unix" nur aus einem SSH-Banner geschätzt: bei Hypervisoren und Verwaltungsschnittstellen nichtssagend.
             var system = os == "Linux/Unix" && kind is not (DeviceKind.Linux or DeviceKind.Storage or DeviceKind.Unknown) ? DefaultOs(kind, maker) : os ?? DefaultOs(kind, maker);
             return new(kind, reason, maker, system);
