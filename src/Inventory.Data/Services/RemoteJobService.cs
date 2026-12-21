@@ -215,13 +215,12 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
     /// </exception>
     private JobManifest For(IRemoteTransport transport, JobManifest job, RemoteTarget target)
     {
-        if (transport.Kind != TransportKind.WinRm)
+        if (transport.Kind != TransportKind.WinRm || job.UserPrompt is null && !JobSecrets.Needed(job))
             return job;
-        job.UserPrompt = null;
-        if (!JobSecrets.Needed(job))
-            return job;
-        // Eine Kopie: Dasselbe Manifest kann noch an andere Rechner gehen, die über SMB oder den Agenten laufen.
+        // Eine Kopie: Dasselbe Manifest kann noch an andere Rechner gehen, die über SMB oder den Agenten laufen, und scheitert
+        // WinRM, geht es hier selbst über SMB weiter. Dort gilt die Rückfrage an den Benutzer wieder.
         var copy = JobJson.Deserialize<JobManifest>(JobJson.Serialize(job))!;
+        copy.UserPrompt = null;
         foreach (var step in copy.Steps.Where(s => s.RunAs == StepRunAs.CredentialsUser))
         {
             if (!SameAccount(target.RunAsAccount(step.CredentialId), target.Credential))

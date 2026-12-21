@@ -391,6 +391,24 @@ public class TransportTests
     }
 
     [Fact]
+    public async Task The_user_prompt_dropped_for_winrm_still_reaches_the_user_when_smb_takes_over()
+    {
+        var (jobs, id, settings, _, smb, winRm, db) = await AgentNotPickingUp();
+        using var _ = db;
+        await settings.SetDefaultTransportAsync(TransportKind.WinRm);
+        winRm.Fail = "WinRM aus";
+        var job = Command();
+        job.UserPrompt = new UserPrompt { Title = "Update", Text = "Jetzt installieren?", CanDefer = true };
+
+        Assert.True((await jobs.RunAsync(id, job)).Success);
+
+        // Über WinRM fragt niemand; scheitert es, fragt der Runner über SMB wieder.
+        Assert.Null(winRm.Job!.UserPrompt);
+        Assert.Equal("Jetzt installieren?", smb.Job!.UserPrompt?.Text);
+        Assert.NotNull(job.UserPrompt);
+    }
+
+    [Fact]
     public async Task A_job_that_went_over_smb_never_reaches_the_agent_afterwards()
     {
         using var db = new TestDb();
