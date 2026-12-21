@@ -51,6 +51,9 @@ Items:
 | `below` | The ports form a second row under the item before it, numbered row by row: on the ProCurve 2610, 49-50 (RJ45) on top and 51-52 (SFP) below. Both items have one row, as many ports and no `columns` that would split them into groups. |
 | `bottom` | An item with one row sits at the height of the lower row instead of the upper one, e.g. the 10GBASE-T ports of the HPE 1950 beside a column of SFP+ ports. |
 | `bay` | A module bay with its label (`A`); its `ports` are those of the module. A bay the switch reports as empty is drawn empty; otherwise ports it does not report stay hatched. |
-| `part` | A part without ports: `psu`, `rps`, `fans`, `stacking`. With `number` when there are several (power supply 1 and 2); the state comes from the parts the switch reports. |
+| `part` | A part without ports: `psu`, `rps`, `fans`, `stacking`. With `number` when there are several (power supply 1 and 2); the state comes from the parts the switch reports. `mgmt` is the jack of the management port: the management port the switch reports (`oobm`, `M-GigabitEthernet0/0/0`, `mgmt`) is drawn there, in a stack at the first member, since a stack reports only one. |
 
-Which ports carry stacking or IRF does not belong in a layout: the switch reports that itself.
+Which ports carry stacking or IRF does not belong in a layout: the switch reports that itself. Nor do split QSFP ports
+(breakout): a `qsfp` or `qsfp28` cage whose lanes the switch reports (`1/1/49:1` to `:4` on Aruba CX,
+`Ten-GigabitEthernet1/0/50:1` on Comware, named like the block's or the layout's ports with `:1` to `:8`) is drawn split
+into its lanes once one of them is in use or the cage itself is not reported; otherwise the lanes stay hidden.

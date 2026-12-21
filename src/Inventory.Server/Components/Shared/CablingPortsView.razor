@@ -125,7 +125,7 @@
                         </div>
                     }
                 </div>
-                @if (current.Ports.Where(p => !_front.Placed.Contains(p.Name) && CablingFront.Counts(p)).ToList() is { Count: > 0 } others)
+                @if (CablingFront.Countable(current.Ports).Where(p => !_front.Placed.Contains(p.Name)).ToList() is { Count: > 0 } others)
                 {
                     <MudText Typo="Typo.subtitle2" Class="mt-2 mb-1">@L["Other ports"]</MudText>
                     @Blocks(current.Id, others)
@@ -137,7 +137,7 @@
             }
             else
             {
-                @Blocks(current.Id, [.. current.Ports.Where(CablingFront.Counts)])
+                @Blocks(current.Id, CablingFront.Countable(current.Ports))
                 <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
                     @Estimated(current.Id)
                     @if (!Single)
@@ -361,7 +361,7 @@
                 var ports = g.ToList();
                 var node = nodes.GetValueOrDefault(CablingMapBuilder.DeviceNode(g.Key));
                 // Gezählt werden die Buchsen: ein Bündel ist nur die Summe seiner Mitglieder, ein Verwaltungsport gehört zu einem eigenen Netz.
-                var counted = ports.Where(CablingFront.Counts).ToList();
+                var counted = CablingFront.Countable(ports);
                 return new SwitchInfo(g.Key, node?.Label ?? "#" + g.Key, node, ports, counted.Count(p => p.Listed), counted.Count(p => p.Category != CablingPortCategory.Free),
                     [.. CablingPortCategory.All.Select(c => (c, counted.Count(p => p.Category == c))).Where(x => x.Item2 > 0)]);
             }).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)];
@@ -496,7 +496,8 @@
             {
                 <span class="cp-port-text"></span>
             }
-            <span class="cp-port-number">@number</span>
+            @* Ein Wort statt einer Nummer (Mgmt) passt nur kleiner auf die Buchse. *@
+            <span class="@(number.Length > 3 && !number.All(char.IsAsciiDigit) ? "cp-port-number cp-word" : "cp-port-number")">@number</span>
         </button>;
     }
 
@@ -505,7 +506,7 @@
     /// Bündel ohne gemeldete Mitglieder (nur eingerichtet) stehen zusammengefasst darunter.
     /// </summary>
     private RenderFragment BundleTable(SwitchInfo current) => @<text>
-        @if (CablingBundles.Of(current.Ports) is { Count: > 0 } bundles)
+        @if (CablingFront.Idle(current.Ports) is var idle && CablingBundles.Of(current.Ports).Where(b => !idle.Contains(b.Port.Name)).ToList() is { Count: > 0 } bundles)
         {
             var used = bundles.Where(b => b.Members.Count > 0).ToList();
             var empty = bundles.Where(b => b.Members.Count == 0).Select(b => b.Port.Name).ToList();
@@ -683,7 +684,11 @@
                  style="@(group.ByRow ? $"--c: {group.Columns}" : null)">
                 @foreach (var slot in group.Slots)
                 {
-                    @if (slot.Port is { } name && _current?.Ports.FirstOrDefault(p => p.Name == name) is { } port)
+                    @if (LanesInUse(slot) is { Count: > 0 } lanes)
+                    {
+                        @Cage(switchId, slot, lanes)
+                    }
+                    else if (slot.Port is { } name && _current?.Ports.FirstOrDefault(p => p.Name == name) is { } port)
                     {
                         @Tile(switchId, port, slot.Number, slot.Kind, slot.Half, Idle(slot.Half, port.Medium))
                     }
@@ -692,13 +697,45 @@
                         var title = L["Port {0}: the switch does not report it", slot.Number].Value;
                         <span class="@($"cp-port cp-missing cp-k-{slot.Kind}")" title="@title" aria-label="@title" role="img">
                             <span class="cp-port-text"></span>
-                            <span class="cp-port-number">@slot.Number</span>
+                            <span class="@(slot.Number.Length > 3 && !slot.Number.All(char.IsAsciiDigit) ? "cp-port-number cp-word" : "cp-port-number")">@slot.Number</span>
                         </span>
                     }
                 }
             </div>
         }
     </text>;
+
+    /// <summary>
+    /// Die Lanes eines aufgeteilten Käfigs; leer, solange er nicht aufgeteilt ist: der Port selbst gemeldet und keine Lane mit
+    /// Link oder belegt (wie <see cref="CablingFront.Idle"/>).
+    /// </summary>
+    private List<CablingPort> LanesInUse(SwitchSlot slot)
+    {
+        if (slot.Lanes.Count == 0 || _current is null)
+            return [];
+        var lanes = slot.Lanes.Select(n => _current.Ports.FirstOrDefault(p => p.Name == n)).OfType<CablingPort>().ToList();
+        return slot.Port is null || lanes.Any(l => l.Up == true || l.Category != CablingPortCategory.Free) ? lanes : [];
+    }
+
+    /// <summary>Ein aufgeteilter QSFP-Käfig: je Lane ein schmaler Streifen, gefärbt und wählbar wie ein Port.</summary>
+    private RenderFragment Cage(int switchId, SwitchSlot slot, List<CablingPort> lanes)
+    {
+        var title = L["Port {0}: split into {1} lanes", slot.Number, lanes.Count].Value;
+        return @<span class="@($"cp-port cp-split cp-k-{slot.Kind}")" role="group" aria-label="@title" title="@title">
+            <span class="cp-lanes">
+                @foreach (var lane in lanes)
+                {
+                    var on = lane.Name == _port;
+                    var text = L["Port {0}: {1}", CablingFront.WithoutPortWord(lane.Name), CablingTexts.Who(lane, L)].Value
+                        + (lane.Bundle is { } bundle ? " · " + L["member of {0}", bundle].Value : "");
+                    <button type="button" class="@($"cp-lane cp-{lane.Category}" + (on ? " on" : "") + (lane.Up == true ? " up" : "")
+                                + (lane.Bundle is null ? "" : " lag" + (lane.Bundle == _port ? " mark" : "")))"
+                            aria-pressed="@(on ? "true" : "false")" aria-label="@text" title="@text" @onclick="@(() => SwitchAsync(switchId, lane.Name))"></button>
+                }
+            </span>
+            <span class="cp-port-number">@slot.Number</span>
+        </span>;
+    }
 
     /// <summary>Die ungenutzte Hälfte eines Dual-Personality-Ports, soweit das aktive Medium bekannt ist.</summary>
     private static bool Idle(ComboHalf half, PortMedium medium) =>

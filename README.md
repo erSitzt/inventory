@@ -331,11 +331,15 @@ point, VMs without a known host, many addresses without LLDP neighbor, something
 **port layout** exists for the model, the front and the rear are drawn after it, one below the other per stack member
 (each member after its own model, so a mixed IRF works too): RJ45 jacks, SFP cages and wider QSFP cages in their real
 groups, dual-personality ports as jack and cage side by side with the unused half dimmed (from the MAU-MIB), module bays
-with the ports of their module or marked empty, and power supplies, fans and stacking module with their state. Ports
+with the ports of their module or marked empty, power supplies, fans and stacking module with their state, and the
+management port where the model has its jack. A split QSFP cage (breakout) shows its lanes as narrow strips, each
+colored and selectable like a port, and counts as its lanes; the lanes of a cage that is not split (Aruba CX lists 1/1/49:1 to :4 anyway) stay
+hidden and do not count. The details of the selected port stay in view while scrolling down a long stack. Ports
 the switch does not report are hatched; other ports no layout places follow below. Link aggregations (Trk,
 Bridge-Aggregation, lag) get a table instead: LACP or static, the members with their state (in the bundle, not selected,
 no link), the other end from the LLDP of the members and how many links carry traffic; aggregations without reported
-members are summed up below it. The members are outlined in violet in the drawing, and a click on an aggregation
+members are summed up below it; aggregations without members, link or anything behind them are left out (switches
+with Broadcom FASTPATH such as UniFi list every possible one as 3/1 to 3/26). The members are outlined in violet in the drawing, and a click on an aggregation
 highlights them. Management ports (oobm, M-GigabitEthernet, mgmt) have a section of their own. Neither counts towards
 the free or used ports. The layouts
 are JSON files in [`layouts/switches`](layouts/switches), one per model, matched by product number or model name (or a phrase such as

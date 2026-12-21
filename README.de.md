@@ -345,11 +345,16 @@ etwas außerhalb des Inventars, frei). Gibt es für das Modell ein **Port-Layout
 gezeichnet, je Stack-Mitglied untereinander (jedes nach seinem eigenen Modell, auch ein gemischter IRF):
 RJ45-Buchsen, SFP-Käfige und breitere QSFP-Käfige in ihren echten Gruppen, Dual-Personality-Ports als Buchse und Käfig
 nebeneinander mit gedimmter ungenutzter Hälfte (aus der MAU-MIB), Modulschächte mit den Ports ihres Moduls oder als
-leer markiert, dazu Netzteile, Lüfter und Stacking-Modul mit ihrem Zustand. Ports, die der Switch nicht meldet, sind
+leer markiert, dazu Netzteile, Lüfter und Stacking-Modul mit ihrem Zustand und der Verwaltungsport, wo das Modell seine
+Buchse hat. Ein aufgeteilter QSFP-Käfig (Breakout) zeigt seine Lanes als schmale Streifen, jeder gefärbt und wählbar
+wie ein Port, und zählt als seine Lanes; die Lanes eines Käfigs, der nicht aufgeteilt ist (Aruba CX meldet 1/1/49:1 bis :4 trotzdem), bleiben
+verborgen und zählen nicht. Die Angaben zum gewählten Port bleiben beim Herunterblättern eines langen Stacks im Blick.
+Ports, die der Switch nicht meldet, sind
 schraffiert; weitere Ports, die kein Layout verortet, stehen darunter. Portbündel (Trk, Bridge-Aggregation, lag)
 bekommen stattdessen eine Tabelle: LACP oder statisch, die Mitglieder mit ihrem Zustand (im Bündel, nicht ausgewählt,
 kein Link), die Gegenstelle aus dem LLDP der Mitglieder und wie viele Links Verkehr tragen; Bündel ohne gemeldete
-Mitglieder stehen zusammengefasst darunter. In der Zeichnung sind die Mitglieder violett umrandet, ein Klick auf ein
+Mitglieder stehen zusammengefasst darunter; Bündel ohne Mitglieder, Link und etwas dahinter bleiben weg (Switches mit
+Broadcom FASTPATH wie UniFi führen jedes mögliche als 3/1 bis 3/26). In der Zeichnung sind die Mitglieder violett umrandet, ein Klick auf ein
 Bündel hebt sie hervor. Verwaltungsports (oobm, M-GigabitEthernet, mgmt) haben einen eigenen Abschnitt. Beide zählen
 nicht zu den freien oder belegten Ports. Die Layouts sind
 JSON-Dateien in [`layouts/switches`](layouts/switches), je Modell eine, erkannt an Produktnummer oder Modellname (oder an einer Wortfolge

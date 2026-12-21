@@ -12776,4 +12776,10 @@
   <data name="Aggregation" xml:space="preserve">
     <value>Portbündel</value>
   </data>
+  <data name="Port {0}: split into {1} lanes" xml:space="preserve">
+    <value>Port {0}: aufgeteilt in {1} Lanes</value>
+  </data>
+  <data name="Management port" xml:space="preserve">
+    <value>Verwaltungsport</value>
+  </data>
 </root>
