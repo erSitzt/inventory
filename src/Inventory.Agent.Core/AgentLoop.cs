@@ -95,7 +95,11 @@ namespace Inventory.Agent
             _stop.Cancel();
             List<IAgentJob> running;
             lock (_jobLock)
+            {
                 running = _jobs.Where(j => j.Executor != null).Select(j => j.Executor!).ToList();
+                // Ein Job, der noch auf seine Spur wartet, beginnt nicht mehr (Start sieht es sofort).
+                Monitor.PulseAll(_jobLock);
+            }
             foreach (var job in running)
                 job.Cancel();
             _resumed?.Cancel();
@@ -369,12 +373,14 @@ namespace Inventory.Agent
             {
                 lock (_jobLock)
                 {
-                    if (job.Cancelled)
+                    // Vom Server abgebrochen oder der Agent endet: Er beginnt nicht, sein Ergebnis sagt es (beim Beenden geht es mit dem
+                    // nächsten Start an den Server, wie das der laufenden Jobs).
+                    if (job.Cancelled || _stop.IsCancellationRequested)
                     {
                         _waiting = null;
                         break;
                     }
-                    if (!_jobs.Any(j => j.Light == job.Light || job.Exclusive || j.Exclusive) || _stop.IsCancellationRequested)
+                    if (!_jobs.Any(j => j.Light == job.Light || job.Exclusive || j.Exclusive))
                     {
                         _waiting = null;
                         _jobs.Add(job);
