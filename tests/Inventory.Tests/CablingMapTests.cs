@@ -275,7 +275,10 @@ public class CablingMapTests
         Assert.False(Assert.Single(map.Ports, p => p.Name == "3/27").Neighbor!.Known);
         Assert.False(Assert.Single(map.Ports, p => p.Name == "3/28").Neighbor!.Known);
         // Die MAC als Gegenstelle sagt nichts und fällt weg.
-        Assert.Equal(("PC-11", true, null), Assert.Single(map.Ports, p => p.Name == "3/29").Neighbor is { } pc ? (pc.Name, pc.Known, pc.Port) : default);
+        // Nur per LLDP, keine seiner Adressen in der MAC-Tabelle: trotzdem ein Rechner an diesem Port, nicht ein unbekanntes Gerät.
+        var lldpOnly = Assert.Single(map.Ports, p => p.Name == "3/29");
+        Assert.Equal(("PC-11", true, null), lldpOnly.Neighbor is { } pc ? (pc.Name, pc.Known, pc.Port) : default);
+        Assert.Equal((CablingPortCategory.Computer, "PC-11", "computers/11"), (lldpOnly.Category, lldpOnly.Title, lldpOnly.Href));
         Assert.Equal(("sw-01", "3/26"), Assert.Single(map.Locations, l => l.Name == "NB-07") is var at ? (map.Nodes.Single(n => n.DeviceId == at.Switch).Label, at.Port) : default);
     }
 

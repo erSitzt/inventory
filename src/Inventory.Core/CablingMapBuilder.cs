@@ -921,6 +921,13 @@ public static class CablingMapBuilder
                     node = neighbor!.Node;
                     href = neighbor.Href;
                 }
+                else if (lead is not null && lldpComputers.TryGetValue(lead, out var lldpComputer))
+                {
+                    // Ein Rechner im Inventar, der sich nur per LLDP meldet (keine seiner Adressen steht in der MAC-Tabelle).
+                    category = CablingPortCategory.Computer;
+                    title = lldpComputer.Name;
+                    href = neighbor!.Href;
+                }
                 else if (here.Count > 0 || lead is not null)
                 {
                     category = CablingPortCategory.Unknown;
