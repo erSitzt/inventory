@@ -770,10 +770,29 @@ public static class CablingMapBuilder
         var listed = switchPorts.Where(p => deviceById.ContainsKey(p.NetworkDeviceId)).GroupBy(p => (p.NetworkDeviceId, p.Name)).ToDictionary(g => g.Key, g => g.First());
         var rowsAt = portMacs.Where(e => deviceById.ContainsKey(e.NetworkDeviceId)).ToLookup(e => (e.NetworkDeviceId, e.Port));
         var lldpAt = neighbors.Where(n => deviceById.ContainsKey(n.NetworkDeviceId)).ToLookup(n => (n.NetworkDeviceId, n.LocalPort));
+        // LLDP läuft über die Mitglieder eines Bündels, die Adressen lernt der Switch am Bündel: Ein Bündel ohne eigene Nachbarn
+        // zeigt die seiner Mitglieder, und am anderen Ende steht dessen Bündel statt eines einzelnen Ports.
+        var bundleOf = switchPorts.Where(p => p.Bundle is not null).GroupBy(p => (p.NetworkDeviceId, p.Name)).ToDictionary(g => g.Key, g => g.First().Bundle!);
+        var membersOf = bundleOf.ToLookup(b => (b.Key.NetworkDeviceId, b.Value), b => b.Key.Name);
         var names = listed.Keys.Concat(rowsAt.Select(g => g.Key)).Concat(lldpAt.Select(g => g.Key))
             .Where(k => used.Contains(k.NetworkDeviceId) && IsInfrastructure(deviceById[k.NetworkDeviceId].Kind))
             .Distinct().GroupBy(k => k.NetworkDeviceId).OrderBy(g => g.Key);
         string? Href(int id) => $"devices/{id}";
+        // Der Port am anderen Ende, aus der Meldung der Gegenseite (ihre Portnamen): der Eintrag, der genau den Port hier nennt,
+        // über den der Nachbar zu hören war; sonst nur, wenn alle Verbindungen zwischen beiden an dasselbe Ende führen (eine
+        // Leitung oder ein Bündel). Bei mehreren Leitungen ohne passenden Eintrag bleibt es bei dem, was der Nachbar sendet.
+        string? FarEnd(DeviceNeighbor heard, int remoteId, bool bundle)
+        {
+            var reverse = neighbors.Where(n => n.NetworkDeviceId == remoteId && n.NeighborDeviceId == heard.NetworkDeviceId).ToList();
+            string End(DeviceNeighbor n) => bundle && bundleOf.GetValueOrDefault((remoteId, n.LocalPort)) is { } far ? far : n.LocalPort;
+            var exact = reverse.Where(n => string.Equals(n.PortId, heard.LocalPort, StringComparison.OrdinalIgnoreCase)
+                                           || string.Equals(n.PortDescription, heard.LocalPort, StringComparison.OrdinalIgnoreCase))
+                .Select(End).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (exact.Count == 1)
+                return exact[0];
+            var ends = reverse.Select(End).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return ends.Count == 1 ? ends[0] : null;
+        }
         var result = new List<CablingPort>();
         foreach (var bySwitch in names)
         {
@@ -784,7 +803,8 @@ public static class CablingMapBuilder
                 var key = (switchId, name);
                 var info = listed.GetValueOrDefault(key);
                 var rows = rowsAt[key].ToList();
-                var lldp = lldpAt[key].OrderByDescending(n => n.NeighborDeviceId is { } id && deviceById.TryGetValue(id, out var d) ? IsInfrastructure(d.Kind) : n.LeadsToInfrastructure)
+                var heard = lldpAt[key].Any() ? lldpAt[key] : membersOf[key].SelectMany(member => lldpAt[(switchId, member)]);
+                var lldp = heard.OrderByDescending(n => n.NeighborDeviceId is { } id && deviceById.TryGetValue(id, out var d) ? IsInfrastructure(d.Kind) : n.LeadsToInfrastructure)
                     .ThenByDescending(n => (n.Capabilities & (LldpCapabilities.Telephone | LldpCapabilities.AccessPoint)) != 0).ThenBy(n => n.Id).ToList();
                 var macs = rows.Select(r => r.MacAddress).Distinct(StringComparer.OrdinalIgnoreCase).Count();
                 var here = rows.Where(r => located.TryGetValue(r.MacAddress, out var at) && at.NetworkDeviceId == switchId && at.Port == name)
@@ -798,8 +818,9 @@ public static class CablingMapBuilder
                 var known = lead?.NeighborDeviceId is { } leadId && deviceById.TryGetValue(leadId, out var leadDevice) ? leadDevice : null;
                 if (lead is not null)
                 {
+                    var back = known is null ? null : FarEnd(lead, known.Id, info?.Aggregate == true);
                     var remote = known is not null
-                        ? neighbors.FirstOrDefault(n => n.NetworkDeviceId == known.Id && n.NeighborDeviceId == switchId)?.LocalPort ?? lead.PortDescription ?? lead.PortId
+                        ? back ?? lead.PortDescription ?? lead.PortId
                         : lead.PortDescription ?? lead.PortId;
                     neighbor = known is not null
                         ? new CablingPortNeighbor(known.Name, remote, known.Kind.ToString(), true, known.IpAddress, inMap(DeviceNode(known.Id)), Href(known.Id))
@@ -897,7 +918,8 @@ public static class CablingMapBuilder
 
                 var listedMacs = listMacs ? here : [];
                 result.Add(new CablingPort(switchId, name, category, info is not null, info?.Up, info?.SpeedMbps, info?.Alias, info?.Aggregate ?? false,
-                    title, others, listedMacs, macs - listedMacs.Count, vlans, neighbor, node, href, info?.Medium ?? PortMedium.Unknown, info?.MauType));
+                    title, others, listedMacs, macs - listedMacs.Count, vlans, neighbor, node, href, info?.Medium ?? PortMedium.Unknown, info?.MauType,
+                    info?.Bundle, info?.BundleActive, info?.BundleMode ?? PortBundleMode.Unknown));
             }
         }
         return result;

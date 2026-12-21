@@ -176,6 +176,9 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         + "accesspoint, vms = VMs without a known host, many = many addresses without LLDP neighbor, unknown = not in the inventory, free), the LLDP neighbor, "
         + "link state, speed, medium (copper, fiber, dac: the active half of a dual-personality port) with the Ethernet type such as 1000BASE-SX, description, "
         + "VLANs and the MAC addresses connected there with their owner. The same as the Switch ports view of the network map. "
+        + "Link aggregations (Trk, Bridge-Aggregation, lag) have aggregate = true, bundleMode (lacp or static) and their members with carrying = the member "
+        + "carries traffic in the bundle (LACP selected, else link up); a member port names its bundle. Their LLDP neighbor is that of the members. "
+        + "management = true marks a management port (oobm, M-GigabitEthernet, mgmt). summary counts the physical ports, without bundles and management ports. "
         + "parts = power supplies, fans and modules with stack member and state (ok, faulty, empty bay, unknown when the switch does not report it). "
         + "layouts = the port layout template that draws the front and rear, per stack member in drawing order, with its source (photo, snmp, datasheet = not yet checked) "
         + "and own = true for a layout created in Inventory instead of one that ships with it; "
@@ -208,6 +211,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         var hardware = map.Hardware.GetValueOrDefault(node.DeviceId!.Value);
         var places = hardware?.Places ?? new Dictionary<int, (string Location, int? RackUnit)>();
         var device = await devices.GetAsync(node.DeviceId!.Value, ct);
+        var bundles = CablingBundles.Of([.. map.Ports.Where(p => p.Switch == node.DeviceId)]).ToDictionary(b => b.Port.Name);
         return new
         {
             @switch = new
@@ -243,12 +247,18 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
                 p.Member, kind = p.Kind switch { DevicePartKind.PowerSupply => "powerSupply", DevicePartKind.Fan => "fan", _ => "module" }, p.Name, p.Model, p.SerialNumber,
                 state = p.State switch { DevicePartState.Ok => "ok", DevicePartState.Faulty => "faulty", DevicePartState.Missing => "empty", _ => "unknown" },
             }),
-            summary = map.Ports.Where(p => p.Switch == node.DeviceId).GroupBy(p => p.Category).ToDictionary(g => g.Key, g => g.Count()),
+            // Wie in der Ansicht: Bündel und Verwaltungsports zählen nicht mit.
+            summary = map.Ports.Where(p => p.Switch == node.DeviceId && CablingFront.Counts(p)).GroupBy(p => p.Category).ToDictionary(g => g.Key, g => g.Count()),
             ports = McpCaller.Page(ports.Select(p => new
             {
                 p.Name, p.Category, connected = CablingTexts.Who(p, PassthroughLocalizer.Instance), up = p.Up, speedMbps = p.SpeedMbps, description = p.Alias,
                 medium = p.Medium == PortMedium.Unknown ? null : p.Medium switch { PortMedium.Copper => "copper", PortMedium.Fiber => "fiber", _ => "dac" }, mauType = p.MauType,
-                aggregate = p.Aggregate ? true : (bool?)null, vlans = p.Vlans.Count > 0 ? p.Vlans : null,
+                aggregate = p.Aggregate ? true : (bool?)null,
+                bundleMode = p.Aggregate ? p.BundleMode switch { PortBundleMode.Lacp => "lacp", PortBundleMode.Static => "static", _ => null } : null,
+                members = p.Aggregate ? bundles.GetValueOrDefault(p.Name)?.Members.Select(m => new { m.Name, carrying = CablingBundles.Carries(m) }) : null,
+                bundle = p.Bundle, carrying = p.Bundle is null ? (bool?)null : CablingBundles.Carries(p),
+                management = CablingFront.IsManagement(p.Name) ? true : (bool?)null,
+                vlans = p.Vlans.Count > 0 ? p.Vlans : null,
                 lldp = p.Neighbor is { } n ? new { n.Name, n.Port, kind = n.Icon, inInventory = n.Known, n.Address } : null,
                 addresses = p.Macs.Count, passingThrough = p.Transit > 0 ? p.Transit : (int?)null,
                 macs = single || p.Macs.Count <= 5

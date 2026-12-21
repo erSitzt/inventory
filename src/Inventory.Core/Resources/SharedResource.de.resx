@@ -12719,4 +12719,61 @@
   <data name="On computers with the agent, a job the agent did not pick up (computer off or agent not running) then goes over the default transport, as long as agentless access is allowed for all jobs. Not while the agent is busy with another job, and never on Macs." xml:space="preserve">
     <value>Auf Rechnern mit Agent geht ein Job, den der Agent nicht abgeholt hat (Rechner aus oder Agent läuft nicht), dann über den Standard-Transport, sofern agentenloser Zugriff für alle Jobs erlaubt ist. Nicht, solange der Agent mit einem anderen Job beschäftigt ist, und nie auf Macs.</value>
   </data>
+  <data name="Negotiation" xml:space="preserve">
+    <value>Aushandlung</value>
+  </data>
+  <data name="Members" xml:space="preserve">
+    <value>Mitglieder</value>
+  </data>
+  <data name="not reported by the switch" xml:space="preserve">
+    <value>vom Switch nicht gemeldet</value>
+  </data>
+  <data name="member of {0}" xml:space="preserve">
+    <value>Mitglied von {0}</value>
+  </data>
+  <data name="Link aggregations ({0})" xml:space="preserve">
+    <value>Portbündel ({0})</value>
+  </data>
+  <data name="Other end (LLDP of the members)" xml:space="preserve">
+    <value>Gegenstelle (LLDP der Mitglieder)</value>
+  </data>
+  <data name="no link in the bundle" xml:space="preserve">
+    <value>kein Link im Bündel</value>
+  </data>
+  <data name="{0} of {1} links in the bundle" xml:space="preserve">
+    <value>{0} von {1} Links im Bündel</value>
+  </data>
+  <data name="Outlined in violet: member of a link aggregation. Click a link aggregation to highlight its ports." xml:space="preserve">
+    <value>Violett umrandet: Mitglied eines Portbündels. Ein Klick auf das Bündel hebt seine Ports hervor.</value>
+  </data>
+  <data name="Without reported members ({0}): {1}" xml:space="preserve">
+    <value>Ohne gemeldete Mitglieder ({0}): {1}</value>
+  </data>
+  <data name="Management ports" xml:space="preserve">
+    <value>Verwaltungsports</value>
+  </data>
+  <data name="A separate management network: these ports count neither as free nor as used." xml:space="preserve">
+    <value>Eigenes Verwaltungsnetz: Diese Ports zählen weder als frei noch als belegt.</value>
+  </data>
+  <data name="in the bundle" xml:space="preserve">
+    <value>im Bündel</value>
+  </data>
+  <data name="no link" xml:space="preserve">
+    <value>kein Link</value>
+  </data>
+  <data name="not selected" xml:space="preserve">
+    <value>nicht ausgewählt</value>
+  </data>
+  <data name="link up" xml:space="preserve">
+    <value>Link aktiv</value>
+  </data>
+  <data name="{0} · ports {1}" xml:space="preserve">
+    <value>{0} · Ports {1}</value>
+  </data>
+  <data name="no LLDP neighbor" xml:space="preserve">
+    <value>kein LLDP-Nachbar</value>
+  </data>
+  <data name="Aggregation" xml:space="preserve">
+    <value>Portbündel</value>
+  </data>
 </root>

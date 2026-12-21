@@ -93,8 +93,12 @@ public sealed record StackPortFacts(int Member, int Port, bool? Up, int? Neighbo
 /// <param name="Aggregate">Ein Bündel (LACP, Trunk) statt eines einzelnen Ports.</param>
 /// <param name="Medium">Aktives Medium laut MAU-MIB.</param>
 /// <param name="MauType">Ethernet-Typ laut MAU-MIB (1000BASE-T, 10GBASE-SR).</param>
+/// <param name="Bundle">Name des Bündel-Ports, zu dem der Port gehört; siehe <see cref="DevicePort.Bundle"/>.</param>
+/// <param name="BundleActive">Siehe <see cref="DevicePort.BundleActive"/>.</param>
+/// <param name="BundleMode">Beim Bündel-Port: LACP oder statisch.</param>
 public sealed record SwitchPortFacts(string Name, int IfIndex, bool? Up, int? SpeedMbps, string? Alias, bool Aggregate,
-    PortMedium Medium = PortMedium.Unknown, string? MauType = null);
+    PortMedium Medium = PortMedium.Unknown, string? MauType = null, string? Bundle = null, bool? BundleActive = null,
+    PortBundleMode BundleMode = PortBundleMode.Unknown);
 
 /// <summary>Ein LLDP-Nachbar an einem eigenen Port.</summary>
 /// <param name="LocalPort">Name des eigenen Ports.</param>

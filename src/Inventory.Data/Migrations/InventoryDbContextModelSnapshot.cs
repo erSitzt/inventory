@@ -1971,6 +1971,15 @@ namespace Inventory.Data.Migrations
                     b.Property<string>("Alias")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Bundle")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool?>("BundleActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BundleMode")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("IfIndex")
                         .HasColumnType("INTEGER");
 

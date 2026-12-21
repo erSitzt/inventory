@@ -87,6 +87,18 @@ public static class SnmpCollector
     private const string IfMauStatus = "1.3.6.1.2.1.26.2.1.1.4";
     private const string IfJackType = "1.3.6.1.2.1.26.2.2.1.2";
     private const string MauTypes = "1.3.6.1.2.1.26.4";
+    // IEEE8023-LAG-MIB dot3adAggPortTable (Index ifIndex des Ports): das Bündel (sein ifIndex), das der Port gewählt hat bzw. an dem
+    // er hängt, und der LACP-Zustand als Bits (lacpActivity zuerst). Comware meldet unter Attached das eingestellte Bündel auch für
+    // Ports ohne Link; gewählt (Selected) sind nur die Ports, die darin Verkehr tragen.
+    private const string LagPortSelected = "1.2.840.10006.300.43.1.2.1.1.12";
+    private const string LagPortAttached = "1.2.840.10006.300.43.1.2.1.1.13";
+    private const string LagPortActorState = "1.2.840.10006.300.43.1.2.1.1.21";
+    // IF-MIB ifStackStatus (Index höhere.niedrigere Schicht, active(1)): für Bündel, die die LAG-MIB nicht führt.
+    private const string IfStackStatus = "1.3.6.1.2.1.31.1.2.1.3";
+    // HH3C-LAG-MIB hh3cAggLinkMode (Index Nummer der Aggregation): manual(1) und static(2) fest eingestellt, dynamic(3) mit LACP.
+    private const string ComwareAggMode = "1.3.6.1.4.1.25506.8.25.1.1.1.3";
+    // LACP-Zustand, erstes Byte: lacpActivity (aktiv statt passiv), collecting und distributing (trägt Verkehr).
+    private const byte LacpActivity = 0x80, LacpCollectingDistributing = 0x0C;
     /// <summary>So viele Einträge liest der Scan höchstens aus einer Tabelle; große Switches lernen einige Tausend Adressen.</summary>
     private const int MaxTableValues = 32768;
 
@@ -430,7 +442,7 @@ public static class SnmpCollector
                 speed[Index(bit.Oid)] = bit.AsNumber() / 1_000_000;
         var alias = aliases.ToDictionary(v => Index(v.Oid), v => v.AsText());
         var media = await MediaAsync(client, ct);
-        return [.. types
+        List<SwitchPortFacts> ports = [.. types
             .Select(t => (Index: Index(t.Oid), Type: t.AsNumber() ?? 0))
             .Where(t => PortTypes.Contains(t.Type) && names.Interfaces.TryGetValue(t.Index, out var name) && name.Length > 0
                 && int.TryParse(t.Index, CultureInfo.InvariantCulture, out _))
@@ -439,6 +451,109 @@ public static class SnmpCollector
                 speed.GetValueOrDefault(t.Index) is > 0 and < int.MaxValue and var mbps ? (int)mbps : null,
                 alias.GetValueOrDefault(t.Index) is { Length: > 0 } text ? text.Trim() : null,
                 t.Type is 161 or 54, media.GetValueOrDefault(t.Index).Medium, media.GetValueOrDefault(t.Index).Type))];
+        return await BundledAsync(client, ports, ct);
+    }
+
+    /// <summary>
+    /// Zu welchem Bündel ein Port gehört, ob er darin Verkehr trägt und ob das Bündel LACP nutzt. Nur bei Switches mit Bündeln; fehlt
+    /// eine Tabelle, bleibt die Angabe leer und die Ports bleiben, wie sie sind.
+    /// </summary>
+    private static async Task<List<SwitchPortFacts>> BundledAsync(SnmpClient client, List<SwitchPortFacts> ports, CancellationToken ct)
+    {
+        if (!ports.Any(p => p.Aggregate))
+            return ports;
+        async Task<List<SnmpValue>> Walk(string oid) => await client.TryWalkAsync(oid, MaxTableValues, ct) ?? [];
+        var byIndex = ports.GroupBy(p => p.IfIndex).ToDictionary(g => g.Key, g => g.First());
+        string? BundleOf(int port, long? aggregate) => aggregate is { } index && index != port && index is > 0 and <= int.MaxValue
+            && byIndex.TryGetValue((int)index, out var bundle) && bundle.Aggregate ? bundle.Name : null;
+        static Dictionary<int, SnmpValue> ByPort(List<SnmpValue> values) => values
+            .Select(v => (Ok: int.TryParse(Index(v.Oid), NumberStyles.None, CultureInfo.InvariantCulture, out var index), Index: index, Value: v))
+            .Where(v => v.Ok).GroupBy(v => v.Index).ToDictionary(g => g.Key, g => g.First().Value);
+
+        var selected = ByPort(await Walk(LagPortSelected));
+        var attached = ByPort(await Walk(LagPortAttached));
+        var states = ByPort(await Walk(LagPortActorState));
+        var text = LacpStatesAsText(states.Values);
+        var members = new Dictionary<int, (string Bundle, bool? Active)>();
+        foreach (var port in ports.Where(p => !p.Aggregate))
+        {
+            var chosen = BundleOf(port.IfIndex, selected.GetValueOrDefault(port.IfIndex)?.AsNumber());
+            if ((BundleOf(port.IfIndex, attached.GetValueOrDefault(port.IfIndex)?.AsNumber()) ?? chosen) is not { } bundle)
+                continue;
+            var state = LacpState(states.GetValueOrDefault(port.IfIndex), text);
+            var carries = state is { } value ? (value & LacpCollectingDistributing) == LacpCollectingDistributing : (bool?)null;
+            // Nicht gewählt: trägt nicht. Gewählt: sammelnd und verteilend laut Zustand, ohne Zustand unbekannt (die Ansicht geht
+            // dann nach dem Link). Meldet der Switch gar keine Wahl, entscheidet der Zustand allein.
+            members[port.IfIndex] = (bundle, selected.Count > 0 && chosen != bundle ? false : carries);
+        }
+        // Bündel ohne Mitglieder in der LAG-MIB (statische, andere Hersteller): Mitglieder aus dem Interface-Stapel, ohne Zustand.
+        if (ports.Any(p => p.Aggregate && !members.Values.Any(m => m.Bundle == p.Name)))
+            foreach (var entry in await Walk(IfStackStatus))
+            {
+                var parts = entry.Oid.Split('.');
+                if (entry.AsNumber() == 1 && parts.Length > 2
+                    && int.TryParse(parts[^2], NumberStyles.None, CultureInfo.InvariantCulture, out var higher)
+                    && int.TryParse(parts[^1], NumberStyles.None, CultureInfo.InvariantCulture, out var lower)
+                    && byIndex.TryGetValue(lower, out var port) && !port.Aggregate && !members.ContainsKey(lower)
+                    && BundleOf(lower, higher) is { } bundle)
+                    members[lower] = (bundle, null);
+            }
+
+        // LACP oder statisch: Comware sagt es je Nummer der Aggregation (Bridge-Aggregation1020 = 1020), sonst ein Mitglied mit
+        // aktivem LACP.
+        var comware = (await Walk(ComwareAggMode)).GroupBy(v => Index(v.Oid)).ToDictionary(g => g.Key, g => g.First().AsNumber());
+        var numbers = ports.Where(p => p.Aggregate).GroupBy(p => TrailingNumber(p.Name)).Where(g => g.Key is not null && g.Count() == 1)
+            .ToDictionary(g => g.Single().Name, g => g.Key!);
+        var lacp = members.Where(m => LacpState(states.GetValueOrDefault(m.Key), text) is { } bits && (bits & LacpActivity) != 0)
+            .Select(m => m.Value.Bundle).ToHashSet();
+        PortBundleMode Mode(string bundle) =>
+            (numbers.TryGetValue(bundle, out var number) ? comware.GetValueOrDefault(number) : null) switch
+            {
+                3 => PortBundleMode.Lacp,
+                1 or 2 => PortBundleMode.Static,
+                _ => lacp.Contains(bundle) ? PortBundleMode.Lacp : PortBundleMode.Unknown,
+            };
+        return [.. ports.Select(p => p.Aggregate ? p with { BundleMode = Mode(p.Name) }
+            : members.TryGetValue(p.IfIndex, out var member) ? p with { Bundle = member.Bundle, BundleActive = member.Active } : p)];
+    }
+
+    /// <summary>
+    /// ProCurve/ArubaOS-Switch meldet den LACP-Zustand als Text: die Dezimalzahl des Oktetts, wie es im LACPDU steht („61“ = aktiv,
+    /// im Bündel, sammelnd und verteilend). Ein Wert der MIB (BITS) ist genau ein Oktett: Sind alle Werte Ziffern und einer
+    /// mehrstellig, ist es dieser Text.
+    /// </summary>
+    private static bool LacpStatesAsText(IEnumerable<SnmpValue> states)
+    {
+        var values = states.Select(v => v.AsBytes()).Where(b => b.Length > 0).ToList();
+        return values.Count > 0 && values.All(b => b.All(c => c is >= (byte)'0' and <= (byte)'9')) && values.Any(b => b.Length > 1);
+    }
+
+    /// <summary>
+    /// LACP-Zustand eines Ports in der Bitfolge der MIB (lacpActivity = 0x80, collecting = 0x08, distributing = 0x04); null, wenn er
+    /// fehlt. Im LACPDU ist die Aktivität das niedrigste Bit: Der Text von ProCurve wird dafür umgedreht.
+    /// </summary>
+    private static byte? LacpState(SnmpValue? value, bool text)
+    {
+        if (value?.AsBytes() is not [var first, ..] bytes)
+            return null;
+        if (!text)
+            return first;
+        if (!byte.TryParse(System.Text.Encoding.ASCII.GetString(bytes), NumberStyles.None, CultureInfo.InvariantCulture, out var wire))
+            return null;
+        byte bits = 0;
+        for (var i = 0; i < 8; i++)
+            if ((wire & (1 << i)) != 0)
+                bits |= (byte)(0x80 >> i);
+        return bits;
+    }
+
+    /// <summary>„1020“ aus „Bridge-Aggregation1020“; null ohne Ziffern am Ende.</summary>
+    private static string? TrailingNumber(string name)
+    {
+        var start = name.Length;
+        while (start > 0 && char.IsAsciiDigit(name[start - 1]))
+            start--;
+        return start < name.Length ? name[start..].TrimStart('0') is { Length: > 0 } digits ? digits : "0" : null;
     }
 
     /// <summary>

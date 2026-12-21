@@ -237,7 +237,10 @@ finds out what answers – without signing in to the devices and without an agen
   MIB with link state, speed and the description configured on the switch), so free ports show up as well. From the
   MAU MIB it adds the medium in use (copper, fiber or direct attach cable) with the Ethernet type such as `1000BASE-SX`;
   on a dual-personality port that is the half currently active. On large switches this adds a few SNMP requests per
-  scan (GETBULK from v2c on).
+  scan (GETBULK from v2c on). For switches with link aggregations it reads which ports belong to which one and whether
+  they carry traffic in it (IEEE8023-LAG-MIB with the LACP state, else the interface stack of the IF MIB), and whether
+  the aggregation uses LACP (from the LACP state; on Comware from the HH3C-LAG-MIB). Addresses the switch learns on an
+  aggregation count as passing through when its members lead to another switch, as LLDP runs over the members.
 - **Stacks**: for HPE/Aruba stacking (HP stack MIB, e.g. 2920 and 2930M) and Comware IRF (HH3C stack MIB) the detail
   page lists the members with role, model, serial number, firmware and priority, and the stacking cables with their
   link: for IRF with the ports bound to each IRF port (e.g. `FortyGigE1/0/52`). It also says whether one cable may fail
@@ -329,7 +332,12 @@ point, VMs without a known host, many addresses without LLDP neighbor, something
 (each member after its own model, so a mixed IRF works too): RJ45 jacks, SFP cages and wider QSFP cages in their real
 groups, dual-personality ports as jack and cage side by side with the unused half dimmed (from the MAU-MIB), module bays
 with the ports of their module or marked empty, and power supplies, fans and stacking module with their state. Ports
-the switch does not report are hatched; ports no layout places (trunks, the management port) follow below. The layouts
+the switch does not report are hatched; other ports no layout places follow below. Link aggregations (Trk,
+Bridge-Aggregation, lag) get a table instead: LACP or static, the members with their state (in the bundle, not selected,
+no link), the other end from the LLDP of the members and how many links carry traffic; aggregations without reported
+members are summed up below it. The members are outlined in violet in the drawing, and a click on an aggregation
+highlights them. Management ports (oobm, M-GigabitEthernet, mgmt) have a section of their own. Neither counts towards
+the free or used ports. The layouts
 are JSON files in [`layouts/switches`](layouts/switches), one per model, matched by product number or model name (or a phrase such as
 `5710 24SFP+` when the switch reports no product number and no single word is unique), and the source says whether a layout was checked on photos, over SNMP or only taken from the data sheet. Under *Switch
 layouts* (button in the view, permission devices.edit) a layout can be adapted or created in Inventory: the editor

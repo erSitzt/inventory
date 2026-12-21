@@ -68,9 +68,13 @@ public sealed record CablingPortNeighbor(string Name, string? Port, string Icon,
 /// <param name="Href">Seite dessen, was hier hängt.</param>
 /// <param name="Medium">Aktives Medium laut MAU-MIB (Kupfer, Glasfaser, DAC).</param>
 /// <param name="MauType">Ethernet-Typ laut MAU-MIB, z. B. 1000BASE-SX.</param>
+/// <param name="Bundle">Das Bündel, zu dem der Port gehört (Name des Bündel-Ports); null = keinem.</param>
+/// <param name="BundleActive">Der Port trägt im Bündel Verkehr; false = nicht ausgewählt; null = unbekannt (dann zählt der Link).</param>
+/// <param name="BundleMode">Beim Bündel-Port: LACP oder statisch.</param>
 public sealed record CablingPort(int Switch, string Name, string Category, bool Listed, bool? Up, int? SpeedMbps, string? Alias, bool Aggregate,
     string? Title, IReadOnlyList<string> Others, IReadOnlyList<CablingPortMac> Macs, int Transit, IReadOnlyList<int> Vlans,
-    CablingPortNeighbor? Neighbor, string? Node, string? Href, PortMedium Medium = PortMedium.Unknown, string? MauType = null);
+    CablingPortNeighbor? Neighbor, string? Node, string? Href, PortMedium Medium = PortMedium.Unknown, string? MauType = null,
+    string? Bundle = null, bool? BundleActive = null, PortBundleMode BundleMode = PortBundleMode.Unknown);
 
 /// <summary>Wo ein Rechner, Gerät, Host oder LLDP-Nachbar angeschlossen ist; Grundlage der Pfadsuche.</summary>
 /// <param name="Key">"c12" Rechner, "d5" Gerät, "h:v7" Host, "vm:v7:name" VM ohne Inventar, "n:…" LLDP-Nachbar, "mac:…" bloße Adresse.</param>
@@ -373,9 +377,37 @@ public sealed record CablingFrontSection(int Start, int Count, bool TwoRows, boo
 /// <summary>Ein Portname zerlegt in Text davor, Portnummer und Text danach: "Port: 42 Gigabit - Level" → "Port: ", "42", " Gigabit - Level".</summary>
 public sealed record CablingPortName(string Prefix, string Number, string Suffix);
 
+/// <summary>Ein Port-Bündel eines Switches mit seinen Mitgliedern, nach Portnummer.</summary>
+public sealed record CablingBundle(CablingPort Port, IReadOnlyList<CablingPort> Members)
+{
+    /// <summary>So viele Mitglieder tragen Verkehr: laut LACP-Zustand, ohne ihn nach dem Link.</summary>
+    public int Carrying => Members.Count(CablingBundles.Carries);
+}
+
+/// <summary>Port-Bündel (LACP, Trunk, Bridge-Aggregation) und ihre Mitglieder.</summary>
+public static class CablingBundles
+{
+    /// <summary>Das Mitglied trägt im Bündel Verkehr; ist der Zustand nicht gemeldet (statisches Bündel), zählt der Link.</summary>
+    public static bool Carries(CablingPort member) => member.BundleActive ?? member.Up == true;
+
+    /// <summary>Die Bündel unter den Ports eines Switches, mit den Ports, die zu ihnen gehören.</summary>
+    public static IReadOnlyList<CablingBundle> Of(IReadOnlyCollection<CablingPort> ports)
+    {
+        var members = ports.Where(p => p.Bundle is not null).ToLookup(p => p.Bundle!);
+        return [.. ports.Where(p => p.Aggregate).OrderBy(p => p.Name, PortNameComparer.Instance)
+            .Select(p => new CablingBundle(p, [.. members[p.Name].OrderBy(m => m.Name, PortNameComparer.Instance)]))];
+    }
+}
+
 /// <summary>Wie die Ports eines Blocks an der Front eines Switches liegen.</summary>
 public static partial class CablingFront
 {
+    /// <summary>
+    /// Zählt zu den Ports des Switches (frei, belegt, Kategorien): kein Bündel, das nur aus seinen Mitgliedern besteht, und kein
+    /// Verwaltungsport.
+    /// </summary>
+    public static bool Counts(CablingPort port) => !port.Aggregate && !IsManagement(port.Name);
+
     /// <summary>
     /// Die Portnummer im Namen: die Ziffern am Ende (GigabitEthernet1/0/24, Trk1), sonst die letzte für sich stehende Zahl,
     /// weil der HP V1810-48G seine Ports "Port: 1 Gigabit - Level" nennt. Ports mit gleichem Text davor und danach bilden
@@ -405,6 +437,15 @@ public static partial class CablingFront
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^\s*port\s*:?\s*(?=\d)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex PortWord();
+
+    /// <summary>
+    /// Ein Verwaltungsport: die eigene Buchse für das Verwaltungsnetz (ProCurve oobm, Comware M-GigabitEthernet, Aruba CX mgmt).
+    /// Daran hängen weder Endgeräte noch Uplinks; er zählt nicht zu den freien oder belegten Ports.
+    /// </summary>
+    public static bool IsManagement(string name) => ManagementPort().IsMatch(name);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(oobm\d*|mgmt\d*|M-(Gigabit)?Ethernet\d+(/\d+)*)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex ManagementPort();
 
     /// <summary>
     /// Ob die Portnummern eines Blocks lückenlos durchlaufen und ungerade beginnen (1, 2, 3 …): Nur dann liegen die ungeraden
