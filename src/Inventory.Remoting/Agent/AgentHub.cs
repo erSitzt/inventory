@@ -132,7 +132,12 @@ public sealed class AgentHub
         /// frei gewordenen, statt bis zum Ende der langen Abfrage zu warten.
         /// </summary>
         public TaskCompletionSource Finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        /// <summary>Die zuletzt beendeten Jobs des Rechners: Nennt eine Abfrage einen davon als laufend, ist sie überholt.</summary>
+        public ConcurrentQueue<string> Ended { get; } = new();
     }
+
+    /// <summary>So viele beendete Jobs je Rechner merkt sich der Server (<see cref="HostQueues.Ended"/>).</summary>
+    private const int EndedKept = 16;
 
     private readonly ConcurrentDictionary<string, HostQueues> _queues = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Zählt die Jobs in der Reihenfolge, in der sie kommen: Über beide Spuren hinweg geht der ältere vor.</summary>
@@ -173,7 +178,8 @@ public sealed class AgentHub
     /// Spur, kehrt sie auch zurück, sobald ein Job des Rechners endet (<see cref="Complete"/>).
     /// </summary>
     /// <param name="lanes">Welche Jobs der Agent nimmt; null = ein älterer Agent ohne Spuren, der jeden nimmt, wenn er fragt.</param>
-    public async Task<AgentJob?> DequeueAsync(string host, TimeSpan wait, CancellationToken ct, AgentLaneSet? lanes = null)
+    /// <param name="running">Die Jobs, an denen der Agent beim Abschicken arbeitete (<see cref="AgentPollRequest.Running"/>).</param>
+    public async Task<AgentJob?> DequeueAsync(string host, TimeSpan wait, CancellationToken ct, AgentLaneSet? lanes = null, IReadOnlyCollection<string>? running = null)
     {
         var queues = Queues(host);
         // Ein Agent, der erst ein Update braucht (keine Spur), nimmt nichts neben seinem Job: Leichte Jobs warten dann wie bei
@@ -182,6 +188,10 @@ public sealed class AgentHub
         var take = lanes ?? AgentLaneSet.Any;
         // Vor dem ersten Blick in die Warteschlangen: ein Job, der gleich danach endet, weckt diese Abfrage.
         var finished = take == AgentLaneSet.Any ? null : Volatile.Read(ref queues.Finished).Task;
+        // Erst danach: Endete ein Job des Agenten, während die Abfrage unterwegs war, hat sie den Wecker verpasst. Er hat seine
+        // Spur dann schon frei und fragt gleich neu, statt bis zum Ende der langen Abfrage auf nichts zu warten.
+        if (finished is not null && running is { Count: > 0 } && running.Any(queues.Ended.Contains))
+            return null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(wait);
         try
@@ -192,6 +202,11 @@ public sealed class AgentHub
                 // früher Job der einen Spur wird nicht von späteren der anderen überholt.
                 var light = take.HasFlag(AgentLaneSet.Light) && queues.Light.Reader.TryPeek(out var first) ? first : null;
                 var heavy = take.HasFlag(AgentLaneSet.Heavy) && queues.Heavy.Reader.TryPeek(out var second) ? second : null;
+                // Ein Job, der Agent oder Rechner beendet, geht nur an einen Agenten, der sonst nichts tut: Er bleibt vorn in seiner
+                // Spur, bis der Agent mit beiden fragt (dann weckt ihn das Ende des laufenden Jobs), und nichts überholt ihn dort.
+                var held = heavy is not null && take != AgentLaneSet.Any && AgentLanes.IsExclusive(heavy.Manifest);
+                if (held)
+                    heavy = null;
                 var next = light is not null && (heavy is null || light.Order < heavy.Order) ? queues.Light.Reader : heavy is not null ? queues.Heavy.Reader : null;
                 if (next is not null)
                 {
@@ -208,7 +223,7 @@ public sealed class AgentHub
                 var waits = new List<Task> { Task.Delay(Timeout.Infinite, timeout.Token) };
                 if (take.HasFlag(AgentLaneSet.Light))
                     waits.Add(queues.Light.Reader.WaitToReadAsync(timeout.Token).AsTask());
-                if (take.HasFlag(AgentLaneSet.Heavy))
+                if (take.HasFlag(AgentLaneSet.Heavy) && !held)
                     waits.Add(queues.Heavy.Reader.WaitToReadAsync(timeout.Token).AsTask());
                 if (finished is not null)
                     waits.Add(finished);
@@ -236,13 +251,13 @@ public sealed class AgentHub
     /// <summary>
     /// Der Job, an dem der Agent des Rechners gerade arbeitet (außer <paramref name="except"/>); null, wenn er keinen hat oder
     /// sich seit <see cref="LiveWithin"/> nicht mehr dazu gemeldet hat. Mit <paramref name="except"/> nur einer, der ihn aufhält:
-    /// Kennt der Agent die Spuren, hält ein schwerer Job einen leichten nicht auf und umgekehrt, außer er beendet Agent oder
-    /// Rechner (<see cref="AgentLanes.IsExclusive"/>).
+    /// Kennt der Agent die Spuren, hält ein schwerer Job einen leichten nicht auf und umgekehrt, außer einer der beiden beendet
+    /// Agent oder Rechner (<see cref="AgentLanes.IsExclusive"/>): der läuft allein.
     /// </summary>
     public AgentJob? Running(string host, AgentJob? except = null)
     {
         var since = DateTime.UtcNow - LiveWithin;
-        var lane = except is not null && Queues(host).Lanes ? AgentLanes.IsLight(except.Manifest) : (bool?)null;
+        var lane = except is not null && Queues(host).Lanes && !AgentLanes.IsExclusive(except.Manifest) ? AgentLanes.IsLight(except.Manifest) : (bool?)null;
         return _active.Values
             .Where(j => j != except && j.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && j.LiveSince(since)
                         && (lane is null || AgentLanes.IsLight(j.Manifest) == lane || AgentLanes.IsExclusive(j.Manifest)))
@@ -258,6 +273,11 @@ public sealed class AgentHub
         _active.TryRemove(job.Manifest.JobId, out _);
         job.Completion.TrySetResult(result);
         var queues = Queues(job.Host);
+        // Vor dem Wecken: Eine Abfrage, die den alten Wecker nicht mehr sieht, findet den Job hier.
+        queues.Ended.Enqueue(job.Manifest.JobId);
+        while (queues.Ended.Count > EndedKept && queues.Ended.TryDequeue(out _))
+        {
+        }
         Interlocked.Exchange(ref queues.Finished, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
     }
 

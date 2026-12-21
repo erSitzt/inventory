@@ -480,6 +480,18 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
             await cancel.CancelAsync();
             Assert.Equal("Abgebrochen", (await restart.WaitAsync(TimeSpan.FromSeconds(30))).Error);
             Assert.True((await second.WaitAsync(TimeSpan.FromSeconds(30))).Success);
+
+            // Hat ein Job den Neustart angestoßen, holt der Agent bis dahin nichts mehr ab: Der Neustart bräche es ab.
+            var reboot = await transport.RunAsync(target, new JobManifest { Steps = [new JobStep { Type = StepType.Reboot, Name = "Reboot", Seconds = 1 }] },
+                [], null, CancellationToken.None);
+            Assert.True(reboot.Steps.Single().Status == StepStatus.Succeeded);
+            using var gaveUp = new CancellationTokenSource();
+            var third = transport.RunAsync(target, new JobManifest { Steps = [new JobStep { Type = StepType.InventoryScan, Name = "Third", TimeoutSeconds = 60 }] },
+                [], null, gaveUp.Token);
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            Assert.DoesNotContain(platform.Log, e => e.Step == "Third");
+            await gaveUp.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => third.WaitAsync(TimeSpan.FromSeconds(30)));
         }
         finally
         {

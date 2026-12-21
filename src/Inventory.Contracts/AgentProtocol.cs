@@ -128,6 +128,11 @@ namespace Inventory.Contracts
         /// bekommt er ein Update angeboten.
         /// </summary>
         public string? Accepts { get; set; }
+        /// <summary>
+        /// Die Jobs, an denen der Agent arbeitete, als er die Abfrage abschickte. Hat der Server das Ergebnis eines davon schon,
+        /// ist die Abfrage überholt (der Job endete unterwegs): Sie kehrt gleich zurück, und der Agent fragt mit der frei gewordenen Spur.
+        /// </summary>
+        public List<string>? Running { get; set; }
     }
 
     /// <summary>Der Server hat neuere Runner-Dateien: herunterladen, austauschen, neu starten.</summary>

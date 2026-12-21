@@ -51,6 +51,14 @@ namespace Inventory.Agent
         /// sich (mit verworfenem Schlüssel) neu an, statt unbemerkt stillzustehen.
         /// </summary>
         private static readonly TimeSpan RemovalLimit = TimeSpan.FromMinutes(10);
+        /// <summary>
+        /// Ein Job hat den Neustart angestoßen: Bis dahin (Wartezeit des Schritts plus <see cref="RestartGrace"/>) keine Jobs mehr
+        /// abfragen, der Neustart bräche sie ab. Kommt er nicht (abgebrochen), arbeitet der Agent danach weiter. Ticks in UTC.
+        /// </summary>
+        private long _restartingUntil;
+        private static readonly TimeSpan RestartGrace = TimeSpan.FromMinutes(5);
+        /// <summary>Ein abgeholter Job, der noch auf eine freie Spur wartet (nur mit einem Server, der die Spuren nicht kennt).</summary>
+        private RunningJob? _waiting;
 
         /// <summary>
         /// So oft hintereinander darf die HTTPS-Adresse scheitern, dann versucht der Agent es mit der Adresse aus der Installation
@@ -152,11 +160,15 @@ namespace Inventory.Agent
                 return _jobs.Count > 0;
         }
 
-        /// <summary>Welche Jobs der Agent noch nimmt (<see cref="AgentPollRequest.Accepts"/>); null, wenn beide Spuren belegt sind.</summary>
-        private string? Accepts()
+        /// <summary>
+        /// Welche Jobs der Agent noch nimmt (<see cref="AgentPollRequest.Accepts"/>); null, wenn beide Spuren belegt sind. Dazu, aus
+        /// demselben Stand, die Jobs, an denen er arbeitet (<see cref="AgentPollRequest.Running"/>).
+        /// </summary>
+        private string? Accepts(out List<string> running)
         {
             lock (_jobLock)
             {
+                running = _jobs.Select(j => j.Id).ToList();
                 var heavy = _jobs.Any(j => !j.Light);
                 var light = _jobs.Any(j => j.Light);
                 // Ein Job, der Agent oder Rechner beendet, läuft allein.
@@ -192,13 +204,13 @@ namespace Inventory.Agent
                     Log("Das Entfernen ist nicht geschehen; arbeite weiter.");
                     _removing = false;
                 }
-                if (_removing)
+                if (_removing || DateTime.UtcNow.Ticks < Interlocked.Read(ref _restartingUntil))
                 {
                     DeliverPending();
                     _stop.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(2));
                     continue;
                 }
-                var accepts = Accepts();
+                var accepts = Accepts(out var running);
                 if (accepts == null)
                 {
                     // Beide Spuren belegt: erst wieder fragen, wenn eine frei wird. Abgelegte Ergebnisse gehen derweil an den Server.
@@ -214,7 +226,7 @@ namespace Inventory.Agent
                 if (idle)
                     ContinueAfterRestart();
                 DeliverPending();
-                var poll = new AgentPollRequest { Version = _version, RunnerHash = InstalledHash(), Runtime = _platform.Runtime, Accepts = accepts };
+                var poll = new AgentPollRequest { Version = _version, RunnerHash = InstalledHash(), Runtime = _platform.Runtime, Accepts = accepts, Running = running.Count > 0 ? running : null };
                 using (var response = _http.PostAsync(AgentProtocol.PollPath, Json(poll), _stop.Token).GetAwaiter().GetResult())
                 {
                     if (response.StatusCode == HttpStatusCode.NoContent)
@@ -345,23 +357,42 @@ namespace Inventory.Agent
 
         /// <summary>
         /// Startet den Job auf einem eigenen Thread. Der Server schickt nur Jobs für eine freie Spur (<see cref="AgentPollRequest.Accepts"/>);
-        /// käme doch einer für eine belegte, wartet er hier, bis sie frei ist. Ein Job, der Agent oder Rechner beendet
-        /// (<see cref="AgentLanes.IsExclusive"/>), wartet, bis auch die andere Spur frei ist.
+        /// käme doch einer für eine belegte (ein Server, der die Spuren nicht kennt), wartet er hier, bis sie frei ist. Ein Job, der
+        /// Agent oder Rechner beendet (<see cref="AgentLanes.IsExclusive"/>), wartet, bis auch die andere Spur frei ist.
         /// </summary>
         private void Start(AgentJobOffer offer)
         {
             var jobId = offer.Manifest.JobId;
             var job = new RunningJob(jobId, Path.Combine(_baseDir, JobFiles.JobsFolder, jobId), AgentLanes.IsLight(offer.Manifest),
                 AgentLanes.IsExclusive(offer.Manifest), CancellationTokenSource.CreateLinkedTokenSource(_stop.Token));
-            lock (_jobLock)
+            while (true)
             {
-                while (_jobs.Any(j => j.Light == job.Light || job.Exclusive || j.Exclusive) && !_stop.IsCancellationRequested)
+                lock (_jobLock)
+                {
+                    if (job.Cancelled)
+                    {
+                        _waiting = null;
+                        break;
+                    }
+                    if (!_jobs.Any(j => j.Light == job.Light || job.Exclusive || j.Exclusive) || _stop.IsCancellationRequested)
+                    {
+                        _waiting = null;
+                        _jobs.Add(job);
+                        var thread = new Thread(() => RunJob(job, offer)) { IsBackground = true, Name = "Job " + jobId };
+                        _threads.Add(thread);
+                        thread.Start();
+                        return;
+                    }
+                    _waiting = job;
                     Monitor.Wait(_jobLock, TimeSpan.FromSeconds(1));
-                _jobs.Add(job);
-                var thread = new Thread(() => RunJob(job, offer)) { IsBackground = true, Name = "Job " + jobId };
-                _threads.Add(thread);
-                thread.Start();
+                }
+                // Auch beim Warten ein Lebenszeichen: Der Server hält den Job für abgeholt, andere warten so auf ihn, und ein Abbruch
+                // erreicht ihn, bevor er beginnt.
+                SendProgress(job);
             }
+            Log($"Job {jobId} wurde abgebrochen, bevor er begann.");
+            Finish(jobId, job.Dir, offer.Manifest, JobResult.Failed(jobId, "Abgebrochen"), 0);
+            job.Cancel.Dispose();
         }
 
         private void RunJob(RunningJob job, AgentJobOffer offer)
@@ -422,6 +453,15 @@ namespace Inventory.Agent
                     pump.Change(Timeout.Infinite, Timeout.Infinite);
                 }
                 SendProgress(job);
+                // Vor dem Freigeben der Spur (finally): Die Abfrage-Schleife sieht beides schon, wenn sie wieder fragen könnte.
+                var reboot = result.Steps.Where(s => s.Status == StepStatus.Succeeded && s.Index >= 0 && s.Index < offer.Manifest.Steps.Count
+                                                     && offer.Manifest.Steps[s.Index].Type == StepType.Reboot)
+                    .Select(s => (int?)offer.Manifest.Steps[s.Index].Seconds).FirstOrDefault();
+                if (reboot is int seconds)
+                {
+                    Log("Neustart steht bevor; frage bis dahin keine Jobs mehr ab.");
+                    Interlocked.Exchange(ref _restartingUntil, (DateTime.UtcNow + TimeSpan.FromSeconds(Math.Max(seconds, 0)) + RestartGrace).Ticks);
+                }
                 if (result.Success && offer.Manifest.Steps.Any(s => s.Type == StepType.UninstallAgent))
                 {
                     Log("Wird entfernt; frage keine Jobs mehr ab.");
@@ -467,7 +507,7 @@ namespace Inventory.Agent
             IAgentJob? running;
             lock (_jobLock)
             {
-                var job = _jobs.FirstOrDefault(j => j.Id == jobId);
+                var job = _jobs.FirstOrDefault(j => j.Id == jobId) ?? (_waiting is { } waiting && waiting.Id == jobId ? waiting : null);
                 if (job == null || job.Cancelled)
                     return;
                 job.Cancelled = true;

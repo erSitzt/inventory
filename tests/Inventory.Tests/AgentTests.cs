@@ -223,6 +223,12 @@ public class AgentTests
 
     private static JobManifest Scan() => new() { Steps = [new JobStep { Type = StepType.InventoryScan, Name = "Inventory", TimeoutSeconds = 60 }] };
 
+    /// <summary>
+    /// Für den ersten Job, den der Test selbst abholt: mit der üblichen Frist, damit er unter Last nicht schon vorher als „nicht
+    /// abgeholt“ zurückgezogen ist (und der Test dann den wartenden Job abholt).
+    /// </summary>
+    private static AgentTransport Unhurried(AgentHub hub) => new(hub);
+
     private static JobManifest Command() => new() { Steps = [new JobStep { Type = StepType.Command, Name = "Command", Script = "whoami", TimeoutSeconds = 60 }] };
 
     [Fact]
@@ -233,7 +239,7 @@ public class AgentTests
         var (first, second) = (Install(600), Command());
         var target = new RemoteTarget("PC-01", null);
         var events = new List<string?>();
-        var running = transport.RunAsync(target, first, [], null, CancellationToken.None);
+        var running = Unhurried(hub).RunAsync(target, first, [], null, CancellationToken.None);
         var install = (await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None))!;
         var waiting = transport.RunAsync(target, second, [], new ListProgress(events), CancellationToken.None);
 
@@ -260,7 +266,7 @@ public class AgentTests
         var hub = new AgentHub();
         var transport = new AgentTransport(hub) { PickupTimeout = TimeSpan.FromMilliseconds(200), BusyCheckInterval = TimeSpan.FromMilliseconds(50) };
         var target = new RemoteTarget("PC-01", null);
-        _ = transport.RunAsync(target, Install(600), [], null, CancellationToken.None);
+        _ = Unhurried(hub).RunAsync(target, Install(600), [], null, CancellationToken.None);
         var install = (await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None))!;
         using var stop = new CancellationTokenSource();
         var touching = Task.Run(async () =>
@@ -286,7 +292,7 @@ public class AgentTests
         var hub = new AgentHub { Slack = TimeSpan.FromMilliseconds(400), MinimumStepTime = TimeSpan.Zero };
         var transport = new AgentTransport(hub) { PickupTimeout = TimeSpan.FromMilliseconds(100), BusyCheckInterval = TimeSpan.FromMilliseconds(50) };
         var target = new RemoteTarget("PC-01", null);
-        var running = transport.RunAsync(target, Install(0), [], null, CancellationToken.None);
+        var running = Unhurried(hub).RunAsync(target, Install(0), [], null, CancellationToken.None);
         var install = (await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None))!;
         var waiting = transport.RunAsync(target, Command(), [], null, CancellationToken.None);
         using var stop = new CancellationTokenSource();
@@ -316,7 +322,7 @@ public class AgentTests
         var hub = new AgentHub { LiveWithin = TimeSpan.FromMilliseconds(100) };
         var transport = new AgentTransport(hub) { PickupTimeout = TimeSpan.FromMilliseconds(200), BusyCheckInterval = TimeSpan.FromMilliseconds(50) };
         var target = new RemoteTarget("PC-01", null);
-        _ = transport.RunAsync(target, Install(600), [], null, CancellationToken.None);
+        _ = Unhurried(hub).RunAsync(target, Install(600), [], null, CancellationToken.None);
         Assert.NotNull(await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None));
 
         // Der Agent ist mitten im Job verschwunden: der nächste Job gilt nach der üblichen Frist als nicht abgeholt.
@@ -416,6 +422,52 @@ public class AgentTests
         await Task.Delay(100);
         Assert.False(any.IsCompleted);
         Assert.Null(await any);
+    }
+
+    [Fact]
+    public async Task A_poll_sent_before_the_job_ended_returns_at_once()
+    {
+        var hub = new AgentHub();
+        var scan = hub.Enqueue("PC-14", Scan(), [], null);
+        Assert.Same(scan, await hub.DequeueAsync("PC-14", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Any));
+
+        // Der Agent schickte die Abfrage noch mit dem Scan, der Server hatte dessen Ergebnis da schon: gleich zurück, statt lange
+        // auf einen schweren Job zu warten.
+        hub.Complete(scan, new JobResult { JobId = scan.Manifest.JobId, Success = true });
+        var stale = hub.DequeueAsync("PC-14", TimeSpan.FromSeconds(30), CancellationToken.None, AgentLaneSet.Heavy, [scan.Manifest.JobId]);
+        Assert.Null(await stale.WaitAsync(TimeSpan.FromSeconds(2)));
+
+        // Ein Job, den der Server nicht beendet hat (etwa nach seinem Neustart), hält die Abfrage dagegen nicht auf.
+        var unknown = hub.DequeueAsync("PC-14", TimeSpan.FromMilliseconds(300), CancellationToken.None, AgentLaneSet.Heavy, ["other"]);
+        await Task.Delay(100);
+        Assert.False(unknown.IsCompleted);
+        Assert.Null(await unknown);
+    }
+
+    [Fact]
+    public async Task A_job_that_restarts_the_computer_goes_only_to_an_agent_doing_nothing_else()
+    {
+        var hub = new AgentHub();
+        var scan = hub.Enqueue("PC-15", Scan(), [], null);
+        Assert.Same(scan, await hub.DequeueAsync("PC-15", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Any));
+        var restart = hub.Enqueue("PC-15", new JobManifest
+        {
+            Steps = [new JobStep { Type = StepType.Sleep, Name = "Install", Seconds = 600, TimeoutSeconds = 900 }, new JobStep { Type = StepType.Reboot, Name = "Restart" }],
+        }, [], null);
+        var install = hub.Enqueue("PC-15", Install(600), [], null);
+
+        // Der Scan läuft: Der Agent fragt nach schweren Jobs, bekommt aber weder den Neustart noch die spätere Installation.
+        // Der Neustart wartet als abgeholt geltend auf den Scan, statt als „nicht abgeholt“ zu scheitern.
+        Assert.Same(scan, hub.Running("PC-15", restart));
+        var held = hub.DequeueAsync("PC-15", TimeSpan.FromSeconds(30), CancellationToken.None, AgentLaneSet.Heavy);
+        await Task.Delay(300);
+        Assert.False(held.IsCompleted);
+        // Endet der Scan, kehrt die Abfrage zurück, und mit beiden Spuren bekommt der Agent den Neustart, danach die Installation.
+        hub.Complete(scan, new JobResult { JobId = scan.Manifest.JobId, Success = true });
+        Assert.Null(await held.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.Same(restart, await hub.DequeueAsync("PC-15", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Any));
+        hub.Complete(restart, new JobResult { JobId = restart.Manifest.JobId, Success = true });
+        Assert.Same(install, await hub.DequeueAsync("PC-15", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Any));
     }
 
     [Theory]

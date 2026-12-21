@@ -85,7 +85,7 @@ public static class AgentEndpoints
             var outdated = current is not null && request?.RunnerHash != current.Hash;
             if (outdated && lanes is null or AgentLaneSet.Any)
                 return Json(new AgentJobOffer { Update = new AgentUpdateOffer { Hash = current!.Hash, Files = current.Files.Select(f => Path.GetFileName(f)!).ToList() } });
-            var job = await hub.DequeueAsync(computer.Name, PollWait, ct, outdated ? AgentLaneSet.None : lanes);
+            var job = await hub.DequeueAsync(computer.Name, PollWait, ct, outdated ? AgentLaneSet.None : lanes, request?.Running);
             return job is null
                 ? Results.NoContent()
                 : Json(new AgentJobOffer { Manifest = job.Manifest, Files = job.Files.Select(f => f.RelativePath).ToList() });
