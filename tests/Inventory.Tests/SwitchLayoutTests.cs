@@ -394,6 +394,22 @@ public class SwitchLayoutTests
     }
 
     [Fact]
+    public void The_model_with_the_most_words_wins_and_own_layouts_win_a_tie()
+    {
+        const string member = "HPE 5710 24SFP+ 6QS+/2QS28 Switch";
+        var shipped = SwitchLayouts.Find(member)!;
+        Assert.Equal("hpe-5710-24sfpp-6qsfpp.json", shipped.File);
+        // Eine eigene für alle 5710 verdeckt nicht die genauere mitgelieferte, gilt aber für die anderen 5710.
+        var any5710 = SwitchLayouts.WithId(SwitchLayouts.Parse("""{ "name": "5710", "models": ["5710"], "source": "photo", "front": [{ "ports": "1-54", "kind": "sfpp" }] }"""), 9);
+        var combined = SwitchLayouts.Combine([any5710]);
+        Assert.Same(shipped, SwitchLayouts.Find(member, combined));
+        Assert.Same(any5710, SwitchLayouts.Find("HPE 5710 48SFP+ 6QS+/2QS28 Switch", combined));
+        // Gleich lang: die eigene.
+        var same = SwitchLayouts.WithId(SwitchLayouts.Parse("""{ "name": "Unsere 5710", "models": ["5710 24SFP+"], "source": "photo", "front": [{ "ports": "1-30", "kind": "sfpp" }] }"""), 10);
+        Assert.Same(same, SwitchLayouts.Find(member, SwitchLayouts.Combine([any5710, same])));
+    }
+
+    [Fact]
     public void A_suggestion_from_the_ports_a_switch_reports()
     {
         var procurve = SwitchLayouts.Suggest(["J9729A", "HP J9729A 2920-48G-POE+ Switch"], [.. Range("", 1, 52), "Trk1", "Vlan1", "A1", "A2"]);

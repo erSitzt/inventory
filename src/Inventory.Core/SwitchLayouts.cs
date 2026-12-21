@@ -111,13 +111,21 @@ public static partial class SwitchLayouts
     /// Die Vorlage, deren Modell im Modelltext als ganzes Wort steht ("HP J9729A 2920-48G-POE+ Switch" → J9729A). Ein Modell aus
     /// mehreren Wörtern muss als Folge darin stehen: "5710 24SFP+" passt auf "HPE 5710 24SFP+ 6QS+/2QS28 Switch", nicht auf ein
     /// anderes Modell mit 24 SFP+-Ports. Das braucht es, wenn der Switch keine Produktnummer meldet und kein Wort allein eindeutig ist.
+    /// Passen mehrere, gilt das Modell mit den meisten Wörtern, sonst die erste Vorlage (die eigenen vor den mitgelieferten): Eine eigene
+    /// mit "5710" verdeckt so nicht die genauere "5710 24SFP+".
     /// </summary>
     public static SwitchLayout? Find(string? model, IReadOnlyList<SwitchLayout>? layouts = null)
     {
         if (string.IsNullOrWhiteSpace(model))
             return null;
         var words = Split(model);
-        return (layouts ?? All).FirstOrDefault(l => l.Models.Any(m => Contains(words, Split(m))));
+        SwitchLayout? found = null;
+        var length = 0;
+        foreach (var layout in layouts ?? All)
+            foreach (var entry in layout.Models.Select(Split))
+                if (entry.Length > length && Contains(words, entry))
+                    (found, length) = (layout, entry.Length);
+        return found;
     }
 
     /// <summary>Die Modelle aus dem Feld des Editors: getrennt durch Leerzeichen oder Kommas, ein Modell aus mehreren Wörtern in Anführungszeichen.</summary>
