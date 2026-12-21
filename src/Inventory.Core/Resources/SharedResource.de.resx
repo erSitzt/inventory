@@ -12362,8 +12362,8 @@
   <data name="Ports" xml:space="preserve">
     <value>Ports</value>
   </data>
-  <data name="Product numbers and model names, separated by spaces or commas. The layout applies when the model of a switch contains one of them as a whole word." xml:space="preserve">
-    <value>Produktnummern und Modellnamen, durch Leerzeichen oder Komma getrennt. Das Layout gilt, wenn das Modell eines Switches eines davon als ganzes Wort enthält.</value>
+  <data name="Product numbers and model names, separated by spaces or commas. The layout applies when the model of a switch contains one of them as a whole word. Several words in quotes (&quot;5710 24SFP+&quot;) must appear in this order." xml:space="preserve">
+    <value>Produktnummern und Modellnamen, durch Leerzeichen oder Komma getrennt. Das Layout gilt, wenn das Modell eines Switches eines davon als ganzes Wort enthält. Mehrere Wörter in Anführungszeichen (&quot;5710 24SFP+&quot;) müssen in dieser Folge darin stehen.</value>
   </data>
   <data name="Redundant power (RPS)" xml:space="preserve">
     <value>Redundante Stromversorgung (RPS)</value>

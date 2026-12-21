@@ -107,14 +107,33 @@ public static partial class SwitchLayouts
     /// <summary>Die mitgelieferten Vorlagen.</summary>
     public static IReadOnlyList<SwitchLayout> All => Loaded.Value;
 
-    /// <summary>Die Vorlage, deren Modell im Modelltext als ganzes Wort steht ("HP J9729A 2920-48G-POE+ Switch" → J9729A).</summary>
+    /// <summary>
+    /// Die Vorlage, deren Modell im Modelltext als ganzes Wort steht ("HP J9729A 2920-48G-POE+ Switch" → J9729A). Ein Modell aus
+    /// mehreren Wörtern muss als Folge darin stehen: "5710 24SFP+" passt auf "HPE 5710 24SFP+ 6QS+/2QS28 Switch", nicht auf ein
+    /// anderes Modell mit 24 SFP+-Ports. Das braucht es, wenn der Switch keine Produktnummer meldet und kein Wort allein eindeutig ist.
+    /// </summary>
     public static SwitchLayout? Find(string? model, IReadOnlyList<SwitchLayout>? layouts = null)
     {
         if (string.IsNullOrWhiteSpace(model))
             return null;
-        var words = Words().Split(model).Where(w => w.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return (layouts ?? All).FirstOrDefault(l => l.Models.Any(words.Contains));
+        var words = Split(model);
+        return (layouts ?? All).FirstOrDefault(l => l.Models.Any(m => Contains(words, Split(m))));
     }
+
+    /// <summary>Die Modelle aus dem Feld des Editors: getrennt durch Leerzeichen oder Kommas, ein Modell aus mehreren Wörtern in Anführungszeichen.</summary>
+    public static IReadOnlyList<string> ParseModels(string text) =>
+        [.. ModelEntry().Matches(text).Select(m => m.Groups[1].Success ? string.Join(' ', Split(m.Groups[1].Value)) : m.Value)
+            .Where(m => m.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>Die Modelle für das Feld des Editors, so dass <see cref="ParseModels"/> sie wieder ergibt.</summary>
+    public static string FormatModels(IEnumerable<string> models) => string.Join(" ", models.Select(m => m.Contains(' ') ? $"\"{m}\"" : m));
+
+    private static string[] Split(string text) => [.. Words().Split(text).Where(w => w.Length > 0)];
+
+    /// <summary>Ob die Wörter des Modells in dieser Folge im Modelltext stehen.</summary>
+    private static bool Contains(string[] words, string[] model) =>
+        model.Length > 0 && Enumerable.Range(0, Math.Max(0, words.Length - model.Length + 1))
+            .Any(i => model.Select((w, j) => string.Equals(words[i + j], w, StringComparison.OrdinalIgnoreCase)).All(same => same));
 
     /// <summary>"1-44" → 1 … 44, "A1-A2" → A1, A2, "49" → 49; mehrere durch Komma getrennt.</summary>
     /// <exception cref="InvalidDataException">Die Angabe ist keine Nummernfolge.</exception>
@@ -157,7 +176,9 @@ public static partial class SwitchLayouts
                 throw new InvalidDataException($"{file}: {message}");
         }
         Check(!string.IsNullOrWhiteSpace(layout.Name), "name is missing.");
-        Check(layout.Models.Count > 0 && layout.Models.All(m => m.Length > 0 && !Words().IsMatch(m)), "models must be single words (product numbers or model names).");
+        // Mehrere Wörter nur mit je einem Leerzeichen: So steht ein Modell nur auf eine Art in der Datei und gleicht anderen Vorlagen.
+        Check(layout.Models.Count > 0 && layout.Models.All(m => m.Split(' ').All(w => w.Length > 0 && !Words().IsMatch(w))),
+            "models must be product numbers or model names; one of several words only with single spaces between them.");
         Check(SwitchLayoutSource.All.Contains(layout.Source), $"source must be one of {string.Join(", ", SwitchLayoutSource.All)}.");
         Check(layout.Names.Count > 0 && layout.Names.All(n => n.Contains("{n}", StringComparison.Ordinal)), "every name pattern needs {n}.");
         Check(layout.Front.Count > 0, "front is empty.");
@@ -412,6 +433,10 @@ public static partial class SwitchLayouts
 
     [GeneratedRegex(@"[\s,;()]+")]
     private static partial Regex Words();
+
+    /// <summary>Ein Modell im Feld des Editors: in Anführungszeichen (Gruppe 1) oder bis zum nächsten Leerzeichen, Komma oder Semikolon.</summary>
+    [GeneratedRegex(@"""([^""]*)""?|[^\s,;""]+")]
+    private static partial Regex ModelEntry();
 
     /// <summary>Anzahl und Art der Ports statt eines Modells: "24G", "2SFP", "4SFP+", "2XGT", "48G-PoE+".</summary>
     [GeneratedRegex(@"^\d{1,2}[A-Za-z][A-Za-z+-]*$")]

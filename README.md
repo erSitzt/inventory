@@ -330,8 +330,8 @@ point, VMs without a known host, many addresses without LLDP neighbor, something
 groups, dual-personality ports as jack and cage side by side with the unused half dimmed (from the MAU-MIB), module bays
 with the ports of their module or marked empty, and power supplies, fans and stacking module with their state. Ports
 the switch does not report are hatched; ports no layout places (trunks, the management port) follow below. The layouts
-are JSON files in [`layouts/switches`](layouts/switches), one per model, matched by product number or model name, and
-the source says whether a layout was checked on photos, over SNMP or only taken from the data sheet. Under *Switch
+are JSON files in [`layouts/switches`](layouts/switches), one per model, matched by product number or model name (or a phrase such as
+`5710 24SFP+` when the switch reports no product number and no single word is unique), and the source says whether a layout was checked on photos, over SNMP or only taken from the data sheet. Under *Switch
 layouts* (button in the view, permission devices.edit) a layout can be adapted or created in Inventory: the editor
 holds the models, the port blocks of front and rear and a JSON tab, and previews the draft on a real switch. For a
 switch without a layout it starts with a draft from the ports the switch reports. Own layouts are kept in the database

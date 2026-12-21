@@ -344,8 +344,8 @@ RJ45-Buchsen, SFP-Käfige und breitere QSFP-Käfige in ihren echten Gruppen, Dua
 nebeneinander mit gedimmter ungenutzter Hälfte (aus der MAU-MIB), Modulschächte mit den Ports ihres Moduls oder als
 leer markiert, dazu Netzteile, Lüfter und Stacking-Modul mit ihrem Zustand. Ports, die der Switch nicht meldet, sind
 schraffiert; Ports, die kein Layout verortet (Trunks, der Management-Port), stehen darunter. Die Layouts sind
-JSON-Dateien in [`layouts/switches`](layouts/switches), je Modell eine, erkannt an Produktnummer oder Modellname, und die
-Quelle sagt, ob ein Layout an Fotos, über SNMP oder nur nach Datenblatt geprüft ist. Unter *Switch-Layouts*
+JSON-Dateien in [`layouts/switches`](layouts/switches), je Modell eine, erkannt an Produktnummer oder Modellname (oder an einer Wortfolge
+wie `5710 24SFP+`, wenn der Switch keine Produktnummer meldet und kein Wort allein eindeutig ist), und die Quelle sagt, ob ein Layout an Fotos, über SNMP oder nur nach Datenblatt geprüft ist. Unter *Switch-Layouts*
 (Schaltfläche in der Ansicht, Berechtigung devices.edit) lässt sich ein Layout in Inventory anpassen oder anlegen: Der
 Editor enthält die Modelle, die Port-Blöcke von Vorder- und Rückseite und einen JSON-Reiter und zeigt den Entwurf als
 Vorschau an einem echten Switch. Für einen Switch ohne Layout beginnt er mit einem Entwurf aus den Ports, die der
