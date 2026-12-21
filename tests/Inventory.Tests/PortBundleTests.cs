@@ -118,6 +118,25 @@ public class PortBundleTests
     }
 
     [Fact]
+    public async Task ProCurve_reports_the_lacp_state_as_a_decimal_number()
+    {
+        // Werte wie vom HP 2920-Stack (WB.16.10): Text „61“ = 1 + 4 + 8 + 16 + 32 (aktiv, im Bündel, synchron, sammelnd, verteilend,
+        // Bit 0 zuerst wie im LACPDU). „69“ = aktiv, im Bündel, ohne Gegenstelle: trägt nicht.
+        var table = Switch((48, "1/48", 6, true), (204, "4/48", 6, true), (99, "2/47", 6, true), (211, "Trk2", 161, true), (212, "Trk3", 161, true));
+        foreach (var (port, bundle, state) in new[] { (48, 211, "61"), (204, 211, "61"), (99, 212, "69") })
+        {
+            table[$"{Selected}.{port}"] = Number(bundle);
+            table[$"{Attached}.{port}"] = Number(bundle);
+            table[$"{ActorState}.{port}"] = Text(state);
+        }
+
+        var ports = await PortsAsync(table);
+
+        Assert.Equal([("Trk2", true), ("Trk2", true), ("Trk3", false)], new[] { "1/48", "4/48", "2/47" }.Select(n => (ports[n].Bundle, ports[n].BundleActive)));
+        Assert.Equal((PortBundleMode.Lacp, PortBundleMode.Lacp), (ports["Trk2"].BundleMode, ports["Trk3"].BundleMode));
+    }
+
+    [Fact]
     public async Task A_switch_without_bundles_keeps_its_ports_as_they_are()
     {
         var ports = await PortsAsync(Switch((1, "1", 6, true), (2, "2", 6, false)));

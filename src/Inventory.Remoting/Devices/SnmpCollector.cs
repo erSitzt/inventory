@@ -473,13 +473,14 @@ public static class SnmpCollector
         var selected = ByPort(await Walk(LagPortSelected));
         var attached = ByPort(await Walk(LagPortAttached));
         var states = ByPort(await Walk(LagPortActorState));
+        var text = LacpStatesAsText(states.Values);
         var members = new Dictionary<int, (string Bundle, bool? Active)>();
         foreach (var port in ports.Where(p => !p.Aggregate))
         {
             var chosen = BundleOf(port.IfIndex, selected.GetValueOrDefault(port.IfIndex)?.AsNumber());
             if ((BundleOf(port.IfIndex, attached.GetValueOrDefault(port.IfIndex)?.AsNumber()) ?? chosen) is not { } bundle)
                 continue;
-            var state = states.GetValueOrDefault(port.IfIndex)?.AsBytes() is [var bits, ..] ? bits : (byte?)null;
+            var state = LacpState(states.GetValueOrDefault(port.IfIndex), text);
             var carries = state is { } value ? (value & LacpCollectingDistributing) == LacpCollectingDistributing : (bool?)null;
             // Nicht gewählt: trägt nicht. Gewählt: sammelnd und verteilend laut Zustand, ohne Zustand unbekannt (die Ansicht geht
             // dann nach dem Link). Meldet der Switch gar keine Wahl, entscheidet der Zustand allein.
@@ -503,7 +504,7 @@ public static class SnmpCollector
         var comware = (await Walk(ComwareAggMode)).GroupBy(v => Index(v.Oid)).ToDictionary(g => g.Key, g => g.First().AsNumber());
         var numbers = ports.Where(p => p.Aggregate).GroupBy(p => TrailingNumber(p.Name)).Where(g => g.Key is not null && g.Count() == 1)
             .ToDictionary(g => g.Single().Name, g => g.Key!);
-        var lacp = members.Where(m => states.GetValueOrDefault(m.Key)?.AsBytes() is [var bits, ..] && (bits & LacpActivity) != 0)
+        var lacp = members.Where(m => LacpState(states.GetValueOrDefault(m.Key), text) is { } bits && (bits & LacpActivity) != 0)
             .Select(m => m.Value.Bundle).ToHashSet();
         PortBundleMode Mode(string bundle) =>
             (numbers.TryGetValue(bundle, out var number) ? comware.GetValueOrDefault(number) : null) switch
@@ -514,6 +515,36 @@ public static class SnmpCollector
             };
         return [.. ports.Select(p => p.Aggregate ? p with { BundleMode = Mode(p.Name) }
             : members.TryGetValue(p.IfIndex, out var member) ? p with { Bundle = member.Bundle, BundleActive = member.Active } : p)];
+    }
+
+    /// <summary>
+    /// ProCurve/ArubaOS-Switch meldet den LACP-Zustand als Text: die Dezimalzahl des Oktetts, wie es im LACPDU steht („61“ = aktiv,
+    /// im Bündel, sammelnd und verteilend). Ein Wert der MIB (BITS) ist genau ein Oktett: Sind alle Werte Ziffern und einer
+    /// mehrstellig, ist es dieser Text.
+    /// </summary>
+    private static bool LacpStatesAsText(IEnumerable<SnmpValue> states)
+    {
+        var values = states.Select(v => v.AsBytes()).Where(b => b.Length > 0).ToList();
+        return values.Count > 0 && values.All(b => b.All(c => c is >= (byte)'0' and <= (byte)'9')) && values.Any(b => b.Length > 1);
+    }
+
+    /// <summary>
+    /// LACP-Zustand eines Ports in der Bitfolge der MIB (lacpActivity = 0x80, collecting = 0x08, distributing = 0x04); null, wenn er
+    /// fehlt. Im LACPDU ist die Aktivität das niedrigste Bit: Der Text von ProCurve wird dafür umgedreht.
+    /// </summary>
+    private static byte? LacpState(SnmpValue? value, bool text)
+    {
+        if (value?.AsBytes() is not [var first, ..] bytes)
+            return null;
+        if (!text)
+            return first;
+        if (!byte.TryParse(System.Text.Encoding.ASCII.GetString(bytes), NumberStyles.None, CultureInfo.InvariantCulture, out var wire))
+            return null;
+        byte bits = 0;
+        for (var i = 0; i < 8; i++)
+            if ((wire & (1 << i)) != 0)
+                bits |= (byte)(0x80 >> i);
+        return bits;
     }
 
     /// <summary>„1020“ aus „Bridge-Aggregation1020“; null ohne Ziffern am Ende.</summary>
