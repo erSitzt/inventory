@@ -202,7 +202,11 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         var map = await cabling.BuildAsync(null, ct);
         var withPorts = map.Ports.Select(p => p.Switch).Concat(map.SwitchNotes.Select(n => n.Switch)).ToHashSet();
         var key = @switch.Trim();
-        var node = McpCaller.Pick(map.Nodes.Where(n => n.DeviceId is { } id && withPorts.Contains(id)), key, n => n.DeviceId!.Value,
+        // Ein Switch mit Hinweis, aber ohne Knoten in der Karte (kein SNMP, von keinem gemeldet), ist trotzdem zu finden.
+        var nodes = map.Nodes.Where(n => n.DeviceId is { } id && withPorts.Contains(id)).ToList();
+        nodes.AddRange(map.SwitchNotes.Where(s => !nodes.Any(n => n.DeviceId == s.Switch)).Select(s => new CablingNode(CablingMapBuilder.DeviceNode(s.Switch),
+            CablingNodeType.Device, s.Name, nameof(DeviceKind.Switch), s.Address, $"devices/{s.Switch}", s.Issue != CablingSwitchIssue.Missed, DeviceId: s.Switch)));
+        var node = McpCaller.Pick(nodes, key, n => n.DeviceId!.Value,
             n => string.Equals(n.Address, key, StringComparison.OrdinalIgnoreCase) ? key : n.Label, "switch");
         var ports = map.Ports.Where(p => p.Switch == node.DeviceId).ToList();
         if (!string.IsNullOrWhiteSpace(port))

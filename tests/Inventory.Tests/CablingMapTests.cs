@@ -150,13 +150,15 @@ public class CablingMapTests
             // Antwortet seit drei Wochen nicht mehr auf SNMP, ist aber erreichbar; Ports gab es nie.
             Device(2, "sw-quiet", DeviceKind.Switch) with { SnmpSilent = true, SnmpSeenUtc = now.AddDays(-20), LastSeenUtc = now },
             // Vom letzten Scan nicht gefunden.
-            Device(3, "sw-gone", DeviceKind.Switch, online: false) with { LastSeenUtc = now.AddDays(-60) },
+            Device(3, "sw-gone", DeviceKind.Switch, online: false) with { LastSeenUtc = now.AddDays(-60), Missed = true },
             // Verstummt, seit wann unbekannt, mit einer MAC-Tabelle von früher.
             Device(4, "sw-stale", DeviceKind.Switch) with { SnmpSilent = true, LastSeenUtc = now },
             Device(5, "sw-blind", DeviceKind.Switch),
             Device(6, "sw-never", DeviceKind.Switch, snmp: null),
             // Ein Router ohne Ports ist gewöhnlich; verstummt er, zählt er mit.
             Device(7, "gw", DeviceKind.Router) with { SnmpSilent = true, SnmpSeenUtc = now.AddDays(-2), LastSeenUtc = now },
+            // Ohne SNMP und von keinem Switch gemeldet, also nicht in der Karte; antwortet auch nicht auf Ping, ist aber nicht vermisst.
+            Device(8, "sw-alone", DeviceKind.Switch, snmp: null, online: false),
         ];
         IReadOnlyList<DeviceNeighbor> lldp = [Lldp(1, "1", 2), Lldp(1, "2", 3), Lldp(1, "3", 4), Lldp(1, "4", 5), Lldp(1, "5", 6), Lldp(1, "6", 7, LldpCapabilities.Router)];
         IReadOnlyList<DevicePortMac> macs = [Mac(1, "10", "02:00:5E:00:07:01"), Mac(4, "7", "02:00:5E:00:07:02")];
@@ -165,7 +167,8 @@ public class CablingMapTests
 
         Assert.Equal(
         [
-            ("gw", CablingSwitchIssue.SnmpSilent, now.AddDays(-2), false), ("sw-blind", CablingSwitchIssue.NoPorts, (DateTime?)null, false),
+            ("gw", CablingSwitchIssue.SnmpSilent, now.AddDays(-2), false), ("sw-alone", CablingSwitchIssue.NoSnmp, (DateTime?)null, false),
+            ("sw-blind", CablingSwitchIssue.NoPorts, null, false),
             ("sw-gone", CablingSwitchIssue.Missed, now.AddDays(-60), false), ("sw-never", CablingSwitchIssue.NoSnmp, null, false),
             ("sw-quiet", CablingSwitchIssue.SnmpSilent, now.AddDays(-20), false), ("sw-stale", CablingSwitchIssue.SnmpSilent, null, true),
         ], map.SwitchNotes.Select(n => (n.Name, n.Issue, n.Since, n.HasPorts)));
@@ -311,10 +314,14 @@ public class CablingMapTests
         await using (var context = db.CreateDbContext())
         {
             context.NetworkAdapters.Add(new ComputerNetworkAdapter { ComputerId = computer.Id, Name = "LAN", MacAddress = "D4-81-D7-00-BB-02" });
+            // Ein Switch ohne SNMP, den kein anderer per LLDP meldet: nicht in der Karte, aber mit seinem Hinweis.
+            context.NetworkDevices.Add(new NetworkDevice { IpAddress = "192.0.2.99", Name = "sw-dark", KindOverride = DeviceKind.Switch,
+                FirstSeenUtc = DateTime.UtcNow, LastSeenUtc = DateTime.UtcNow });
             await context.SaveChangesAsync();
         }
 
         var map = await new CablingMapService(db, new VirtualizationService(db)).BuildAsync();
+        Assert.Equal(CablingSwitchIssue.NoSnmp, Assert.Single(map.SwitchNotes, n => n.Name == "sw-dark").Issue);
         string Node(string ip) => CablingMapBuilder.DeviceNode(devices[ip].Id);
         var switches = Assert.Single(map.Edges, e => new[] { e.Source, e.Target }.Order().SequenceEqual(new[] { Node("10.0.0.2"), Node("10.0.0.3") }.Order()));
         Assert.Equal((CablingLinkKind.Lldp, "25", "25"), (switches.Kind, switches.SourcePort, switches.TargetPort));
@@ -371,5 +378,7 @@ public class CablingMapTests
         Assert.Equal(("pc-01", "computer"), (port["connected"]!.GetValue<string>(), port["category"]!.GetValue<string>()));
         Assert.Equal("pc-01", port["macs"]![0]!["owner"]!.GetValue<string>());
         Assert.Equal(28, Call(await tools.GetSwitchPorts("10.0.0.3"))["ports"]!["total"]!.GetValue<int>());
+        var dark = Call(await tools.GetSwitchPorts("192.0.2.99"));
+        Assert.Equal(("sw-dark", "noSnmp"), (dark["switch"]!["name"]!.GetValue<string>(), dark["notice"]!["issue"]!.GetValue<string>()));
     }
 }

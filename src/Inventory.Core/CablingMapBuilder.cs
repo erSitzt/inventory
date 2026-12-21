@@ -73,7 +73,8 @@ public enum CablingSwitchIssue
 /// <param name="Since">Bei <see cref="CablingSwitchIssue.Missed"/> zuletzt gesehen, bei <see cref="CablingSwitchIssue.SnmpSilent"/> die letzte
 /// SNMP-Antwort (null = vor der Zeit, seit der Inventory sie festhält); sonst null.</param>
 /// <param name="HasPorts">Es gibt Ports von früher; ohne sie fehlt der Switch in der Port-Ansicht, außer mit diesem Hinweis.</param>
-public sealed record CablingSwitchNote(int Switch, string Name, CablingSwitchIssue Issue, DateTime? Since, bool HasPorts);
+/// <param name="Address">Seine Adresse, damit er auch ohne Knoten in der Karte zu finden ist.</param>
+public sealed record CablingSwitchNote(int Switch, string Name, CablingSwitchIssue Issue, DateTime? Since, bool HasPorts, string? Address = null);
 
 /// <param name="Icon">Art des Geräts (<see cref="DeviceKind"/>), "Hypervisor", "Desktop" für Rechner, "VirtualMachine" für VMs.</param>
 /// <param name="Count">Bei Rechnern und VMs die Anzahl, bei Hosts die Zahl ihrer VMs.</param>
@@ -192,6 +193,8 @@ public sealed record CablingDevice(int Id, string Name, DeviceKind Kind, string 
     public DateTime? SnmpSeenUtc { get; init; }
     /// <summary>Hat früher auf SNMP geantwortet, in den letzten Scans aber nicht mehr (<see cref="NetworkDevice.SnmpSilent"/>).</summary>
     public bool SnmpSilent { get; init; }
+    /// <summary>Der letzte Scan seines Bereichs hat es nicht gefunden (<see cref="NetworkDevice.Missed"/>); <see cref="Online"/> sagt nur, ob es antwortet.</summary>
+    public bool Missed { get; init; }
 
     /// <summary>Die eigene MAC-Adresse und die der anderen Geräte, die es auch ist.</summary>
     public IEnumerable<string> Macs => AliasMacs is null ? MacAddress is null ? [] : [MacAddress] : AliasMacs.Prepend(MacAddress).OfType<string>();
@@ -620,7 +623,8 @@ public static class CablingMapBuilder
 
         var switchPortList = Ports(deviceById, neighbors, portMacs, switchPorts ?? [], located, owners, hostsAt, hostByKey, infraAt,
             orphans.Select(o => (o.Entry.NetworkDeviceId, o.Entry.Port)).ToHashSet(), vmNode, used, Shown, InMap);
-        var switchNotes = SwitchNotes(shown, switchPortList.Select(p => p.Switch).ToHashSet());
+        // Aus allen Geräten, nicht nur denen in der Karte: Ein Switch ohne SNMP, den auch kein anderer per LLDP meldet, fehlt sonst ohne Grund.
+        var switchNotes = SwitchNotes(devices, switchPortList.Select(p => p.Switch).ToHashSet());
         string Names(IEnumerable<CablingSwitchNote> notes) => string.Join(", ", notes.Take(5).Select(n => n.Name));
         if (switchNotes.Where(n => n.Issue == CablingSwitchIssue.SnmpSilent).ToList() is { Count: > 0 } silent)
             findings.Add(new CablingFinding(CablingFindingCode.SnmpSilent, CablingSeverity.Hint, [.. silent.Select(n => DeviceNode(n.Switch))],
@@ -801,10 +805,10 @@ public static class CablingMapBuilder
         foreach (var d in shown.Where(d => IsInfrastructure(d.Kind)))
         {
             var hasPorts = withPorts.Contains(d.Id);
-            CablingSwitchNote? note = !d.Online ? new(d.Id, d.Name, CablingSwitchIssue.Missed, d.LastSeenUtc, hasPorts)
-                : d.SnmpSilent ? new(d.Id, d.Name, CablingSwitchIssue.SnmpSilent, d.SnmpSeenUtc, hasPorts)
+            CablingSwitchNote? note = d.Missed ? new(d.Id, d.Name, CablingSwitchIssue.Missed, d.LastSeenUtc, hasPorts, d.IpAddress)
+                : d.SnmpSilent ? new(d.Id, d.Name, CablingSwitchIssue.SnmpSilent, d.SnmpSeenUtc, hasPorts, d.IpAddress)
                 : hasPorts || d.Kind != DeviceKind.Switch ? null
-                : new(d.Id, d.Name, d.SnmpResponded ? CablingSwitchIssue.NoPorts : CablingSwitchIssue.NoSnmp, null, false);
+                : new(d.Id, d.Name, d.SnmpResponded ? CablingSwitchIssue.NoPorts : CablingSwitchIssue.NoSnmp, null, false, d.IpAddress);
             if (note is not null && (d.Kind == DeviceKind.Switch || note.Issue == CablingSwitchIssue.SnmpSilent))
                 notes.Add(note);
         }
