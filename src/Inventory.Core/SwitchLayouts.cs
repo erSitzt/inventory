@@ -13,7 +13,10 @@ namespace Inventory.Core;
 public sealed class SwitchLayout
 {
     public string Name { get; init; } = "";
-    /// <summary>Produktnummern und Modellnamen (je ein Wort); die Vorlage gilt, wenn das Modell des Switches eines davon als ganzes Wort enthält.</summary>
+    /// <summary>
+    /// Produktnummern und Modellnamen; die Vorlage gilt, wenn das Modell des Switches eines davon als ganzes Wort enthält. Meist
+    /// ein Wort; mehrere Wörter mit je einem Leerzeichen müssen in dieser Folge darin stehen (<see cref="SwitchLayouts.Find"/>).
+    /// </summary>
     public IReadOnlyList<string> Models { get; init; } = [];
     /// <summary>Wie die Anordnung geprüft ist: <see cref="SwitchLayoutSource"/>.</summary>
     public string Source { get; init; } = "";
@@ -254,7 +257,10 @@ public static partial class SwitchLayouts
         };
     }
 
-    /// <summary>Die eigenen Vorlagen vor den mitgelieferten: <see cref="Find"/> nimmt die erste passende, so gilt die eigene.</summary>
+    /// <summary>
+    /// Die eigenen Vorlagen vor den mitgelieferten: Passen gleich lange Modelle, nimmt <see cref="Find"/> die erste, so gilt die
+    /// eigene. Ein längeres Modell gilt vor einem kürzeren, auch vor dem einer eigenen Vorlage.
+    /// </summary>
     public static IReadOnlyList<SwitchLayout> Combine(IReadOnlyList<SwitchLayout> own) => own.Count == 0 ? All : [.. own, .. All];
 
     /// <summary>Die mitgelieferte Vorlage, die eine eigene für ihre Modelle ersetzt (die erste, die eines davon nennt).</summary>
