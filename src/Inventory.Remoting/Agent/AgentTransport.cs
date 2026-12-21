@@ -91,11 +91,11 @@ public sealed class AgentTransport(AgentHub hub, IStringLocalizer<SharedResource
     }
 
     /// <summary>
-    /// Wartet, bis der Agent den Job abholt. Der Agent arbeitet einen Job nach dem anderen ab: Solange er an einem anderen
-    /// arbeitet und sich dazu meldet, wartet der Job, längstens bis zu dessen Zeitlimit. Ein leichter Job (<see cref="AgentLanes"/>:
-    /// Scan, Protokolle, Wecken) wartet nicht so lange: Scans im Hintergrund liefen sonst stundenlang, und wer ein Protokoll
-    /// lesen will, wartet keine halbe Stunde. Kehrt zurück, sobald der Job abgeholt ist; sonst eine <see cref="RemoteException"/>
-    /// mit dem Grund.
+    /// Wartet, bis der Agent den Job abholt. Der Agent arbeitet je Spur einen Job nach dem anderen ab (<see cref="AgentLanes"/>:
+    /// ein leichter Job läuft neben einem schweren, ein älterer Agent kennt nur eine Spur): Solange er an einem Job arbeitet, der
+    /// diesen aufhält, und sich dazu meldet, wartet der Job, längstens bis zu dessen Zeitlimit. Ein leichter Job (Scan, Protokolle,
+    /// Wecken) wartet nicht so lange: Scans im Hintergrund liefen sonst stundenlang, und wer ein Protokoll lesen will, wartet keine
+    /// halbe Stunde. Kehrt zurück, sobald der Job abgeholt ist; sonst eine <see cref="RemoteException"/> mit dem Grund.
     /// </summary>
     private async Task WaitForPickupAsync(AgentJob pending, string host, IProgress<ProgressEvent>? progress, CancellationToken ct)
     {

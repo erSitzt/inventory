@@ -7,7 +7,16 @@ namespace Inventory.Agent.MacOS;
 internal static class Shell
 {
     private static readonly object Sync = new();
-    private static Process? _current;
+    /// <summary>
+    /// Das laufende Programm je Job: Der Agent arbeitet einen leichten Job neben einem schweren ab, und der Abbruch des einen
+    /// beendet nicht das Programm des anderen.
+    /// </summary>
+    private static readonly Dictionary<object, Process> Current = new();
+    private static readonly AsyncLocal<object?> Owner = new();
+    private static readonly object NoJob = new();
+
+    /// <summary>Was ab jetzt auf diesem Thread läuft, gehört zu <paramref name="job"/> (<see cref="Kill"/>); null = zu keinem.</summary>
+    public static void RunFor(object? job) => Owner.Value = job;
 
     /// <summary>Ausgabe des Programms; null, wenn es nicht startet, scheitert oder die Frist überschreitet.</summary>
     /// <param name="acceptExitCodes">Exitcodes, bei denen die Ausgabe trotzdem gilt (z. B. 1 bei defaults ohne Eintrag).</param>
@@ -22,13 +31,14 @@ internal static class Shell
         };
         foreach (var argument in arguments)
             info.ArgumentList.Add(argument);
+        var owner = Owner.Value ?? NoJob;
         try
         {
             using var process = Process.Start(info);
             if (process is null)
                 return null;
             lock (Sync)
-                _current = process;
+                Current[owner] = process;
             var output = process.StandardOutput.ReadToEndAsync();
             var error = process.StandardError.ReadToEndAsync();
             if (!process.WaitForExit(timeout ?? TimeSpan.FromSeconds(60)))
@@ -47,18 +57,18 @@ internal static class Shell
         finally
         {
             lock (Sync)
-                _current = null;
+                Current.Remove(owner);
         }
     }
 
     public static string? Run(string file, params string[] arguments) => Run(file, arguments, null);
 
-    /// <summary>Beendet das gerade laufende Programm (Abbruch des Jobs).</summary>
-    public static void KillCurrent()
+    /// <summary>Beendet das Programm, das gerade für den Job läuft (Abbruch des Jobs).</summary>
+    public static void Kill(object job)
     {
         Process? process;
         lock (Sync)
-            process = _current;
+            Current.TryGetValue(job, out process);
         try { process?.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
     }
 }

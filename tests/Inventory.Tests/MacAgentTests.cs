@@ -350,4 +350,35 @@ public class MacAgentTests
         Assert.Equal("MacBook-Pro-von-Buhring", mac.ExpectedMachineName);
         Assert.Equal("LONGWINDOWSNAME", new Computer { Name = "LONGWINDOWSNAME-01.corp.example" }.ExpectedMachineName);
     }
+
+    [Fact]
+    public async Task Cancelling_one_job_ends_only_its_own_program()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        object install = new(), scan = new();
+        // Zwei Jobs zugleich, jeder mit einem Programm, das lange läuft.
+        Task<string?> Start(object job) => Task.Factory.StartNew(() =>
+        {
+            Shell.RunFor(job);
+            try
+            {
+                return Shell.Run("sleep", ["20"], TimeSpan.FromSeconds(30));
+            }
+            finally
+            {
+                Shell.RunFor(null);
+            }
+        }, TaskCreationOptions.LongRunning);
+        var first = Start(install);
+        var second = Start(scan);
+        await Task.Delay(500);
+
+        Shell.Kill(install);
+        Assert.Null(await first.WaitAsync(TimeSpan.FromSeconds(10)));
+        await Task.Delay(300);
+        Assert.False(second.IsCompleted);
+        Shell.Kill(scan);
+        Assert.Null(await second.WaitAsync(TimeSpan.FromSeconds(10)));
+    }
 }
