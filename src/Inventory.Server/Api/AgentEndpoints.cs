@@ -119,6 +119,10 @@ public static class AgentEndpoints
                 return Results.NotFound();
             foreach (var e in await ReadAsync<List<ProgressEvent>>(http, ct) ?? [])
                 job.Progress?.Report(e);
+            // Der Agent meldet sich während des Jobs mindestens alle 15 Sekunden: so erfährt er auch in einem langen, stillen
+            // Schritt rechtzeitig vom Abbruch.
+            if (job.CancelRequested)
+                http.Response.Headers[AgentProtocol.CancelHeader] = "1";
             return Results.NoContent();
         });
 

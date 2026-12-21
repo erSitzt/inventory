@@ -22,7 +22,7 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
     /// </summary>
     private int _state;
     private long _pickedUpTicks, _lastSignTicks;
-    private int _receiving;
+    private int _receiving, _cancel;
 
     /// <summary>Zugangsdaten je <see cref="JobStep.CredentialId"/>, die der Verbindung unter <see cref="ConnectionAccount"/>.</summary>
     private readonly ConcurrentDictionary<int, NetworkCredential> _secrets = new();
@@ -60,6 +60,14 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
         Interlocked.Exchange(ref _receiving, receiving ? 1 : 0);
         Touch();
     }
+
+    /// <summary>
+    /// Der Job wurde abgebrochen, nachdem der Agent ihn abgeholt hat. Der Agent erfährt es mit seiner nächsten Meldung zum Job
+    /// (<see cref="AgentProtocol.CancelHeader"/>), bricht ab und liefert sein Ergebnis.
+    /// </summary>
+    public bool CancelRequested => Volatile.Read(ref _cancel) == 1;
+
+    internal void RequestCancel() => Interlocked.Exchange(ref _cancel, 1);
 
     /// <summary>Der Agent hat sich seit <paramref name="since"/> zu diesem Job gemeldet oder liefert gerade sein Ergebnis.</summary>
     internal bool LiveSince(DateTime since) => Volatile.Read(ref _receiving) == 1 || LastSignUtc >= since;
@@ -167,6 +175,9 @@ public sealed class AgentHub
             .OrderBy(j => j.PickedUpUtc)
             .FirstOrDefault();
     }
+
+    /// <summary>Der Agent hat sich innerhalb von <see cref="LiveWithin"/> zu dem Job gemeldet: er arbeitet noch daran.</summary>
+    public bool IsLive(AgentJob job) => job.LiveSince(DateTime.UtcNow - LiveWithin);
 
     public void Complete(AgentJob job, JobResult result)
     {

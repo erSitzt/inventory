@@ -24,6 +24,12 @@ public sealed class AgentTransport(AgentHub hub, IStringLocalizer<SharedResource
     /// <summary>Wie oft der Server nachsieht, ob der Agent noch an seinem anderen Job arbeitet.</summary>
     public TimeSpan BusyCheckInterval { get; init; } = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// So lange wartet ein abgebrochener Job noch auf das Ergebnis des Agenten (wie über SMB). Der Agent erfährt vom Abbruch mit
+    /// seiner nächsten Meldung, spätestens nach seinem Lebenszeichen-Takt (15 Sekunden).
+    /// </summary>
+    public TimeSpan CancelGrace { get; init; } = TimeSpan.FromMinutes(1);
+
     public TransportKind Kind => TransportKind.Agent;
 
     public async Task<JobResult> RunAsync(RemoteTarget target, JobManifest job, IReadOnlyList<JobFile> files, IProgress<ProgressEvent>? progress, CancellationToken ct)
@@ -31,7 +37,17 @@ public sealed class AgentTransport(AgentHub hub, IStringLocalizer<SharedResource
         var pending = hub.Enqueue(target.Host, job, files, progress, target.RunAsAccount);
         try
         {
-            await WaitForPickupAsync(pending, target.Host, progress, ct);
+            try
+            {
+                await WaitForPickupAsync(pending, target.Host, progress, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // Noch nicht abgeholt: er startet nie mehr. Sonst hat ihn der Agent gerade in diesem Moment geholt.
+                if (AgentHub.TryWithdraw(pending))
+                    throw;
+                return await CancelAsync(pending, target.Host, progress, ct);
+            }
 
             try
             {
@@ -42,10 +58,35 @@ public sealed class AgentTransport(AgentHub hub, IStringLocalizer<SharedResource
                 // Ein Notebook, das mitten im Job das Netz verlässt (etwa durch einen Neustart), meldet sein Ergebnis später nach.
                 throw new RemoteException(L["The agent on {0} returned no result (connection lost during the job?).", target.Host], resultMayFollow: true);
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return await CancelAsync(pending, target.Host, progress, ct);
+            }
         }
         finally
         {
             hub.Withdraw(pending);
+        }
+    }
+
+    /// <summary>
+    /// Bricht einen abgeholten Job auf dem Agenten ab und wartet bis zu <see cref="CancelGrace"/> auf sein Ergebnis: Es zeigt, wie
+    /// weit der Job kam. Ohne Ergebnis (Agent weg, oder ein älterer Agent, der den Abbruch nicht kennt) bleibt es beim Abbruch.
+    /// </summary>
+    private async Task<JobResult> CancelAsync(AgentJob pending, string host, IProgress<ProgressEvent>? progress, CancellationToken ct)
+    {
+        // Ohne Lebenszeichen arbeitet der Agent nicht mehr an dem Job (Rechner aus, vom Netz): auf ihn zu warten lohnt nicht.
+        if (!hub.IsLive(pending))
+            throw new OperationCanceledException(ct);
+        pending.RequestCancel();
+        progress?.Report(new ProgressEvent { Kind = ProgressKind.Output, Text = L["Cancelled: the agent on {0} stops the job and reports how far it got.", host] });
+        try
+        {
+            return await pending.Completion.Task.WaitAsync(CancelGrace, CancellationToken.None);
+        }
+        catch (TimeoutException)
+        {
+            throw new OperationCanceledException(ct);
         }
     }
 

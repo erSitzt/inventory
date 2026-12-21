@@ -384,6 +384,9 @@ namespace Inventory.Runner
                     {
                         for (var waited = 0; waited < step.Seconds * 10 && !_cancelled; waited++)
                             Thread.Sleep(100);
+                        // Zeigt, wo der Job stand, als der Abbruch kam (RunInProcess macht daraus einen gescheiterten Schritt).
+                        if (_cancelled)
+                            throw new OperationCanceledException("Abgebrochen");
                         return $"{step.Seconds} s gewartet";
                     });
                 default:

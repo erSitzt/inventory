@@ -68,15 +68,21 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
 
         private sealed class Job(string jobDir, string hostName) : IAgentJob
         {
+            private readonly ManualResetEventSlim _cancelled = new();
+
             public JobResult Run()
             {
                 var manifest = JobJson.Deserialize<JobManifest>(File.ReadAllText(Path.Combine(jobDir, JobFiles.Manifest), Encoding.UTF8))!;
                 if (manifest.Steps.Any(s => s.RunAs == StepRunAs.CredentialsUser))
                     return AsCredentialsUser(manifest);
                 var step = manifest.Steps.Single();
-                // Ein langer Schritt, der nichts ausgibt (wie eine große MSI-Installation).
-                if (step.Type == StepType.Sleep)
-                    Thread.Sleep(SilentStep);
+                // Ein langer Schritt, der nichts ausgibt (wie eine große MSI-Installation); wie der Runner abbrechbar.
+                if (step.Type == StepType.Sleep && _cancelled.Wait(step.Seconds > 0 ? TimeSpan.FromSeconds(step.Seconds) : SilentStep))
+                    return new JobResult
+                    {
+                        JobId = manifest.JobId, Error = "Abgebrochen", StartedUtc = DateTime.UtcNow, FinishedUtc = DateTime.UtcNow,
+                        Steps = [new StepResult { Index = 0, Name = step.Name, Status = StepStatus.Failed, Error = "Abgebrochen" }],
+                    };
                 return new JobResult
                 {
                     JobId = manifest.JobId, Success = step.Type is StepType.InventoryScan or StepType.UninstallAgent or StepType.Sleep, StartedUtc = DateTime.UtcNow, FinishedUtc = DateTime.UtcNow,
@@ -116,7 +122,7 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
                 };
             }
 
-            public void Cancel() { }
+            public void Cancel() => _cancelled.Set();
         }
     }
 
@@ -260,6 +266,62 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
             Assert.True(job.LastSignUtc > job.PickedUpUtc + TimeSpan.FromMilliseconds(800), $"last sign {job.LastSignUtc:O}, picked up {job.PickedUpUtc:O}");
             Assert.Same(job, hub.Running("AGENT-05"));
             Assert.True((await job.Completion.Task.WaitAsync(TimeSpan.FromSeconds(30))).Success);
+        }
+        finally
+        {
+            loop.Stop();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "The agent loop did not stop.");
+        }
+    }
+
+    [Fact]
+    public async Task Cancelling_a_job_stops_the_running_step_on_the_agent()
+    {
+        var agents = _app.Services.GetRequiredService<AgentService>();
+        var runner = _app.Services.GetRequiredService<RunnerPackage>();
+        var directory = Path.Combine(_app.DataDirectory, "agent-cancel");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, AgentProtocol.ConfigFile),
+            JobJson.Serialize(new AgentConfig { ServerUrl = "http://localhost", EnrollmentToken = await agents.GetEnrollmentTokenAsync() }));
+        File.WriteAllText(Path.Combine(directory, AgentProtocol.VersionFile), runner.For(RunnerRuntimes.Framework)!.Hash);
+
+        var loop = new AgentLoop(new FakePlatform(directory, "AGENT-06", RunnerRuntimes.Framework), _app.Server.CreateHandler())
+        {
+            HeartbeatInterval = TimeSpan.FromMilliseconds(200),
+        };
+        var thread = new Thread(loop.Run) { IsBackground = true };
+        thread.Start();
+        try
+        {
+            var factory = _app.Services.GetRequiredService<IDbContextFactory<Inventory.Data.InventoryDbContext>>();
+            var enrolled = false;
+            for (var i = 0; i < 100 && !enrolled; i++)
+            {
+                await using (var db = await factory.CreateDbContextAsync())
+                    enrolled = await db.Computers.AnyAsync(c => c.Name == "AGENT-06" && c.AgentKeyHash != null);
+                if (!enrolled)
+                    await Task.Delay(100);
+            }
+            Assert.True(enrolled);
+
+            var hub = _app.Services.GetRequiredService<Inventory.Remoting.Agent.AgentHub>();
+            var transport = new Inventory.Remoting.Agent.AgentTransport(hub);
+            using var cancel = new CancellationTokenSource();
+            // Ein Schritt, der zehn Minuten still arbeitet.
+            var manifest = new JobManifest { Steps = [new JobStep { Type = StepType.Sleep, Name = "Wait", Seconds = 600, TimeoutSeconds = 900 }] };
+            var running = transport.RunAsync(new Inventory.Core.Abstractions.RemoteTarget("AGENT-06", null), manifest, [], null, cancel.Token);
+            for (var i = 0; i < 300 && hub.Running("AGENT-06") is null; i++)
+                await Task.Delay(100);
+            Assert.NotNull(hub.Running("AGENT-06"));
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            await cancel.CancelAsync();
+            var result = await running.WaitAsync(TimeSpan.FromSeconds(30));
+
+            // Der Agent hat den Abbruch mit seinem Lebenszeichen erfahren, den Schritt beendet und sein Ergebnis gemeldet.
+            Assert.Equal("Abgebrochen", result.Error);
+            Assert.Equal(StepStatus.Failed, Assert.Single(result.Steps).Status);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"took {watch.Elapsed}");
         }
         finally
         {
