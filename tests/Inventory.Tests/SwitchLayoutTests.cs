@@ -36,7 +36,15 @@ public class SwitchLayoutTests
     [InlineData("HP V1810-48G", "hpe-v1810-48g.json")]
     [InlineData("HP 1810-24G", null)]
     [InlineData("J9729", null)]
-    [InlineData("HP 2530-8G-PoE+", null)]
+    [InlineData("HP 2530-8G-PoE+", "hpe-2530-8g-poe.json")]
+    [InlineData("HP 2530-8G-PoEP (J9774A)", "hpe-2530-8g-poe.json")]
+    [InlineData("HP 2530-24G", null)]
+    // Ohne Produktnummer: die Wortfolge "5710 24SFP+", nicht jedes Modell mit 24 SFP+-Ports oder mit 6QS+/2QS28.
+    [InlineData("HPE 5710 24SFP+ 6QS+/2QS28 Switch", "hpe-5710-24sfpp-6qsfpp.json")]
+    [InlineData("HPE 5710 48SFP+ 6QS+/2QS28 Switch", null)]
+    [InlineData("Aruba 6300M 24SFP+ 4SFP56 Switch", null)]
+    [InlineData("HPE 24SFP+ 5710", null)]
+    [InlineData("HPE 5710", null)]
     [InlineData(null, null)]
     public void Layouts_are_found_by_a_whole_word_of_the_model(string? model, string? file) =>
         Assert.Equal(file, SwitchLayouts.Find(model)?.File);
@@ -52,7 +60,11 @@ public class SwitchLayoutTests
 
     [Theory]
     [InlineData("""{ "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "name")]
-    [InlineData("""{ "name": "X", "models": ["X 1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "single words")]
+    [InlineData("""{ "name": "X", "models": ["X  1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "single spaces")]
+    [InlineData("""{ "name": "X", "models": [" X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "single spaces")]
+    [InlineData("""{ "name": "X", "models": ["X1,X2"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "product numbers")]
+    [InlineData("""{ "name": "X", "models": ["5710 \"24SFP+"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "product numbers")]
+    [InlineData("""{ "name": "X", "models": [""], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "product numbers")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "rumour", "front": [ { "ports": "1-4", "kind": "rj45" } ] }""", "source")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj11" } ] }""", "kind")]
     [InlineData("""{ "name": "X", "models": ["X1"], "source": "snmp", "front": [ { "ports": "1-4", "kind": "rj45", "rows": 4 } ] }""", "rows")]
@@ -270,9 +282,52 @@ public class SwitchLayoutTests
     }
 
     [Fact]
+    public void A_model_of_several_words_in_the_editor_field_and_back()
+    {
+        Assert.Equal(["JL587A", "5710 24SFP+", "J9774A"], SwitchLayouts.ParseModels("JL587A, \"5710   24SFP+\" J9774A;j9774a"));
+        Assert.Equal(["2920-48G", "5710 24SFP+"], SwitchLayouts.ParseModels("2920-48G \"5710 24SFP+"));
+        Assert.Empty(SwitchLayouts.ParseModels(" , \"\" "));
+        string[] models = ["JL587A", "5710 24SFP+"];
+        Assert.Equal("JL587A \"5710 24SFP+\"", SwitchLayouts.FormatModels(models));
+        Assert.Equal(models, SwitchLayouts.ParseModels(SwitchLayouts.FormatModels(models)));
+    }
+
+    [Fact]
+    public void An_irf_of_5710_without_product_numbers_and_a_2530_with_dual_personality_ports()
+    {
+        // 5710 im IRF: Die Mitglieder melden nur "HPE 5710 24SFP+ 6QS+/2QS28 Switch"; alle sechs QSFP-Käfige heißen FortyGigE.
+        const string model = "HPE 5710 24SFP+ 6QS+/2QS28 Switch";
+        var ports = new[] { 1, 2 }.SelectMany(m => Range($"Ten-GigabitEthernet{m}/0/", 1, 24).Concat(Range($"FortyGigE{m}/0/", 25, 30)))
+            .Concat(["Bridge-Aggregation1", "M-GigabitEthernet0/0/0"]).ToList();
+        var parts = new[] { 1, 2 }.SelectMany(m => new[] { new SwitchPartInfo(m, DevicePartKind.PowerSupply, "PSU 1", null, DevicePartState.Ok),
+                new SwitchPartInfo(m, DevicePartKind.PowerSupply, "PSU 2", null, m == 2 ? DevicePartState.Faulty : DevicePartState.Ok) }
+            .Concat(Enumerable.Range(1, 4).Select(n => new SwitchPartInfo(m, DevicePartKind.Fan, $"FAN {n}", null, DevicePartState.Ok)))).ToList();
+        var irf = SwitchFaces.Build(model, [(1, model), (2, model)], ports, parts);
+        Assert.Equal(60, irf.Placed.Count);
+        Assert.DoesNotContain("Bridge-Aggregation1", irf.Placed);
+        var second = irf.Panels[1];
+        Assert.Equal(3, second.Front[0].Groups.Count);
+        Assert.Equal("Ten-GigabitEthernet2/0/1", second.Front[0].Groups[0].Slots[0].Port);
+        Assert.Equal(["FortyGigE2/0/25:qsfp", "FortyGigE2/0/26:qsfp", "FortyGigE2/0/27:qsfp", "FortyGigE2/0/28:qsfp"],
+            second.Front[1].Groups.SelectMany(g => g.Slots).Select(s => $"{s.Port}:{s.Kind}"));
+        Assert.Equal(["FortyGigE2/0/29:qsfp28", "FortyGigE2/0/30:qsfp28"], second.Front[2].Groups.SelectMany(g => g.Slots).Select(s => $"{s.Port}:{s.Kind}"));
+        Assert.Equal([(SwitchLayoutPart.Fans, 1), (SwitchLayoutPart.Fans, 2), (SwitchLayoutPart.Fans, 3), (SwitchLayoutPart.Fans, 4),
+            (SwitchLayoutPart.PowerSupply, 1), (SwitchLayoutPart.PowerSupply, 2)], second.Rear.Select(i => (i.Name, i.Number!.Value)));
+        Assert.Equal(DevicePartState.Faulty, second.Rear[^1].State);
+
+        // 2530-8G-PoE+: Ports 1 bis 10, 9 und 10 Dual-Personality, wie am Gerät erst die Buchsen, dann die Käfige; der Trunk bleibt außerhalb.
+        var hp2530 = SwitchFaces.Build("HP 2530-8G-PoEP (J9774A)", [], Range("", 1, 10).Append("Trk1"),
+            [new SwitchPartInfo(null, DevicePartKind.PowerSupply, "Power Supply", null, DevicePartState.Ok)]);
+        Assert.Equal(10, hp2530.Placed.Count);
+        var panel = Assert.Single(hp2530.Panels);
+        Assert.Equal(["9:rj45", "10:rj45", "9:sfp", "10:sfp"], panel.Front[1].Groups.SelectMany(g => g.Slots).Select(s => $"{s.Port}:{s.Kind}"));
+        Assert.Equal(DevicePartState.Ok, Assert.Single(panel.Rear).State);
+    }
+
+    [Fact]
     public void Without_a_layout_nothing_is_placed()
     {
-        var front = SwitchFaces.Build("HP J9774A 2530-8G-PoE+ Switch", [], Range("", 1, 10), []);
+        var front = SwitchFaces.Build("HP J9776A 2530-24G Switch", [], Range("", 1, 28), []);
         Assert.Same(SwitchFront.None, front);
         Assert.Empty(front.Placed);
     }
@@ -337,6 +392,22 @@ public class SwitchLayoutTests
         Assert.Empty(SwitchLayouts.Conflicts(own, [own]));
         // Eine neue (noch ohne Id) prallt an jeder eigenen ab, die ein Modell schon nennt.
         Assert.Equal(["j9729a"], SwitchLayouts.Conflicts(SwitchLayouts.Parse(SwitchLayouts.ToJson(other)), [own]));
+    }
+
+    [Fact]
+    public void The_model_with_the_most_words_wins_and_own_layouts_win_a_tie()
+    {
+        const string member = "HPE 5710 24SFP+ 6QS+/2QS28 Switch";
+        var shipped = SwitchLayouts.Find(member)!;
+        Assert.Equal("hpe-5710-24sfpp-6qsfpp.json", shipped.File);
+        // Eine eigene für alle 5710 verdeckt nicht die genauere mitgelieferte, gilt aber für die anderen 5710.
+        var any5710 = SwitchLayouts.WithId(SwitchLayouts.Parse("""{ "name": "5710", "models": ["5710"], "source": "photo", "front": [{ "ports": "1-54", "kind": "sfpp" }] }"""), 9);
+        var combined = SwitchLayouts.Combine([any5710]);
+        Assert.Same(shipped, SwitchLayouts.Find(member, combined));
+        Assert.Same(any5710, SwitchLayouts.Find("HPE 5710 48SFP+ 6QS+/2QS28 Switch", combined));
+        // Gleich lang: die eigene.
+        var same = SwitchLayouts.WithId(SwitchLayouts.Parse("""{ "name": "Unsere 5710", "models": ["5710 24SFP+"], "source": "photo", "front": [{ "ports": "1-30", "kind": "sfpp" }] }"""), 10);
+        Assert.Same(same, SwitchLayouts.Find(member, SwitchLayouts.Combine([any5710, same])));
     }
 
     [Fact]

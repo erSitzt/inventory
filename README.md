@@ -338,8 +338,8 @@ no link), the other end from the LLDP of the members and how many links carry tr
 members are summed up below it. The members are outlined in violet in the drawing, and a click on an aggregation
 highlights them. Management ports (oobm, M-GigabitEthernet, mgmt) have a section of their own. Neither counts towards
 the free or used ports. The layouts
-are JSON files in [`layouts/switches`](layouts/switches), one per model, matched by product number or model name, and
-the source says whether a layout was checked on photos, over SNMP or only taken from the data sheet. Under *Switch
+are JSON files in [`layouts/switches`](layouts/switches), one per model, matched by product number or model name (or a phrase such as
+`5710 24SFP+` when the switch reports no product number and no single word is unique), and the source says whether a layout was checked on photos, over SNMP or only taken from the data sheet. Under *Switch
 layouts* (button in the view, permission devices.edit) a layout can be adapted or created in Inventory: the editor
 holds the models, the port blocks of front and rear and a JSON tab, and previews the draft on a real switch. For a
 switch without a layout it starts with a draft from the ports the switch reports. Own layouts are kept in the database
