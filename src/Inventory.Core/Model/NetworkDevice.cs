@@ -363,6 +363,25 @@ public class DevicePort
     public PortMedium Medium { get; set; }
     /// <summary>Ethernet-Typ laut MAU-MIB, z. B. 1000BASE-T oder 10GBASE-SR; zeigt bei SFP-Ports das eingesteckte Modul.</summary>
     public string? MauType { get; set; }
+    /// <summary>Das Bündel, zu dem der Port gehört: der Name des Bündel-Ports, etwa Trk2 oder Bridge-Aggregation1020. null = keinem.</summary>
+    public string? Bundle { get; set; }
+    /// <summary>
+    /// Der Port trägt im Bündel Verkehr (bei LACP: sammelt und verteilt). false = er gehört dazu, ist aber nicht ausgewählt (kein
+    /// Link, Partner antwortet nicht); null = unbekannt, etwa bei statischen Bündeln: Dann zählt der Link.
+    /// </summary>
+    public bool? BundleActive { get; set; }
+    /// <summary>Beim Bündel-Port selbst: mit LACP ausgehandelt oder statisch.</summary>
+    public PortBundleMode BundleMode { get; set; }
+}
+
+/// <summary>Wie ein Port-Bündel zustande kommt. Werte nur anhängen.</summary>
+public enum PortBundleMode
+{
+    Unknown = 0,
+    /// <summary>Fest eingestellt, ohne Absprache mit der Gegenstelle (Trunk, statische Aggregation).</summary>
+    Static = 1,
+    /// <summary>Mit der Gegenstelle über LACP ausgehandelt.</summary>
+    Lacp = 2,
 }
 
 /// <summary>Medium eines Ports. Werte nur anhängen.</summary>

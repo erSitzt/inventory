@@ -247,7 +247,10 @@ Bereich) und stellt fest, was antwortet – ohne Anmeldung an den Geräten und o
   Switch eingetragenen Beschreibung), damit auch freie Ports zu sehen sind. Aus der MAU-MIB kommt das genutzte Medium
   dazu (Kupfer, Glasfaser oder Direct-Attach-Kabel) mit dem Ethernet-Typ wie `1000BASE-SX`; bei einem
   Dual-Personality-Port ist das die gerade aktive Hälfte. Bei großen Switches kostet das je Scan einige SNMP-Anfragen
-  mehr (ab v2c mit GETBULK).
+  mehr (ab v2c mit GETBULK). Bei Switches mit Portbündeln liest er, welche Ports zu welchem Bündel gehören und ob sie
+  darin Verkehr tragen (IEEE8023-LAG-MIB mit dem LACP-Zustand, sonst der Interface-Stapel der IF-MIB), und ob das Bündel
+  LACP nutzt (aus dem LACP-Zustand, bei Comware aus der HH3C-LAG-MIB). Adressen, die der Switch an einem Bündel lernt,
+  ziehen nur durch, wenn seine Mitglieder zu einem weiteren Switch führen, denn LLDP läuft über die Mitglieder.
 - **Stacks**: Bei HPE/Aruba-Stacking (HP-Stack-MIB, z. B. 2920 und 2930M) und Comware-IRF (HH3C-Stack-MIB) zeigt die
   Detailseite die Mitglieder mit Rolle, Modell, Seriennummer, Firmware und Priorität und die Stacking-Kabel mit ihrem
   Link, bei IRF mit den Ports, die zu jedem IRF-Port gebunden sind (z. B. `FortyGigE1/0/52`). Sie sagt auch, ob ein
@@ -343,7 +346,12 @@ gezeichnet, je Stack-Mitglied untereinander (jedes nach seinem eigenen Modell, a
 RJ45-Buchsen, SFP-Käfige und breitere QSFP-Käfige in ihren echten Gruppen, Dual-Personality-Ports als Buchse und Käfig
 nebeneinander mit gedimmter ungenutzter Hälfte (aus der MAU-MIB), Modulschächte mit den Ports ihres Moduls oder als
 leer markiert, dazu Netzteile, Lüfter und Stacking-Modul mit ihrem Zustand. Ports, die der Switch nicht meldet, sind
-schraffiert; Ports, die kein Layout verortet (Trunks, der Management-Port), stehen darunter. Die Layouts sind
+schraffiert; weitere Ports, die kein Layout verortet, stehen darunter. Portbündel (Trk, Bridge-Aggregation, lag)
+bekommen stattdessen eine Tabelle: LACP oder statisch, die Mitglieder mit ihrem Zustand (im Bündel, nicht ausgewählt,
+kein Link), die Gegenstelle aus dem LLDP der Mitglieder und wie viele Links Verkehr tragen; Bündel ohne gemeldete
+Mitglieder stehen zusammengefasst darunter. In der Zeichnung sind die Mitglieder violett umrandet, ein Klick auf ein
+Bündel hebt sie hervor. Verwaltungsports (oobm, M-GigabitEthernet, mgmt) haben einen eigenen Abschnitt. Beide zählen
+nicht zu den freien oder belegten Ports. Die Layouts sind
 JSON-Dateien in [`layouts/switches`](layouts/switches), je Modell eine, erkannt an Produktnummer oder Modellname, und die
 Quelle sagt, ob ein Layout an Fotos, über SNMP oder nur nach Datenblatt geprüft ist. Unter *Switch-Layouts*
 (Schaltfläche in der Ansicht, Berechtigung devices.edit) lässt sich ein Layout in Inventory anpassen oder anlegen: Der

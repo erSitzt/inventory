@@ -125,7 +125,7 @@
                         </div>
                     }
                 </div>
-                @if (current.Ports.Where(p => !_front.Placed.Contains(p.Name)).ToList() is { Count: > 0 } others)
+                @if (current.Ports.Where(p => !_front.Placed.Contains(p.Name) && CablingFront.Counts(p)).ToList() is { Count: > 0 } others)
                 {
                     <MudText Typo="Typo.subtitle2" Class="mt-2 mb-1">@L["Other ports"]</MudText>
                     @Blocks(current.Id, others)
@@ -137,7 +137,7 @@
             }
             else
             {
-                @Blocks(current.Id, current.Ports)
+                @Blocks(current.Id, [.. current.Ports.Where(CablingFront.Counts)])
                 <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
                     @Estimated(current.Id)
                     @if (!Single)
@@ -148,6 +148,9 @@
                     }
                 </MudText>
             }
+
+            @BundleTable(current)
+            @ManagementTable(current)
 
             <div class="cp-legend">
                 @foreach (var (category, count) in current.Counts)
@@ -208,6 +211,30 @@
                     @if (port.Alias is { } alias)
                     {
                         <span>@L["Description"]</span><span>@alias</span>
+                    }
+                    @if (port.Bundle is { } bundleName)
+                    {
+                        <span>@L["Aggregation"]</span>
+                        <span>
+                            <MudLink Typo="Typo.body2" OnClick="@(() => SwitchAsync(current.Id, bundleName))">@bundleName</MudLink> · @MemberState(port)
+                        </span>
+                    }
+                    @if (port.Aggregate && CablingBundles.Of(current.Ports).FirstOrDefault(b => b.Port.Name == port.Name) is { } bundle)
+                    {
+                        <span>@L["Negotiation"]</span><span>@ModeText(port.BundleMode)</span>
+                        <span>@L["Members"]</span>
+                        <span>
+                            @if (bundle.Members.Count == 0)
+                            {
+                                @L["not reported by the switch"]
+                            }
+                            @foreach (var member in bundle.Members)
+                            {
+                                <span class="d-block">
+                                    <MudLink Typo="Typo.body2" OnClick="@(() => SwitchAsync(current.Id, member.Name))">@member.Name</MudLink> · @MemberState(member)
+                                </span>
+                            }
+                        </span>
                     }
                 </div>
 
@@ -333,8 +360,10 @@
             {
                 var ports = g.ToList();
                 var node = nodes.GetValueOrDefault(CablingMapBuilder.DeviceNode(g.Key));
-                return new SwitchInfo(g.Key, node?.Label ?? "#" + g.Key, node, ports, ports.Count(p => p.Listed), ports.Count(p => p.Category != CablingPortCategory.Free),
-                    [.. CablingPortCategory.All.Select(c => (c, ports.Count(p => p.Category == c))).Where(x => x.Item2 > 0)]);
+                // Gezählt werden die Buchsen: ein Bündel ist nur die Summe seiner Mitglieder, ein Verwaltungsport gehört zu einem eigenen Netz.
+                var counted = ports.Where(CablingFront.Counts).ToList();
+                return new SwitchInfo(g.Key, node?.Label ?? "#" + g.Key, node, ports, counted.Count(p => p.Listed), counted.Count(p => p.Category != CablingPortCategory.Free),
+                    [.. CablingPortCategory.All.Select(c => (c, counted.Count(p => p.Category == c))).Where(x => x.Item2 > 0)]);
             }).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)];
         }
         _switch = Switch is { } wanted && _switches.Any(s => s.Id == wanted) ? wanted : _switches.FirstOrDefault()?.Id;
@@ -444,9 +473,11 @@
     {
         var on = port.Name == _port;
         var who = CablingTexts.Who(port, L);
-        var title = half == ComboHalf.None ? L["Port {0}: {1}", CablingFront.WithoutPortWord(port.Name), who].Value
-            : L["Port {0} ({1}): {2}", CablingFront.WithoutPortWord(port.Name), HalfText(half, idle), who].Value;
-        return @<button type="button" class="@($"cp-port cp-{port.Category}" + (kind is null ? "" : $" cp-k-{kind}") + (on ? " on" : "") + (port.Up == true ? " up" : "") + (idle ? " idle" : ""))"
+        var title = (half == ComboHalf.None ? L["Port {0}: {1}", CablingFront.WithoutPortWord(port.Name), who].Value
+            : L["Port {0} ({1}): {2}", CablingFront.WithoutPortWord(port.Name), HalfText(half, idle), who].Value)
+            + (port.Bundle is { } bundle ? " · " + L["member of {0}", bundle].Value : "");
+        var lag = port.Bundle is null ? "" : " lag" + (port.Bundle == _port ? " mark" : "");
+        return @<button type="button" class="@($"cp-port cp-{port.Category}" + (kind is null ? "" : $" cp-k-{kind}") + (on ? " on" : "") + (port.Up == true ? " up" : "") + (idle ? " idle" : "") + lag)"
                         aria-pressed="@(on ? "true" : "false")" aria-label="@title" title="@title" @onclick="@(() => SwitchAsync(switchId, port.Name))"
                         data-end="@(_ends.Contains(SwitchStacks.PortEnd(port.Name)) ? SwitchStacks.PortEnd(port.Name) : null)">
             @if (port.Category == CablingPortCategory.Many)
@@ -467,6 +498,114 @@
             }
             <span class="cp-port-number">@number</span>
         </button>;
+    }
+
+    /// <summary>
+    /// Die Bündel des Switches: Art, Mitglieder mit Zustand, Gegenstelle laut LLDP der Mitglieder und wie viele Links Verkehr tragen.
+    /// Bündel ohne gemeldete Mitglieder (nur eingerichtet) stehen zusammengefasst darunter.
+    /// </summary>
+    private RenderFragment BundleTable(SwitchInfo current) => @<text>
+        @if (CablingBundles.Of(current.Ports) is { Count: > 0 } bundles)
+        {
+            var used = bundles.Where(b => b.Members.Count > 0).ToList();
+            var empty = bundles.Where(b => b.Members.Count == 0).Select(b => b.Port.Name).ToList();
+            <MudText Typo="Typo.subtitle2" Class="mt-3 mb-1">@L["Link aggregations ({0})", bundles.Count]</MudText>
+            @if (used.Count > 0)
+            {
+                <MudSimpleTable Dense="true" Hover="true" Outlined="true" Class="cp-bundles">
+                    <thead>
+                        <tr>
+                            <th>@L["Aggregation"]</th>
+                            <th>@L["Negotiation"]</th>
+                            <th>@L["Members"]</th>
+                            <th>@L["Other end (LLDP of the members)"]</th>
+                            <th>@L["State"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var bundle in used)
+                        {
+                            var carrying = bundle.Carrying;
+                            <tr class="@(bundle.Port.Name == _port ? "on" : null)">
+                                <td><MudLink Typo="Typo.body2" OnClick="@(() => SwitchAsync(current.Id, bundle.Port.Name))">@bundle.Port.Name</MudLink></td>
+                                <td>@ModeText(bundle.Port.BundleMode)</td>
+                                <td>
+                                    @foreach (var member in bundle.Members)
+                                    {
+                                        <span class="d-block">@member.Name · @MemberState(member)</span>
+                                    }
+                                </td>
+                                <td>@OtherEnd(bundle)</td>
+                                <td>
+                                    <span class="@("cp-state " + (carrying == bundle.Members.Count ? "ok" : "warn"))">
+                                        @(carrying == 0 ? L["no link in the bundle"] : L["{0} of {1} links in the bundle", carrying, bundle.Members.Count])
+                                    </span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">@L["Outlined in violet: member of a link aggregation. Click a link aggregation to highlight its ports."]</MudText>
+            }
+            @if (empty.Count > 0)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">@L["Without reported members ({0}): {1}", empty.Count, string.Join(", ", empty)]</MudText>
+            }
+        }
+    </text>;
+
+    /// <summary>Verwaltungsports (OOBM, M-GigabitEthernet, mgmt): eigenes Netz, nicht unter den freien oder belegten Ports.</summary>
+    private RenderFragment ManagementTable(SwitchInfo current) => @<text>
+        @if (current.Ports.Where(p => CablingFront.IsManagement(p.Name)).ToList() is { Count: > 0 } management)
+        {
+            <MudText Typo="Typo.subtitle2" Class="mt-3 mb-1">@L["Management ports"]</MudText>
+            <MudSimpleTable Dense="true" Hover="true" Outlined="true" Class="cp-bundles">
+                <thead>
+                    <tr>
+                        <th>@L["Name"]</th>
+                        <th>@L["Link"]</th>
+                        <th>LLDP</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var port in management)
+                    {
+                        <tr class="@(port.Name == _port ? "on" : null)">
+                            <td><MudLink Typo="Typo.body2" OnClick="@(() => SwitchAsync(current.Id, port.Name))">@port.Name</MudLink></td>
+                            <td>@(port.Up switch { true => L["up"], false => L["down"], _ => L["unknown"] })@(port.SpeedMbps is { } speed ? " · " + Speed(speed) : "")</td>
+                            <td>@(port.Neighbor is { } neighbor ? neighbor.Port is { } remote ? L["{0} · port {1}", neighbor.Name, remote].Value : neighbor.Name : L["no neighbor reported"].Value)</td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">@L["A separate management network: these ports count neither as free nor as used."]</MudText>
+        }
+    </text>;
+
+    private string ModeText(PortBundleMode mode) => mode switch
+    {
+        PortBundleMode.Lacp => "LACP",
+        PortBundleMode.Static => L["static"].Value,
+        _ => L["unknown"].Value,
+    };
+
+    /// <summary>„im Bündel“, „nicht ausgewählt“; ohne gemeldeten Zustand nach dem Link.</summary>
+    private string MemberState(CablingPort member) => member.BundleActive switch
+    {
+        true => L["in the bundle"].Value,
+        false => member.Up == false ? L["no link"].Value : L["not selected"].Value,
+        null => member.Up == true ? L["link up"].Value : member.Up == false ? L["no link"].Value : L["state unknown"].Value,
+    };
+
+    /// <summary>„B4AB-DV04 · Ports 1/48, 4/48“: wohin die Mitglieder laut LLDP führen; zwei Switches (VSX, Stack) nacheinander.</summary>
+    private string OtherEnd(CablingBundle bundle)
+    {
+        var ends = bundle.Members.Where(m => m.Neighbor is not null).GroupBy(m => m.Neighbor!.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.Select(m => m.Neighbor!.Port).OfType<string>().Distinct().ToList() is { Count: > 0 } ports
+                ? ports.Count == 1 ? L["{0} · port {1}", g.Key, ports[0]].Value : L["{0} · ports {1}", g.Key, string.Join(", ", ports)].Value
+                : g.Key)
+            .ToList();
+        return ends.Count > 0 ? string.Join("; ", ends) : L["no LLDP neighbor"].Value;
     }
 
     /// <summary>Geschätzte Anordnung: Blöcke nach Namensstamm (siehe <see cref="BlockList"/>).</summary>

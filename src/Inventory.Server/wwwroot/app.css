@@ -597,7 +597,7 @@ a:hover > .kpi {
 .cp-section.byrow.wide { grid-template-columns: repeat(var(--c, 1), calc(var(--tile, 36px) * 1.5)); }
 .cp-section.bottom { align-self: flex-end; }
 .cp-section.apart { margin-left: 10px; }
-.cp-port { width: var(--tile, 36px); height: calc(var(--tile, 36px) + 4px); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+.cp-port { --cp-lag: #8e24aa; width: var(--tile, 36px); height: calc(var(--tile, 36px) + 4px); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
     padding: 4px 2px 3px; border-radius: 6px; cursor: pointer; font: inherit; border: 1px solid transparent; position: relative; }
 .cp-port.on { box-shadow: 0 0 0 2px var(--mud-palette-surface), 0 0 0 5px var(--mud-palette-warning); z-index: 1; }
 .cp-port-number { font-size: .6875rem; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -655,6 +655,14 @@ a:hover > .kpi {
 /* Käfige sind flacher als RJ45-Buchsen: so unterscheidet man SFP+- und 10GBASE-T-Switche auf einen Blick. */
 .cp-port.cp-k-sfp, .cp-port.cp-k-sfpp, .cp-port.cp-k-sfp28, .cp-port.cp-k-qsfp, .cp-port.cp-k-qsfp28 { height: var(--tile, 36px); padding: 2px 2px 2px; }
 .cp-port.idle { opacity: .35; }
+/* Mitglieder eines Bündels violett umrandet; die des gewählten Bündels hervorgehoben. */
+.cp-port.lag { outline: 2px solid var(--cp-lag); outline-offset: 1px; }
+.cp-port.lag.mark { box-shadow: 0 0 0 2px var(--mud-palette-surface), 0 0 0 5px var(--cp-lag); z-index: 1; }
+.cp-bundles { --cp-lag: #8e24aa; }
+.cp-bundles tr.on td { background: color-mix(in srgb, var(--cp-lag) 12%, transparent); }
+.cp-state { font-size: .8125rem; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+.cp-state.ok { background: color-mix(in srgb, var(--mud-palette-success) 18%, transparent); }
+.cp-state.warn { background: color-mix(in srgb, var(--mud-palette-warning) 24%, transparent); }
 .cp-missing { cursor: default; color: var(--mud-palette-text-secondary); border: 1px dashed var(--mud-palette-text-secondary);
     background: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--mud-palette-text-primary) 16%, transparent) 4px 6px); }
 .cp-bay, .cp-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 4px 8px; box-sizing: border-box;

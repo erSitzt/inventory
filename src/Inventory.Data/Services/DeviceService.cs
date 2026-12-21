@@ -717,7 +717,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
                 db.DevicePorts.AddRange(snmp.Ports.Select(p => new DevicePort
                 {
                     NetworkDeviceId = device.Id, Name = Clip(p.Name)!, IfIndex = p.IfIndex, Up = p.Up, SpeedMbps = p.SpeedMbps, Alias = Clip(p.Alias), Aggregate = p.Aggregate,
-                    Medium = p.Medium, MauType = Clip(p.MauType),
+                    Medium = p.Medium, MauType = Clip(p.MauType), Bundle = Clip(p.Bundle), BundleActive = p.BundleActive, BundleMode = p.BundleMode,
                 }));
             }
             if (snmp.StackRead)
@@ -892,7 +892,14 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         var switchMacs = devices.Where(d => (d.KindOverride ?? d.DetectedKind) == DeviceKind.Switch)
             .SelectMany(d => new[] { d.MacAddress, WakeOnLan.NormalizeMac(d.LldpChassisId) })
             .OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var lldpUplinks = neighbors.Where(n => n.LeadsToInfrastructure).Select(n => (n.NetworkDeviceId, n.LocalPort)).ToHashSet();
+        // LLDP läuft über die Mitglieder eines Bündels, die Adressen lernt der Switch am Bündel: Es führt dorthin, wohin seine Mitglieder führen.
+        var bundleOf = (await db.DevicePorts.AsNoTracking().Where(p => p.Bundle != null).Select(p => new { p.NetworkDeviceId, p.Name, p.Bundle }).ToListAsync(ct))
+            .GroupBy(p => (p.NetworkDeviceId, p.Name)).ToDictionary(g => g.Key, g => g.First().Bundle!);
+        var lldpUplinks = neighbors.Where(n => n.LeadsToInfrastructure)
+            .SelectMany(n => bundleOf.GetValueOrDefault((n.NetworkDeviceId, n.LocalPort)) is { } bundle
+                ? new[] { (n.NetworkDeviceId, n.LocalPort), (n.NetworkDeviceId, bundle) }
+                : [(n.NetworkDeviceId, n.LocalPort)])
+            .ToHashSet();
         var entries = await db.DevicePortMacs.ToListAsync(ct);
         foreach (var port in entries.GroupBy(e => (e.NetworkDeviceId, e.Port)))
         {
