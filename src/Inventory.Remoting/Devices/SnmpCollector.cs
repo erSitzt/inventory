@@ -481,8 +481,9 @@ public static class SnmpCollector
                 continue;
             var state = states.GetValueOrDefault(port.IfIndex)?.AsBytes() is [var bits, ..] ? bits : (byte?)null;
             var carries = state is { } value ? (value & LacpCollectingDistributing) == LacpCollectingDistributing : (bool?)null;
-            // Gewählt und (soweit gemeldet) sammelnd und verteilend; meldet der Switch keine Wahl, entscheidet der Zustand allein.
-            members[port.IfIndex] = (bundle, selected.Count > 0 ? chosen == bundle && carries != false : carries);
+            // Nicht gewählt: trägt nicht. Gewählt: sammelnd und verteilend laut Zustand, ohne Zustand unbekannt (die Ansicht geht
+            // dann nach dem Link). Meldet der Switch gar keine Wahl, entscheidet der Zustand allein.
+            members[port.IfIndex] = (bundle, selected.Count > 0 && chosen != bundle ? false : carries);
         }
         // Bündel ohne Mitglieder in der LAG-MIB (statische, andere Hersteller): Mitglieder aus dem Interface-Stapel, ohne Zustand.
         if (ports.Any(p => p.Aggregate && !members.Values.Any(m => m.Bundle == p.Name)))

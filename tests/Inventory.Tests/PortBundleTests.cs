@@ -52,7 +52,7 @@ public class PortBundleTests
     {
         // Werte wie vom IRF zweier HPE 5710: BC = aktiv, im Bündel; A0 = ohne Link; BE = sammelt und verteilt, ist aber nicht gewählt.
         var table = Switch((1, "Ten-GigabitEthernet1/0/1", 6, true), (2, "Ten-GigabitEthernet2/0/1", 6, false), (3, "Ten-GigabitEthernet2/0/8", 6, true),
-            (4, "Ten-GigabitEthernet1/0/24", 6, true), (5, "M-GigabitEthernet0/0/0", 6, true),
+            (4, "Ten-GigabitEthernet1/0/24", 6, true), (5, "M-GigabitEthernet0/0/0", 6, true), (6, "Ten-GigabitEthernet1/0/2", 6, true),
             (1619, "Bridge-Aggregation1001", 161, true), (1626, "Bridge-Aggregation1008", 161, true), (1700, "Bridge-Aggregation102", 161, false));
         table[$"{Selected}.1"] = Number(1619);
         table[$"{Selected}.2"] = Number(0);
@@ -62,6 +62,9 @@ public class PortBundleTests
         table[$"{Attached}.2"] = Number(1619);
         table[$"{Attached}.3"] = Number(1626);
         table[$"{Attached}.4"] = Number(0);
+        // Gewählt, aber ohne gemeldeten Zustand: ob er trägt, bleibt offen (die Ansicht geht dann nach dem Link).
+        table[$"{Selected}.6"] = Number(1619);
+        table[$"{Attached}.6"] = Number(1619);
         table[$"{ActorState}.1"] = Bits(0xBC);
         table[$"{ActorState}.2"] = Bits(0xA0);
         table[$"{ActorState}.3"] = Bits(0xBE);
@@ -76,6 +79,7 @@ public class PortBundleTests
         Assert.Equal(("Bridge-Aggregation1001", true), (ports["Ten-GigabitEthernet1/0/1"].Bundle, ports["Ten-GigabitEthernet1/0/1"].BundleActive));
         Assert.Equal(("Bridge-Aggregation1001", false), (ports["Ten-GigabitEthernet2/0/1"].Bundle, ports["Ten-GigabitEthernet2/0/1"].BundleActive));
         Assert.Equal(("Bridge-Aggregation1008", false), (ports["Ten-GigabitEthernet2/0/8"].Bundle, ports["Ten-GigabitEthernet2/0/8"].BundleActive));
+        Assert.Equal(("Bridge-Aggregation1001", null), (ports["Ten-GigabitEthernet1/0/2"].Bundle, ports["Ten-GigabitEthernet1/0/2"].BundleActive));
         Assert.Equal((null, null), (ports["Ten-GigabitEthernet1/0/24"].Bundle, ports["Ten-GigabitEthernet1/0/24"].BundleActive));
         Assert.Null(ports["M-GigabitEthernet0/0/0"].Bundle);
         Assert.Equal([PortBundleMode.Lacp, PortBundleMode.Lacp, PortBundleMode.Static],
@@ -163,6 +167,40 @@ public class PortBundleTests
 
         // Gezählt werden die Buchsen: kein Bündel, kein Verwaltungsport.
         Assert.Equal(["1/1", "1/48", "4/48"], ports.Where(CablingFront.Counts).Select(p => p.Name));
+    }
+
+    [Fact]
+    public void With_several_links_between_two_switches_each_port_names_its_own_far_end()
+    {
+        // sw-access hängt mit Trk2 (1/48) am Bündel BAGG1020 von sw-core und mit 1/47 und 1/46 an einzelnen Ports. sw-core meldet,
+        // welchen Port von sw-access es an seinen Ports hört; zu 1/46 meldet es nichts.
+        var neighbors = new List<DeviceNeighbor>
+        {
+            new() { NetworkDeviceId = 3, LocalPort = "1/48", NeighborDeviceId = 2, PortId = "Ten-GigabitEthernet1/0/21", Capabilities = LldpCapabilities.Bridge },
+            new() { NetworkDeviceId = 3, LocalPort = "1/47", NeighborDeviceId = 2, PortId = "Ten-GigabitEthernet1/0/30", Capabilities = LldpCapabilities.Bridge },
+            new() { NetworkDeviceId = 3, LocalPort = "1/46", NeighborDeviceId = 2, PortId = "Ten-GigabitEthernet1/0/31", Capabilities = LldpCapabilities.Bridge },
+            new() { NetworkDeviceId = 2, LocalPort = "Ten-GigabitEthernet1/0/30", NeighborDeviceId = 3, PortId = "1/47", Capabilities = LldpCapabilities.Bridge },
+            new() { NetworkDeviceId = 2, LocalPort = "Ten-GigabitEthernet1/0/21", NeighborDeviceId = 3, PortId = "1/48", Capabilities = LldpCapabilities.Bridge },
+        };
+        var ports = new List<DevicePort>
+        {
+            new() { NetworkDeviceId = 3, Name = "1/46", IfIndex = 46, Up = true },
+            new() { NetworkDeviceId = 3, Name = "1/47", IfIndex = 47, Up = true },
+            new() { NetworkDeviceId = 3, Name = "1/48", IfIndex = 48, Up = true, Bundle = "Trk2", BundleActive = true },
+            new() { NetworkDeviceId = 3, Name = "Trk2", IfIndex = 300, Up = true, Aggregate = true, BundleMode = PortBundleMode.Lacp },
+            new() { NetworkDeviceId = 2, Name = "Ten-GigabitEthernet1/0/21", IfIndex = 21, Up = true, Bundle = "BAGG1020", BundleActive = true },
+            new() { NetworkDeviceId = 2, Name = "Ten-GigabitEthernet1/0/30", IfIndex = 30, Up = true },
+            new() { NetworkDeviceId = 2, Name = "Ten-GigabitEthernet1/0/31", IfIndex = 31, Up = true },
+            new() { NetworkDeviceId = 2, Name = "BAGG1020", IfIndex = 1020, Up = true, Aggregate = true, BundleMode = PortBundleMode.Lacp },
+        };
+        var access = CablingMapBuilder.Build([Device(2, "sw-core"), Device(3, "sw-access")], neighbors, [], [], [], false, ports).Ports
+            .Where(p => p.Switch == 3).ToDictionary(p => p.Name, p => p.Neighbor?.Port);
+
+        Assert.Equal("BAGG1020", access["Trk2"]);
+        Assert.Equal("Ten-GigabitEthernet1/0/21", access["1/48"]);
+        Assert.Equal("Ten-GigabitEthernet1/0/30", access["1/47"]);
+        // Ohne passende Meldung der Gegenseite: was sw-core selbst über LLDP sendet.
+        Assert.Equal("Ten-GigabitEthernet1/0/31", access["1/46"]);
     }
 
     [Theory]

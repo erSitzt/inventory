@@ -778,6 +778,21 @@ public static class CablingMapBuilder
             .Where(k => used.Contains(k.NetworkDeviceId) && IsInfrastructure(deviceById[k.NetworkDeviceId].Kind))
             .Distinct().GroupBy(k => k.NetworkDeviceId).OrderBy(g => g.Key);
         string? Href(int id) => $"devices/{id}";
+        // Der Port am anderen Ende, aus der Meldung der Gegenseite (ihre Portnamen): der Eintrag, der genau den Port hier nennt,
+        // über den der Nachbar zu hören war; sonst nur, wenn alle Verbindungen zwischen beiden an dasselbe Ende führen (eine
+        // Leitung oder ein Bündel). Bei mehreren Leitungen ohne passenden Eintrag bleibt es bei dem, was der Nachbar sendet.
+        string? FarEnd(DeviceNeighbor heard, int remoteId, bool bundle)
+        {
+            var reverse = neighbors.Where(n => n.NetworkDeviceId == remoteId && n.NeighborDeviceId == heard.NetworkDeviceId).ToList();
+            string End(DeviceNeighbor n) => bundle && bundleOf.GetValueOrDefault((remoteId, n.LocalPort)) is { } far ? far : n.LocalPort;
+            var exact = reverse.Where(n => string.Equals(n.PortId, heard.LocalPort, StringComparison.OrdinalIgnoreCase)
+                                           || string.Equals(n.PortDescription, heard.LocalPort, StringComparison.OrdinalIgnoreCase))
+                .Select(End).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (exact.Count == 1)
+                return exact[0];
+            var ends = reverse.Select(End).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return ends.Count == 1 ? ends[0] : null;
+        }
         var result = new List<CablingPort>();
         foreach (var bySwitch in names)
         {
@@ -803,9 +818,7 @@ public static class CablingMapBuilder
                 var known = lead?.NeighborDeviceId is { } leadId && deviceById.TryGetValue(leadId, out var leadDevice) ? leadDevice : null;
                 if (lead is not null)
                 {
-                    var back = known is null ? null : neighbors.FirstOrDefault(n => n.NetworkDeviceId == known.Id && n.NeighborDeviceId == switchId)?.LocalPort;
-                    if (back is not null && info?.Aggregate == true && bundleOf.GetValueOrDefault((known!.Id, back)) is { } far)
-                        back = far;
+                    var back = known is null ? null : FarEnd(lead, known.Id, info?.Aggregate == true);
                     var remote = known is not null
                         ? back ?? lead.PortDescription ?? lead.PortId
                         : lead.PortDescription ?? lead.PortId;
