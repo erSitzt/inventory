@@ -37,6 +37,8 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
 
     /// <summary>So lange darf der Job nach der Abholung dauern (<see cref="AgentHub.LimitOf"/>); danach gibt der Server ihn auf.</summary>
     public TimeSpan Limit { get; init; }
+    /// <summary>Laufende Nummer beim Einreihen: Der ältere Job geht vor, auch über die Spuren hinweg.</summary>
+    internal long Order { get; init; }
 
     /// <summary>Was der Job tut, für Meldungen: die Namen seiner Schritte.</summary>
     public string Description
@@ -133,6 +135,8 @@ public sealed class AgentHub
     }
 
     private readonly ConcurrentDictionary<string, HostQueues> _queues = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Zählt die Jobs in der Reihenfolge, in der sie kommen: Über beide Spuren hinweg geht der ältere vor.</summary>
+    private long _order;
     private readonly ConcurrentDictionary<string, AgentJob> _active = new();
 
     /// <summary>
@@ -157,7 +161,7 @@ public sealed class AgentHub
     /// <param name="accounts">Zugangsdaten, nach denen der Runner für <see cref="StepRunAs.CredentialsUser"/> fragt (<see cref="RemoteTarget.RunAsAccount"/>).</param>
     public AgentJob Enqueue(string host, JobManifest manifest, IReadOnlyList<JobFile> files, IProgress<ProgressEvent>? progress, Func<int?, NetworkCredential?>? accounts = null)
     {
-        var job = new AgentJob(host, manifest, files, progress) { Limit = LimitOf(manifest) };
+        var job = new AgentJob(host, manifest, files, progress) { Limit = LimitOf(manifest), Order = Interlocked.Increment(ref _order) };
         job.KeepSecrets(accounts);
         var queues = Queues(host);
         (AgentLanes.IsLight(manifest) ? queues.Light : queues.Heavy).Writer.TryWrite(job);
@@ -184,10 +188,16 @@ public sealed class AgentHub
         {
             while (true)
             {
-                // Leichte zuerst: sie sind in Sekunden fertig.
-                if (take.HasFlag(AgentLaneSet.Light) && queues.Light.Reader.TryRead(out var job)
-                    || take.HasFlag(AgentLaneSet.Heavy) && queues.Heavy.Reader.TryRead(out job))
+                // In der Reihenfolge, in der die Jobs kamen: Ein älterer Agent arbeitet wie bisher eine Warteschlange ab, und ein
+                // früher Job der einen Spur wird nicht von späteren der anderen überholt.
+                var light = take.HasFlag(AgentLaneSet.Light) && queues.Light.Reader.TryPeek(out var first) ? first : null;
+                var heavy = take.HasFlag(AgentLaneSet.Heavy) && queues.Heavy.Reader.TryPeek(out var second) ? second : null;
+                var next = light is not null && (heavy is null || light.Order < heavy.Order) ? queues.Light.Reader : heavy is not null ? queues.Heavy.Reader : null;
+                if (next is not null)
                 {
+                    // Eine andere Abfrage kam zuvor: neu schauen.
+                    if (!next.TryRead(out var job))
+                        continue;
                     // Zurückgezogen, weil der Server nicht mehr wartet: überspringen.
                     if (!job.TryTake())
                         continue;
@@ -226,7 +236,8 @@ public sealed class AgentHub
     /// <summary>
     /// Der Job, an dem der Agent des Rechners gerade arbeitet (außer <paramref name="except"/>); null, wenn er keinen hat oder
     /// sich seit <see cref="LiveWithin"/> nicht mehr dazu gemeldet hat. Mit <paramref name="except"/> nur einer, der ihn aufhält:
-    /// Kennt der Agent die Spuren, hält ein schwerer Job einen leichten nicht auf und umgekehrt.
+    /// Kennt der Agent die Spuren, hält ein schwerer Job einen leichten nicht auf und umgekehrt, außer er beendet Agent oder
+    /// Rechner (<see cref="AgentLanes.IsExclusive"/>).
     /// </summary>
     public AgentJob? Running(string host, AgentJob? except = null)
     {
@@ -234,7 +245,7 @@ public sealed class AgentHub
         var lane = except is not null && Queues(host).Lanes ? AgentLanes.IsLight(except.Manifest) : (bool?)null;
         return _active.Values
             .Where(j => j != except && j.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && j.LiveSince(since)
-                        && (lane is null || AgentLanes.IsLight(j.Manifest) == lane))
+                        && (lane is null || AgentLanes.IsLight(j.Manifest) == lane || AgentLanes.IsExclusive(j.Manifest)))
             .OrderBy(j => j.PickedUpUtc)
             .FirstOrDefault();
     }

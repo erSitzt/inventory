@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using Inventory.Agent;
 using Inventory.Contracts;
@@ -64,9 +65,12 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
         public void PrepareUpdatedFile(string path) { }
         public void Describe(AgentEnrollRequest request) { }
 
-        public IAgentJob CreateJob(string jobDir) => new Job(jobDir, HostName);
+        public IAgentJob CreateJob(string jobDir) => new Job(jobDir, HostName, Log);
 
-        private sealed class Job(string jobDir, string hostName) : IAgentJob
+        /// <summary>Wann welcher Job (nach seinem ersten Schritt) begann und endete.</summary>
+        public ConcurrentQueue<(string Step, bool Start, DateTime At)> Log { get; } = new();
+
+        private sealed class Job(string jobDir, string hostName, ConcurrentQueue<(string Step, bool Start, DateTime At)> log) : IAgentJob
         {
             private readonly ManualResetEventSlim _cancelled = new();
 
@@ -75,9 +79,25 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
                 var manifest = JobJson.Deserialize<JobManifest>(File.ReadAllText(Path.Combine(jobDir, JobFiles.Manifest), Encoding.UTF8))!;
                 if (manifest.Steps.Any(s => s.RunAs == StepRunAs.CredentialsUser))
                     return AsCredentialsUser(manifest);
-                var step = manifest.Steps.Single();
-                // Ein langer Schritt, der nichts ausgibt (wie eine große MSI-Installation); wie der Runner abbrechbar.
-                if (step.Type == StepType.Sleep && _cancelled.Wait(step.Seconds > 0 ? TimeSpan.FromSeconds(step.Seconds) : SilentStep))
+                // Der erste Schritt bestimmt, was der Job tut; weitere (ein Neustart am Ende) zählen nur für die Spur.
+                var step = manifest.Steps[0];
+                log.Enqueue((step.Name, true, DateTime.UtcNow));
+                try
+                {
+                    return Run(manifest, step);
+                }
+                finally
+                {
+                    log.Enqueue((step.Name, false, DateTime.UtcNow));
+                }
+            }
+
+            private JobResult Run(JobManifest manifest, JobStep step)
+            {
+                // Ein langer Schritt, der nichts ausgibt (wie eine große MSI-Installation), oder ein Scan, der eine Weile liest; wie der
+                // Runner abbrechbar.
+                var waits = step.Type == StepType.Sleep || step.Type == StepType.InventoryScan && step.Seconds > 0;
+                if (waits && _cancelled.Wait(step.Seconds > 0 ? TimeSpan.FromSeconds(step.Seconds) : SilentStep))
                     return new JobResult
                     {
                         JobId = manifest.JobId, Error = "Abgebrochen", StartedUtc = DateTime.UtcNow, FinishedUtc = DateTime.UtcNow,
@@ -391,6 +411,74 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
             // Ist die Installation zu Ende, kommt der zweite schwere Job dran.
             await cancel.CancelAsync();
             Assert.Equal("Abgebrochen", (await install.WaitAsync(TimeSpan.FromSeconds(30))).Error);
+            Assert.True((await second.WaitAsync(TimeSpan.FromSeconds(30))).Success);
+        }
+        finally
+        {
+            loop.Stop();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "The agent loop did not stop.");
+        }
+    }
+
+    [Fact]
+    public async Task A_restart_waits_for_a_running_scan_and_nothing_runs_next_to_it()
+    {
+        var agents = _app.Services.GetRequiredService<AgentService>();
+        var runner = _app.Services.GetRequiredService<RunnerPackage>();
+        var directory = Path.Combine(_app.DataDirectory, "agent-exclusive");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, AgentProtocol.ConfigFile),
+            JobJson.Serialize(new AgentConfig { ServerUrl = "http://localhost", EnrollmentToken = await agents.GetEnrollmentTokenAsync() }));
+        File.WriteAllText(Path.Combine(directory, AgentProtocol.VersionFile), runner.For(RunnerRuntimes.Framework)!.Hash);
+
+        var platform = new FakePlatform(directory, "AGENT-08", RunnerRuntimes.Framework);
+        var loop = new AgentLoop(platform, _app.Server.CreateHandler()) { HeartbeatInterval = TimeSpan.FromMilliseconds(200) };
+        var thread = new Thread(loop.Run) { IsBackground = true };
+        thread.Start();
+        try
+        {
+            var factory = _app.Services.GetRequiredService<IDbContextFactory<Inventory.Data.InventoryDbContext>>();
+            var enrolled = false;
+            for (var i = 0; i < 100 && !enrolled; i++)
+            {
+                await using (var db = await factory.CreateDbContextAsync())
+                    enrolled = await db.Computers.AnyAsync(c => c.Name == "AGENT-08" && c.AgentKeyHash != null);
+                if (!enrolled)
+                    await Task.Delay(100);
+            }
+            Assert.True(enrolled);
+
+            var hub = _app.Services.GetRequiredService<Inventory.Remoting.Agent.AgentHub>();
+            var transport = new Inventory.Remoting.Agent.AgentTransport(hub);
+            var target = new Inventory.Core.Abstractions.RemoteTarget("AGENT-08", null);
+            // Ein Scan, der einige Sekunden liest.
+            var scan = transport.RunAsync(target, new JobManifest { Steps = [new JobStep { Type = StepType.InventoryScan, Name = "Scan", Seconds = 3, TimeoutSeconds = 60 }] },
+                [], null, CancellationToken.None);
+            for (var i = 0; i < 300 && hub.Running("AGENT-08") is null; i++)
+                await Task.Delay(100);
+            Assert.NotNull(hub.Running("AGENT-08"));
+
+            // Eine Installation mit Neustart am Ende beginnt erst, wenn der Scan fertig ist …
+            using var cancel = new CancellationTokenSource();
+            var restart = transport.RunAsync(target, new JobManifest
+            {
+                Steps = [new JobStep { Type = StepType.Sleep, Name = "Install", Seconds = 600, TimeoutSeconds = 900 }, new JobStep { Type = StepType.Reboot, Name = "Restart" }],
+            }, [], null, cancel.Token);
+            Assert.True((await scan.WaitAsync(TimeSpan.FromSeconds(30))).Success);
+            for (var i = 0; i < 300 && !platform.Log.Any(e => e is { Step: "Install", Start: true }); i++)
+                await Task.Delay(100);
+            var scanEnd = platform.Log.Single(e => e is { Step: "Scan", Start: false }).At;
+            Assert.True(platform.Log.Single(e => e is { Step: "Install", Start: true }).At >= scanEnd);
+
+            // … und solange sie läuft, nimmt der Agent keinen Scan daneben.
+            var second = transport.RunAsync(target, new JobManifest { Steps = [new JobStep { Type = StepType.InventoryScan, Name = "Second", TimeoutSeconds = 60 }] },
+                [], null, CancellationToken.None);
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            Assert.False(second.IsCompleted);
+            Assert.DoesNotContain(platform.Log, e => e.Step == "Second");
+
+            await cancel.CancelAsync();
+            Assert.Equal("Abgebrochen", (await restart.WaitAsync(TimeSpan.FromSeconds(30))).Error);
             Assert.True((await second.WaitAsync(TimeSpan.FromSeconds(30))).Success);
         }
         finally

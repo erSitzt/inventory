@@ -159,7 +159,8 @@ namespace Inventory.Agent
             {
                 var heavy = _jobs.Any(j => !j.Light);
                 var light = _jobs.Any(j => j.Light);
-                return heavy && light ? null : heavy ? AgentLanes.Light : light ? AgentLanes.Heavy : AgentLanes.Any;
+                // Ein Job, der Agent oder Rechner beendet, läuft allein.
+                return heavy && light || _jobs.Any(j => j.Exclusive) ? null : heavy ? AgentLanes.Light : light ? AgentLanes.Heavy : AgentLanes.Any;
             }
         }
 
@@ -315,17 +316,20 @@ namespace Inventory.Agent
         /// </summary>
         private sealed class RunningJob
         {
-            public RunningJob(string id, string dir, bool light, CancellationTokenSource cancel)
+            public RunningJob(string id, string dir, bool light, bool exclusive, CancellationTokenSource cancel)
             {
                 Id = id;
                 Dir = dir;
                 Light = light;
+                Exclusive = exclusive;
                 Cancel = cancel;
             }
 
             public string Id { get; }
             public string Dir { get; }
             public bool Light { get; }
+            /// <summary>Beendet Agent oder Rechner: läuft allein (<see cref="AgentLanes.IsExclusive"/>).</summary>
+            public bool Exclusive { get; }
             public CancellationTokenSource Cancel { get; }
             /// <summary>Unter der Sperre der Jobs: vom Server abgebrochen, und der Schritt, der gerade läuft.</summary>
             public bool Cancelled { get; set; }
@@ -341,16 +345,17 @@ namespace Inventory.Agent
 
         /// <summary>
         /// Startet den Job auf einem eigenen Thread. Der Server schickt nur Jobs für eine freie Spur (<see cref="AgentPollRequest.Accepts"/>);
-        /// käme doch einer für eine belegte, wartet er hier, bis sie frei ist.
+        /// käme doch einer für eine belegte, wartet er hier, bis sie frei ist. Ein Job, der Agent oder Rechner beendet
+        /// (<see cref="AgentLanes.IsExclusive"/>), wartet, bis auch die andere Spur frei ist.
         /// </summary>
         private void Start(AgentJobOffer offer)
         {
             var jobId = offer.Manifest.JobId;
             var job = new RunningJob(jobId, Path.Combine(_baseDir, JobFiles.JobsFolder, jobId), AgentLanes.IsLight(offer.Manifest),
-                CancellationTokenSource.CreateLinkedTokenSource(_stop.Token));
+                AgentLanes.IsExclusive(offer.Manifest), CancellationTokenSource.CreateLinkedTokenSource(_stop.Token));
             lock (_jobLock)
             {
-                while (_jobs.Any(j => j.Light == job.Light) && !_stop.IsCancellationRequested)
+                while (_jobs.Any(j => j.Light == job.Light || job.Exclusive || j.Exclusive) && !_stop.IsCancellationRequested)
                     Monitor.Wait(_jobLock, TimeSpan.FromSeconds(1));
                 _jobs.Add(job);
                 var thread = new Thread(() => RunJob(job, offer)) { IsBackground = true, Name = "Job " + jobId };

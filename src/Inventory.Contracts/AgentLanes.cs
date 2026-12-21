@@ -18,6 +18,12 @@ namespace Inventory.Contracts
         public static bool IsLight(JobManifest manifest) => manifest.Steps.Count > 0 && manifest.Steps.All(s => LightSteps.Contains(s.Type));
 
         /// <summary>
+        /// Der Job beendet den Agenten oder den Rechner (Agent entfernen, Neustart): Er beginnt erst, wenn kein anderer Job mehr läuft,
+        /// und solange er läuft, nimmt der Agent keinen weiteren, auch keinen leichten. Sonst bräche er einen Scan mitten im Lesen ab.
+        /// </summary>
+        public static bool IsExclusive(JobManifest manifest) => manifest.Steps.Any(s => s.Type == StepType.UninstallAgent || s.Type == StepType.Reboot);
+
+        /// <summary>
         /// Werte für <see cref="AgentPollRequest.Accepts"/>: Der Agent arbeitet einen schweren und einen leichten Job zugleich ab und
         /// sagt bei jeder Abfrage, welche Spur noch frei ist. Läuft auf beiden einer, fragt er nicht.
         /// </summary>

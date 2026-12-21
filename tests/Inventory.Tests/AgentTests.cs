@@ -332,10 +332,10 @@ public class AgentTests
         var install = hub.Enqueue("PC-09", Install(600), [], null);
         var scan = hub.Enqueue("PC-09", Scan(), [], null);
 
-        // Nichts läuft: leichte Jobs zuerst, sie sind in Sekunden fertig.
-        Assert.Same(scan, await hub.DequeueAsync("PC-09", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Any));
-        // Der Scan läuft: Der Agent fragt nur nach einem schweren Job und bekommt die Installation.
-        Assert.Same(install, await hub.DequeueAsync("PC-09", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Heavy));
+        // Nichts läuft: der ältere Job zuerst, auch über die Spuren hinweg.
+        Assert.Same(install, await hub.DequeueAsync("PC-09", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Any));
+        // Die Installation läuft: Der Agent fragt nur nach einem leichten Job und bekommt den Scan.
+        Assert.Same(scan, await hub.DequeueAsync("PC-09", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Light));
 
         // Ein weiterer Scan wartet nur auf den laufenden Scan, ein weiterer schwerer Job nur auf die Installation.
         var second = hub.Enqueue("PC-09", Scan(), [], null);
@@ -353,6 +353,35 @@ public class AgentTests
         Assert.Same(second, await hub.DequeueAsync("PC-09", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Light));
         Assert.Null(await hub.DequeueAsync("PC-09", TimeSpan.FromMilliseconds(50), CancellationToken.None, AgentLaneSet.Light));
         Assert.Same(command, await hub.DequeueAsync("PC-09", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Heavy));
+    }
+
+    [Fact]
+    public async Task Jobs_leave_in_the_order_they_came_also_across_the_lanes()
+    {
+        var hub = new AgentHub();
+        var install = hub.Enqueue("PC-12", Install(600), [], null);
+        var scan = hub.Enqueue("PC-12", Scan(), [], null);
+        var command = hub.Enqueue("PC-12", Command(), [], null);
+        // Ein älterer Agent arbeitet eine Warteschlange ab wie bisher: Spätere Scans überholen keine frühere Installation.
+        foreach (var expected in new[] { install, scan, command })
+            Assert.Same(expected, await hub.DequeueAsync("PC-12", TimeSpan.FromSeconds(1), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_job_that_restarts_the_computer_holds_up_light_jobs_too()
+    {
+        var hub = new AgentHub();
+        var restart = hub.Enqueue("PC-13", new JobManifest
+        {
+            Steps = [new JobStep { Type = StepType.Sleep, Name = "Install", Seconds = 600, TimeoutSeconds = 900 }, new JobStep { Type = StepType.Reboot, Name = "Restart" }],
+        }, [], null);
+        Assert.Same(restart, await hub.DequeueAsync("PC-13", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Any));
+        // Der Agent kennt die Spuren, doch der Neustart bräche den Scan ab: Der Scan wartet auf ihn wie hinter einem älteren Agenten.
+        var scan = hub.Enqueue("PC-13", Scan(), [], null);
+        Assert.Same(restart, hub.Running("PC-13", scan));
+        Assert.True(AgentLanes.IsExclusive(restart.Manifest));
+        Assert.False(AgentLanes.IsExclusive(Install(600)));
+        Assert.True(AgentLanes.IsExclusive(new JobManifest { Steps = [new JobStep { Type = StepType.UninstallAgent, Name = "Remove" }] }));
     }
 
     [Fact]
