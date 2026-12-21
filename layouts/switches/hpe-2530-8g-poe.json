@@ -1,0 +1,13 @@
+{
+  "name": "HP 2530-8G-PoE+",
+  "models": ["J9774A", "2530-8G-PoE+", "2530-8G-PoEP"],
+  "source": "photo",
+  "note": "Checked on the vendor's front and rear drawings (installation guide): 1-8 in one block, odd on top; to the right the dual-personality ports 9 and 10, first the jacks 9T and 10T, then the SFP cages 9S and 10S, as the combo block draws them. Fanless; at the rear only the jack of the external power adapter. Checked on a device (firmware YA.16.10): the ports are called 1 to 10, the power supply is reported as \"Power Supply\", the model as \"HP 2530-8G-PoEP\".",
+  "front": [
+    { "ports": "1-8", "kind": "rj45", "rows": 2 },
+    { "ports": "9-10", "kind": "combo", "apart": true }
+  ],
+  "rear": [
+    { "part": "psu" }
+  ]
+}
