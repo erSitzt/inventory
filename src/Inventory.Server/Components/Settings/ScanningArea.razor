@@ -25,7 +25,9 @@
             }
         </MudSelect>
     </SettingRow>
-    <SettingRow Label="@L["Try the other transport on delivery errors"]" Changed="@(_fallback != _saved.Fallback)">
+    <SettingRow Label="@L["Try the other transport on delivery errors"]" Changed="@(_fallback != _saved.Fallback)"
+                Help="@L["SMB + service and WinRM stand in for each other when a job cannot be delivered."]"
+                More="@L["On computers with the agent, a job the agent did not pick up (computer off or agent not running) then goes over the default transport, as long as agentless access is allowed for all jobs. Not while the agent is busy with another job, and never on Macs."]">
         <MudSwitch T="bool" @bind-Value="_fallback" @bind-Value:after="Edited" Color="Color.Primary" AriaLabel="@L["Try the other transport on delivery errors"]" />
     </SettingRow>
     <SettingRow Label="@L["Verify computer name before execution"]" Changed="@(_verifyName != _saved.VerifyName)"

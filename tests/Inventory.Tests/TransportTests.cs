@@ -7,6 +7,7 @@ using Inventory.Data.Services;
 using Inventory.Remoting;
 using Inventory.Remoting.Smb;
 using Inventory.Remoting.WinRm;
+using Microsoft.EntityFrameworkCore;
 
 namespace Inventory.Tests;
 
@@ -348,6 +349,130 @@ public class TransportTests
         Assert.Equal(AgentlessPolicy.Always, await new SettingsService(new TestDb()).GetAgentlessPolicyAsync());
     }
 
+    /// <summary>Ein Windows-Rechner mit Agent, dessen Agent den Job nicht abholt; Ausweichen ist erlaubt.</summary>
+    private static async Task<(RemoteJobService Jobs, int Id, SettingsService Settings, RecordingTransport Agent, RecordingTransport Smb, RecordingTransport WinRm, TestDb Db)> AgentNotPickingUp()
+    {
+        var db = new TestDb();
+        var computers = new ComputerService(db, new SimulatedHostProbe());
+        var settings = new SettingsService(db);
+        var agent = new RecordingTransport(TransportKind.Agent) { Fail = "Agent hat nicht abgeholt", Failure = DeliveryFailure.AgentNotConnected };
+        var smb = new RecordingTransport(TransportKind.SmbService);
+        var winRm = new RecordingTransport(TransportKind.WinRm);
+        var jobs = new RemoteJobService([agent, smb, winRm], computers, new CredentialService(db, new ReversingProtector()), settings);
+        var computer = (await computers.ImportAsync("pc-01"))[0];
+        await computers.UpdateAsync(computer.Id, null, TransportKind.Agent, null);
+        await settings.SetTransportFallbackAsync(true);
+        return (jobs, computer.Id, settings, agent, smb, winRm, db);
+    }
+
+    private static JobManifest Command() => new() { Steps = [new JobStep { Type = StepType.Command, Script = "whoami" }] };
+
+    [Fact]
+    public async Task A_job_the_agent_did_not_pick_up_goes_over_the_default_transport_and_says_so()
+    {
+        var (jobs, id, settings, agent, smb, winRm, db) = await AgentNotPickingUp();
+        using var _ = db;
+        var events = new List<ProgressEvent>();
+
+        var result = await jobs.RunAsync(id, Command(), new ListProgress(events));
+
+        Assert.True(result.Success);
+        Assert.Equal("pc-01", agent.Last!.Host);
+        Assert.Equal("pc-01", smb.Last!.Host);
+        Assert.Null(winRm.Last);
+        Assert.Contains(events, e => e.Text == "The agent on pc-01 did not pick up the job; delivering it over SmbService instead.");
+
+        // Der eingestellte Standard gilt auch hier.
+        smb.Last = null;
+        await settings.SetDefaultTransportAsync(TransportKind.WinRm);
+        Assert.True((await jobs.RunAsync(id, Command())).Success);
+        Assert.Equal("pc-01", winRm.Last!.Host);
+        Assert.Null(smb.Last);
+    }
+
+    [Fact]
+    public async Task A_job_that_went_over_smb_never_reaches_the_agent_afterwards()
+    {
+        using var db = new TestDb();
+        var computers = new ComputerService(db, new SimulatedHostProbe());
+        var settings = new SettingsService(db);
+        await settings.SetTransportFallbackAsync(true);
+        var hub = new Inventory.Remoting.Agent.AgentHub();
+        var agent = new Inventory.Remoting.Agent.AgentTransport(hub) { PickupTimeout = TimeSpan.FromMilliseconds(100) };
+        var smb = new RecordingTransport(TransportKind.SmbService);
+        var jobs = new RemoteJobService([agent, smb], computers, new CredentialService(db, new ReversingProtector()), settings);
+        var computer = (await computers.ImportAsync("pc-01"))[0];
+        await computers.UpdateAsync(computer.Id, null, TransportKind.Agent, null);
+
+        Assert.True((await jobs.RunAsync(computer.Id, Command())).Success);
+
+        Assert.Equal("pc-01", smb.Last!.Host);
+        // Der Agent meldet sich später doch: Der Job lief schon, er bekommt ihn nicht ein zweites Mal.
+        Assert.Null(await hub.DequeueAsync("pc-01", TimeSpan.FromMilliseconds(50), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task An_agent_computer_that_is_off_shows_every_attempt_and_why_the_agentless_ones_failed()
+    {
+        var (jobs, id, _, _, smb, winRm, db) = await AgentNotPickingUp();
+        using var _ = db;
+        (smb.Fail, smb.Failure) = ("Port 445 antwortet nicht", DeliveryFailure.Unreachable);
+        (winRm.Fail, winRm.Failure) = ("Port 5985 antwortet nicht", DeliveryFailure.Unreachable);
+
+        var failed = await jobs.RunAsync(id, Command());
+
+        Assert.Equal("Agent hat nicht abgeholt – fallback attempt via SmbService: Port 445 antwortet nicht – fallback attempt via WinRm: Port 5985 antwortet nicht", failed.Error);
+        // Erst der agentenlose Versuch zeigt, dass der Rechner aus ist und nicht nur sein Agent.
+        Assert.Equal(DeliveryFailure.Unreachable, failed.DeliveryFailure);
+
+        // Weiß der agentenlose Versuch nichts Genaueres, bleibt es beim Agenten.
+        (smb.Failure, winRm.Failure) = (DeliveryFailure.Other, DeliveryFailure.Other);
+        Assert.Equal(DeliveryFailure.AgentNotConnected, (await jobs.RunAsync(id, Command())).DeliveryFailure);
+    }
+
+    [Fact]
+    public async Task An_agent_computer_falls_back_only_when_the_agent_never_had_the_job_and_the_settings_allow_it()
+    {
+        var (jobs, id, settings, agent, smb, winRm, db) = await AgentNotPickingUp();
+        using var _ = db;
+        async Task<JobResult> RunAsync()
+        {
+            (smb.Last, winRm.Last) = (null, null);
+            var result = await jobs.RunAsync(id, Command());
+            Assert.Null(smb.Last);
+            Assert.Null(winRm.Last);
+            return result;
+        }
+
+        await settings.SetTransportFallbackAsync(false);
+        Assert.Equal(("Agent hat nicht abgeholt", DeliveryFailure.AgentNotConnected), ((await RunAsync()).Error, (await RunAsync()).DeliveryFailure));
+        await settings.SetTransportFallbackAsync(true);
+
+        foreach (var policy in new[] { AgentlessPolicy.AgentInstallOnly, AgentlessPolicy.Never })
+        {
+            await settings.SetAgentlessPolicyAsync(policy);
+            Assert.Equal(DeliveryFailure.AgentNotConnected, (await RunAsync()).DeliveryFailure);
+        }
+        await settings.SetAgentlessPolicyAsync(AgentlessPolicy.Always);
+
+        // Mit einem anderen Job beschäftigt: zwei Jobs zugleich kämen sich in die Quere.
+        (agent.Failure, agent.NoFallback) = (DeliveryFailure.AgentBusy, true);
+        Assert.Equal(DeliveryFailure.AgentBusy, (await RunAsync()).DeliveryFailure);
+        // Mitten im Job verschwunden: Er lief womöglich schon.
+        (agent.Failure, agent.NoFallback, agent.ResultMayFollow) = (DeliveryFailure.Other, false, true);
+        Assert.True((await RunAsync()).ResultMayFollow);
+        // Was der Agent sonst meldet, sagt nicht, dass der Job ihn nie erreicht hat.
+        agent.ResultMayFollow = false;
+        await RunAsync();
+
+        // Einen Mac erreicht nur sein Agent.
+        (agent.Failure, agent.Fail) = (DeliveryFailure.AgentNotConnected, "Agent hat nicht abgeholt");
+        await using (var context = db.CreateDbContext())
+            await context.Computers.Where(c => c.Id == id).ExecuteUpdateAsync(s => s.SetProperty(c => c.Platform, OsPlatform.MacOS));
+        Assert.Equal(DeliveryFailure.AgentNotConnected, (await jobs.RunAsync(id, new JobManifest { Steps = [new JobStep { Type = StepType.InventoryScan }] })).DeliveryFailure);
+        Assert.Null(smb.Last);
+    }
+
     [Theory]
     [InlineData("P:{\"kind\":\"Output\"}", "Progress", "{\"kind\":\"Output\"}")]
     [InlineData("R:eyJ9", "Result", "eyJ9")]
@@ -384,12 +509,14 @@ public class TransportTests
         public bool ResultMayFollow { get; set; }
         /// <summary>Der Fehler liegt am Rechner selbst (zu altes .NET Framework), nicht am Weg dorthin.</summary>
         public bool NoFallback { get; set; }
+        public DeliveryFailure Failure { get; set; }
+        public JobManifest? Job { get; private set; }
 
         public Task<JobResult> RunAsync(RemoteTarget target, JobManifest job, IReadOnlyList<Inventory.Core.Abstractions.JobFile> files, IProgress<ProgressEvent>? progress, CancellationToken ct)
         {
-            Last = target;
+            (Last, Job) = (target, job);
             if (Fail is not null)
-                throw new RemoteException(Fail, resultMayFollow: ResultMayFollow, noFallback: NoFallback);
+                throw new RemoteException(Fail, resultMayFollow: ResultMayFollow, noFallback: NoFallback, failure: Failure);
             return Task.FromResult(new JobResult { JobId = job.JobId, Success = true });
         }
     }

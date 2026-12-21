@@ -114,6 +114,40 @@ public class ConnectAddressTests
     }
 
     [Theory]
+    [InlineData("PC-01")]
+    [InlineData(null)]
+    public async Task When_the_agent_did_not_pick_up_a_job_the_fallback_checks_the_address_like_any_agentless_job(string? answeringName)
+    {
+        using var db = new TestDb();
+        var computers = new ComputerService(db, Probe(answeringName));
+        var settings = new SettingsService(db);
+        await settings.SetTransportFallbackAsync(true);
+        var smb = new Recorder();
+        var jobs = new RemoteJobService([new AgentNotConnected(), smb], computers, new CredentialService(db, new ReversingProtector()), settings, probe: Probe(answeringName));
+        var computer = (await computers.ImportAsync("pc-01"))[0];
+        await computers.UpdateAsync(computer.Id, null, TransportKind.Agent, null);
+        await using (var context = db.CreateDbContext())
+            await context.Computers.ExecuteUpdateAsync(s => s.SetProperty(c => c.IpAddress, "10.0.0.5"));
+
+        var result = await jobs.RunAsync(computer.Id, new JobManifest { Steps = [new JobStep { Type = StepType.InventoryScan }] });
+
+        if (answeringName is null)
+        {
+            // Unter der alten Adresse meldet sich niemand mit dem Namen: kein Versuch dorthin, und WinRM fände ihn genauso wenig.
+            Assert.Null(smb.Target);
+            Assert.StartsWith("not picked up – fallback attempt via SmbService: ", result.Error);
+            Assert.Contains("10.0.0.5", result.Error);
+            Assert.Equal(DeliveryFailure.NameNotInDns, result.DeliveryFailure);
+        }
+        else
+        {
+            // Über die alte Adresse prüft der Runner den Namen auch beim reinen Scan.
+            Assert.True(result.Success);
+            Assert.Equal(("10.0.0.5", "pc-01"), (smb.Target!.Host, smb.Job!.ExpectedComputerName));
+        }
+    }
+
+    [Theory]
     [InlineData("PC-99")]
     [InlineData(null)]
     public async Task No_credentials_go_to_the_known_ip_when_another_computer_or_nobody_answers_there(string? answeringName)
@@ -165,6 +199,14 @@ public class ConnectAddressTests
     {
         public Task<ProbeResult> ProbeAsync(string host, CancellationToken ct = default) => Task.FromResult(result(host));
         public Task<bool> ResolvesAsync(string host, CancellationToken ct = default) => Task.FromResult(!result(host).NameNotFound);
+    }
+
+    private sealed class AgentNotConnected : IRemoteTransport
+    {
+        public TransportKind Kind => TransportKind.Agent;
+
+        public Task<JobResult> RunAsync(RemoteTarget target, JobManifest job, IReadOnlyList<JobFile> files, IProgress<ProgressEvent>? progress, CancellationToken ct) =>
+            throw new RemoteException("not picked up", failure: DeliveryFailure.AgentNotConnected);
     }
 
     private sealed class Recorder : IRemoteTransport
