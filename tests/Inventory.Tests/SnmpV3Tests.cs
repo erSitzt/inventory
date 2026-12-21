@@ -244,6 +244,12 @@ public class SnmpV3Tests
         Fdb(10, "94:18:82:00:00:01", 0, 4);
         Fdb(10, "01:00:5E:00:00:FB", 1, 3);
         Fdb(20, "D4:81:D7:00:00:09", 0, 3);
+        // FASTPATH (UniFi): die eigenen Adressen an Bridge-Port 65, den der Switch keiner Schnittstelle zuordnet, oder an der
+        // CPU-Schnittstelle. Beides ist keine Buchse und fällt weg.
+        Fdb(10, "02:00:5E:00:00:65", 65, 3);
+        table["1.3.6.1.2.1.17.1.4.1.2.4"] = Number(400);
+        table["1.3.6.1.2.1.31.1.1.1.1.400"] = Text("CPU Interface:  5/1");
+        Fdb(10, "02:00:5E:00:00:66", 4, 3);
         return table;
     }
 
