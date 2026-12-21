@@ -463,7 +463,8 @@ public class TransportTests
         }
 
         await settings.SetTransportFallbackAsync(false);
-        Assert.Equal(("Agent hat nicht abgeholt", DeliveryFailure.AgentNotConnected), ((await RunAsync()).Error, (await RunAsync()).DeliveryFailure));
+        var off = await RunAsync();
+        Assert.Equal(("Agent hat nicht abgeholt", DeliveryFailure.AgentNotConnected), (off.Error, off.DeliveryFailure));
         await settings.SetTransportFallbackAsync(true);
 
         foreach (var policy in new[] { AgentlessPolicy.AgentInstallOnly, AgentlessPolicy.Never })
