@@ -78,10 +78,14 @@ public static class AgentEndpoints
             // Veraltete Agenten aktualisieren sich zuerst; Jobs bleiben so lange in der Warteschlange. Jeder bleibt bei seiner
             // Laufzeit: ein Agent mit eigenständigem .NET 10 läuft auf einem Rechner ohne .NET Framework 4.8.
             // Fehlt dem Server die Variante des Agenten, bleibt der Agent bei seinen Dateien, statt die andere zu bekommen.
+            // Ein Agent, der gerade einen Job abarbeitet, kann sich nicht austauschen: Er bekommt das Update, sobald er wieder alles
+            // nimmt, und bis dahin keine weiteren Jobs (die Abfrage kehrt zurück, wenn sein Job endet).
             var current = runner.For(request?.Runtime);
-            if (current is not null && request?.RunnerHash != current.Hash)
-                return Json(new AgentJobOffer { Update = new AgentUpdateOffer { Hash = current.Hash, Files = current.Files.Select(f => Path.GetFileName(f)!).ToList() } });
-            var job = await hub.DequeueAsync(computer.Name, PollWait, ct);
+            var lanes = Lanes(request?.Accepts);
+            var outdated = current is not null && request?.RunnerHash != current.Hash;
+            if (outdated && lanes is null or AgentLaneSet.Any)
+                return Json(new AgentJobOffer { Update = new AgentUpdateOffer { Hash = current!.Hash, Files = current.Files.Select(f => Path.GetFileName(f)!).ToList() } });
+            var job = await hub.DequeueAsync(computer.Name, PollWait, ct, outdated ? AgentLaneSet.None : lanes);
             return job is null
                 ? Results.NoContent()
                 : Json(new AgentJobOffer { Manifest = job.Manifest, Files = job.Files.Select(f => f.RelativePath).ToList() });
@@ -195,6 +199,15 @@ public static class AgentEndpoints
     }
 
     // Agent und Server teilen sich das Format aus den Contracts (JobJson), nicht die JSON-Einstellungen der übrigen API.
+    /// <summary><see cref="AgentPollRequest.Accepts"/>; null = ein älterer Agent, der einen Job nach dem anderen abarbeitet.</summary>
+    internal static AgentLaneSet? Lanes(string? accepts) => accepts switch
+    {
+        null or "" => null,
+        AgentLanes.Light => AgentLaneSet.Light,
+        AgentLanes.Heavy => AgentLaneSet.Heavy,
+        _ => AgentLaneSet.Any,
+    };
+
     private static async Task<T?> ReadAsync<T>(HttpContext http, CancellationToken ct)
     {
         using var reader = new StreamReader(http.Request.Body);

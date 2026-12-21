@@ -326,6 +326,80 @@ public class AgentTests
     }
 
     [Fact]
+    public async Task An_agent_with_lanes_takes_a_light_job_next_to_a_heavy_one_and_only_from_the_lanes_it_names()
+    {
+        var hub = new AgentHub();
+        var install = hub.Enqueue("PC-09", Install(600), [], null);
+        var scan = hub.Enqueue("PC-09", Scan(), [], null);
+
+        // Nichts läuft: leichte Jobs zuerst, sie sind in Sekunden fertig.
+        Assert.Same(scan, await hub.DequeueAsync("PC-09", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Any));
+        // Der Scan läuft: Der Agent fragt nur nach einem schweren Job und bekommt die Installation.
+        Assert.Same(install, await hub.DequeueAsync("PC-09", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Heavy));
+
+        // Ein weiterer Scan wartet nur auf den laufenden Scan, ein weiterer schwerer Job nur auf die Installation.
+        var second = hub.Enqueue("PC-09", Scan(), [], null);
+        var command = hub.Enqueue("PC-09", Command(), [], null);
+        Assert.Same(scan, hub.Running("PC-09", second));
+        Assert.Same(install, hub.Running("PC-09", command));
+        hub.Complete(scan, new JobResult { JobId = scan.Manifest.JobId, Success = true });
+        Assert.Null(hub.Running("PC-09", second));
+        Assert.Same(install, hub.Running("PC-09", command));
+
+        // Keine Spur (ein Agent, der erst ein Update braucht): gar keinen Job, und ein leichter wartet wieder auf den schweren.
+        Assert.Null(await hub.DequeueAsync("PC-09", TimeSpan.FromMilliseconds(50), CancellationToken.None, AgentLaneSet.None));
+        Assert.Same(install, hub.Running("PC-09", second));
+        // Wer nur leichte nimmt, bekommt keinen schweren.
+        Assert.Same(second, await hub.DequeueAsync("PC-09", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Light));
+        Assert.Null(await hub.DequeueAsync("PC-09", TimeSpan.FromMilliseconds(50), CancellationToken.None, AgentLaneSet.Light));
+        Assert.Same(command, await hub.DequeueAsync("PC-09", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Heavy));
+    }
+
+    [Fact]
+    public async Task An_agent_without_lanes_holds_up_a_light_job_behind_a_heavy_one()
+    {
+        var hub = new AgentHub();
+        var install = hub.Enqueue("PC-10", Install(600), [], null);
+        Assert.Same(install, await hub.DequeueAsync("PC-10", TimeSpan.FromSeconds(1), CancellationToken.None));
+        // Ein älterer Agent fragt erst nach seinem Job wieder: der Scan wartet auf die Installation.
+        var scan = hub.Enqueue("PC-10", Scan(), [], null);
+        Assert.Same(install, hub.Running("PC-10", scan));
+    }
+
+    [Fact]
+    public async Task A_poll_for_one_lane_returns_when_a_job_of_the_computer_ends()
+    {
+        var hub = new AgentHub();
+        var install = hub.Enqueue("PC-11", Install(600), [], null);
+        Assert.Same(install, await hub.DequeueAsync("PC-11", TimeSpan.FromSeconds(1), CancellationToken.None, AgentLaneSet.Any));
+
+        // Während der Installation fragt der Agent nur nach leichten Jobs, lange. Endet sie, kehrt die Abfrage gleich zurück,
+        // und der Agent fragt mit beiden Spuren.
+        var waiting = hub.DequeueAsync("PC-11", TimeSpan.FromSeconds(30), CancellationToken.None, AgentLaneSet.Light);
+        await Task.Delay(100);
+        Assert.False(waiting.IsCompleted);
+        hub.Complete(install, new JobResult { JobId = install.Manifest.JobId, Success = true });
+        Assert.Null(await waiting.WaitAsync(TimeSpan.FromSeconds(2)));
+
+        // Eine Abfrage für alles wartet dagegen auf einen Job.
+        var any = hub.DequeueAsync("PC-11", TimeSpan.FromMilliseconds(300), CancellationToken.None, AgentLaneSet.Any);
+        hub.Complete(install, new JobResult { JobId = install.Manifest.JobId, Success = true });
+        await Task.Delay(100);
+        Assert.False(any.IsCompleted);
+        Assert.Null(await any);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("light", AgentLaneSet.Light)]
+    [InlineData("heavy", AgentLaneSet.Heavy)]
+    [InlineData("any", AgentLaneSet.Any)]
+    [InlineData("something new", AgentLaneSet.Any)]
+    public void The_lanes_an_agent_names_when_it_polls(string? accepts, AgentLaneSet? lanes) =>
+        Assert.Equal(lanes, Inventory.Server.Api.AgentEndpoints.Lanes(accepts));
+
+    [Fact]
     public async Task A_job_whose_result_is_still_arriving_counts_as_running()
     {
         var hub = new AgentHub { LiveWithin = TimeSpan.FromMilliseconds(50) };

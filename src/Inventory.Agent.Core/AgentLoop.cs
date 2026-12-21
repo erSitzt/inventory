@@ -24,16 +24,22 @@ namespace Inventory.Agent
         private readonly string _baseDir;
         private readonly CancellationTokenSource _stop = new CancellationTokenSource();
         private readonly string _version;
-        private HttpClient _http = null!;
-        private IAgentJob? _running;
+        /// <summary>Neu, wenn die Verbindung scheitert oder die Adresse wechselt; laufende Jobs nehmen bei jeder Meldung die aktuelle.</summary>
+        private volatile HttpClient _http = null!;
         /// <summary>
-        /// Der Job vom Server, an dem der Agent gerade arbeitet, und ob der Server ihn abgebrochen hat
-        /// (<see cref="AgentProtocol.CancelHeader"/>). Der Abbruch gilt schon beim Herunterladen der Paketdateien.
+        /// Die Jobs vom Server, an denen der Agent gerade arbeitet: höchstens ein schwerer und ein leichter (<see cref="AgentLanes"/>),
+        /// jeder auf einem eigenen Thread. Ein Scan oder das Lesen eines Protokolls wartet so nicht, bis eine lange Installation fertig ist.
         /// </summary>
+        private readonly List<RunningJob> _jobs = new List<RunningJob>();
+        /// <summary>Die Threads der Jobs, bis ihr Ergebnis abgelegt ist: Beim Beenden wartet <see cref="Run"/> auf sie.</summary>
+        private readonly List<Thread> _threads = new List<Thread>();
         private readonly object _jobLock = new object();
-        private string? _jobId;
-        private CancellationTokenSource? _jobCancel;
-        private bool _jobCancelled;
+        /// <summary>Ein Job ist zu Ende: Die Abfrage-Schleife wartet darauf, solange beide Spuren belegt sind.</summary>
+        private readonly AutoResetEvent _laneFreed = new AutoResetEvent(false);
+        /// <summary>Die Fortsetzung nach einem Neustart, die gerade läuft (nur, wenn sonst kein Job läuft).</summary>
+        private volatile IAgentJob? _resumed;
+        /// <summary>Ergebnisse meldet immer nur einer: sonst ginge dasselbe zweimal an den Server.</summary>
+        private readonly object _deliverLock = new object();
         /// <summary>
         /// Der Agent entfernt sich gerade selbst: keine Jobs mehr abfragen (der Server hat den Schlüssel dann schon verworfen,
         /// eine Abfrage führte zur erneuten Anmeldung), nur noch abgelegte Ergebnisse abliefern.
@@ -79,7 +85,12 @@ namespace Inventory.Agent
         public void Stop()
         {
             _stop.Cancel();
-            _running?.Cancel();
+            List<IAgentJob> running;
+            lock (_jobLock)
+                running = _jobs.Where(j => j.Executor != null).Select(j => j.Executor!).ToList();
+            foreach (var job in running)
+                job.Cancel();
+            _resumed?.Cancel();
         }
 
         public void Run()
@@ -95,12 +106,16 @@ namespace Inventory.Agent
                     _config = config;
                     _baseUrl = ChooseUrl(config, _failures);
                     // Der Server hält die Anfrage offen, bis ein Job da ist; das Zeitlimit muss darüber liegen.
-                    _http?.Dispose();
-                    _http = (_handler == null ? new HttpClient(AgentTls.Handler(config.CertificatePins)) : new HttpClient(_handler, disposeHandler: false));
-                    _http.BaseAddress = new Uri(_baseUrl + "/");
-                    _http.Timeout = TimeSpan.FromMinutes(2);
-                    _key = GetOrCreateKey(config);
-                    _http.DefaultRequestHeaders.Add(AgentProtocol.KeyHeader, _key);
+                    var http = _handler == null ? new HttpClient(AgentTls.Handler(config.CertificatePins)) : new HttpClient(_handler, disposeHandler: false);
+                    http.BaseAddress = new Uri(_baseUrl + "/");
+                    http.Timeout = TimeSpan.FromMinutes(2);
+                    _key = GetOrCreateKey(config, http);
+                    http.DefaultRequestHeaders.Add(AgentProtocol.KeyHeader, _key);
+                    var old = _http;
+                    _http = http;
+                    // Ein laufender Job meldet sich womöglich gerade über die alte Verbindung: dann bleibt sie offen.
+                    if (!Busy())
+                        old?.Dispose();
                     // Vor der ersten Abfrage: eine Fortsetzung nach dem Neustart braucht den Server nicht. Der Schlüssel liegt
                     // dann schon vor (ohne Anmeldung gibt es keinen Job und damit nichts fortzusetzen).
                     ContinueAfterRestart();
@@ -123,9 +138,32 @@ namespace Inventory.Agent
                     // Beim Beenden bricht die laufende Abfrage ab; das ist kein Fehler.
                 }
             }
+            // Die laufenden Jobs sind abgebrochen; ihr Ergebnis wird noch abgelegt, ehe der Dienst endet.
+            Thread[] threads;
+            lock (_jobLock)
+                threads = _threads.ToArray();
+            foreach (var thread in threads)
+                thread.Join();
         }
 
-        private string GetOrCreateKey(AgentConfig config)
+        private bool Busy()
+        {
+            lock (_jobLock)
+                return _jobs.Count > 0;
+        }
+
+        /// <summary>Welche Jobs der Agent noch nimmt (<see cref="AgentPollRequest.Accepts"/>); null, wenn beide Spuren belegt sind.</summary>
+        private string? Accepts()
+        {
+            lock (_jobLock)
+            {
+                var heavy = _jobs.Any(j => !j.Light);
+                var light = _jobs.Any(j => j.Light);
+                return heavy && light ? null : heavy ? AgentLanes.Light : light ? AgentLanes.Heavy : AgentLanes.Any;
+            }
+        }
+
+        private string GetOrCreateKey(AgentConfig config, HttpClient http)
         {
             var keyPath = Path.Combine(_baseDir, AgentProtocol.KeyFile);
             if (File.Exists(keyPath))
@@ -133,7 +171,7 @@ namespace Inventory.Agent
 
             var request = new AgentEnrollRequest { EnrollmentToken = config.EnrollmentToken, HostName = _platform.HostName, DnsName = _platform.DnsName(), Version = _version };
             _platform.Describe(request);
-            using (var response = _http.PostAsync(AgentProtocol.EnrollPath, Json(request)).GetAwaiter().GetResult())
+            using (var response = http.PostAsync(AgentProtocol.EnrollPath, Json(request)).GetAwaiter().GetResult())
             {
                 if (!response.IsSuccessStatusCode)
                     throw new InvalidOperationException($"Anmeldung am Server abgelehnt ({(int)response.StatusCode})");
@@ -159,16 +197,30 @@ namespace Inventory.Agent
                     _stop.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(2));
                     continue;
                 }
-                ContinueAfterRestart();
+                var accepts = Accepts();
+                if (accepts == null)
+                {
+                    // Beide Spuren belegt: erst wieder fragen, wenn eine frei wird. Abgelegte Ergebnisse gehen derweil an den Server.
+                    WaitHandle.WaitAny(new[] { _stop.Token.WaitHandle, _laneFreed }, TimeSpan.FromSeconds(30));
+                    DeliverPending();
+                    continue;
+                }
+                // Fortsetzen, das Update und der Wechsel der Adresse nur, wenn kein Job läuft. Nach einem Job kehrt die Abfrage
+                // zurück, sobald sein Ergebnis angekommen ist: der Wechsel folgt dann gleich.
+                var idle = accepts == AgentLanes.Any;
+                if (idle && _offer != null && SwitchToOfferedAddress(_offer))
+                    return;
+                if (idle)
+                    ContinueAfterRestart();
                 DeliverPending();
-                using (var response = _http.PostAsync(AgentProtocol.PollPath, Json(new AgentPollRequest { Version = _version, RunnerHash = InstalledHash(), Runtime = _platform.Runtime }), _stop.Token).GetAwaiter().GetResult())
+                var poll = new AgentPollRequest { Version = _version, RunnerHash = InstalledHash(), Runtime = _platform.Runtime, Accepts = accepts };
+                using (var response = _http.PostAsync(AgentProtocol.PollPath, Json(poll), _stop.Token).GetAwaiter().GetResult())
                 {
                     if (response.StatusCode == HttpStatusCode.NoContent)
                     {
                         _failures = AfterSuccess(_failures);
                         _lastError = null;
-                        if (SwitchToOfferedAddress(response))
-                            return;
+                        _offer = Offered(response);
                         continue;
                     }
                     if (response.StatusCode == HttpStatusCode.Unauthorized)
@@ -180,16 +232,16 @@ namespace Inventory.Agent
                     response.EnsureSuccessStatusCode();
                     _failures = AfterSuccess(_failures);
                     _lastError = null;
+                    _offer = Offered(response);
                     var offer = JobJson.Deserialize<AgentJobOffer>(response.Content.ReadAsStringAsync().GetAwaiter().GetResult())!;
+                    // Der Server bietet ein Update nur an, wenn nichts läuft; sonst kommt es mit einer späteren Abfrage wieder.
                     if (offer.Update != null)
-                        ApplyUpdate(offer.Update);
-                    else
                     {
-                        RunJob(offer);
-                        // Erst nach dem Job: er ist abgeliefert, nichts geht verloren. Nicht, wenn der Agent sich gerade entfernt.
-                        if (!_removing && SwitchToOfferedAddress(response))
-                            return;
+                        if (idle)
+                            ApplyUpdate(offer.Update);
                     }
+                    else
+                        Start(offer);
                 }
             }
         }
@@ -257,104 +309,165 @@ namespace Inventory.Agent
             }
         }
 
-        private void RunJob(AgentJobOffer offer)
+        /// <summary>
+        /// Ein Job vom Server, an dem der Agent arbeitet: mit eigenem Abbruch (<see cref="AgentProtocol.CancelHeader"/>, gilt schon
+        /// beim Herunterladen der Paketdateien), eigenem Fortschritt und eigener Rückfrage nach Zugangsdaten.
+        /// </summary>
+        private sealed class RunningJob
         {
-            var jobId = offer.Manifest.JobId;
-            var jobDir = Path.Combine(_baseDir, JobFiles.JobsFolder, jobId);
-            JobResult result;
-            using (var cancel = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token))
+            public RunningJob(string id, string dir, bool light, CancellationTokenSource cancel)
             {
-                lock (_jobLock)
-                {
-                    _jobId = jobId;
-                    _jobCancel = cancel;
-                    _jobCancelled = false;
-                }
-                try
-                {
-                    Directory.CreateDirectory(jobDir);
-                    // Schon während des Herunterladens: ein großes Paket über eine langsame Leitung braucht Minuten, und der Server
-                    // soll auch dann wissen, dass der Agent an diesem Job arbeitet (und ihm einen Abbruch mitteilen können).
-                    using (var pump = new Timer(_ =>
-                           {
-                               AnswerSecret(jobId, jobDir);
-                               SendProgress(jobId, jobDir);
-                           }, null, 1000, 1000))
-                    {
-                        for (var i = 0; i < offer.Files.Count; i++)
-                        {
-                            var target = Path.Combine(jobDir, JobFiles.FilesFolder, offer.Files[i]);
-                            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                            using (var response = _http.GetAsync($"{AgentProtocol.JobsPath}/{jobId}/files/{i}", HttpCompletionOption.ResponseHeadersRead, cancel.Token).GetAwaiter().GetResult())
-                            {
-                                response.EnsureSuccessStatusCode();
-                                using (var source = response.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
-                                using (var file = File.Create(target))
-                                    source.CopyToAsync(file, 81920, cancel.Token).GetAwaiter().GetResult();
-                            }
-                        }
-                        File.WriteAllText(Path.Combine(jobDir, JobFiles.Manifest), JobJson.Serialize(offer.Manifest), new UTF8Encoding(false));
-
-                        var executor = _platform.CreateJob(jobDir);
-                        lock (_jobLock)
-                        {
-                            // Abgebrochen (vom Server oder weil der Agent endet), bevor der erste Schritt begann: er beginnt nicht.
-                            cancel.Token.ThrowIfCancellationRequested();
-                            _running = executor;
-                        }
-                        result = executor.Run();
-                        pump.Change(Timeout.Infinite, Timeout.Infinite);
-                    }
-                    SendProgress(jobId, jobDir);
-                    if (result.Success && offer.Manifest.Steps.Any(s => s.Type == StepType.UninstallAgent))
-                    {
-                        Log("Wird entfernt; frage keine Jobs mehr ab.");
-                        _removingSince = DateTime.UtcNow;
-                        _removing = true;
-                    }
-                }
-                catch (OperationCanceledException) when (CancelledByServer(jobId))
-                {
-                    result = JobResult.Failed(jobId, "Abgebrochen");
-                }
-                catch (Exception ex)
-                {
-                    result = JobResult.Failed(jobId, "Agent: " + ex.Message);
-                }
-                finally
-                {
-                    lock (_jobLock)
-                    {
-                        _running = null;
-                        _jobId = null;
-                        _jobCancel = null;
-                    }
-                }
+                Id = id;
+                Dir = dir;
+                Light = light;
+                Cancel = cancel;
             }
 
-            Finish(jobId, jobDir, offer.Manifest, result, 0);
+            public string Id { get; }
+            public string Dir { get; }
+            public bool Light { get; }
+            public CancellationTokenSource Cancel { get; }
+            /// <summary>Unter der Sperre der Jobs: vom Server abgebrochen, und der Schritt, der gerade läuft.</summary>
+            public bool Cancelled { get; set; }
+            public IAgentJob? Executor { get; set; }
+
+            public readonly object ProgressLock = new object();
+            public long ProgressOffset;
+            public DateTime ProgressSentUtc = DateTime.MinValue;
+            /// <summary>Die zuletzt behandelte Anfrage: Sie liegt noch da, bis der Runner die Antwort gelesen hat.</summary>
+            public readonly object SecretLock = new object();
+            public string? SecretRequest;
         }
 
-        private bool CancelledByServer(string jobId)
+        /// <summary>
+        /// Startet den Job auf einem eigenen Thread. Der Server schickt nur Jobs für eine freie Spur (<see cref="AgentPollRequest.Accepts"/>);
+        /// käme doch einer für eine belegte, wartet er hier, bis sie frei ist.
+        /// </summary>
+        private void Start(AgentJobOffer offer)
+        {
+            var jobId = offer.Manifest.JobId;
+            var job = new RunningJob(jobId, Path.Combine(_baseDir, JobFiles.JobsFolder, jobId), AgentLanes.IsLight(offer.Manifest),
+                CancellationTokenSource.CreateLinkedTokenSource(_stop.Token));
+            lock (_jobLock)
+            {
+                while (_jobs.Any(j => j.Light == job.Light) && !_stop.IsCancellationRequested)
+                    Monitor.Wait(_jobLock, TimeSpan.FromSeconds(1));
+                _jobs.Add(job);
+                var thread = new Thread(() => RunJob(job, offer)) { IsBackground = true, Name = "Job " + jobId };
+                _threads.Add(thread);
+                thread.Start();
+            }
+        }
+
+        private void RunJob(RunningJob job, AgentJobOffer offer)
+        {
+            try
+            {
+                Finish(job.Id, job.Dir, offer.Manifest, Execute(job, offer), 0);
+            }
+            catch (Exception ex)
+            {
+                // Das Ergebnis ließ sich nicht ablegen: Der Server wartet bis zur Frist und meldet dann, dass keines kam.
+                Log($"Job {job.Id}: " + Describe(ex));
+            }
+            finally
+            {
+                lock (_jobLock)
+                    _threads.Remove(Thread.CurrentThread);
+            }
+        }
+
+        private JobResult Execute(RunningJob job, AgentJobOffer offer)
+        {
+            var cancel = job.Cancel;
+            try
+            {
+                Directory.CreateDirectory(job.Dir);
+                // Schon während des Herunterladens: ein großes Paket über eine langsame Leitung braucht Minuten, und der Server
+                // soll auch dann wissen, dass der Agent an diesem Job arbeitet (und ihm einen Abbruch mitteilen können).
+                JobResult result;
+                using (var pump = new Timer(_ =>
+                       {
+                           AnswerSecret(job);
+                           SendProgress(job);
+                       }, null, 1000, 1000))
+                {
+                    for (var i = 0; i < offer.Files.Count; i++)
+                    {
+                        var target = Path.Combine(job.Dir, JobFiles.FilesFolder, offer.Files[i]);
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        using (var response = _http.GetAsync($"{AgentProtocol.JobsPath}/{job.Id}/files/{i}", HttpCompletionOption.ResponseHeadersRead, cancel.Token).GetAwaiter().GetResult())
+                        {
+                            response.EnsureSuccessStatusCode();
+                            using (var source = response.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
+                            using (var file = File.Create(target))
+                                source.CopyToAsync(file, 81920, cancel.Token).GetAwaiter().GetResult();
+                        }
+                    }
+                    File.WriteAllText(Path.Combine(job.Dir, JobFiles.Manifest), JobJson.Serialize(offer.Manifest), new UTF8Encoding(false));
+
+                    var executor = _platform.CreateJob(job.Dir);
+                    lock (_jobLock)
+                    {
+                        // Abgebrochen (vom Server oder weil der Agent endet), bevor der erste Schritt begann: er beginnt nicht.
+                        cancel.Token.ThrowIfCancellationRequested();
+                        job.Executor = executor;
+                    }
+                    result = executor.Run();
+                    pump.Change(Timeout.Infinite, Timeout.Infinite);
+                }
+                SendProgress(job);
+                if (result.Success && offer.Manifest.Steps.Any(s => s.Type == StepType.UninstallAgent))
+                {
+                    Log("Wird entfernt; frage keine Jobs mehr ab.");
+                    _removingSince = DateTime.UtcNow;
+                    _removing = true;
+                }
+                return result;
+            }
+            catch (OperationCanceledException) when (CancelledByServer(job))
+            {
+                return JobResult.Failed(job.Id, "Abgebrochen");
+            }
+            catch (Exception ex)
+            {
+                return JobResult.Failed(job.Id, "Agent: " + ex.Message);
+            }
+            finally
+            {
+                // Die Spur ist frei, ehe das Ergebnis an den Server geht: Seine Antwort weckt die Abfrage, und die fragt dann schon mit ihr.
+                lock (_jobLock)
+                {
+                    _jobs.Remove(job);
+                    Monitor.PulseAll(_jobLock);
+                }
+                cancel.Dispose();
+                _laneFreed.Set();
+            }
+        }
+
+        private bool CancelledByServer(RunningJob job)
         {
             lock (_jobLock)
-                return _jobId == jobId && _jobCancelled;
+                return job.Cancelled;
         }
 
         /// <summary>
         /// Der Server hat den Job abgebrochen: das Herunterladen endet, der laufende Schritt wird abgebrochen, die übrigen
-        /// übersprungen. Das Ergebnis geht wie sonst an den Server und zeigt, wie weit der Job kam.
+        /// übersprungen. Das Ergebnis geht wie sonst an den Server und zeigt, wie weit der Job kam. Ein anderer Job, der daneben
+        /// läuft, läuft weiter.
         /// </summary>
         private void CancelJob(string jobId)
         {
             IAgentJob? running;
             lock (_jobLock)
             {
-                if (_jobId != jobId || _jobCancelled)
+                var job = _jobs.FirstOrDefault(j => j.Id == jobId);
+                if (job == null || job.Cancelled)
                     return;
-                _jobCancelled = true;
-                _jobCancel?.Cancel();
-                running = _running;
+                job.Cancelled = true;
+                job.Cancel.Cancel();
+                running = job.Executor;
             }
             Log($"Job {jobId} wurde auf dem Server abgebrochen.");
             // Außerhalb der Sperre: das Beenden eines Prozessbaums kann Sekunden dauern.
@@ -461,6 +574,9 @@ namespace Inventory.Agent
         /// </summary>
         private void ContinueAfterRestart()
         {
+            // Eine Fortsetzung zählt als schwerer Job; neben einem anderen Job (die Verbindung brach mitten darin ab) erst danach.
+            if (Busy())
+                return;
             var jobsDir = Path.Combine(_baseDir, JobFiles.JobsFolder);
             if (!Directory.Exists(jobsDir))
                 return;
@@ -543,7 +659,7 @@ namespace Inventory.Agent
                 try
                 {
                     var executor = _platform.CreateJob(jobDir);
-                    _running = executor;
+                    _resumed = executor;
                     result = executor.Run();
                 }
                 catch (Exception ex)
@@ -552,7 +668,7 @@ namespace Inventory.Agent
                 }
                 finally
                 {
-                    _running = null;
+                    _resumed = null;
                 }
                 // Der Folgeauftrag bleibt (als begonnen markiert) liegen, bis das Ergebnis abgelegt ist; Advance ersetzt oder entfernt ihn.
                 Finish(jobId, jobDir, state.Manifest, result, state.Sequence);
@@ -569,6 +685,12 @@ namespace Inventory.Agent
         /// Je Job in der Reihenfolge der Folgenummern, und ein späteres erst, wenn das vorige angenommen oder endgültig abgelehnt ist.
         /// </summary>
         private void DeliverPending()
+        {
+            lock (_deliverLock)
+                DeliverPendingOnce();
+        }
+
+        private void DeliverPendingOnce()
         {
             if (!Directory.Exists(PendingDir))
                 return;
@@ -613,11 +735,6 @@ namespace Inventory.Agent
 
         private const int PendingDays = 7;
 
-        private long _progressOffset;
-        private string? _progressJob;
-        private DateTime _progressSentUtc;
-        private readonly object _progressLock = new object();
-
         /// <summary>
         /// Während eines Jobs meldet sich der Agent mindestens so oft, auch ohne neue Zeilen (ein langer Schritt schreibt oft
         /// minutenlang nichts): Der Server sieht daran, dass der Agent noch am Job arbeitet, und lässt weitere Jobs warten statt
@@ -628,27 +745,23 @@ namespace Inventory.Agent
 
         /// <summary>Höchstens so lange wartet eine Fortschrittsmeldung auf den Server (der Job gilt dort nach einer Minute als verlassen).</summary>
         private static readonly TimeSpan ProgressPostTimeout = TimeSpan.FromSeconds(30);
-        /// <summary>Die zuletzt behandelte Anfrage: Sie liegt noch da, bis der Runner die Antwort gelesen hat.</summary>
-        private string? _secretRequest;
-        private readonly object _secretLock = new object();
-
         /// <summary>
         /// Leitet die Bitte des Runners um Benutzer und Passwort (Schritt als Konto der Zugangsdaten) an den Server weiter und
         /// legt dessen verschlüsselte Antwort ins Job-Verzeichnis. Der Server antwortet je Job und Konto nur einmal; fragt der
         /// Runner nach einem weiteren Konto, bringt er einen neuen Schlüssel mit, also eine neue Anfrage.
         /// </summary>
-        private void AnswerSecret(string jobId, string jobDir)
+        private void AnswerSecret(RunningJob job)
         {
-            var requestPath = Path.Combine(jobDir, JobFiles.SecretRequest);
-            if (!File.Exists(requestPath) || !Monitor.TryEnter(_secretLock))
+            var requestPath = Path.Combine(job.Dir, JobFiles.SecretRequest);
+            if (!File.Exists(requestPath) || !Monitor.TryEnter(job.SecretLock))
                 return;
             try
             {
                 var request = File.ReadAllText(requestPath, Encoding.UTF8);
-                if (request == _secretRequest)
+                if (request == job.SecretRequest)
                     return;
                 using (var content = new StringContent(request, Encoding.UTF8, "application/json"))
-                using (var response = _http.PostAsync($"{AgentProtocol.JobsPath}/{jobId}/secret", content, _stop.Token).GetAwaiter().GetResult())
+                using (var response = _http.PostAsync($"{AgentProtocol.JobsPath}/{job.Id}/secret", content, _stop.Token).GetAwaiter().GetResult())
                 {
                     var status = (int)response.StatusCode;
                     if (!response.IsSuccessStatusCode)
@@ -656,15 +769,15 @@ namespace Inventory.Agent
                         // Endgültig (Job unbekannt, Zugangsdaten schon abgeholt): Der Runner wartet bis zu seiner Frist und meldet
                         // dann, dass nichts kam. Vorübergehende Fehler (5xx, 408, 429) im nächsten Takt erneut.
                         if (status >= 400 && status < 500 && status != 408 && status != 429)
-                            _secretRequest = request;
+                            job.SecretRequest = request;
                         return;
                     }
-                    var answerPath = Path.Combine(jobDir, JobFiles.SecretAnswer);
+                    var answerPath = Path.Combine(job.Dir, JobFiles.SecretAnswer);
                     File.WriteAllText(answerPath + ".tmp", response.Content.ReadAsStringAsync().GetAwaiter().GetResult(), new UTF8Encoding(false));
                     if (File.Exists(answerPath))
                         File.Delete(answerPath);
                     File.Move(answerPath + ".tmp", answerPath);
-                    _secretRequest = request;
+                    job.SecretRequest = request;
                 }
             }
             catch (Exception)
@@ -673,7 +786,7 @@ namespace Inventory.Agent
             }
             finally
             {
-                Monitor.Exit(_secretLock);
+                Monitor.Exit(job.SecretLock);
             }
         }
 
@@ -681,34 +794,28 @@ namespace Inventory.Agent
         /// Schickt neu hinzugekommene vollständige Zeilen der Fortschrittsdatei an den Server. Die Antwort sagt, ob der Job
         /// abgebrochen wurde.
         /// </summary>
-        private void SendProgress(string jobId, string jobDir)
+        private void SendProgress(RunningJob job)
         {
-            if (!Monitor.TryEnter(_progressLock))
+            if (!Monitor.TryEnter(job.ProgressLock))
                 return;
             var cancelled = false;
             try
             {
-                if (_progressJob != jobId)
-                {
-                    _progressJob = jobId;
-                    _progressOffset = 0;
-                    _progressSentUtc = DateTime.MinValue;
-                }
                 var events = new List<ProgressEvent>();
-                var end = ReadProgress(Path.Combine(jobDir, JobFiles.Progress), events);
+                var end = ReadProgress(Path.Combine(job.Dir, JobFiles.Progress), job.ProgressOffset, events);
                 // Nichts Neues: nur als Lebenszeichen, wenn das letzte zu lange her ist.
-                if (events.Count == 0 && DateTime.UtcNow - _progressSentUtc < HeartbeatInterval)
+                if (events.Count == 0 && DateTime.UtcNow - job.ProgressSentUtc < HeartbeatInterval)
                     return;
                 // Kürzer als die Zeit, nach der der Server den Job für verlassen hält: Hängt eine Meldung, versucht es der nächste
                 // Takt neu (mit denselben Zeilen), statt das Lebenszeichen zwei Minuten lang zu blockieren.
                 using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token))
                 {
                     timeout.CancelAfter(ProgressPostTimeout);
-                    using (var response = _http.PostAsync($"{AgentProtocol.JobsPath}/{jobId}/progress", Json(events), timeout.Token).GetAwaiter().GetResult())
+                    using (var response = _http.PostAsync($"{AgentProtocol.JobsPath}/{job.Id}/progress", Json(events), timeout.Token).GetAwaiter().GetResult())
                         cancelled = response.Headers.Contains(AgentProtocol.CancelHeader);
                 }
-                _progressOffset += end;
-                _progressSentUtc = DateTime.UtcNow;
+                job.ProgressOffset += end;
+                job.ProgressSentUtc = DateTime.UtcNow;
             }
             catch (Exception)
             {
@@ -716,27 +823,27 @@ namespace Inventory.Agent
             }
             finally
             {
-                Monitor.Exit(_progressLock);
+                Monitor.Exit(job.ProgressLock);
             }
             if (cancelled)
-                CancelJob(jobId);
+                CancelJob(job.Id);
         }
 
         /// <summary>
-        /// Liest die vollständigen neuen Zeilen der Fortschrittsdatei ab <see cref="_progressOffset"/>; liefert, wie viele Bytes
+        /// Liest die vollständigen neuen Zeilen der Fortschrittsdatei ab <paramref name="offset"/>; liefert, wie viele Bytes
         /// sie umfassen (0, wenn die Datei fehlt oder noch keine ganze Zeile dazukam).
         /// </summary>
-        private long ReadProgress(string path, List<ProgressEvent> events)
+        private static long ReadProgress(string path, long offset, List<ProgressEvent> events)
         {
             if (!File.Exists(path))
                 return 0;
             byte[] buffer;
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             {
-                if (stream.Length <= _progressOffset)
+                if (stream.Length <= offset)
                     return 0;
-                stream.Seek(_progressOffset, SeekOrigin.Begin);
-                buffer = new byte[stream.Length - _progressOffset];
+                stream.Seek(offset, SeekOrigin.Begin);
+                buffer = new byte[stream.Length - offset];
                 stream.Read(buffer, 0, buffer.Length);
             }
             var end = Array.LastIndexOf(buffer, (byte)'\n') + 1;
@@ -767,16 +874,42 @@ namespace Inventory.Agent
         /// Bietet der Server eine HTTPS-Adresse an, die der Agent noch nicht nutzt, prüft er sie (höchstens stündlich) mit seinem
         /// Schlüssel und den angebotenen Pins. Geht sie, merkt er sie sich in agent.json und verbindet sich neu (true).
         /// </summary>
-        private bool SwitchToOfferedAddress(HttpResponseMessage response)
+        /// <summary>Die HTTPS-Adresse, die der Server in seiner Antwort anbietet, mit ihren Pins; null ohne gültiges Angebot.</summary>
+        private static OfferedAddress? Offered(HttpResponseMessage response)
         {
             if (!response.Headers.TryGetValues(AgentProtocol.HttpsHeader, out var values))
-                return false;
+                return null;
             var offered = values.FirstOrDefault()?.Trim().TrimEnd('/');
             if (string.IsNullOrEmpty(offered) || !offered!.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || !Uri.TryCreate(offered, UriKind.Absolute, out _))
-                return false;
+                return null;
             var pins = response.Headers.TryGetValues(AgentProtocol.PinsHeader, out var pinValues)
                 ? pinValues.SelectMany(v => v.Split(',')).Select(v => v.Trim()).Where(v => v.Length > 0).Distinct().ToList()
                 : new List<string>();
+            return new OfferedAddress(offered, pins);
+        }
+
+        private sealed class OfferedAddress
+        {
+            public OfferedAddress(string url, List<string> pins)
+            {
+                Url = url;
+                Pins = pins;
+            }
+
+            public string Url { get; }
+            public List<string> Pins { get; }
+        }
+
+        /// <summary>
+        /// Die Adresse, die der Server zuletzt angeboten hat. Gewechselt wird nur, wenn kein Job läuft: Laufende Jobs melden sich
+        /// sonst über eine Verbindung, die gerade ersetzt wird.
+        /// </summary>
+        private OfferedAddress? _offer;
+
+        private bool SwitchToOfferedAddress(OfferedAddress offer)
+        {
+            var offered = offer.Url;
+            var pins = offer.Pins;
 
             if (string.Equals(_baseUrl, offered, StringComparison.OrdinalIgnoreCase))
             {

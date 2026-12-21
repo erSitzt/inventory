@@ -101,10 +101,38 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
         _secrets.TryRemove(credentialId ?? ConnectionAccount, out var credential) ? credential : null;
 }
 
-/// <summary>Briefkasten zwischen Server und Agenten: Jobs warten hier, bis der Agent des Rechners sie abholt.</summary>
+/// <summary>Welche Jobs eine Abfrage des Agenten nimmt (<see cref="AgentPollRequest.Accepts"/>).</summary>
+[Flags]
+public enum AgentLaneSet
+{
+    /// <summary>Keine: nur warten, bis ein Job des Rechners endet (ein veralteter Agent, der erst ein Update braucht).</summary>
+    None = 0,
+    Light = 1,
+    Heavy = 2,
+    Any = Light | Heavy,
+}
+
+/// <summary>
+/// Briefkasten zwischen Server und Agenten: Jobs warten hier, bis der Agent des Rechners sie abholt. Leichte Jobs
+/// (<see cref="AgentLanes"/>) und schwere warten getrennt: Ein Agent, der beide Spuren kennt, holt einen leichten Job auch,
+/// während ein schwerer läuft.
+/// </summary>
 public sealed class AgentHub
 {
-    private readonly ConcurrentDictionary<string, Channel<AgentJob>> _queues = new(StringComparer.OrdinalIgnoreCase);
+    private sealed class HostQueues
+    {
+        public Channel<AgentJob> Light { get; } = Channel.CreateUnbounded<AgentJob>();
+        public Channel<AgentJob> Heavy { get; } = Channel.CreateUnbounded<AgentJob>();
+        /// <summary>Der Agent meldet bei seiner letzten Abfrage, welche Spur frei ist: er arbeitet einen leichten Job neben einem schweren ab.</summary>
+        public volatile bool Lanes;
+        /// <summary>
+        /// Endet ein Job des Rechners, kehrt eine Abfrage, die nur eine Spur nimmt, zurück: Der Agent fragt dann gleich mit der
+        /// frei gewordenen, statt bis zum Ende der langen Abfrage zu warten.
+        /// </summary>
+        public TaskCompletionSource Finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private readonly ConcurrentDictionary<string, HostQueues> _queues = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, AgentJob> _active = new();
 
     /// <summary>
@@ -131,31 +159,63 @@ public sealed class AgentHub
     {
         var job = new AgentJob(host, manifest, files, progress) { Limit = LimitOf(manifest) };
         job.KeepSecrets(accounts);
-        Queue(host).Writer.TryWrite(job);
+        var queues = Queues(host);
+        (AgentLanes.IsLight(manifest) ? queues.Light : queues.Heavy).Writer.TryWrite(job);
         return job;
     }
 
-    /// <summary>Wartet bis zu <paramref name="wait"/> auf einen Job für den Rechner; null, wenn keiner kommt.</summary>
-    public async Task<AgentJob?> DequeueAsync(string host, TimeSpan wait, CancellationToken ct)
+    /// <summary>
+    /// Wartet bis zu <paramref name="wait"/> auf einen Job für den Rechner; null, wenn keiner kommt. Nimmt die Abfrage nur eine
+    /// Spur, kehrt sie auch zurück, sobald ein Job des Rechners endet (<see cref="Complete"/>).
+    /// </summary>
+    /// <param name="lanes">Welche Jobs der Agent nimmt; null = ein älterer Agent ohne Spuren, der jeden nimmt, wenn er fragt.</param>
+    public async Task<AgentJob?> DequeueAsync(string host, TimeSpan wait, CancellationToken ct, AgentLaneSet? lanes = null)
     {
+        var queues = Queues(host);
+        // Ein Agent, der erst ein Update braucht (keine Spur), nimmt nichts neben seinem Job: Leichte Jobs warten dann wie bei
+        // einem älteren Agenten auf ihn, statt als „nicht abgeholt“ zu scheitern.
+        queues.Lanes = lanes is { } named && named != AgentLaneSet.None;
+        var take = lanes ?? AgentLaneSet.Any;
+        // Vor dem ersten Blick in die Warteschlangen: ein Job, der gleich danach endet, weckt diese Abfrage.
+        var finished = take == AgentLaneSet.Any ? null : Volatile.Read(ref queues.Finished).Task;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(wait);
         try
         {
             while (true)
             {
-                var job = await Queue(host).Reader.ReadAsync(timeout.Token);
-                // Zurückgezogen, weil der Server nicht mehr wartet: überspringen.
-                if (!job.TryTake())
-                    continue;
-                _active[job.Manifest.JobId] = job;
-                job.PickedUp.TrySetResult();
-                return job;
+                // Leichte zuerst: sie sind in Sekunden fertig.
+                if (take.HasFlag(AgentLaneSet.Light) && queues.Light.Reader.TryRead(out var job)
+                    || take.HasFlag(AgentLaneSet.Heavy) && queues.Heavy.Reader.TryRead(out job))
+                {
+                    // Zurückgezogen, weil der Server nicht mehr wartet: überspringen.
+                    if (!job.TryTake())
+                        continue;
+                    _active[job.Manifest.JobId] = job;
+                    job.PickedUp.TrySetResult();
+                    return job;
+                }
+                var waits = new List<Task> { Task.Delay(Timeout.Infinite, timeout.Token) };
+                if (take.HasFlag(AgentLaneSet.Light))
+                    waits.Add(queues.Light.Reader.WaitToReadAsync(timeout.Token).AsTask());
+                if (take.HasFlag(AgentLaneSet.Heavy))
+                    waits.Add(queues.Heavy.Reader.WaitToReadAsync(timeout.Token).AsTask());
+                if (finished is not null)
+                    waits.Add(finished);
+                var done = await Task.WhenAny(waits);
+                if (done == finished)
+                    return null;
+                await done;
             }
         }
         catch (OperationCanceledException)
         {
             return null;
+        }
+        finally
+        {
+            // Die übrigen Wartenden lösen sich so von den Warteschlangen, statt dort bis zum nächsten Job zu hängen.
+            timeout.Cancel();
         }
     }
 
@@ -165,13 +225,16 @@ public sealed class AgentHub
 
     /// <summary>
     /// Der Job, an dem der Agent des Rechners gerade arbeitet (außer <paramref name="except"/>); null, wenn er keinen hat oder
-    /// sich seit <see cref="LiveWithin"/> nicht mehr dazu gemeldet hat.
+    /// sich seit <see cref="LiveWithin"/> nicht mehr dazu gemeldet hat. Mit <paramref name="except"/> nur einer, der ihn aufhält:
+    /// Kennt der Agent die Spuren, hält ein schwerer Job einen leichten nicht auf und umgekehrt.
     /// </summary>
     public AgentJob? Running(string host, AgentJob? except = null)
     {
         var since = DateTime.UtcNow - LiveWithin;
+        var lane = except is not null && Queues(host).Lanes ? AgentLanes.IsLight(except.Manifest) : (bool?)null;
         return _active.Values
-            .Where(j => j != except && j.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && j.LiveSince(since))
+            .Where(j => j != except && j.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && j.LiveSince(since)
+                        && (lane is null || AgentLanes.IsLight(j.Manifest) == lane))
             .OrderBy(j => j.PickedUpUtc)
             .FirstOrDefault();
     }
@@ -183,6 +246,8 @@ public sealed class AgentHub
     {
         _active.TryRemove(job.Manifest.JobId, out _);
         job.Completion.TrySetResult(result);
+        var queues = Queues(job.Host);
+        Interlocked.Exchange(ref queues.Finished, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
     }
 
     /// <summary>Zieht einen wartenden Job zurück; false, wenn der Agent ihn schon abgeholt hat.</summary>
@@ -195,5 +260,5 @@ public sealed class AgentHub
         _active.TryRemove(job.Manifest.JobId, out _);
     }
 
-    private Channel<AgentJob> Queue(string host) => _queues.GetOrAdd(host, _ => Channel.CreateUnbounded<AgentJob>());
+    private HostQueues Queues(string host) => _queues.GetOrAdd(host, _ => new HostQueues());
 }

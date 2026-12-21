@@ -17,6 +17,20 @@ internal sealed class MacJob(string jobDir, string hostName, string agentDirecto
 
     public JobResult Run()
     {
+        // Die Programme dieses Jobs gehören zu ihm: Ein Abbruch beendet nur sie, nicht die eines anderen Jobs daneben.
+        Shell.RunFor(this);
+        try
+        {
+            return RunSteps();
+        }
+        finally
+        {
+            Shell.RunFor(null);
+        }
+    }
+
+    private JobResult RunSteps()
+    {
         var result = new JobResult { StartedUtc = DateTime.UtcNow, BootTimeUtc = MacInventoryCollector.BootTimeUtc() };
         try
         {
@@ -131,6 +145,6 @@ internal sealed class MacJob(string jobDir, string hostName, string agentDirecto
     public void Cancel()
     {
         _cancelled = true;
-        Shell.KillCurrent();
+        Shell.Kill(this);
     }
 }

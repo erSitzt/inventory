@@ -331,6 +331,82 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
     }
 
     [Fact]
+    public async Task A_scan_runs_next_to_a_long_job_and_a_second_long_job_waits_for_the_first()
+    {
+        var agents = _app.Services.GetRequiredService<AgentService>();
+        var runner = _app.Services.GetRequiredService<RunnerPackage>();
+        var directory = Path.Combine(_app.DataDirectory, "agent-lanes");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, AgentProtocol.ConfigFile),
+            JobJson.Serialize(new AgentConfig { ServerUrl = "http://localhost", EnrollmentToken = await agents.GetEnrollmentTokenAsync() }));
+        File.WriteAllText(Path.Combine(directory, AgentProtocol.VersionFile), runner.For(RunnerRuntimes.Framework)!.Hash);
+
+        var loop = new AgentLoop(new FakePlatform(directory, "AGENT-07", RunnerRuntimes.Framework), _app.Server.CreateHandler())
+        {
+            HeartbeatInterval = TimeSpan.FromMilliseconds(200),
+        };
+        var thread = new Thread(loop.Run) { IsBackground = true };
+        thread.Start();
+        try
+        {
+            var factory = _app.Services.GetRequiredService<IDbContextFactory<Inventory.Data.InventoryDbContext>>();
+            var enrolled = false;
+            for (var i = 0; i < 100 && !enrolled; i++)
+            {
+                await using (var db = await factory.CreateDbContextAsync())
+                    enrolled = await db.Computers.AnyAsync(c => c.Name == "AGENT-07" && c.AgentKeyHash != null);
+                if (!enrolled)
+                    await Task.Delay(100);
+            }
+            Assert.True(enrolled);
+
+            var hub = _app.Services.GetRequiredService<Inventory.Remoting.Agent.AgentHub>();
+            var transport = new Inventory.Remoting.Agent.AgentTransport(hub);
+            var target = new Inventory.Core.Abstractions.RemoteTarget("AGENT-07", null);
+            using var cancel = new CancellationTokenSource();
+            // Eine lange, stille Installation.
+            var install = transport.RunAsync(target, new JobManifest { Steps = [new JobStep { Type = StepType.Sleep, Name = "Install", Seconds = 600, TimeoutSeconds = 900 }] },
+                [], null, cancel.Token);
+            for (var i = 0; i < 300 && hub.Running("AGENT-07") is null; i++)
+                await Task.Delay(100);
+            var long1 = hub.Running("AGENT-07");
+            Assert.NotNull(long1);
+
+            // Ein zweiter schwerer Job wartet auf die Installation …
+            var waiting = new List<string>();
+            var second = transport.RunAsync(target, new JobManifest { Steps = [new JobStep { Type = StepType.Sleep, Name = "Second", Seconds = 1, TimeoutSeconds = 60 }] },
+                [], new SyncProgress(e => { lock (waiting) waiting.Add(e.Text ?? ""); }), CancellationToken.None);
+
+            // … ein Scan läuft daneben sofort.
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var scan = await transport.RunAsync(target, new JobManifest { Steps = [new JobStep { Type = StepType.InventoryScan, Name = "Inventory", TimeoutSeconds = 60 }] },
+                [], null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.True(scan.Success, scan.Error);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"took {watch.Elapsed}");
+            Assert.Same(long1, hub.Running("AGENT-07"));
+            Assert.False(second.IsCompleted);
+            lock (waiting)
+                Assert.Contains(waiting, t => t.Contains("busy", StringComparison.OrdinalIgnoreCase) || t.Contains("beschäftigt", StringComparison.OrdinalIgnoreCase));
+
+            // Ist die Installation zu Ende, kommt der zweite schwere Job dran.
+            await cancel.CancelAsync();
+            Assert.Equal("Abgebrochen", (await install.WaitAsync(TimeSpan.FromSeconds(30))).Error);
+            Assert.True((await second.WaitAsync(TimeSpan.FromSeconds(30))).Success);
+        }
+        finally
+        {
+            loop.Stop();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "The agent loop did not stop.");
+        }
+    }
+
+    /// <summary>Meldet sofort auf dem Thread des Aufrufers, anders als <see cref="Progress{T}"/>.</summary>
+    private sealed class SyncProgress(Action<ProgressEvent> report) : IProgress<ProgressEvent>
+    {
+        public void Report(ProgressEvent value) => report(value);
+    }
+
+    [Fact]
     public async Task Removing_an_agent_forgets_it_and_it_does_not_enroll_again()
     {
         var agents = _app.Services.GetRequiredService<AgentService>();

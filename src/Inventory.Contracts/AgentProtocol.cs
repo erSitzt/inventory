@@ -122,6 +122,12 @@ namespace Inventory.Contracts
         public string? RunnerHash { get; set; }
         /// <summary><see cref="RunnerRuntimes"/>; leer bei älteren Agenten, die alle mit .NET Framework 4.8 laufen.</summary>
         public string? Runtime { get; set; }
+        /// <summary>
+        /// Welche Jobs der Agent gerade nimmt (<see cref="AgentLanes.Light"/>, <see cref="AgentLanes.Heavy"/>, <see cref="AgentLanes.Any"/>);
+        /// leer bei älteren Agenten, die einen Job nach dem anderen abarbeiten. Nur mit <see cref="AgentLanes.Any"/> (nichts läuft)
+        /// bekommt er ein Update angeboten.
+        /// </summary>
+        public string? Accepts { get; set; }
     }
 
     /// <summary>Der Server hat neuere Runner-Dateien: herunterladen, austauschen, neu starten.</summary>

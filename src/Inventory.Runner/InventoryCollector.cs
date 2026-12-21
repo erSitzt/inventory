@@ -1076,6 +1076,8 @@ namespace Inventory.Runner
             }
 
             // Der Windows-Update-Agent wird über COM angesprochen; ein hängender Dienst darf den Scan nicht aufhalten.
+            // Der Fehler gehört zu diesem Scan: Ein zweiter läuft womöglich zugleich (im Job einer Installation und als leichter Job).
+            string? error = null;
             var worker = new System.Threading.Thread(() =>
             {
                 try
@@ -1127,20 +1129,17 @@ namespace Inventory.Runner
                 }
                 catch (Exception ex)
                 {
-                    UpdateError = ex.Message;
+                    error = ex.Message;
                 }
             })
             { IsBackground = true };
-            UpdateError = null;
             worker.SetApartmentState(System.Threading.ApartmentState.STA);
             worker.Start();
             if (!worker.Join(TimeSpan.FromSeconds(90)))
                 throw new TimeoutException("Der Windows-Update-Agent hat nicht rechtzeitig geantwortet");
-            if (UpdateError != null)
-                throw new InvalidOperationException(UpdateError);
+            if (error != null)
+                throw new InvalidOperationException(error);
         }
-
-        private static volatile string? UpdateError;
 
         /// <summary>Mehr meldet ein Scan nicht; ein Rechner mit so vielen offenen Updates hat ohnehin ein anderes Problem.</summary>
         private const int MaxPendingUpdates = 200;
