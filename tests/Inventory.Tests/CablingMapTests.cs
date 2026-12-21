@@ -9,8 +9,9 @@ namespace Inventory.Tests;
 public class CablingMapTests
 {
     /// <param name="snmp">Gespeicherte SNMP-Version: 0 = v1, 1 = v2c, 3 = v3, null = keine Antwort.</param>
-    private static CablingDevice Device(int id, string name, DeviceKind kind, string? mac = null, int? snmp = 1, string? ip = null, int? computer = null) =>
-        new(id, name, kind, ip ?? $"192.0.2.{id}", mac, null, true, snmp is not null, snmp, null, computer);
+    private static CablingDevice Device(int id, string name, DeviceKind kind, string? mac = null, int? snmp = 1, string? ip = null, int? computer = null,
+        bool online = true) =>
+        new(id, name, kind, ip ?? $"192.0.2.{id}", mac, null, online, snmp is not null, snmp, null, computer);
 
     private static DeviceNeighbor Lldp(int device, string port, int? neighbor = null, LldpCapabilities capabilities = LldpCapabilities.Bridge, string? name = null,
         string? chassis = null, string? portId = null, string? description = null, string? address = null) =>
@@ -137,6 +138,61 @@ public class CablingMapTests
         var finding = Assert.Single(map.Findings, f => f.Code == CablingFindingCode.UnmanagedSwitch);
         Assert.Equal(["sw-01", "12", "6"], finding.Args);
         Assert.Equal(CablingSeverity.Hint, finding.Severity);
+    }
+
+    [Fact]
+    public void A_switch_that_went_silent_or_was_not_found_keeps_its_place_with_the_reason()
+    {
+        var now = new DateTime(2026, 12, 21, 6, 0, 0, DateTimeKind.Utc);
+        IReadOnlyList<CablingDevice> devices =
+        [
+            Device(1, "core", DeviceKind.Switch),
+            // Antwortet seit drei Wochen nicht mehr auf SNMP, ist aber erreichbar; Ports gab es nie.
+            Device(2, "sw-quiet", DeviceKind.Switch) with { SnmpSilent = true, SnmpSeenUtc = now.AddDays(-20), LastSeenUtc = now },
+            // Vom letzten Scan nicht gefunden.
+            Device(3, "sw-gone", DeviceKind.Switch, online: false) with { LastSeenUtc = now.AddDays(-60) },
+            // Verstummt, seit wann unbekannt, mit einer MAC-Tabelle von früher.
+            Device(4, "sw-stale", DeviceKind.Switch) with { SnmpSilent = true, LastSeenUtc = now },
+            Device(5, "sw-blind", DeviceKind.Switch),
+            Device(6, "sw-never", DeviceKind.Switch, snmp: null),
+            // Ein Router ohne Ports ist gewöhnlich; verstummt er, zählt er mit.
+            Device(7, "gw", DeviceKind.Router) with { SnmpSilent = true, SnmpSeenUtc = now.AddDays(-2), LastSeenUtc = now },
+        ];
+        IReadOnlyList<DeviceNeighbor> lldp = [Lldp(1, "1", 2), Lldp(1, "2", 3), Lldp(1, "3", 4), Lldp(1, "4", 5), Lldp(1, "5", 6), Lldp(1, "6", 7, LldpCapabilities.Router)];
+        IReadOnlyList<DevicePortMac> macs = [Mac(1, "10", "02:00:5E:00:07:01"), Mac(4, "7", "02:00:5E:00:07:02")];
+
+        var map = Build(devices, lldp, macs);
+
+        Assert.Equal(
+        [
+            ("gw", CablingSwitchIssue.SnmpSilent, now.AddDays(-2), false), ("sw-blind", CablingSwitchIssue.NoPorts, (DateTime?)null, false),
+            ("sw-gone", CablingSwitchIssue.Missed, now.AddDays(-60), false), ("sw-never", CablingSwitchIssue.NoSnmp, null, false),
+            ("sw-quiet", CablingSwitchIssue.SnmpSilent, now.AddDays(-20), false), ("sw-stale", CablingSwitchIssue.SnmpSilent, null, true),
+        ], map.SwitchNotes.Select(n => (n.Name, n.Issue, n.Since, n.HasPorts)));
+        Assert.Equal(["3", "gw, sw-quiet, sw-stale"], Assert.Single(map.Findings, f => f.Code == CablingFindingCode.SnmpSilent).Args);
+        Assert.Equal(CablingSeverity.Hint, map.Findings.Single(f => f.Code == CablingFindingCode.SnmpSilent).Severity);
+        Assert.Equal(["1", "sw-gone"], Assert.Single(map.Findings, f => f.Code == CablingFindingCode.SwitchMissed).Args);
+        // Ohne MAC-Tabelle heißt nur, wer jetzt antwortet: Verstummte und nicht gefundene liefern gar nichts.
+        Assert.Equal(["1", "sw-blind"], Assert.Single(map.Findings, f => f.Code == CablingFindingCode.NoMacTable).Args);
+    }
+
+    [Fact]
+    public void A_device_counts_as_silent_after_half_a_day_without_snmp_and_as_missed_when_its_range_scan_did_not_see_it()
+    {
+        var now = new DateTime(2026, 12, 21, 6, 0, 0, DateTimeKind.Utc);
+        var range = new NetworkRange { Name = "lan", Addresses = "192.0.2.0/24", LastScanUtc = now };
+        NetworkDevice Seen(bool responded, DateTime? snmp, DateTime last) =>
+            new() { IpAddress = "192.0.2.1", SnmpResponded = responded, SnmpSeenUtc = snmp, LastSeenUtc = last, NetworkRange = range };
+
+        Assert.False(Seen(true, now, now).SnmpSilent);
+        // Ein verlorener Scan zählt nicht, ein halber Tag ohne Antwort schon; ohne Zeit (vor dem Festhalten verstummt) gleich.
+        Assert.False(Seen(true, now.AddHours(-11), now).SnmpSilent);
+        Assert.True(Seen(true, now.AddHours(-13), now).SnmpSilent);
+        Assert.True(Seen(true, null, now).SnmpSilent);
+        Assert.False(Seen(false, null, now).SnmpSilent);
+        Assert.False(Seen(true, now, now.AddMinutes(-20)).Missed);
+        Assert.True(Seen(true, now, now.AddDays(-1)).Missed);
+        Assert.False(new NetworkDevice { IpAddress = "192.0.2.2", LastSeenUtc = now.AddDays(-30) }.Missed);
     }
 
     [Fact]

@@ -19,7 +19,7 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
             return CablingMap.Empty;
         bool Allowed(int? id) => id is not { } value || allowedComputers is null || allowedComputers.Contains(value);
 
-        var allDevices = await db.NetworkDevices.AsNoTracking().ToListAsync(ct);
+        var allDevices = await db.NetworkDevices.AsNoTracking().Include(d => d.NetworkRange).ToListAsync(ct);
         var rawDevices = allDevices.Where(d => Allowed(d.ComputerId)).ToList();
         // Dasselbe Gerät unter mehreren Adressen: über alle Geräte bestimmt, damit die Gruppen für jeden Benutzer gleich zusammenhängen,
         // aber ohne die Geräte und Adressen, die der Benutzer nicht sehen darf.
@@ -28,7 +28,12 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
         var groups = DeviceGroups.Build(allDevices, await NetworkMapService.GatewayGroupsAsync(db, ct))
             .Select(g => DeviceGroups.Restrict(g, byId, visible.Contains)).OfType<DeviceGroup>().ToList();
         var devices = rawDevices.Select(d => new CablingDevice(d.Id, d.DisplayName, d.Kind, d.IpAddress, WakeOnLan.NormalizeMac(d.MacAddress), d.LldpChassisId,
-                d.PingReply || d.SnmpResponded, d.SnmpResponded, d.SnmpVersion, d.SnmpUser, d.ComputerId))
+                !d.Missed && (d.PingReply || d.SnmpResponded), d.SnmpResponded, d.SnmpVersion, d.SnmpUser, d.ComputerId)
+            {
+                LastSeenUtc = d.LastSeenUtc,
+                SnmpSeenUtc = d.SnmpSeenUtc,
+                SnmpSilent = d.SnmpSilent,
+            })
             .ToList();
 
         var hostViews = await virtualization.HostsAsync(ct);

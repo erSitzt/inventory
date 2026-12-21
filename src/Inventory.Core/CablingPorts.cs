@@ -170,6 +170,8 @@ public static class CablingTraceCode
     public const string OutsideNeighbor = "outside-neighbor";
     /// <summary>Namen der Switches.</summary>
     public const string NoMacTable = "no-mac-table";
+    /// <summary>Args: Namen der Switches, die nicht mehr auf SNMP antworten (bis zu fünf).</summary>
+    public const string SnmpSilent = "snmp-silent";
 }
 
 /// <summary>Sucht in der Verkabelungskarte, wo ein Rechner, Gerät, Host oder eine Adresse angeschlossen ist, und den Weg bis zum Gateway.</summary>
@@ -367,6 +369,8 @@ public static class CablingPaths
             hints.Add(new CablingStatement(CablingTraceCode.OutsideNeighbor, [finding.Args[0], finding.Args[1], finding.Args[2]]));
         if (map.Findings.FirstOrDefault(f => f.Code == CablingFindingCode.NoMacTable) is { } blind)
             hints.Add(new CablingStatement(CablingTraceCode.NoMacTable, [blind.Args[1]]));
+        if (map.Findings.FirstOrDefault(f => f.Code == CablingFindingCode.SnmpSilent) is { } silent)
+            hints.Add(new CablingStatement(CablingTraceCode.SnmpSilent, [silent.Args[1]]));
         return hints;
     }
 }

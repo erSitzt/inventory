@@ -800,6 +800,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         if (snmp is null)
             return;
         device.SnmpResponded = true;
+        device.SnmpSeenUtc = now;
         device.SnmpVersion = snmp.Version;
         device.SnmpUser = snmp.User;
         device.LldpChassisId = snmp.LldpChassisId ?? device.LldpChassisId;
