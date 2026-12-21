@@ -64,6 +64,8 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
         + "and the effective Windows Update policy: every setting from Group Policy or Intune with the GPO it comes from, overruled GPOs that set it too, "
         + "and the domain groups (nested ones included) the computer applied Group Policy with. "
         + "network lists the adapters; switchPort is where a switch learned the adapter's MAC address (from the MAC tables of the device scan; via = phone or access point in between). "
+        + "earlierAdapters are adapters earlier scans saw but the last one did not (the last scan lists only adapters with an IP address, so a dock or USB "
+        + "adapter is missing when a notebook was last scanned elsewhere), with lastSeenUtc and switchPort; they still count for the computer at switch ports. "
         + "ipHistory lists the last IP addresses where the computer itself was seen (DHCP addresses change; the DNS does not count). "
         + "scanHistory lists the last scans, newest first: failure is the cause of a failed one (expected = false means a real error, "
         + "otherwise e.g. offline, stale DNS entry, VPN); answeringName is the computer that answered instead.")]
@@ -71,7 +73,8 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
     {
         var c = await computerService.GetDetailAsync((await caller.ComputerAsync(computer, ct)).Id, ct) ?? throw new McpException("The computer no longer exists.");
         var host = await virtualization.HostOfAsync(c, ct);
-        var ports = await devices.LocateAsync(c.NetworkAdapters.Select(a => a.MacAddress), ct);
+        var earlier = await computerService.EarlierAdaptersAsync(c.Id, ct);
+        var ports = await devices.LocateAsync(c.NetworkAdapters.Select(a => a.MacAddress).Concat(earlier.Select(e => e.MacAddress)), ct);
         return new
         {
             computer = ComputerEndpoints.ToDto(c),
@@ -90,6 +93,11 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
                 a.Name, a.MacAddress, a.IpAddresses, a.Gateways, a.DhcpEnabled,
                 switchPort = WakeOnLan.NormalizeMac(a.MacAddress) is { } mac && ports.GetValueOrDefault(mac) is { } port
                     ? new { @switch = port.SwitchName, port.Port, port.Vlan, port.Via } : null,
+            }),
+            earlierAdapters = earlier.Count == 0 ? null : earlier.Select(e => new
+            {
+                name = e.AdapterName, macAddress = e.MacAddress, e.LastSeenUtc,
+                switchPort = ports.GetValueOrDefault(e.MacAddress) is { } port ? new { @switch = port.SwitchName, port.Port, port.Vlan, port.Via } : null,
             }),
             // Wo der Rechner selbst gesehen wurde (Prüfung, Agent, Scan); computer.ipSeenUtc gilt für die aktuelle Adresse.
             ipHistory = (await computerService.IpHistoryAsync(c.Id, ct)).Select(h => new { h.Address, h.FirstSeenUtc, h.LastSeenUtc, source = h.Source.ToString() }),

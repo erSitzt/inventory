@@ -1,3 +1,4 @@
+using Inventory.Contracts;
 using Inventory.Core;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
@@ -241,6 +242,74 @@ public class CablingMapTests
         Assert.DoesNotContain(map.Nodes, n => n.Type == CablingNodeType.Host);
         // In den Summen zählen Host und VM trotzdem.
         Assert.Equal((1, 1, 0), (map.Hosts, map.VirtualMachines, map.VmsWithoutHost));
+    }
+
+    [Fact]
+    public void A_computer_that_names_itself_over_lldp_is_that_computer_at_its_port()
+    {
+        // Das Notebook hängt am Dock an Port 3/26; sein letzter Scan kannte nur das WLAN. Per LLDP meldet es sich mit Namen und der MAC des Docks.
+        IReadOnlyList<CablingDevice> devices = [Device(2, "sw-01", DeviceKind.Switch)];
+        IReadOnlyList<DeviceNeighbor> lldp =
+        [
+            Lldp(2, "3/26", capabilities: LldpCapabilities.Station, name: "nb-07.corp.example", chassis: "02:00:5e:00:0b:07", portId: "02:00:5e:00:0b:07"),
+            // Zwei Rechner heißen so: keiner von beiden.
+            Lldp(2, "3/27", capabilities: LldpCapabilities.Station, name: "twin", chassis: "02:00:5E:00:0A:02"),
+            // Ein Switch, der heißt wie ein Rechner, bleibt ein Switch.
+            Lldp(2, "3/28", name: "lab"),
+            // Ohne Namen, aber mit der MAC einer bekannten Karte als Port-ID.
+            Lldp(2, "3/29", capabilities: LldpCapabilities.Station, chassis: "pc-11", portId: "02:00:5e:00:0d:11"),
+        ];
+        IReadOnlyList<DevicePortMac> macs = [Mac(2, "3/26", "02:00:5E:00:0B:07"), Mac(2, "3/27", "02:00:5E:00:0A:02")];
+        IReadOnlyList<CablingComputer> computers =
+        [
+            Computer(7, "NB-07", "02:00:5E:00:0C:07"), Computer(8, "twin"), Computer(9, "TWIN.other.example"), Computer(10, "lab"),
+            Computer(11, "PC-11", "02:00:5E:00:0D:11"),
+        ];
+
+        var map = Build(devices, lldp, macs, computers);
+
+        var dock = Assert.Single(map.Ports, p => p.Name == "3/26");
+        Assert.Equal(CablingPortCategory.Computer, dock.Category);
+        Assert.Equal(("NB-07", true, "computers/7"), (dock.Neighbor!.Name, dock.Neighbor.Known, dock.Neighbor.Href));
+        Assert.Equal(("NB-07", CablingOwner.Computer), (Assert.Single(dock.Macs).Name, dock.Macs[0].Kind));
+        Assert.False(Assert.Single(map.Ports, p => p.Name == "3/27").Neighbor!.Known);
+        Assert.False(Assert.Single(map.Ports, p => p.Name == "3/28").Neighbor!.Known);
+        // Die MAC als Gegenstelle sagt nichts und fällt weg.
+        Assert.Equal(("PC-11", true, null), Assert.Single(map.Ports, p => p.Name == "3/29").Neighbor is { } pc ? (pc.Name, pc.Known, pc.Port) : default);
+        Assert.Equal(("sw-01", "3/26"), Assert.Single(map.Locations, l => l.Name == "NB-07") is var at ? (map.Nodes.Single(n => n.DeviceId == at.Switch).Label, at.Port) : default);
+    }
+
+    [Fact]
+    public async Task A_dock_seen_in_an_earlier_scan_still_places_the_notebook_until_another_computer_has_it()
+    {
+        using var db = new TestDb();
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        var range = await service.SaveRangeAsync(null, "Office", "10.0.0.1-100", true, null, null);
+        await service.ScanAsync(range.Id);
+        var computers = new ComputerService(db, new SimulatedHostProbe());
+        var notebook = (await computers.ImportAsync("nb-01"))[0];
+        var other = (await computers.ImportAsync("nb-02"))[0];
+        var store = new InventoryStore(db);
+        InventoryData Scan(string name, params (string Adapter, string Mac)[] adapters) => new()
+        {
+            ComputerName = name, NetworkAdapters = [.. adapters.Select(a => new NetworkAdapterItem { Name = a.Adapter, MacAddress = a.Mac, IpAddresses = ["10.0.0.99"] })],
+        };
+        string? PortOf(CablingMap map, string name) =>
+            map.Members.Values.SelectMany(m => m).FirstOrDefault(m => m.Name == name)?.Port;
+
+        // Im Büro am Dock gescannt (dessen MAC lernt sw-02 an Port 3), danach zu Hause nur mit WLAN.
+        await store.SaveAsync(notebook.Id, Scan("nb-01", ("Realtek USB GbE Family Controller", "D4-81-D7-00-BB-02"), ("Wi-Fi", "02:00:5E:00:0C:07")));
+        await store.SaveAsync(notebook.Id, Scan("nb-01", ("Wi-Fi", "02:00:5E:00:0C:07")));
+        var maps = new CablingMapService(db, new VirtualizationService(db));
+        Assert.Equal("3", PortOf(await maps.BuildAsync(), "nb-01"));
+        var earlier = Assert.Single(await computers.EarlierAdaptersAsync(notebook.Id));
+        Assert.Equal(("D4:81:D7:00:BB:02", "Realtek USB GbE Family Controller"), (earlier.MacAddress, earlier.AdapterName));
+
+        // Jetzt hat ein anderer Rechner das Dock: Es gehört ihm, beim ersten zählt es nicht mehr.
+        await store.SaveAsync(other.Id, Scan("nb-02", ("Dock", "D4:81:D7:00:BB:02")));
+        var map = await maps.BuildAsync();
+        Assert.Equal(("3", null), (PortOf(map, "nb-02"), PortOf(map, "nb-01")));
+        Assert.Empty(await computers.EarlierAdaptersAsync(notebook.Id));
     }
 
     [Fact]

@@ -12776,4 +12776,10 @@
   <data name="Aggregation" xml:space="preserve">
     <value>Portbündel</value>
   </data>
+  <data name="Seen in earlier scans" xml:space="preserve">
+    <value>In früheren Scans gesehen</value>
+  </data>
+  <data name="The last scan reports only adapters with an IP address: a dock or USB adapter is missing when the computer was scanned elsewhere. These still count where a switch learns them." xml:space="preserve">
+    <value>Der letzte Scan meldet nur Adapter mit IP-Adresse: Ein Dock oder USB-Adapter fehlt, wenn der Rechner woanders gescannt wurde. Diese zählen trotzdem, wo ein Switch sie lernt.</value>
+  </data>
 </root>

@@ -233,7 +233,12 @@ finds out what answers – without signing in to the devices and without an agen
   an uplink if LLDP reports a switch or router there, or if the MAC address of another known switch was learned on it.
   Every device and every network adapter on the computer page shows the **switch port** it is connected to (from LLDP,
   otherwise from the MAC tables; with the phone or access point in between, if any), and the MCP tool `get_computer`
-  returns it too. The scan also reads the **port list** of each switch (Ethernet ports and link aggregations from the IF
+  returns it too. A computer scan reports only adapters with an IP address, so the dock or USB adapter of a notebook last
+  scanned at home would be missing: Inventory remembers the adapters of earlier scans for 180 days, lists them on the
+  computer page under *Seen in earlier scans* with their switch port, and counts them for the computer at switch ports
+  as long as no other computer has that adapter now (a shared dock counts for the computer that had it last). A device
+  that names a computer over LLDP (lldpd on Linux, some network cards and docks), or reports the MAC address of one of
+  its adapters, is that computer, and the address it reports belongs to it. The scan also reads the **port list** of each switch (Ethernet ports and link aggregations from the IF
   MIB with link state, speed and the description configured on the switch), so free ports show up as well. From the
   MAU MIB it adds the medium in use (copper, fiber or direct attach cable) with the Ethernet type such as `1000BASE-SX`;
   on a dual-personality port that is the half currently active. On large switches this adds a few SNMP requests per

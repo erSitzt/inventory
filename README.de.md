@@ -242,7 +242,13 @@ Bereich) und stellt fest, was antwortet – ohne Anmeldung an den Geräten und o
   durchlaufen. Als solcher Uplink gilt ein Port, an dem LLDP einen Switch oder Router meldet oder an dem die
   MAC-Adresse eines anderen bekannten Switches gelernt ist. Jedes Gerät und jeder Netzwerkadapter auf der Rechnerseite
   zeigt den **Switch-Port**, an dem er hängt (aus LLDP, sonst aus den MAC-Tabellen; mit dem Telefon oder Access Point
-  dazwischen, falls vorhanden), und das MCP-Werkzeug `get_computer` liefert ihn ebenfalls. Der Scan liest auch die
+  dazwischen, falls vorhanden), und das MCP-Werkzeug `get_computer` liefert ihn ebenfalls. Ein Rechner-Scan meldet nur
+  Adapter mit IP-Adresse; das Dock oder der USB-Adapter eines Notebooks, das zuletzt zu Hause gescannt wurde, fehlte
+  deshalb: Inventory merkt sich die Adapter früherer Scans 180 Tage, zeigt sie auf der Rechnerseite unter *In früheren
+  Scans gesehen* mit ihrem Switch-Port und rechnet sie dem Rechner an den Switch-Ports zu, solange kein anderer Rechner
+  den Adapter jetzt hat (ein geteiltes Dock zählt für den, der es zuletzt hatte). Ein Gerät, das per LLDP den Namen
+  eines Rechners oder die MAC-Adresse eines seiner Adapter meldet (lldpd unter Linux, manche Netzwerkkarten und Docks),
+  ist dieser Rechner, und die Adresse, die es meldet, gehört ihm. Der Scan liest auch die
   **Portliste** jedes Switches (Ethernet-Ports und Portbündel aus der IF-MIB mit Link-Status, Geschwindigkeit und der am
   Switch eingetragenen Beschreibung), damit auch freie Ports zu sehen sind. Aus der MAU-MIB kommt das genutzte Medium
   dazu (Kupfer, Glasfaser oder Direct-Attach-Kabel) mit dem Ethernet-Typ wie `1000BASE-SX`; bei einem

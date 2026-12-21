@@ -1044,6 +1044,41 @@ namespace Inventory.Data.Migrations
                     b.ToTable("LocalUsers");
                 });
 
+            modelBuilder.Entity("Inventory.Core.Model.ComputerMacSighting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AdapterName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ComputerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("FirstSeenUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LastSeenUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MacAddress")
+                        .IsRequired()
+                        .HasMaxLength(17)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MacAddress");
+
+                    b.HasIndex("ComputerId", "MacAddress")
+                        .IsUnique();
+
+                    b.ToTable("ComputerMacSightings");
+                });
+
             modelBuilder.Entity("Inventory.Core.Model.ComputerMemoryModule", b =>
                 {
                     b.Property<int>("Id")
@@ -3553,6 +3588,15 @@ namespace Inventory.Data.Migrations
                 {
                     b.HasOne("Inventory.Core.Model.Computer", null)
                         .WithMany("LocalUsers")
+                        .HasForeignKey("ComputerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.ComputerMacSighting", b =>
+                {
+                    b.HasOne("Inventory.Core.Model.Computer", null)
+                        .WithMany()
                         .HasForeignKey("ComputerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

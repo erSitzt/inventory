@@ -1052,6 +1052,15 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         var wanted = edgeMacs.ToHashSet();
         var computers = adapters.Select(a => (Mac: WakeOnLan.NormalizeMac(a.MacAddress), a.Id, a.Name)).Where(a => a.Mac is not null && wanted.Contains(a.Mac))
             .GroupBy(a => a.Mac!).ToDictionary(g => g.Key, g => g.First());
+        // Karten früherer Scans, die keiner jetzt hat (siehe ComputerMacs).
+        var earlier = (await ComputerMacs.EarlierAsync(db, _clock.GetUtcNow().UtcDateTime, ct)).Values.SelectMany(e => e).Where(e => wanted.Contains(e.MacAddress)).ToList();
+        if (earlier.Count > 0)
+        {
+            var ids = earlier.Select(e => e.ComputerId).Distinct().ToList();
+            var named = await db.Computers.AsNoTracking().Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+            foreach (var e in earlier.Where(e => named.ContainsKey(e.ComputerId)))
+                computers.TryAdd(e.MacAddress, (e.MacAddress, e.ComputerId, named[e.ComputerId]));
+        }
 
         var names = entries.Select(e => e.Port).Concat(neighbors.Select(n => n.LocalPort)).Distinct().OrderBy(p => p, PortNameComparer.Instance);
         return [.. names.Select(port =>
