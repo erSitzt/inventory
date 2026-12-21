@@ -264,6 +264,8 @@ public class CablingPortsTests
             Port("1/1/49"), Port("1/1/49:1"), Port("1/1/49:2"),
             Port("1/1/50"), Port("1/1/50:1", CablingPortCategory.Computer, true), Port("1/1/50:2"),
             Port("1/1/51"), Port("1/1/51:1", up: true), Port("1/1/51:2"),
+            // 1/1/52 aufgeteilt, seine Lane steckt in einem Bündel und hat gerade keinen Link.
+            Port("1/1/52"), Port("1/1/52:1") with { Bundle = "lag2" }, Port("1/1/52:2"),
             Port("Ten-GigabitEthernet1/0/50:1"), Port("Ten-GigabitEthernet1/0/50:2"),
             Port("mgmt"), Port("lag1") with { Aggregate = true },
             // FASTPATH führt jedes mögliche Bündel; eins mit Mitglied, eins mit Link und eins mit Adressen bleiben.
@@ -272,8 +274,8 @@ public class CablingPortsTests
         ];
 
         // Ein aufgeteilter Käfig zählt nicht neben seinen Lanes.
-        Assert.Equal(["1/1/49:1", "1/1/49:2", "1/1/50", "1/1/51", "3/1", "lag1"], CablingFront.Idle(ports).Order());
-        Assert.Equal(["1/1/49", "1/1/50:1", "1/1/50:2", "1/1/51:1", "1/1/51:2", "Ten-GigabitEthernet1/0/50:1", "Ten-GigabitEthernet1/0/50:2", "0/1"],
+        Assert.Equal(["1/1/49:1", "1/1/49:2", "1/1/50", "1/1/51", "1/1/52", "3/1", "lag1"], CablingFront.Idle(ports).Order());
+        Assert.Equal(["1/1/49", "1/1/50:1", "1/1/50:2", "1/1/51:1", "1/1/51:2", "1/1/52:1", "1/1/52:2", "Ten-GigabitEthernet1/0/50:1", "Ten-GigabitEthernet1/0/50:2", "0/1"],
             CablingFront.Countable(ports).Select(p => p.Name));
         Assert.Equal(("1/1/49", null), (CablingFront.CageOf("1/1/49:4"), CablingFront.CageOf("1/1/49")));
     }

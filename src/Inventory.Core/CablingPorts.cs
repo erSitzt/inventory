@@ -422,7 +422,7 @@ public static partial class CablingFront
     /// Ports, die der Switch meldet, die aber keine eigenen Buchsen oder Verbindungen sind:
     /// <list type="bullet">
     /// <item>Die Lanes von Käfigen, die nicht aufgeteilt sind: AOS-CX meldet zu jedem QSFP-Port (1/1/49) immer auch seine Lanes
-    /// (1/1/49:1 bis :4). Solange keine davon Link hat oder belegt ist und der Port selbst gemeldet wird, sind sie keine eigenen
+    /// (1/1/49:1 bis :4). Solange keine davon Link hat, belegt ist oder zu einem Bündel gehört und der Port selbst gemeldet wird, sind sie keine eigenen
     /// Buchsen. Hat eine Lane Link, ist der Käfig aufgeteilt: Dann zählen die Lanes und der Käfig nicht. Comware meldet einen
     /// aufgeteilten Käfig nur mit seinen Lanes (Ten-GigabitEthernet1/0/50:1).</item>
     /// <item>Bündel ohne Mitglieder, ohne Link und ohne etwas dahinter: Switches mit Broadcom-FASTPATH (UniFi, manche Netgear)
@@ -433,7 +433,8 @@ public static partial class CablingFront
     {
         var list = ports as IReadOnlyCollection<CablingPort> ?? [.. ports];
         var names = list.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        static bool Unused(CablingPort p) => p.Up != true && p.Category == CablingPortCategory.Free;
+        // Eine Lane, die zu einem Bündel gehört, ist eingerichtet, auch wenn sie gerade keinen Link hat.
+        static bool Unused(CablingPort p) => p.Up != true && p.Category == CablingPortCategory.Free && p.Bundle is null;
         var cages = list.Select(p => (Port: p, Cage: CageOf(p.Name))).Where(x => x.Cage is not null && names.Contains(x.Cage))
             .GroupBy(x => x.Cage!, StringComparer.OrdinalIgnoreCase).ToList();
         var idle = cages.Where(g => g.All(x => Unused(x.Port)))
