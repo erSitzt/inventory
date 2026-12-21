@@ -71,15 +71,28 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
             if (transport is null)
                 return JobResult.Failed(job.JobId, L["The transport {0} is not available on this server", kind]);
 
-            // Kennt der DNS den Namen nicht, geht es über die zuletzt bekannte IP-Adresse (der Agent braucht keine).
-            var (found, viaKnownIp) = kind != TransportKind.Agent && probe is not null ? await probe.ConnectHostAsync(computer, ct) : (computer.Address, false);
-            if (found is not { } host)
-                return Undelivered(job, L["The DNS does not know {0}, and at its last known address {1} the computer did not answer with its name.",
-                    computer.Name, computer.FallbackAddress ?? ""], DeliveryFailure.NameNotInDns);
-            // Reine Scans dürfen überall laufen: sie zeigen ja gerade, welcher Rechner tatsächlich antwortet (Checked unten). Über
-            // eine alte IP-Adresse aber nicht: Dort könnte längst ein anderer Rechner stehen.
+            // Wohin sich ein agentenloser Weg verbindet (der Agent holt seine Jobs selbst ab): unter dem Namen, und kennt der DNS
+            // ihn nicht, unter der zuletzt bekannten IP-Adresse. Dort könnte längst ein anderer Rechner stehen, also prüft der
+            // Runner dann den Namen, auch bei einem reinen Scan. Erst ermittelt, wenn ein agentenloser Weg an der Reihe ist: beim
+            // Agenten also erst, wenn er auf einen ausweicht.
+            string? host = null;
+            async Task<RemoteException?> ConnectAsync()
+            {
+                var (found, viaKnownIp) = probe is not null ? await probe.ConnectHostAsync(computer, ct) : (computer.Address, false);
+                if (found is null)
+                    // Ein anderer agentenloser Weg fände ihn genauso wenig.
+                    return new RemoteException(L["The DNS does not know {0}, and at its last known address {1} the computer did not answer with its name.",
+                        computer.Name, computer.FallbackAddress ?? ""], noFallback: true, failure: DeliveryFailure.NameNotInDns);
+                host = found;
+                if (viaKnownIp)
+                    job.ExpectedComputerName = computer.ExpectedMachineName;
+                return null;
+            }
+            if (kind != TransportKind.Agent && await ConnectAsync() is { } notFound)
+                return Undelivered(job, notFound.Message, notFound.Failure);
+            // Reine Scans dürfen überall laufen: sie zeigen ja gerade, welcher Rechner tatsächlich antwortet (Checked unten).
             var verifyName = await settings.GetVerifyTargetNameAsync(ct);
-            if (viaKnownIp || job.Steps.Any(s => s.Type != StepType.InventoryScan) && verifyName)
+            if (job.Steps.Any(s => s.Type != StepType.InventoryScan) && verifyName)
                 job.ExpectedComputerName = computer.ExpectedMachineName;
 
             var credential = credentialId is null ? await credentials.ResolveAsync(computerId, ct) : await credentials.GetAsync(credentialId, ct);
@@ -97,7 +110,7 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
                 accounts[id] = account;
             }
             // Der Agent holt seine Jobs unter dem Namen des Eintrags ab; alle anderen Wege verbinden sich zum Rechner und brauchen einen Namen, der überall aufgelöst wird.
-            RemoteTarget Target(IRemoteTransport via) => new(via.Kind == TransportKind.Agent ? computer.Name : host, credential, accounts.Count > 0 ? accounts : null);
+            RemoteTarget Target(IRemoteTransport via) => new(via.Kind == TransportKind.Agent ? computer.Name : host!, credential, accounts.Count > 0 ? accounts : null);
             // Hat beim Scan ohne Agent ein anderer Rechner geantwortet (veralteter DNS-Eintrag, umbenannter Rechner), gehört sein
             // Inventar nicht zu diesem Eintrag: das Ergebnis zählt dann wie ein Job, den der falsche Rechner abgewiesen hat. Der
             // Agent holt seine Jobs selbst ab; was er liefert, kommt immer vom eigenen Rechner.
@@ -115,34 +128,53 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
                 }
                 return result;
             }
-            try
+            // Der nächste Weg nach einem Zustellfehler, null = keiner. Zustellfehler heißt: Auf dem Ziel ist noch nichts gelaufen,
+            // ein Versuch auf anderem Weg ist gefahrlos. Beim Agenten gilt das nur, wenn er den Job nie abgeholt hat
+            // (AgentTransport zieht ihn dann zurück, er kann nicht mehr anlaufen); ist er mit einem anderen beschäftigt, kämen
+            // sich zwei Jobs in die Quere. Einen Mac erreicht nur sein Agent.
+            var tried = new List<(TransportKind Via, RemoteException Error)>();
+            async Task<IRemoteTransport?> NextAsync(TransportKind failed, RemoteException ex)
             {
-                var target = Target(transport);
-                return Checked(await transport.RunAsync(target, For(transport, job, target), files ?? [], progress, ct), transport);
+                if (ex.NoFallback || !await settings.GetTransportFallbackAsync(ct))
+                    return null;
+                if (failed != TransportKind.Agent)
+                    return Fallback(failed) is { } other && tried.All(t => t.Via != other.Kind) ? other : null;
+                if (ex.Failure != DeliveryFailure.AgentNotConnected || computer.IsMac || await settings.GetAgentlessPolicyAsync(ct) != AgentlessPolicy.Always)
+                    return null;
+                var agentless = await settings.GetDefaultTransportAsync(ct);
+                return transports.FirstOrDefault(t => t.Kind == (agentless == TransportKind.Agent ? TransportKind.SmbService : agentless));
             }
-            catch (RemoteException ex) when (ex.ResultMayFollow)
+            var via = transport;
+            while (true)
             {
-                // Der Job lief womöglich schon: kein zweiter Versuch auf anderem Weg, sonst liefe er doppelt.
-                var failed = Undelivered(job, ex.Message, ex.Failure);
-                failed.ResultMayFollow = true;
-                return failed;
-            }
-            catch (RemoteException ex)
-            {
-                // Zustellfehler heißt: auf dem Ziel ist noch nichts gelaufen, ein zweiter Versuch auf anderem Weg ist gefahrlos.
-                var fallback = Fallback(kind);
-                if (fallback is null || ex.NoFallback || !await settings.GetTransportFallbackAsync(ct))
-                    return Undelivered(job, ex.Message, ex.Failure);
                 try
                 {
-                    var target = Target(fallback);
-                    return Checked(await fallback.RunAsync(target, For(fallback, job, target), files ?? [], progress, ct), fallback);
+                    if (via.Kind != TransportKind.Agent && host is null && await ConnectAsync() is { } unknown)
+                        throw unknown;
+                    var target = Target(via);
+                    return Checked(await via.RunAsync(target, For(via, job, target), files ?? [], progress, ct), via);
                 }
-                catch (RemoteException second)
+                catch (RemoteException ex) when (ex.ResultMayFollow)
                 {
-                    // Der erste Weg ist der eingestellte; seine Art zählt, es sei denn, nur der zweite weiß Genaueres.
-                    return Undelivered(job, $"{ex.Message} – " + L["fallback attempt via {0}: {1}", fallback.Kind, second.Message],
-                        ex.Failure == DeliveryFailure.Other ? second.Failure : ex.Failure);
+                    // Der Job lief womöglich schon: kein weiterer Versuch auf anderem Weg, sonst liefe er doppelt.
+                    tried.Add((via.Kind, ex));
+                    var failed = Undelivered(job, Errors(tried), ex.Failure);
+                    failed.ResultMayFollow = true;
+                    return failed;
+                }
+                catch (RemoteException ex)
+                {
+                    tried.Add((via.Kind, ex));
+                    if (await NextAsync(via.Kind, ex) is not { } next)
+                        return Undelivered(job, Errors(tried), Failure(tried));
+                    progress?.Report(new ProgressEvent
+                    {
+                        Kind = ProgressKind.Output,
+                        Text = via.Kind == TransportKind.Agent
+                            ? L["The agent on {0} did not pick up the job; delivering it over {1} instead.", computer.Name, next.Kind]
+                            : L["Not delivered over {0}; trying {1} instead.", via.Kind, next.Kind],
+                    });
+                    via = next;
                 }
             }
         }
@@ -151,6 +183,18 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
             return JobResult.Failed(job.JobId, "Abgebrochen");
         }
     }
+
+    /// <summary>Alle Fehlversuche in einem Text, der eingestellte Weg zuerst.</summary>
+    private string Errors(List<(TransportKind Via, RemoteException Error)> tried) =>
+        string.Join(" – ", tried.Select((t, i) => i == 0 ? t.Error.Message : L["fallback attempt via {0}: {1}", t.Via, t.Error.Message].Value));
+
+    /// <summary>
+    /// Die Art des Zustellfehlers, aus der ein gescheiterter Scan seine Ursache ableitet. Unter den agentenlosen Wegen zählt der
+    /// eingestellte, es sei denn, nur ein späterer weiß Genaueres. Sie gehen dem Agenten vor: Hat er den Job nicht abgeholt,
+    /// zeigt erst der agentenlose Versuch, ob der Rechner aus ist oder nur sein Agent nicht läuft.
+    /// </summary>
+    private static DeliveryFailure Failure(List<(TransportKind Via, RemoteException Error)> tried) =>
+        tried.OrderBy(t => t.Via == TransportKind.Agent).Select(t => t.Error.Failure).FirstOrDefault(f => f != DeliveryFailure.Other, DeliveryFailure.Other);
 
     /// <summary>Der Job hat den Rechner nicht erreicht: mit dem Grund, aus dem ein gescheiterter Scan seine Ursache ableitet.</summary>
     private static JobResult Undelivered(JobManifest job, string error, DeliveryFailure failure)
@@ -171,13 +215,12 @@ public sealed class RemoteJobService(IEnumerable<IRemoteTransport> transports, C
     /// </exception>
     private JobManifest For(IRemoteTransport transport, JobManifest job, RemoteTarget target)
     {
-        if (transport.Kind != TransportKind.WinRm)
+        if (transport.Kind != TransportKind.WinRm || job.UserPrompt is null && !JobSecrets.Needed(job))
             return job;
-        job.UserPrompt = null;
-        if (!JobSecrets.Needed(job))
-            return job;
-        // Eine Kopie: Dasselbe Manifest kann noch an andere Rechner gehen, die über SMB oder den Agenten laufen.
+        // Eine Kopie: Dasselbe Manifest kann noch an andere Rechner gehen, die über SMB oder den Agenten laufen, und scheitert
+        // WinRM, geht es hier selbst über SMB weiter. Dort gilt die Rückfrage an den Benutzer wieder.
         var copy = JobJson.Deserialize<JobManifest>(JobJson.Serialize(job))!;
+        copy.UserPrompt = null;
         foreach (var step in copy.Steps.Where(s => s.RunAs == StepRunAs.CredentialsUser))
         {
             if (!SameAccount(target.RunAsAccount(step.CredentialId), target.Credential))

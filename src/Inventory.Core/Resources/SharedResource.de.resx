@@ -12707,4 +12707,16 @@
   <data name="The agent was busy with another job for longer than that job may take, so the scan did not get its turn. Nothing to do – the next scan catches up; if it happens again, look at the deployments of this computer." xml:space="preserve">
     <value>Der Agent arbeitete länger an einem anderen Job, als dieser dauern darf, und der Scan kam nicht an die Reihe. Nichts zu tun – der nächste Scan holt es nach; kommt es wieder vor, sehen Sie sich die Deployments dieses Rechners an.</value>
   </data>
+  <data name="The agent on {0} did not pick up the job; delivering it over {1} instead." xml:space="preserve">
+    <value>Der Agent auf {0} hat den Job nicht abgeholt; er geht stattdessen über {1}.</value>
+  </data>
+  <data name="Not delivered over {0}; trying {1} instead." xml:space="preserve">
+    <value>Über {0} nicht zugestellt; jetzt über {1}.</value>
+  </data>
+  <data name="SMB + service and WinRM stand in for each other when a job cannot be delivered." xml:space="preserve">
+    <value>SMB + Dienst und WinRM springen füreinander ein, wenn sich ein Job nicht zustellen lässt.</value>
+  </data>
+  <data name="On computers with the agent, a job the agent did not pick up (computer off or agent not running) then goes over the default transport, as long as agentless access is allowed for all jobs. Not while the agent is busy with another job, and never on Macs." xml:space="preserve">
+    <value>Auf Rechnern mit Agent geht ein Job, den der Agent nicht abgeholt hat (Rechner aus oder Agent läuft nicht), dann über den Standard-Transport, sofern agentenloser Zugriff für alle Jobs erlaubt ist. Nicht, solange der Agent mit einem anderen Job beschäftigt ist, und nie auf Macs.</value>
+  </data>
 </root>
