@@ -50,7 +50,31 @@ public static class CablingFindingCode
     public const string NoMacTable = "no-mac-table";
     /// <summary>Args: Switch, Form (chain, split), Kabel ohne Link als „Mitglied.Port-Mitglied.Port“, mit „;“ getrennt (Port leer = unbekannt).</summary>
     public const string StackCabling = "stack-cabling";
+    /// <summary>Args: Anzahl, Namen (bis zu fünf). Geräte, die früher auf SNMP geantwortet haben, in den letzten Scans aber nicht mehr.</summary>
+    public const string SnmpSilent = "snmp-silent";
+    /// <summary>Args: Anzahl, Namen (bis zu fünf). Switches, die der letzte Scan ihres Bereichs nicht mehr gefunden hat.</summary>
+    public const string SwitchMissed = "switch-missed";
 }
+
+/// <summary>Warum die Ports eines Switches fehlen oder alt sind.</summary>
+public enum CablingSwitchIssue
+{
+    /// <summary>Der letzte Scan seines Bereichs hat ihn nicht gefunden.</summary>
+    Missed,
+    /// <summary>Er hat früher auf SNMP geantwortet, in den letzten Scans aber nicht mehr.</summary>
+    SnmpSilent,
+    /// <summary>Er hat nie auf SNMP geantwortet (als Switch eingeordnet von Hand oder über LLDP).</summary>
+    NoSnmp,
+    /// <summary>Er antwortet auf SNMP, meldet aber keine Ports.</summary>
+    NoPorts,
+}
+
+/// <summary>Ein Switch der Karte, dessen Ports fehlen oder alt sind.</summary>
+/// <param name="Since">Bei <see cref="CablingSwitchIssue.Missed"/> zuletzt gesehen, bei <see cref="CablingSwitchIssue.SnmpSilent"/> die letzte
+/// SNMP-Antwort (null = vor der Zeit, seit der Inventory sie festhält); sonst null.</param>
+/// <param name="HasPorts">Es gibt Ports von früher; ohne sie fehlt der Switch in der Port-Ansicht, außer mit diesem Hinweis.</param>
+/// <param name="Address">Seine Adresse, damit er auch ohne Knoten in der Karte zu finden ist.</param>
+public sealed record CablingSwitchNote(int Switch, string Name, CablingSwitchIssue Issue, DateTime? Since, bool HasPorts, string? Address = null);
 
 /// <param name="Icon">Art des Geräts (<see cref="DeviceKind"/>), "Hypervisor", "Desktop" für Rechner, "VirtualMachine" für VMs.</param>
 /// <param name="Count">Bei Rechnern und VMs die Anzahl, bei Hosts die Zahl ihrer VMs.</param>
@@ -100,6 +124,9 @@ public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges
 
     /// <summary>Geräte, die mit einem anderen eins sind (<see cref="DeviceGroups"/>): ihre Id und die des Geräts, das für sie in der Karte steht.</summary>
     public IReadOnlyDictionary<int, int> SameAs { get; init; } = new Dictionary<int, int>();
+
+    /// <summary>Switches der Karte, deren Ports fehlen oder alt sind, mit dem Grund; nach Namen.</summary>
+    public IReadOnlyList<CablingSwitchNote> SwitchNotes { get; init; } = [];
 
     /// <summary>Das Gerät, das in der Karte für dieses steht: es selbst oder das Hauptgerät seiner Gruppe.</summary>
     public int Shown(int device) => SameAs.GetValueOrDefault(device, device);
@@ -160,6 +187,15 @@ public sealed record CablingMap(List<CablingNode> Nodes, List<CablingEdge> Edges
 public sealed record CablingDevice(int Id, string Name, DeviceKind Kind, string IpAddress, string? MacAddress, string? ChassisId, bool Online,
     bool SnmpResponded, int? SnmpVersion, string? SnmpUser, int? ComputerId, IReadOnlyList<string>? Aliases = null, IReadOnlyList<string>? AliasMacs = null)
 {
+    /// <summary>Zuletzt im Scan gesehen; null = unbekannt.</summary>
+    public DateTime? LastSeenUtc { get; init; }
+    /// <summary>Zuletzt auf SNMP geantwortet; null = nicht, seit Inventory das festhält.</summary>
+    public DateTime? SnmpSeenUtc { get; init; }
+    /// <summary>Hat früher auf SNMP geantwortet, in den letzten Scans aber nicht mehr (<see cref="NetworkDevice.SnmpSilent"/>).</summary>
+    public bool SnmpSilent { get; init; }
+    /// <summary>Der letzte Scan seines Bereichs hat es nicht gefunden (<see cref="NetworkDevice.Missed"/>); <see cref="Online"/> sagt nur, ob es antwortet.</summary>
+    public bool Missed { get; init; }
+
     /// <summary>Die eigene MAC-Adresse und die der anderen Geräte, die es auch ist.</summary>
     public IEnumerable<string> Macs => AliasMacs is null ? MacAddress is null ? [] : [MacAddress] : AliasMacs.Prepend(MacAddress).OfType<string>();
 }
@@ -498,7 +534,8 @@ public static class CablingMapBuilder
         if (v3Configured && shown.Where(d => d.SnmpResponded && d.SnmpVersion is 0 or 1).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } legacy)
             findings.Add(new CablingFinding(CablingFindingCode.LegacySnmp, CablingSeverity.Hint, [.. legacy.Select(d => DeviceNode(d.Id))],
                 [legacy.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Join(", ", legacy.Take(5).Select(d => d.Name))]));
-        if (shown.Where(d => d.Kind == DeviceKind.Switch && d.SnmpResponded && !withTable.Contains(d.Id)).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } blind)
+        // Ohne MAC-Tabelle: nur, wer jetzt erreichbar ist und auf SNMP antwortet; die anderen nennen die Befunde zu den Switch-Hinweisen.
+        if (shown.Where(d => d.Kind == DeviceKind.Switch && d.SnmpResponded && !d.SnmpSilent && d.Online && !withTable.Contains(d.Id)).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } blind)
             findings.Add(new CablingFinding(CablingFindingCode.NoMacTable, CablingSeverity.Info, [.. blind.Select(d => DeviceNode(d.Id))],
                 [blind.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Join(", ", blind.Take(5).Select(d => d.Name))]));
 
@@ -596,6 +633,15 @@ public static class CablingMapBuilder
 
         var switchPortList = Ports(deviceById, neighbors, portMacs, switchPorts ?? [], located, owners, hostsAt, hostByKey, infraAt,
             orphans.Select(o => (o.Entry.NetworkDeviceId, o.Entry.Port)).ToHashSet(), vmNode, used, Shown, InMap, lldpComputers);
+        // Aus allen Geräten, nicht nur denen in der Karte: Ein Switch ohne SNMP, den auch kein anderer per LLDP meldet, fehlt sonst ohne Grund.
+        var switchNotes = SwitchNotes(devices, switchPortList.Select(p => p.Switch).ToHashSet());
+        string Names(IEnumerable<CablingSwitchNote> notes) => string.Join(", ", notes.Take(5).Select(n => n.Name));
+        if (switchNotes.Where(n => n.Issue == CablingSwitchIssue.SnmpSilent).ToList() is { Count: > 0 } silent)
+            findings.Add(new CablingFinding(CablingFindingCode.SnmpSilent, CablingSeverity.Hint, [.. silent.Select(n => DeviceNode(n.Switch))],
+                [silent.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Names(silent)]));
+        if (switchNotes.Where(n => n.Issue == CablingSwitchIssue.Missed).ToList() is { Count: > 0 } missed)
+            findings.Add(new CablingFinding(CablingFindingCode.SwitchMissed, CablingSeverity.Info, [.. missed.Select(n => DeviceNode(n.Switch))],
+                [missed.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Names(missed)]));
 
         // Standorte für die Pfadsuche.
         var locations = new List<CablingLocation>();
@@ -674,6 +720,7 @@ public static class CablingMapBuilder
             hosts.Count, hosts.Sum(h => h.Vms.Count) + orphans.Count + unplaced.Count, orphans.Count + unplaced.Count)
         {
             Ports = switchPortList,
+            SwitchNotes = switchNotes,
             Locations = locations,
             SameAs = sameAs,
         };
@@ -756,6 +803,26 @@ public static class CablingMapBuilder
         }
         devices = [.. devices.Where(d => !primaryOf.ContainsKey(d.Id)).Select(d => shown.GetValueOrDefault(d.Id, d))];
         return primaryOf;
+    }
+
+    /// <summary>
+    /// Switches, deren Ports fehlen oder alt sind: nicht mehr gefunden, SNMP verstummt (auch mit Ports von früher), oder ohne Ports,
+    /// weil sie nie auf SNMP geantwortet haben oder keine melden. Router und Firewalls ohne Ports sind gewöhnlich und fehlen hier.
+    /// </summary>
+    private static List<CablingSwitchNote> SwitchNotes(IEnumerable<CablingDevice> shown, HashSet<int> withPorts)
+    {
+        var notes = new List<CablingSwitchNote>();
+        foreach (var d in shown.Where(d => IsInfrastructure(d.Kind)))
+        {
+            var hasPorts = withPorts.Contains(d.Id);
+            CablingSwitchNote? note = d.Missed ? new(d.Id, d.Name, CablingSwitchIssue.Missed, d.LastSeenUtc, hasPorts, d.IpAddress)
+                : d.SnmpSilent ? new(d.Id, d.Name, CablingSwitchIssue.SnmpSilent, d.SnmpSeenUtc, hasPorts, d.IpAddress)
+                : hasPorts || d.Kind != DeviceKind.Switch ? null
+                : new(d.Id, d.Name, d.SnmpResponded ? CablingSwitchIssue.NoPorts : CablingSwitchIssue.NoSnmp, null, false, d.IpAddress);
+            if (note is not null && (d.Kind == DeviceKind.Switch || note.Issue == CablingSwitchIssue.SnmpSilent))
+                notes.Add(note);
+        }
+        return [.. notes.OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
     private static int? DeviceId(string node) =>

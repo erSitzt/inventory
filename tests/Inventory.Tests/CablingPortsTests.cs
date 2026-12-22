@@ -21,7 +21,7 @@ public class CablingPortsTests
     /// fw-01 ← sw-01 (Port 28) ← sw-02 (Port 25 ↔ 25). An sw-02: pc-0210 (3), Drucker (5), Telefon mit pc-0147 (7), sechs fremde Adressen (12),
     /// eine fremde (19), ein Switch außerhalb des Inventars (24). An sw-01 Port 3 der Hyper-V-Host hv-01 mit vm-app und der VM vm-test ohne Host.
     /// </summary>
-    private static CablingMap Network(IReadOnlySet<string>? hidden = null, bool blindSwitch = false)
+    private static CablingMap Network(IReadOnlySet<string>? hidden = null, bool blindSwitch = false, bool silentSwitch = false)
     {
         var devices = new List<CablingDevice>
         {
@@ -31,6 +31,9 @@ public class CablingPortsTests
         // Ein Switch mit Portliste, aber ohne MAC-Tabelle.
         if (blindSwitch)
             devices.Add(Device(6, "sw-03", DeviceKind.Switch));
+        // Ein Switch, der nicht mehr auf SNMP antwortet.
+        if (silentSwitch)
+            devices.Add(Device(7, "sw-04", DeviceKind.Switch) with { SnmpSilent = true });
         var neighbors = new List<DeviceNeighbor>
         {
             Lldp(2, "25", 3), Lldp(3, "25", 2), Lldp(2, "28", 1, LldpCapabilities.Router, description: "internal1"),
@@ -246,6 +249,11 @@ public class CablingPortsTests
         // Gezählt werden nur die Switches mit MAC-Tabelle, nicht sw-03 mit bloßer Portliste.
         Assert.Equal("2", trace.Hints[1].Args[1]);
         Assert.Equal(["sw-03"], trace.Hints[4].Args);
+        // Ein verstummter Switch kommt als eigener Hinweis dazu: Seine Tabelle fehlt auch.
+        var silent = Network(blindSwitch: true, silentSwitch: true);
+        var hints = CablingPaths.Trace(silent, Assert.Single(CablingPaths.Find(silent, "nb-away"))).Hints;
+        Assert.Equal(CablingTraceCode.SnmpSilent, hints[^1].Code);
+        Assert.Equal(["sw-04"], hints[^1].Args);
         Assert.Equal(["sw-02", "12", "6"], trace.Hints[2].Args);
         Assert.Equal(["sw-store", "sw-02", "24"], trace.Hints[3].Args);
         Assert.Empty(CablingPaths.Find(map, "x"));

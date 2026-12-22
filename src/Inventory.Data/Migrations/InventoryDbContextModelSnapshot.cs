@@ -2721,6 +2721,9 @@ namespace Inventory.Data.Migrations
                     b.Property<bool>("SnmpResponded")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("SnmpSeenUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("SnmpUser")
                         .HasColumnType("TEXT");
 
