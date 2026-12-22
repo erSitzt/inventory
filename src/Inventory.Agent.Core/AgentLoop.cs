@@ -4,8 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Inventory.Contracts;
 
 namespace Inventory.Agent
@@ -37,8 +39,6 @@ namespace Inventory.Agent
         private readonly object _jobLock = new object();
         /// <summary>Ein Job ist zu Ende: Die Abfrage-Schleife wartet darauf, solange beide Spuren belegt sind.</summary>
         private readonly AutoResetEvent _laneFreed = new AutoResetEvent(false);
-        /// <summary>Die Fortsetzung nach einem Neustart, die gerade läuft (nur, wenn sonst kein Job läuft).</summary>
-        private volatile IAgentJob? _resumed;
         /// <summary>Ergebnisse meldet immer nur einer: sonst ginge dasselbe zweimal an den Server.</summary>
         private readonly object _deliverLock = new object();
         /// <summary>
@@ -109,7 +109,6 @@ namespace Inventory.Agent
             }
             foreach (var job in running)
                 job.Cancel();
-            _resumed?.Cancel();
         }
 
         public void Run()
@@ -305,12 +304,7 @@ namespace Inventory.Agent
             for (var i = 0; i < update.Files.Count; i++)
             {
                 var name = Path.GetFileName(update.Files[i]);
-                using (var response = _http.GetAsync($"{AgentProtocol.UpdatePath}/{i}?{AgentProtocol.RuntimeQuery}={_platform.Runtime}", HttpCompletionOption.ResponseHeadersRead, _stop.Token).GetAwaiter().GetResult())
-                {
-                    response.EnsureSuccessStatusCode();
-                    using (var file = File.Create(Path.Combine(staging, name)))
-                        response.Content.CopyToAsync(file).GetAwaiter().GetResult();
-                }
+                Download($"{AgentProtocol.UpdatePath}/{i}?{AgentProtocol.RuntimeQuery}={_platform.Runtime}", Path.Combine(staging, name), _stop.Token);
                 _platform.PrepareUpdatedFile(Path.Combine(staging, name));
             }
 
@@ -330,6 +324,125 @@ namespace Inventory.Agent
             File.WriteAllText(Path.Combine(_baseDir, AgentProtocol.VersionFile), update.Hash);
             Log("Aktualisiert, starte neu.");
             Environment.Exit(RestartExitCode);
+        }
+
+        /// <summary>Kommt beim Herunterladen so lange nichts mehr an, gilt die Verbindung als tot (Tests kürzer).</summary>
+        public TimeSpan DownloadStall { get; set; } = TimeSpan.FromSeconds(60);
+        /// <summary>So lange nach den letzten empfangenen Daten versucht der Agent, einen Download fortzusetzen; danach scheitert er.</summary>
+        public TimeSpan DownloadPatience { get; set; } = TimeSpan.FromMinutes(10);
+
+        /// <summary>
+        /// Lädt eine Datei vom Server. Fällt etwa das VPN mitten darin aus, meldet das niemand: Die Verbindung schweigt nur, und
+        /// ohne Frist wartete der Agent für immer. Nach <see cref="DownloadStall"/> fragt er deshalb neu, ab dem Byte, bis zu dem
+        /// die Datei schon da ist.
+        /// </summary>
+        /// <exception cref="HttpRequestException">Der Server lehnt ab, oder innerhalb von <see cref="DownloadPatience"/> kam nichts mehr an.</exception>
+        /// <exception cref="OperationCanceledException"><paramref name="cancel"/> wurde ausgelöst.</exception>
+        private void Download(string url, string target, CancellationToken cancel)
+        {
+            using (var file = File.Create(target))
+            {
+                DateTimeOffset? version = null;
+                var received = DateTime.UtcNow;
+                while (true)
+                {
+                    var before = file.Position;
+                    var failure = TryDownload(url, file, ref version, cancel);
+                    if (failure == null)
+                        return;
+                    cancel.ThrowIfCancellationRequested();
+                    if (file.Position > before)
+                        received = DateTime.UtcNow;
+                    else if (DateTime.UtcNow - received > DownloadPatience)
+                        throw new HttpRequestException("Download abgebrochen: " + failure.Message, failure);
+                    Log($"Download unterbrochen bei {file.Position} Bytes ({Describe(failure)}), setze fort.");
+                    if (cancel.WaitHandle.WaitOne(RetryDelay))
+                        cancel.ThrowIfCancellationRequested();
+                }
+            }
+        }
+
+        /// <summary>Ein Versuch, die Datei ab ihrer jetzigen Länge zu Ende zu laden; null = vollständig, sonst weshalb er abbrach.</summary>
+        /// <param name="version">Stand der Datei auf dem Server; hat er sich inzwischen geändert, schickt der Server sie ganz.</param>
+        private Exception? TryDownload(string url, FileStream file, ref DateTimeOffset? version, CancellationToken cancel)
+        {
+            try
+            {
+                using (var request = new HttpRequestMessage(HttpMethod.Get, url))
+                {
+                    // Ohne bekannten Stand ließe sich nicht erkennen, ob der Rest noch zum Anfang passt: dann von vorn.
+                    if (file.Position > 0 && version is DateTimeOffset known)
+                    {
+                        request.Headers.Range = new RangeHeaderValue(file.Position, null);
+                        request.Headers.IfRange = new RangeConditionHeaderValue(known);
+                    }
+                    using (var response = _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel).GetAwaiter().GetResult())
+                    {
+                        var status = (int)response.StatusCode;
+                        if (status >= 500 || status == 408 || status == 429)
+                            return new HttpRequestException($"HTTP {status}");
+                        // Schon alles da, nur das Ende der Antwort fehlte: Hinter dem letzten Byte gibt es nichts mehr.
+                        if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && response.Content.Headers.ContentRange?.Length == file.Position)
+                            return null;
+                        if (!response.IsSuccessStatusCode)
+                            throw new DownloadRefusedException($"HTTP {status}");
+                        if (response.StatusCode != HttpStatusCode.PartialContent || response.Content.Headers.ContentRange?.From != file.Position)
+                        {
+                            if (response.StatusCode == HttpStatusCode.PartialContent)
+                                throw new DownloadRefusedException("Unerwarteter Teil der Datei");
+                            file.SetLength(0);
+                        }
+                        version = response.Content.Headers.LastModified;
+                        var expected = file.Position + response.Content.Headers.ContentLength;
+                        using (var source = response.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
+                        {
+                            var buffer = new byte[81920];
+                            int count;
+                            while ((count = Read(source, buffer, cancel)) > 0)
+                                Write(file, buffer, count);
+                        }
+                        return expected is long length && file.Position != length ? new IOException("Verbindung zu früh beendet") : null;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException || ex is IOException || ex is OperationCanceledException || ex is ObjectDisposedException)
+            {
+                return ex;
+            }
+        }
+
+        /// <summary>
+        /// Liest mit Frist. Das Lesen selbst lässt sich nicht überall abbrechen (.NET Framework): Der Aufrufer schließt die
+        /// Antwort, und das beendet auch den verlassenen Lesevorgang.
+        /// </summary>
+        private int Read(Stream source, byte[] buffer, CancellationToken cancel)
+        {
+            var read = source.ReadAsync(buffer, 0, buffer.Length, cancel);
+            if (Task.WaitAny(new Task[] { read }, (int)DownloadStall.TotalMilliseconds, cancel) < 0)
+            {
+                _ = read.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                throw new IOException($"seit {DownloadStall.TotalSeconds:0} s keine Daten");
+            }
+            return read.GetAwaiter().GetResult();
+        }
+
+        /// <summary>Ein Fehler beim Schreiben (Platte voll) ist keiner der Verbindung: nicht wiederholen.</summary>
+        private static void Write(FileStream file, byte[] buffer, int count)
+        {
+            try
+            {
+                file.Write(buffer, 0, count);
+            }
+            catch (IOException ex)
+            {
+                throw new DownloadRefusedException(ex.Message, ex);
+            }
+        }
+
+        /// <summary>Ein neuer Versuch hülfe nicht: Der Server gibt die Datei nicht heraus, oder sie lässt sich nicht ablegen.</summary>
+        private sealed class DownloadRefusedException : Exception
+        {
+            public DownloadRefusedException(string message, Exception? inner = null) : base(message, inner) { }
         }
 
         private const string OldSuffix = ".old";
@@ -462,13 +575,7 @@ namespace Inventory.Agent
                     {
                         var target = Path.Combine(job.Dir, JobFiles.FilesFolder, offer.Files[i]);
                         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                        using (var response = _http.GetAsync($"{AgentProtocol.JobsPath}/{job.Id}/files/{i}", HttpCompletionOption.ResponseHeadersRead, cancel.Token).GetAwaiter().GetResult())
-                        {
-                            response.EnsureSuccessStatusCode();
-                            using (var source = response.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
-                            using (var file = File.Create(target))
-                                source.CopyToAsync(file, 81920, cancel.Token).GetAwaiter().GetResult();
-                        }
+                        Download($"{AgentProtocol.JobsPath}/{job.Id}/files/{i}", target, cancel.Token);
                     }
                     File.WriteAllText(Path.Combine(job.Dir, JobFiles.Manifest), JobJson.Serialize(offer.Manifest), new UTF8Encoding(false));
 
@@ -484,14 +591,7 @@ namespace Inventory.Agent
                 }
                 SendProgress(job);
                 // Vor dem Freigeben der Spur (finally): Die Abfrage-Schleife sieht beides schon, wenn sie wieder fragen könnte.
-                var reboot = result.Steps.Where(s => s.Status == StepStatus.Succeeded && s.Index >= 0 && s.Index < offer.Manifest.Steps.Count
-                                                     && offer.Manifest.Steps[s.Index].Type == StepType.Reboot)
-                    .Select(s => (int?)offer.Manifest.Steps[s.Index].Seconds).FirstOrDefault();
-                if (reboot is int seconds)
-                {
-                    Log("Neustart steht bevor; frage bis dahin keine Jobs mehr ab.");
-                    Interlocked.Exchange(ref _restartingUntil, (DateTime.UtcNow + TimeSpan.FromSeconds(Math.Max(seconds, 0)) + RestartGrace).Ticks);
-                }
+                ExpectRestart(offer.Manifest, result);
                 if (result.Success && offer.Manifest.Steps.Any(s => s.Type == StepType.UninstallAgent))
                 {
                     Log("Wird entfernt; frage keine Jobs mehr ab.");
@@ -518,6 +618,19 @@ namespace Inventory.Agent
                 }
                 cancel.Dispose();
                 _laneFreed.Set();
+            }
+        }
+
+        /// <summary>Hat der Job einen Neustart angestoßen, fragt der Agent bis dahin keine Jobs mehr ab.</summary>
+        private void ExpectRestart(JobManifest manifest, JobResult result)
+        {
+            var reboot = result.Steps.Where(s => s.Status == StepStatus.Succeeded && s.Index >= 0 && s.Index < manifest.Steps.Count
+                                                 && manifest.Steps[s.Index].Type == StepType.Reboot)
+                .Select(s => (int?)manifest.Steps[s.Index].Seconds).FirstOrDefault();
+            if (reboot is int seconds)
+            {
+                Log("Neustart steht bevor; frage bis dahin keine Jobs mehr ab.");
+                Interlocked.Exchange(ref _restartingUntil, (DateTime.UtcNow + TimeSpan.FromSeconds(Math.Max(seconds, 0)) + RestartGrace).Ticks);
             }
         }
 
@@ -668,10 +781,12 @@ namespace Inventory.Agent
         /// <summary>
         /// Setzt Jobs fort, die mit einem Neustart endeten, sobald der Rechner tatsächlich neu gestartet ist – ohne den Server zu
         /// fragen, damit auch ein Notebook ohne Verbindung zum Server weitermacht. Das Ergebnis geht über die Ablage an den Server.
+        /// Eine Fortsetzung belegt wie jeder Job ihre Spur und läuft auf einem eigenen Thread: Der Agent bleibt in Verbindung und
+        /// nimmt daneben, was die andere Spur erlaubt. Es läuft immer nur eine; die nächste beginnt, wenn wieder alles frei ist.
         /// </summary>
         private void ContinueAfterRestart()
         {
-            // Eine Fortsetzung zählt als schwerer Job; neben einem anderen Job (die Verbindung brach mitten darin ab) erst danach.
+            // Neben einem anderen Job (die Verbindung brach mitten darin ab) erst danach; ebenso, solange schon eine Fortsetzung läuft.
             if (Busy())
                 return;
             var jobsDir = Path.Combine(_baseDir, JobFiles.JobsFolder);
@@ -752,23 +867,105 @@ namespace Inventory.Agent
                 WriteAtomically(statePath, JobJson.Serialize(state));
                 WriteAtomically(Path.Combine(jobDir, JobFiles.Manifest), JobJson.Serialize(state.Manifest));
                 File.Delete(Path.Combine(jobDir, JobFiles.Progress));
+                var job = new RunningJob(AgentContinuation.IdOf(jobId, state.Sequence), jobDir, AgentLanes.IsLight(state.Manifest), AgentLanes.IsExclusive(state.Manifest),
+                    CancellationTokenSource.CreateLinkedTokenSource(_stop.Token));
+                var current = state;
+                lock (_jobLock)
+                {
+                    _jobs.Add(job);
+                    var thread = new Thread(() => RunContinuation(job, jobId, current)) { IsBackground = true, Name = "Job " + job.Id };
+                    _threads.Add(thread);
+                    thread.Start();
+                }
+                return;
+            }
+        }
+
+        private void RunContinuation(RunningJob job, string jobId, ResumeState state)
+        {
+            try
+            {
                 JobResult result;
-                try
+                using (new Timer(_ => SendContinuing(job, jobId, state), null, TimeSpan.Zero, HeartbeatInterval))
                 {
-                    var executor = _platform.CreateJob(jobDir);
-                    _resumed = executor;
-                    result = executor.Run();
+                    try
+                    {
+                        var executor = _platform.CreateJob(job.Dir);
+                        lock (_jobLock)
+                        {
+                            job.Cancel.Token.ThrowIfCancellationRequested();
+                            job.Executor = executor;
+                        }
+                        result = executor.Run();
+                    }
+                    catch (Exception ex)
+                    {
+                        result = JobResult.Failed(jobId, "Agent: " + ex.Message);
+                    }
                 }
-                catch (Exception ex)
+                ExpectRestart(state.Manifest, result);
+                // Erst ablegen, dann die Spur freigeben: Der Folgeauftrag bleibt so lange als begonnen markiert liegen, und die
+                // Abfrage-Schleife hielte ihn sonst für unterbrochen. Advance ersetzt oder entfernt ihn.
+                Queue(jobId, result, state.Sequence, resumes: result.Success && result.ResumeFromStep != null && !_stop.IsCancellationRequested);
+                Advance(jobId, job.Dir, state.Manifest, result, state.Sequence);
+            }
+            catch (Exception ex)
+            {
+                // Nicht ablegbar: Der nächste Durchlauf findet den Folgeauftrag begonnen vor und meldet ihn als unterbrochen.
+                Log($"Job {job.Id}: " + Describe(ex));
+            }
+            finally
+            {
+                lock (_jobLock)
                 {
-                    result = JobResult.Failed(jobId, "Agent: " + ex.Message);
+                    _jobs.Remove(job);
+                    Monitor.PulseAll(_jobLock);
                 }
-                finally
+                _laneFreed.Set();
+            }
+            try
+            {
+                // Nach dem Freigeben: Die Antwort des Servers weckt die Abfrage, und die fragt dann schon mit beiden Spuren.
+                DeliverPending();
+            }
+            catch (Exception ex)
+            {
+                // Das Ergebnis liegt; die Abfrage-Schleife liefert es später.
+                Log($"Job {job.Id}: " + Describe(ex));
+            }
+            finally
+            {
+                job.Cancel.Dispose();
+                lock (_jobLock)
+                    _threads.Remove(Thread.CurrentThread);
+            }
+        }
+
+        /// <summary>Sagt dem Server, dass die Fortsetzung läuft: Andere Jobs warten dann auf sie, statt als „nicht abgeholt“ zu scheitern.</summary>
+        private void SendContinuing(RunningJob job, string jobId, ResumeState state)
+        {
+            if (!Monitor.TryEnter(job.ProgressLock))
+                return;
+            try
+            {
+                var sign = new AgentContinuation
                 {
-                    _resumed = null;
+                    Sequence = state.Sequence,
+                    Steps = state.Manifest.Steps.Select(s => new JobStep { Name = s.Name, Type = s.Type, TimeoutSeconds = s.TimeoutSeconds }).ToList(),
+                };
+                using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token))
+                {
+                    timeout.CancelAfter(ProgressPostTimeout);
+                    _http.PostAsync($"{AgentProtocol.JobsPath}/{jobId}/continuing", Json(sign), timeout.Token).GetAwaiter().GetResult().Dispose();
                 }
-                // Der Folgeauftrag bleibt (als begonnen markiert) liegen, bis das Ergebnis abgelegt ist; Advance ersetzt oder entfernt ihn.
-                Finish(jobId, jobDir, state.Manifest, result, state.Sequence);
+            }
+            catch (Exception)
+            {
+                // Ohne Verbindung läuft die Fortsetzung trotzdem; ein älterer Server kennt die Meldung nicht.
+            }
+            finally
+            {
+                Monitor.Exit(job.ProgressLock);
             }
         }
 
@@ -844,8 +1041,8 @@ namespace Inventory.Agent
         private static readonly TimeSpan ProgressPostTimeout = TimeSpan.FromSeconds(30);
         /// <summary>
         /// Leitet die Bitte des Runners um Benutzer und Passwort (Schritt als Konto der Zugangsdaten) an den Server weiter und
-        /// legt dessen verschlüsselte Antwort ins Job-Verzeichnis. Der Server antwortet je Job und Konto nur einmal; fragt der
-        /// Runner nach einem weiteren Konto, bringt er einen neuen Schlüssel mit, also eine neue Anfrage.
+        /// legt dessen verschlüsselte Antwort ins Job-Verzeichnis. Der Server antwortet je Job und Konto nur einem
+        /// Schlüssel (demselben auch wiederholt, falls die Antwort unterwegs verloren ging); fragt der Runner nach einem weiteren Konto, bringt er einen neuen Schlüssel mit, also eine neue Anfrage.
         /// </summary>
         private void AnswerSecret(RunningJob job)
         {

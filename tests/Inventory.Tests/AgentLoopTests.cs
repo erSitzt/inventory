@@ -3,6 +3,8 @@ using System.Net;
 using System.Text;
 using Inventory.Agent;
 using Inventory.Contracts;
+using Inventory.Core.Abstractions;
+using Inventory.Remoting.Agent;
 using Inventory.Data.Services;
 using Inventory.Remoting;
 using Microsoft.AspNetCore.Hosting;
@@ -66,7 +68,17 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
         public void PrepareUpdatedFile(string path) { }
         public void Describe(AgentEnrollRequest request) { }
 
-        public IAgentJob CreateJob(string jobDir) => new Job(jobDir, HostName, Log);
+        public IAgentJob CreateJob(string jobDir)
+        {
+            var files = Path.Combine(jobDir, JobFiles.FilesFolder);
+            if (System.IO.Directory.Exists(files))
+                foreach (var file in System.IO.Directory.GetFiles(files))
+                    Received[Path.GetFileName(file)] = File.ReadAllBytes(file);
+            return new Job(jobDir, HostName, Log);
+        }
+
+        /// <summary>Die heruntergeladenen Dateien, wie sie beim Start des Jobs lagen.</summary>
+        public ConcurrentDictionary<string, byte[]> Received { get; } = new();
 
         /// <summary>Wann welcher Job (nach seinem ersten Schritt) begann und endete.</summary>
         public ConcurrentQueue<(string Step, bool Start, DateTime At)> Log { get; } = new();
@@ -632,6 +644,137 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
         // Ohne HTTPS bleibt HTTP der Weg; eine installierte HTTPS-Adresse ist geprüft wie die gelernte.
         Assert.False(AgentLoop.OnlyAsks(new AgentConfig { ServerUrl = "http://inventory:5100" }, "http://inventory:5100"));
         Assert.False(AgentLoop.OnlyAsks(new AgentConfig { ServerUrl = "https://inventory:5101", SecureUrl = "https://inventory:5102" }, "https://inventory:5101"));
+    }
+
+    [Fact]
+    public async Task While_a_job_continues_after_a_restart_the_agent_stays_in_touch_and_other_jobs_wait_for_it()
+    {
+        var agents = _app.Services.GetRequiredService<AgentService>();
+        var hub = _app.Services.GetRequiredService<AgentHub>();
+        var directory = Path.Combine(_app.DataDirectory, "agent-continues");
+        const string jobId = "0f0e0d0c0b0a";
+        var jobDir = Path.Combine(directory, JobFiles.JobsFolder, jobId);
+        Directory.CreateDirectory(jobDir);
+        File.WriteAllText(Path.Combine(directory, AgentProtocol.ConfigFile),
+            JobJson.Serialize(new AgentConfig { ServerUrl = "http://localhost", EnrollmentToken = await agents.GetEnrollmentTokenAsync() }));
+        File.WriteAllText(Path.Combine(directory, AgentProtocol.VersionFile), _app.Services.GetRequiredService<RunnerPackage>().For(RunnerRuntimes.Framework)!.Hash);
+        // Vor dem Neustart abgelegt; der Rechner ist seither neu gestartet (FakePlatform: vor einer Stunde).
+        var rest = new JobManifest
+        {
+            JobId = jobId, RequireBootAfterUtc = DateTime.UtcNow.AddHours(-2),
+            Steps = [new JobStep { Name = "configure", Type = StepType.Sleep, Seconds = 8, TimeoutSeconds = 60 }],
+        };
+        File.WriteAllText(Path.Combine(jobDir, "resume.json"), JobJson.Serialize(new { Manifest = rest, Sequence = 1, SavedUtc = DateTime.UtcNow }));
+
+        var platform = new FakePlatform(directory, "AGENT-09", RunnerRuntimes.Framework);
+        var loop = new AgentLoop(platform, _app.Server.CreateHandler()) { HeartbeatInterval = TimeSpan.FromMilliseconds(200) };
+        var thread = new Thread(loop.Run) { IsBackground = true };
+        thread.Start();
+        try
+        {
+            for (var i = 0; i < 150 && hub.Running("AGENT-09") is null; i++)
+                await Task.Delay(50);
+            Assert.Equal("configure", hub.Running("AGENT-09")?.Description);
+
+            // Die Frist zum Abholen ist viel kürzer als die Fortsetzung: Der schwere Job wartet auf sie, der Scan läuft daneben.
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            var transport = new AgentTransport(hub) { PickupTimeout = TimeSpan.FromSeconds(3), BusyCheckInterval = TimeSpan.FromMilliseconds(200) };
+            var target = new RemoteTarget("AGENT-09", null);
+            var install = transport.RunAsync(target, new JobManifest { Steps = [new JobStep { Name = "install", Type = StepType.Sleep, Seconds = 1, TimeoutSeconds = 60 }] }, [], null, timeout.Token);
+            var scan = await transport.RunAsync(target, new JobManifest { Steps = [new JobStep { Name = "scan", Type = StepType.InventoryScan, TimeoutSeconds = 60 }] }, [], null, timeout.Token);
+            Assert.True(scan.Success, scan.Error);
+            Assert.DoesNotContain(platform.Log, e => e.Step == "configure" && !e.Start);
+            Assert.True((await install).Success);
+        }
+        finally
+        {
+            loop.Stop();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "The agent loop did not stop.");
+        }
+        DateTime At(string step, bool start) => Assert.Single(platform.Log, e => e.Step == step && e.Start == start).At;
+        Assert.True(At("install", true) >= At("configure", false));
+        // Nach dem Ergebnis kehrt die Abfrage gleich zurück, statt den wartenden Job bis zum Ende der langen Abfrage liegen zu lassen.
+        Assert.InRange(At("install", true) - At("configure", false), TimeSpan.Zero, TimeSpan.FromSeconds(15));
+        Assert.False(Directory.Exists(jobDir));
+    }
+
+    /// <summary>Eine Leitung, die einmal mitten im Download verstummt und einmal die Antwort mit den Zugangsdaten verliert.</summary>
+    private sealed class FlakyLine(HttpMessageHandler server, int cutAt) : DelegatingHandler(server)
+    {
+        public ConcurrentQueue<string?> Ranges { get; } = new();
+        public int Secrets;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var response = await base.SendAsync(request, cancellationToken);
+            if (path.EndsWith("/secret", StringComparison.Ordinal) && Interlocked.Increment(ref Secrets) == 1)
+            {
+                response.Dispose();
+                throw new HttpRequestException("connection lost");
+            }
+            if (path.Contains("/files/", StringComparison.Ordinal))
+            {
+                Ranges.Enqueue(request.Headers.Range?.ToString());
+                if (Ranges.Count == 1)
+                {
+                    var whole = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+                    var cut = new StreamContent(new SilentAfter(whole[..cutAt]));
+                    foreach (var (name, values) in response.Content.Headers)
+                        cut.Headers.TryAddWithoutValidation(name, values);
+                    response.Content = cut;
+                }
+            }
+            return response;
+        }
+
+        /// <summary>Liefert den Anfang und dann nichts mehr, ohne zu enden – auch nicht auf einen Abbruch hin.</summary>
+        private sealed class SilentAfter(byte[] start) : MemoryStream(start)
+        {
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+                Position < Length ? base.ReadAsync(buffer, offset, count, CancellationToken.None) : new TaskCompletionSource<int>().Task;
+
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+                Position < Length ? base.ReadAsync(buffer, CancellationToken.None) : new ValueTask<int>(new TaskCompletionSource<int>().Task);
+        }
+    }
+
+    [Fact]
+    public async Task A_download_that_goes_silent_continues_where_it_stopped_and_a_lost_answer_with_credentials_comes_again()
+    {
+        var agents = _app.Services.GetRequiredService<AgentService>();
+        var directory = Path.Combine(_app.DataDirectory, "agent-flaky");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, AgentProtocol.ConfigFile),
+            JobJson.Serialize(new AgentConfig { ServerUrl = "http://localhost", EnrollmentToken = await agents.GetEnrollmentTokenAsync() }));
+        File.WriteAllText(Path.Combine(directory, AgentProtocol.VersionFile), _app.Services.GetRequiredService<RunnerPackage>().For(RunnerRuntimes.Framework)!.Hash);
+        var content = new byte[300_000];
+        new Random(1).NextBytes(content);
+        var package = Path.Combine(_app.DataDirectory, "flaky.msi");
+        File.WriteAllBytes(package, content);
+
+        var platform = new FakePlatform(directory, "AGENT-08", RunnerRuntimes.Framework);
+        var line = new FlakyLine(_app.Server.CreateHandler(), cutAt: 100_000);
+        var loop = new AgentLoop(platform, line) { RetryDelay = TimeSpan.FromMilliseconds(50), DownloadStall = TimeSpan.FromSeconds(1) };
+        var thread = new Thread(loop.Run) { IsBackground = true };
+        thread.Start();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            var job = new JobManifest { Steps = [new JobStep { Name = "setup", Type = StepType.PowerShell, Script = "whoami", RunAs = StepRunAs.CredentialsUser, TimeoutSeconds = 60 }] };
+            var result = await new AgentTransport(_app.Services.GetRequiredService<AgentHub>()).RunAsync(
+                new RemoteTarget("AGENT-08", new NetworkCredential(@"CORP\deploy", "pw")), job, [new JobFile(package, "flaky.msi")], null, timeout.Token);
+            Assert.True(result.Success, result.Error);
+            Assert.Equal(@"CORP\deploy / pw", result.Steps[0].Output);
+            Assert.Equal(2, line.Secrets);
+            Assert.Equal([null, "bytes=100000-"], line.Ranges);
+            Assert.True(content.AsSpan().SequenceEqual(platform.Received["flaky.msi"]));
+        }
+        finally
+        {
+            loop.Stop();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "The agent loop did not stop.");
+        }
     }
 
     /// <summary>Ein Server, der nur in Teilen antwortet: HTTPS unter dem alten Port ist weg, unter der installierten Adresse antwortet jemand.</summary>

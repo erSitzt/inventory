@@ -39,6 +39,8 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
 
     /// <summary>Zugangsdaten je <see cref="JobStep.CredentialId"/>, die der Verbindung unter <see cref="ConnectionAccount"/>.</summary>
     private readonly ConcurrentDictionary<int, NetworkCredential> _secrets = new();
+    /// <summary>Schon gegebene Antworten, je Konto mit dem Schlüssel, für den sie verschlüsselt sind.</summary>
+    private readonly Dictionary<int, (string Modulus, string Exponent, SecretAnswer Answer)> _answers = [];
     /// <summary>IDs der Zugangsdaten auf dem Server beginnen bei 1.</summary>
     private const int ConnectionAccount = 0;
 
@@ -50,6 +52,11 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
 
     /// <summary>So lange darf der Job nach der Abholung dauern (<see cref="AgentHub.LimitOf"/>); danach gibt der Server ihn auf.</summary>
     public TimeSpan Limit { get; init; }
+    /// <summary>
+    /// Kein Job aus der Warteschlange, sondern die Fortsetzung eines schon beendeten nach einem Neustart
+    /// (<see cref="AgentHub.Continues"/>): Sie zählt nur als Arbeit des Agenten, wieder einstellen lässt sie sich nicht.
+    /// </summary>
+    internal bool Continuation { get; init; }
     /// <summary>Laufende Nummer beim Einreihen: Der ältere Job geht vor, auch über die Spuren hinweg.</summary>
     internal long Order { get; init; }
 
@@ -149,10 +156,28 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
                 _secrets[id ?? ConnectionAccount] = credential;
     }
 
-    /// <summary>Gibt die Zugangsdaten eines Kontos genau einmal heraus; danach vergisst der Server sie für diesen Job.</summary>
-    /// <param name="credentialId"><see cref="SecretRequest.CredentialId"/>; null = die Zugangsdaten der Verbindung.</param>
-    public NetworkCredential? TakeSecret(int? credentialId = null) =>
-        _secrets.TryRemove(credentialId ?? ConnectionAccount, out var credential) ? credential : null;
+    /// <summary>
+    /// Gibt die Zugangsdaten eines Kontos für genau einen Schlüssel heraus; danach vergisst der Server sie für diesen Job und
+    /// behält nur die verschlüsselte Antwort. Dieselbe Anfrage bekommt sie wieder: Geht die Antwort unterwegs verloren (VPN),
+    /// fragt der Agent noch einmal, und lesen kann sie nur der Runner, der den Schlüssel erzeugt hat.
+    /// </summary>
+    /// <returns>null, wenn der Job das Konto nicht braucht oder ein anderer Schlüssel es schon bekommen hat.</returns>
+    /// <exception cref="ArgumentException">Kein brauchbarer Schlüssel in der Anfrage; die Zugangsdaten bleiben.</exception>
+    public SecretAnswer? AnswerSecret(SecretRequest request)
+    {
+        var account = request.CredentialId ?? ConnectionAccount;
+        lock (_answers)
+        {
+            if (_answers.TryGetValue(account, out var given))
+                return given.Modulus == request.Modulus && given.Exponent == request.Exponent ? given.Answer : null;
+            if (!_secrets.TryGetValue(account, out var credential))
+                return null;
+            var answer = JobSecrets.Answer(request, JobSecrets.Account(credential), credential.Password);
+            _answers[account] = (request.Modulus, request.Exponent, answer);
+            _secrets.TryRemove(account, out _);
+            return answer;
+        }
+    }
 }
 
 /// <summary>Welche Jobs eine Abfrage des Agenten nimmt (<see cref="AgentPollRequest.Accepts"/>).</summary>
@@ -246,7 +271,7 @@ public sealed class AgentHub
         if (holds is not null)
         {
             var held = new HashSet<string>(holds, StringComparer.OrdinalIgnoreCase);
-            foreach (var lost in _active.Values.Where(j => j.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && !held.Contains(j.Manifest.JobId)).ToList())
+            foreach (var lost in _active.Values.Where(j => !j.Continuation && j.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && !held.Contains(j.Manifest.JobId)).ToList())
                 Return(lost);
         }
         // Ein Agent, der erst ein Update braucht (keine Spur), nimmt nichts neben seinem Job: Leichte Jobs warten dann wie bei
@@ -348,9 +373,54 @@ public sealed class AgentHub
     {
         _active.TryRemove(job.Manifest.JobId, out _);
         job.Completion.TrySetResult(result);
-        var queues = Queues(job.Host);
+        SignalEnd(Queues(job.Host), job.Manifest.JobId);
+    }
+
+    /// <summary>Der Agent setzt einen Job nach einem Neustart fort und arbeitet noch daran (<see cref="AgentContinuation"/>).</summary>
+    public void Continues(string host, string jobId, AgentContinuation continuation)
+    {
+        var id = AgentContinuation.IdOf(jobId, continuation.Sequence);
+        var queues = Queues(host);
+        lock (queues.Ended)
+        {
+            // Das Lebenszeichen hat das Ergebnis überholt oder kam nach ihm an: Die Fortsetzung ist vorbei.
+            if (queues.Ended.Contains(id))
+                return;
+            // Es läuft immer nur eine; eine andere hat der Agent nicht beendet, sondern verloren (Rechner mittendrin aus).
+            foreach (var other in _active.Values.Where(j => j.Continuation && j.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && j.Manifest.JobId != id).ToList())
+                _active.TryRemove(new KeyValuePair<string, AgentJob>(other.Manifest.JobId, other));
+            if (!_active.TryGetValue(id, out var job))
+            {
+                var manifest = new JobManifest { JobId = id, Steps = [.. continuation.Steps.Take(MaxContinuedSteps)] };
+                job = new AgentJob(host, manifest, [], null) { Limit = LimitOf(manifest), Order = Interlocked.Increment(ref _order), Continuation = true };
+                job.TryTake();
+                _active[id] = job;
+            }
+            if (job.Host.Equals(host, StringComparison.OrdinalIgnoreCase))
+                job.Touch();
+        }
+    }
+
+    /// <summary>Das Ergebnis der Fortsetzung ist da (oder kommt gerade): Wer auf sie wartet, ist an der Reihe.</summary>
+    public void ContinuationEnded(string host, string jobId, int sequence)
+    {
+        var id = AgentContinuation.IdOf(jobId, sequence);
+        var queues = Queues(host);
+        lock (queues.Ended)
+        {
+            if (_active.TryGetValue(id, out var job) && job.Continuation && job.Host.Equals(host, StringComparison.OrdinalIgnoreCase))
+                _active.TryRemove(id, out _);
+            SignalEnd(queues, id);
+        }
+    }
+
+    /// <summary>Mehr Schritte einer Fortsetzung braucht der Server nicht zu kennen.</summary>
+    private const int MaxContinuedSteps = 500;
+
+    private static void SignalEnd(HostQueues queues, string jobId)
+    {
         // Vor dem Wecken: Eine Abfrage, die den alten Wecker nicht mehr sieht, findet den Job hier.
-        queues.Ended.Enqueue(job.Manifest.JobId);
+        queues.Ended.Enqueue(jobId);
         while (queues.Ended.Count > EndedKept && queues.Ended.TryDequeue(out _))
         {
         }
