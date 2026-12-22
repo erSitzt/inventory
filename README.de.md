@@ -242,7 +242,13 @@ Bereich) und stellt fest, was antwortet – ohne Anmeldung an den Geräten und o
   durchlaufen. Als solcher Uplink gilt ein Port, an dem LLDP einen Switch oder Router meldet oder an dem die
   MAC-Adresse eines anderen bekannten Switches gelernt ist. Jedes Gerät und jeder Netzwerkadapter auf der Rechnerseite
   zeigt den **Switch-Port**, an dem er hängt (aus LLDP, sonst aus den MAC-Tabellen; mit dem Telefon oder Access Point
-  dazwischen, falls vorhanden), und das MCP-Werkzeug `get_computer` liefert ihn ebenfalls. Der Scan liest auch die
+  dazwischen, falls vorhanden), und das MCP-Werkzeug `get_computer` liefert ihn ebenfalls. Ein Rechner-Scan meldet nur
+  Adapter mit IP-Adresse; das Dock oder der USB-Adapter eines Notebooks, das zuletzt zu Hause gescannt wurde, fehlte
+  deshalb: Inventory merkt sich die Adapter früherer Scans 180 Tage, zeigt sie auf der Rechnerseite unter *In früheren
+  Scans gesehen* mit ihrem Switch-Port und rechnet sie dem Rechner an den Switch-Ports zu, solange kein anderer Rechner
+  den Adapter jetzt hat (ein geteiltes Dock zählt für den, der es zuletzt hatte). Ein Gerät, das per LLDP den Namen
+  eines Rechners oder die MAC-Adresse eines seiner Adapter meldet (lldpd unter Linux, manche Netzwerkkarten und Docks),
+  ist dieser Rechner, und die Adresse, die es meldet, gehört ihm. Der Scan liest auch die
   **Portliste** jedes Switches (Ethernet-Ports und Portbündel aus der IF-MIB mit Link-Status, Geschwindigkeit und der am
   Switch eingetragenen Beschreibung), damit auch freie Ports zu sehen sind. Aus der MAU-MIB kommt das genutzte Medium
   dazu (Kupfer, Glasfaser oder Direct-Attach-Kabel) mit dem Ethernet-Typ wie `1000BASE-SX`; bei einem
@@ -338,25 +344,31 @@ und die Portnummern dünnen das Bild aus. **Subnetze** ist die oben beschriebene
 (Switches, belegte Ports, VMs mit und ohne bekannten Host, Befunde) neben eine dunkle Fassung der Verkabelung und eine
 Liste der Befunde: LLDP-Nachbarn, die nicht im Inventar sind, VMs ohne bekannten Host, Ports mit fünf oder mehr
 Adressen ohne LLDP-Nachbarn (vermutlich ein Switch ohne Verwaltung), Geräte, die noch SNMP v1/v2c beantworten, obwohl
-SNMPv3-Benutzer eingerichtet sind, und Switches ohne MAC-Tabelle. Ein Klick auf einen Befund hebt seine Knoten hervor.
+SNMPv3-Benutzer eingerichtet sind, Switches ohne MAC-Tabelle, Geräte, die früher auf SNMP geantwortet haben, es aber
+nicht mehr tun, obwohl sie erreichbar sind (ihr SNMP-Zugang für den Server hat sich geändert, ihre Ports fehlen deshalb
+oder sind veraltet), und Switches, die der letzte Scan ihres Bereichs nicht gefunden hat. Ein Klick auf einen Befund
+hebt seine Knoten hervor.
 **Switch-Ports** zeigt die Front jedes Switches: jeden Port als Kachel, gefärbt nach dem, was daran hängt (Uplink,
 Hypervisor-Host, Rechner, Telefon, Gerät, Access Point, VMs ohne bekannten Host, viele Adressen ohne LLDP-Nachbarn,
 etwas außerhalb des Inventars, frei). Gibt es für das Modell ein **Port-Layout**, sind Vorder- und Rückseite danach
 gezeichnet, je Stack-Mitglied untereinander (jedes nach seinem eigenen Modell, auch ein gemischter IRF):
 RJ45-Buchsen, SFP-Käfige und breitere QSFP-Käfige in ihren echten Gruppen, Dual-Personality-Ports als Buchse und Käfig
 nebeneinander mit gedimmter ungenutzter Hälfte (aus der MAU-MIB), Modulschächte mit den Ports ihres Moduls oder als
-leer markiert, dazu Netzteile, Lüfter und Stacking-Modul mit ihrem Zustand und der Verwaltungsport, wo das Modell seine
-Buchse hat. Ein aufgeteilter QSFP-Käfig (Breakout) zeigt seine Lanes als schmale Streifen, jeder gefärbt und wählbar
-wie ein Port, und zählt als seine Lanes; die Lanes eines Käfigs, der nicht aufgeteilt ist (Aruba CX meldet 1/1/49:1 bis :4 trotzdem), bleiben
-verborgen und zählen nicht. Die Angaben zum gewählten Port bleiben beim Herunterblättern eines langen Stacks im Blick.
-Ports, die der Switch nicht meldet, sind
-schraffiert; weitere Ports, die kein Layout verortet, stehen darunter. Portbündel (Trk, Bridge-Aggregation, lag)
-bekommen stattdessen eine Tabelle: LACP oder statisch, die Mitglieder mit ihrem Zustand (im Bündel, nicht ausgewählt,
-kein Link), die Gegenstelle aus dem LLDP der Mitglieder und wie viele Links Verkehr tragen; Bündel ohne gemeldete
-Mitglieder stehen zusammengefasst darunter; Bündel ohne Mitglieder, Link und etwas dahinter bleiben weg (Switches mit
-Broadcom FASTPATH wie UniFi führen jedes mögliche als 3/1 bis 3/26). In der Zeichnung sind die Mitglieder violett umrandet, ein Klick auf ein
-Bündel hebt sie hervor. Verwaltungsports (oobm, M-GigabitEthernet, mgmt) haben einen eigenen Abschnitt. Beide zählen
-nicht zu den freien oder belegten Ports. Die Layouts sind
+leer markiert, dazu Netzteile, Lüfter und Stacking-Modul mit ihrem Zustand (ein Modul, dessen Zustand der Switch nicht
+meldet, wie die 2930M für alle außer ihrem Master, gilt als funktionierend, wenn einer seiner Ports Link hat) und der
+Verwaltungsport, wo das Modell seine Buchse hat. Ein aufgeteilter QSFP-Käfig (Breakout) zeigt seine Lanes als schmale
+Streifen, jeder gefärbt und wählbar wie ein Port, und zählt als seine Lanes; die Lanes eines Käfigs, der nicht
+aufgeteilt ist (Aruba CX meldet 1/1/49:1 bis :4 trotzdem), bleiben verborgen und zählen nicht. Die Angaben zum gewählten
+Port bleiben beim Herunterblättern eines langen Stacks im Blick. Ports, die der Switch nicht meldet, sind schraffiert;
+weitere Ports, die kein Layout verortet, stehen darunter. Portbündel (Trk, Bridge-Aggregation, lag) bekommen
+stattdessen eine Tabelle: LACP oder statisch, die Mitglieder mit ihrem Zustand (im Bündel, nicht ausgewählt, kein
+Link), die Gegenstelle aus dem LLDP der Mitglieder und wie viele Links Verkehr tragen; Bündel ohne gemeldete Mitglieder
+stehen zusammengefasst darunter; Bündel ohne Mitglieder, Link und etwas dahinter bleiben weg (Switches mit Broadcom
+FASTPATH wie UniFi führen jedes mögliche als 3/1 bis 3/26). In der Zeichnung sind die Mitglieder violett umrandet, ein
+Klick auf ein Bündel hebt sie hervor. Verwaltungsports (oobm, M-GigabitEthernet, mgmt) haben einen eigenen Abschnitt.
+Ein Switch ohne Ports (keine SNMP-Antwort, beim letzten Scan nicht gefunden, meldet keine Ports) steht am Ende mit dem
+Grund, und über der Zeichnung eines Switches, dessen Ports aus einem früheren Scan stammen, steht ein Hinweis darauf.
+Weder Bündel noch Verwaltungsports zählen zu den freien oder belegten Ports. Die Layouts sind
 JSON-Dateien in [`layouts/switches`](layouts/switches), je Modell eine, erkannt an Produktnummer oder Modellname (oder an einer Wortfolge
 wie `5710 24SFP+`, wenn der Switch keine Produktnummer meldet und kein Wort allein eindeutig ist), und die Quelle sagt, ob ein Layout an Fotos, über SNMP oder nur nach Datenblatt geprüft ist. Unter *Switch-Layouts*
 (Schaltfläche in der Ansicht, Berechtigung devices.edit) lässt sich ein Layout in Inventory anpassen oder anlegen: Der

@@ -6,7 +6,7 @@
 @inject DeviceService DeviceService
 @implements IAsyncDisposable
 
-@if (_switches.Count == 0)
+@if (_switches.Count == 0 && _unlisted.Count == 0)
 {
     <MudAlert Severity="Severity.Info">@L["No switch ports known yet. The device scan reads them over SNMP; set up the access under Devices → SNMP access."]</MudAlert>
     return;
@@ -23,7 +23,24 @@
             <span class="cp-tab-sub">@(sw.Listed > 0 ? L["{0} of {1} in use", sw.Used, sw.Listed] : L["{0} ports in use", sw.Used])</span>
         </button>
     }
+    @* Switches ohne Ports: am Ende, blass, mit dem Grund; ein Klick zeigt die Erklärung. *@
+    @foreach (var note in _unlisted)
+    {
+        var on = note.Switch == _switch;
+        <button type="button" role="tab" aria-selected="@(on ? "true" : "false")" class="@("cp-tab cp-tab-quiet" + (on ? " on" : ""))" @onclick="@(() => SwitchAsync(note.Switch, null))">
+            <span class="cp-tab-name">@note.Name</span>
+            <span class="cp-tab-sub">@NoteShort(note)</span>
+        </button>
+    }
 </div>
+}
+
+@if (_current is null && _note is { } lone)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-3">
+        <b>@lone.Name</b>: @NoteText(lone)
+        <MudLink Href="@($"devices/{lone.Switch}")" Class="ml-2">@L["Open details"]</MudLink>
+    </MudAlert>
 }
 
 @if (_current is { } current)
@@ -43,6 +60,10 @@
                 <MudText Typo="Typo.body2" Class="mud-text-secondary">
                     @string.Join(" · ", new[] { current.Node?.Address, Snmp(current.Node) }.OfType<string>())
                 </MudText>
+                @if (_note is { } note)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="cp-note">@NoteText(note)</MudAlert>
+                }
                 <MudSpacer />
                 @if (OnShowInMap.HasDelegate)
                 {
@@ -319,6 +340,10 @@
 
     private List<SwitchInfo> _switches = [];
     private SwitchInfo? _current;
+    /// <summary>Switches ohne Ports, mit dem Grund (siehe <see cref="CablingMap.SwitchNotes"/>).</summary>
+    private List<CablingSwitchNote> _unlisted = [];
+    /// <summary>Warum die Ports des gewählten Switches fehlen oder alt sind; null = nichts dazu zu sagen.</summary>
+    private CablingSwitchNote? _note;
     /// <summary>Vorder- und Rückseite des gewählten Switches nach Vorlage; leer = geschätzte Anordnung.</summary>
     private SwitchFront _front = SwitchFront.None;
     private bool _rear;
@@ -365,9 +390,13 @@
                 return new SwitchInfo(g.Key, node?.Label ?? "#" + g.Key, node, ports, counted.Count(p => p.Listed), counted.Count(p => p.Category != CablingPortCategory.Free),
                     [.. CablingPortCategory.All.Select(c => (c, counted.Count(p => p.Category == c))).Where(x => x.Item2 > 0)]);
             }).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)];
+            var listed = _switches.Select(s => s.Id).ToHashSet();
+            _unlisted = [.. Map.SwitchNotes.Where(n => !listed.Contains(n.Switch))];
         }
-        _switch = Switch is { } wanted && _switches.Any(s => s.Id == wanted) ? wanted : _switches.FirstOrDefault()?.Id;
+        _switch = Switch is { } wanted && (_switches.Any(s => s.Id == wanted) || _unlisted.Any(n => n.Switch == wanted))
+            ? wanted : _switches.FirstOrDefault()?.Id ?? _unlisted.FirstOrDefault()?.Switch;
         _current = _switches.FirstOrDefault(s => s.Id == _switch);
+        _note = Map.SwitchNotes.FirstOrDefault(n => n.Switch == _switch);
         if (!ReferenceEquals(_arrangedMap, Map) || _arranged != _current?.Id || !ReferenceEquals(_arrangedLayouts, Layouts))
             Arrange();
         _port = Port is { } name && _current?.Ports.Any(p => p.Name == name) == true ? name : null;
@@ -422,10 +451,37 @@
     {
         _switch = id;
         _current = _switches.FirstOrDefault(s => s.Id == id);
+        _note = Map.SwitchNotes.FirstOrDefault(n => n.Switch == id);
         if (_arranged != _current?.Id)
             Arrange();
         _port = port;
         await OnSelect.InvokeAsync((id, port));
+    }
+
+    /// <summary>Der Grund in wenigen Worten, unter dem Namen eines Switches ohne Ports.</summary>
+    private string NoteShort(CablingSwitchNote note) => note.Issue switch
+    {
+        CablingSwitchIssue.Missed => L["last seen {0}", Display.LocalTime(note.Since)],
+        CablingSwitchIssue.SnmpSilent => note.Since is { } since ? L["no SNMP answer since {0}", Display.LocalTime(since)] : L["no SNMP answer"],
+        CablingSwitchIssue.NoSnmp => L["no SNMP answer"],
+        _ => L["no ports reported"],
+    };
+
+    /// <summary>Warum die Ports fehlen oder alt sind und was zu tun ist.</summary>
+    private string NoteText(CablingSwitchNote note)
+    {
+        var old = note.HasPorts ? " " + L["The ports shown are from then."] : "";
+        return note.Issue switch
+        {
+            CablingSwitchIssue.Missed => L["The last scan of its range did not find this switch; last seen {0}.", Display.LocalTime(note.Since)] + old,
+            CablingSwitchIssue.SnmpSilent => (note.Since is { } since
+                ? L["No SNMP answer since {0}, although the switch is reachable.", Display.LocalTime(since)]
+                : L["No SNMP answer in the recent device scans, although the switch is reachable."])
+                + (note.HasPorts && note.Since is not null ? old : note.HasPorts ? " " + L["The ports shown are out of date."] : "")
+                + " " + L["Check the SNMP access on the switch for the Inventory server (community or user, allowed addresses)."],
+            CablingSwitchIssue.NoSnmp => L["The switch has never answered SNMP, so its ports are unknown. Set up the access under Devices → SNMP access."],
+            _ => L["The switch answers SNMP but reports no ports."],
+        };
     }
 
     private string? Snmp(CablingNode? node) => node?.SnmpVersion is { } version

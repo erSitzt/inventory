@@ -1,4 +1,5 @@
 using System.Net;
+using Inventory.Core;
 using Inventory.Core.Abstractions;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
@@ -201,5 +202,72 @@ public class SwitchPartsTests
         Assert.Equal(2, (await service.PartsAsync(id)).Count);
         await service.StoreAsync(null, [Scan(true, [])], default);
         Assert.Empty(await service.PartsAsync(id));
+    }
+
+    private sealed class Clock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public async Task A_scan_keeps_when_snmp_last_answered_and_a_switch_falls_silent_once_it_stays_away()
+    {
+        using var db = new TestDb();
+        var clock = new Clock(new DateTimeOffset(2026, 12, 21, 6, 0, 0, TimeSpan.Zero));
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector(), clock);
+        DeviceObservation Scan(bool snmp) => new()
+        {
+            IpAddress = "10.0.0.9", PingReply = true,
+            Snmp = snmp ? new SnmpFacts { SysDescr = "HP 2920 Switch Stack", BridgePorts = 52, Version = 1 } : null,
+        };
+
+        await service.StoreAsync(null, [Scan(true)], default);
+        var answered = clock.Now.UtcDateTime;
+        clock.Now = clock.Now.AddHours(1);
+        // Einmal keine Antwort: Die Zeit bleibt, und verstummt ist er noch nicht.
+        await service.StoreAsync(null, [Scan(false)], default);
+        var device = Assert.Single(await service.ListAsync());
+        Assert.Equal((answered, false), (device.SnmpSeenUtc, device.SnmpSilent));
+        clock.Now = clock.Now.AddDays(1);
+        await service.StoreAsync(null, [Scan(false)], default);
+        device = Assert.Single(await service.ListAsync());
+        Assert.Equal((answered, true, DeviceKind.Switch), (device.SnmpSeenUtc, device.SnmpSilent, device.Kind));
+    }
+
+    [Fact]
+    public void A_module_without_reported_state_works_when_one_of_its_ports_has_link()
+    {
+        // Wie die 2930M: Für Mitglied 2 meldet sie keinen Zustand ihrer Module, nur für den Master.
+        List<DevicePartFacts> parts =
+        [
+            new(1, DevicePartKind.Module, "A", "JL083A", "SG1", DevicePartState.Ok),
+            new(2, DevicePartKind.Module, "A", "JL083A", "SG2", DevicePartState.Unknown),
+            new(2, DevicePartKind.Module, "STK", "JL325A", "SG3", DevicePartState.Unknown),
+            new(2, DevicePartKind.Module, "2/1-48,A", "JL322A", null, DevicePartState.Unknown),
+            new(3, DevicePartKind.Module, "A", "JL083A", "SG4", DevicePartState.Unknown),
+            new(3, DevicePartKind.Module, "3/1-48,A", "JL322A", null, DevicePartState.Unknown),
+            new(2, DevicePartKind.Fan, "Fan 1", null, null, DevicePartState.Unknown),
+        ];
+        List<SwitchPortFacts> ports =
+        [
+            new("2/A1", 1, false, null, null, false), new("2/A3", 2, true, 10000, null, false), new("2/17", 3, true, 1000, null, false),
+            new("3/A1", 4, false, null, null, false), new("3/48", 5, false, null, null, false), new("Trk1", 6, true, 20000, null, true),
+        ];
+        var stack = new StackFacts(StackKind.Backplane, [], [new StackPortFacts(2, 1, true, 1, 2, null), new StackPortFacts(3, 1, false, null, null, null)]);
+
+        var states = ModuleStates.Infer(parts, ports, stack).Select(p => (p.Member, p.Name, p.State)).ToList();
+
+        Assert.Equal(
+        [
+            (1, "A", DevicePartState.Ok), (2, "A", DevicePartState.Ok), (2, "STK", DevicePartState.Ok), (2, "2/1-48,A", DevicePartState.Ok),
+            // Ohne Link bleibt es unbekannt: ein Modul ohne Kabel kann auch defekt sein. Lüfter leitet die Regel nicht ab.
+            (3, "A", DevicePartState.Unknown), (3, "3/1-48,A", DevicePartState.Unknown), (2, "Fan 1", DevicePartState.Unknown),
+        ], states.Select(s => (s.Member ?? 0, s.Name, s.State)));
+        // Ein einzelner Switch: Ports ohne Mitglied ("A2", "5").
+        var single = ModuleStates.Infer([new(null, DevicePartKind.Module, "A", "JL083A", null, DevicePartState.Unknown),
+            new(null, DevicePartKind.Module, "1-24", "J9727A", null, DevicePartState.Unknown)],
+            [new("A2", 1, true, 10000, null, false), new("5", 2, true, 1000, null, false)], null);
+        Assert.All(single, p => Assert.Equal(DevicePartState.Ok, p.State));
     }
 }

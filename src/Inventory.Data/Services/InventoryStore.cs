@@ -204,6 +204,8 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
             ComputerId = computerId, Name = n.Name, MacAddress = n.MacAddress, DhcpEnabled = n.DhcpEnabled,
             IpAddresses = string.Join(", ", n.IpAddresses), SubnetMasks = n.SubnetMasks.Count > 0 ? string.Join(", ", n.SubnetMasks) : null, Gateways = string.Join(", ", n.Gateways), DnsServers = string.Join(", ", n.DnsServers),
         }));
+        // Die Karten merken: Ein Notebook, zuletzt zu Hause gescannt, hängt im Büro am Port seines Docks (siehe ComputerMacSighting).
+        await ComputerMacs.RecordAsync(db, computerId, data.NetworkAdapters.Select(n => (n.Name, n.MacAddress)), now, ct);
         db.Services.AddRange(data.Services.Select(s => new ComputerWindowsService
         {
             ComputerId = computerId, Name = s.Name, DisplayName = s.DisplayName, State = s.State, StartMode = s.StartMode, Account = s.Account,

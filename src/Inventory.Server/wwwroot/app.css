@@ -582,6 +582,10 @@ a:hover > .kpi {
 .cp-tab:focus-visible, .cp-port:focus-visible, .ct-match:focus-visible { outline: 3px solid var(--mud-palette-primary); outline-offset: 2px; }
 .cp-tab-name { font-weight: 600; font-size: .875rem; }
 .cp-tab-sub { font-size: .75rem; color: var(--mud-palette-text-secondary); }
+/* Ein Switch ohne Ports: gestrichelt, damit er nicht wie einer mit Ports aussieht; die Unterzeile nennt den Grund. */
+.cp-tab-quiet { border-style: dashed; }
+.cp-tab-quiet:not(.on) .cp-tab-name { color: var(--mud-palette-text-secondary); }
+.cp-note { flex-basis: 100%; }
 .cp-layout .cp-front { flex: 1; min-width: 0; overflow-x: auto; container-type: inline-size; }
 /* Die Zeichnung ist oft länger als das Fenster (Stacks): Die Angaben zum gewählten Port wandern beim Blättern mit. */
 @media (min-width: 961px) {

@@ -17,6 +17,8 @@ public static class CablingTexts
             CablingFindingCode.UnmanagedSwitch => L["{0} port {1}: {2} addresses, no LLDP neighbor", a[0], a[1], a[2]],
             CablingFindingCode.LegacySnmp => a[0] == "1" ? L["A device answers only SNMP v1/v2c"] : L["{0} devices answer only SNMP v1/v2c", a[0]],
             CablingFindingCode.NoMacTable => a[0] == "1" ? L["A switch without a MAC table"] : L["{0} switches without a MAC table", a[0]],
+            CablingFindingCode.SnmpSilent => a[0] == "1" ? L["A device no longer answers SNMP"] : L["{0} devices no longer answer SNMP", a[0]],
+            CablingFindingCode.SwitchMissed => a[0] == "1" ? L["A switch was not found in the last scan"] : L["{0} switches were not found in the last scan", a[0]],
             CablingFindingCode.StackCabling => a[1] == "split" ? L["{0}: the stack is split", a[0]]
                 : a[2].Length > 0 ? L["{0}: a stacking cable has no link, the ring is open", a[0]]
                 : L["{0}: stack cabled as a chain", a[0]],
@@ -40,6 +42,8 @@ public static class CablingTexts
             CablingFindingCode.UnmanagedSwitch => L["Probably an unmanaged switch or a hub behind this port: the devices there share it."],
             CablingFindingCode.LegacySnmp => L["{0}. SNMPv3 users are configured, but these devices still answer the community, which travels in clear text.", a[1]],
             CablingFindingCode.NoMacTable => L["{0}. They answer SNMP but return no forwarding table (BRIDGE-MIB), so the devices at their ports are missing.", a[1]],
+            CablingFindingCode.SnmpSilent => L["{0}. They answered SNMP before but not in the recent device scans, although they are reachable, so their ports and neighbors are missing or out of date. Check the SNMP access on the device for the Inventory server (community or user, allowed addresses).", a[1]],
+            CablingFindingCode.SwitchMissed => L["{0}. The last scan of their range did not find them: switched off, removed or moved to another address? Delete them under Devices if they are gone.", a[1]],
             CablingFindingCode.StackCabling => a[2].Length > 0
                 ? StackShape(a[1] == "split" ? Inventory.Core.StackShape.Split : Inventory.Core.StackShape.Chain, L) + " " + L["Without link: {0}.", DownCables(a[2], L)]
                 : StackShape(a[1] == "split" ? Inventory.Core.StackShape.Split : Inventory.Core.StackShape.Chain, L),
@@ -183,6 +187,7 @@ public static class CablingTexts
             CablingTraceCode.Unmanaged => L["Behind an unmanaged switch? {0} port {1} has {2} addresses without an LLDP neighbor.", a[0], a[1], a[2]],
             CablingTraceCode.OutsideNeighbor => L["A switch outside the device scan? {0} reports itself at {1} port {2} but is not in the inventory, so its ports are unknown.", a[0], a[1], a[2]],
             CablingTraceCode.NoMacTable => L["Switches without a MAC table: {0}.", a[0]],
+            CablingTraceCode.SnmpSilent => L["No longer answering SNMP, so their MAC tables are missing or out of date: {0}.", a[0]],
             _ => string.Join(", ", a),
         };
     }
