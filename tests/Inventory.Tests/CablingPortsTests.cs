@@ -259,4 +259,32 @@ public class CablingPortsTests
         Assert.Empty(CablingPaths.Find(map, "x"));
         Assert.Empty(CablingPaths.Find(map, "no-such-name"));
     }
+
+    [Fact]
+    public void The_lanes_of_a_cage_count_only_once_it_is_split_and_empty_aggregations_stay_out()
+    {
+        static CablingPort Port(string name, string category = CablingPortCategory.Free, bool? up = false) =>
+            new(1, name, category, true, up, null, null, false, null, [], [], 0, [], null, null, null);
+        // 1/1/49 nicht aufgeteilt (AOS-CX meldet die Lanes trotzdem), 1/1/50 aufgeteilt mit einer belegten Lane, 1/1/51 nur mit Link,
+        // und Comware nennt einen aufgeteilten Käfig nur mit den Lanes: Die zählen, auch frei.
+        CablingPort[] ports =
+        [
+            Port("1/1/49"), Port("1/1/49:1"), Port("1/1/49:2"),
+            Port("1/1/50"), Port("1/1/50:1", CablingPortCategory.Computer, true), Port("1/1/50:2"),
+            Port("1/1/51"), Port("1/1/51:1", up: true), Port("1/1/51:2"),
+            // 1/1/52 aufgeteilt, seine Lane steckt in einem Bündel und hat gerade keinen Link.
+            Port("1/1/52"), Port("1/1/52:1") with { Bundle = "lag2" }, Port("1/1/52:2"),
+            Port("Ten-GigabitEthernet1/0/50:1"), Port("Ten-GigabitEthernet1/0/50:2"),
+            Port("mgmt"), Port("lag1") with { Aggregate = true },
+            // FASTPATH führt jedes mögliche Bündel; eins mit Mitglied, eins mit Link und eins mit Adressen bleiben.
+            Port("3/1") with { Aggregate = true }, Port("3/2") with { Aggregate = true }, Port("0/1") with { Bundle = "3/2" },
+            Port("3/3", up: true) with { Aggregate = true }, Port("3/4", CablingPortCategory.Many) with { Aggregate = true },
+        ];
+
+        // Ein aufgeteilter Käfig zählt nicht neben seinen Lanes.
+        Assert.Equal(["1/1/49:1", "1/1/49:2", "1/1/50", "1/1/51", "1/1/52", "3/1", "lag1"], CablingFront.Idle(ports).Order());
+        Assert.Equal(["1/1/49", "1/1/50:1", "1/1/50:2", "1/1/51:1", "1/1/51:2", "1/1/52:1", "1/1/52:2", "Ten-GigabitEthernet1/0/50:1", "Ten-GigabitEthernet1/0/50:2", "0/1"],
+            CablingFront.Countable(ports).Select(p => p.Name));
+        Assert.Equal(("1/1/49", null), (CablingFront.CageOf("1/1/49:4"), CablingFront.CageOf("1/1/49")));
+    }
 }

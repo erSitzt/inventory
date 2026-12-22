@@ -411,6 +411,7 @@
                             <MudSelectItem Value="@SwitchLayoutPart.Rps">@L["Redundant power (RPS)"]</MudSelectItem>
                             <MudSelectItem Value="@SwitchLayoutPart.Fans">@L["Fans"]</MudSelectItem>
                             <MudSelectItem Value="@SwitchLayoutPart.Stacking">@L["Stacking"]</MudSelectItem>
+                            <MudSelectItem Value="@SwitchLayoutPart.Management">@L["Management port"]</MudSelectItem>
                         </MudSelect>
                         <MudNumericField T="int?" Label="@L["Number"]" @bind-Value="item.Number" @bind-Value:after="Changed" Min="1" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 7rem"
                                          HelperText="@L["With several"]" />

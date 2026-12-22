@@ -1,3 +1,4 @@
+using Inventory.Contracts;
 using Inventory.Core;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
@@ -60,6 +61,34 @@ public class CablingMapTests
         Assert.Equal(CablingSeverity.Important, finding.Severity);
         Assert.Equal(["sw-store", "sw-01", "48", "192.0.2.99"], finding.Args);
         Assert.Contains(ghost.Id, finding.Nodes);
+    }
+
+    [Fact]
+    public void Access_points_outside_the_inventory_are_one_finding_and_an_esxi_host_sending_lldp_is_its_host()
+    {
+        const LldpCapabilities ap = LldpCapabilities.Bridge | LldpCapabilities.AccessPoint;
+        var map = Build([Device(2, "sw-01", DeviceKind.Switch), Device(3, "sw-02", DeviceKind.Switch)],
+            [
+                Lldp(2, "1", capabilities: ap, name: "ap-03", chassis: "02:00:5E:00:0A:03", address: "192.0.2.13"),
+                Lldp(2, "2", capabilities: ap, name: "ap-01", chassis: "02:00:5E:00:0A:01", address: "192.0.2.11"),
+                Lldp(3, "5", capabilities: ap, name: "ap-02", chassis: "02:00:5E:00:0A:02", address: "198.51.100.12"),
+                Lldp(3, "48", name: "sw-store", chassis: "02:00:5E:00:00:48"),
+                // ESXi über den Distributed Switch: Name und vmnic, keine Chassis-MAC.
+                Lldp(2, "20", name: "esx-01.example.test", portId: "vmnic1"), Lldp(3, "20", name: "esx-01.example.test", portId: "vmnic3"),
+            ],
+            hosts: [new CablingHost("v1", "esx-01", null, "virtualization/hosts/v1", [new CablingVm("vm-01", null, true)])]);
+
+        var aps = Assert.Single(map.Findings, f => f.Code == CablingFindingCode.UnknownAccessPoints);
+        Assert.Equal(CablingSeverity.Info, aps.Severity);
+        Assert.Equal(["3", "ap-01, ap-02, ap-03", "192.0.2.0/24, 198.51.100.0/24"], aps.Args);
+        Assert.Equal(3, map.Nodes.Count(n => n.Type == CablingNodeType.Neighbor && n.Icon == nameof(DeviceKind.AccessPoint)));
+        Assert.Equal("sw-store", Assert.Single(map.Findings, f => f.Code == CablingFindingCode.UnknownNeighbor).Args[0]);
+        // Der Host steht an beiden Ports, als bekannter Nachbar.
+        Assert.DoesNotContain(map.Nodes, n => n.Label.StartsWith("esx-01.", StringComparison.Ordinal));
+        var esx = map.Ports.Where(p => p.Name == "20").ToList();
+        Assert.Equal(2, esx.Count);
+        Assert.All(esx, p => Assert.Equal((CablingPortCategory.Host, "esx-01", true, "virtualization/hosts/v1"),
+            (p.Category, p.Neighbor!.Name, p.Neighbor.Known, p.Neighbor.Href)));
     }
 
     [Fact]
@@ -300,6 +329,143 @@ public class CablingMapTests
         Assert.DoesNotContain(map.Nodes, n => n.Type == CablingNodeType.Host);
         // In den Summen zählen Host und VM trotzdem.
         Assert.Equal((1, 1, 0), (map.Hosts, map.VirtualMachines, map.VmsWithoutHost));
+    }
+
+    [Fact]
+    public void A_computer_that_names_itself_over_lldp_is_that_computer_at_its_port()
+    {
+        // Das Notebook hängt am Dock an Port 3/26; sein letzter Scan kannte nur das WLAN. Per LLDP meldet es sich mit Namen und der MAC des Docks.
+        IReadOnlyList<CablingDevice> devices = [Device(2, "sw-01", DeviceKind.Switch)];
+        IReadOnlyList<DeviceNeighbor> lldp =
+        [
+            Lldp(2, "3/26", capabilities: LldpCapabilities.Station, name: "nb-07.corp.example", chassis: "02:00:5e:00:0b:07", portId: "02:00:5e:00:0b:07"),
+            // Zwei Rechner heißen so: keiner von beiden.
+            Lldp(2, "3/27", capabilities: LldpCapabilities.Station, name: "twin", chassis: "02:00:5E:00:0A:02"),
+            // Ein Switch, der heißt wie ein Rechner, bleibt ein Switch.
+            Lldp(2, "3/28", name: "lab"),
+            // Ohne Namen, aber mit der MAC einer bekannten Karte als Port-ID.
+            Lldp(2, "3/29", capabilities: LldpCapabilities.Station, chassis: "pc-11", portId: "02:00:5e:00:0d:11"),
+        ];
+        IReadOnlyList<DevicePortMac> macs = [Mac(2, "3/26", "02:00:5E:00:0B:07"), Mac(2, "3/27", "02:00:5E:00:0A:02")];
+        IReadOnlyList<CablingComputer> computers =
+        [
+            Computer(7, "NB-07", "02:00:5E:00:0C:07"), Computer(8, "twin"), Computer(9, "TWIN.other.example"), Computer(10, "lab"),
+            Computer(11, "PC-11", "02:00:5E:00:0D:11"),
+        ];
+
+        var map = Build(devices, lldp, macs, computers);
+
+        var dock = Assert.Single(map.Ports, p => p.Name == "3/26");
+        Assert.Equal(CablingPortCategory.Computer, dock.Category);
+        Assert.Equal(("NB-07", true, "computers/7"), (dock.Neighbor!.Name, dock.Neighbor.Known, dock.Neighbor.Href));
+        Assert.Equal(("NB-07", CablingOwner.Computer), (Assert.Single(dock.Macs).Name, dock.Macs[0].Kind));
+        Assert.False(Assert.Single(map.Ports, p => p.Name == "3/27").Neighbor!.Known);
+        Assert.False(Assert.Single(map.Ports, p => p.Name == "3/28").Neighbor!.Known);
+        // Die MAC als Gegenstelle sagt nichts und fällt weg.
+        // Nur per LLDP, keine seiner Adressen in der MAC-Tabelle: trotzdem ein Rechner an diesem Port, nicht ein unbekanntes Gerät.
+        var lldpOnly = Assert.Single(map.Ports, p => p.Name == "3/29");
+        Assert.Equal(("PC-11", true, null), lldpOnly.Neighbor is { } pc ? (pc.Name, pc.Known, pc.Port) : default);
+        Assert.Equal((CablingPortCategory.Computer, "PC-11", "computers/11"), (lldpOnly.Category, lldpOnly.Title, lldpOnly.Href));
+        Assert.Equal(("sw-01", "3/26"), Assert.Single(map.Locations, l => l.Name == "NB-07") is var at ? (map.Nodes.Single(n => n.DeviceId == at.Switch).Label, at.Port) : default);
+    }
+
+    [Fact]
+    public async Task A_dock_seen_in_an_earlier_scan_still_places_the_notebook_until_another_computer_has_it()
+    {
+        using var db = new TestDb();
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        var range = await service.SaveRangeAsync(null, "Office", "10.0.0.1-100", true, null, null);
+        await service.ScanAsync(range.Id);
+        var computers = new ComputerService(db, new SimulatedHostProbe());
+        var notebook = (await computers.ImportAsync("nb-01"))[0];
+        var other = (await computers.ImportAsync("nb-02"))[0];
+        var store = new InventoryStore(db);
+        InventoryData Scan(string name, params (string Adapter, string Mac)[] adapters) => new()
+        {
+            ComputerName = name, NetworkAdapters = [.. adapters.Select(a => new NetworkAdapterItem { Name = a.Adapter, MacAddress = a.Mac, IpAddresses = ["10.0.0.99"] })],
+        };
+        string? PortOf(CablingMap map, string name) =>
+            map.Members.Values.SelectMany(m => m).FirstOrDefault(m => m.Name == name)?.Port;
+
+        // Im Büro am Dock gescannt (dessen MAC lernt sw-02 an Port 3), danach zu Hause nur mit WLAN.
+        await store.SaveAsync(notebook.Id, Scan("nb-01", ("Realtek USB GbE Family Controller", "D4-81-D7-00-BB-02"), ("Wi-Fi", "02:00:5E:00:0C:07")));
+        await store.SaveAsync(notebook.Id, Scan("nb-01", ("Wi-Fi", "02:00:5E:00:0C:07")));
+        var maps = new CablingMapService(db, new VirtualizationService(db));
+        Assert.Equal("3", PortOf(await maps.BuildAsync(), "nb-01"));
+        var earlier = Assert.Single(await computers.EarlierAdaptersAsync(notebook.Id));
+        Assert.Equal(("D4:81:D7:00:BB:02", "Realtek USB GbE Family Controller"), (earlier.MacAddress, earlier.AdapterName));
+
+        // Jetzt hat ein anderer Rechner das Dock: Es gehört ihm, beim ersten zählt es nicht mehr.
+        await store.SaveAsync(other.Id, Scan("nb-02", ("Dock", "D4:81:D7:00:BB:02")));
+        var map = await maps.BuildAsync();
+        Assert.Equal(("3", null), (PortOf(map, "nb-02"), PortOf(map, "nb-01")));
+        Assert.Empty(await computers.EarlierAdaptersAsync(notebook.Id));
+    }
+
+    [Fact]
+    public async Task A_switch_hearing_itself_outside_its_irf_ports_is_a_hint_but_its_own_management_port_is_not()
+    {
+        using var db = new TestDb();
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        var range = await service.SaveRangeAsync(null, "Office", "10.0.0.1-100", true, null, null);
+        await service.ScanAsync(range.Id);
+        var sw = (await service.ListAsync()).Single(d => d.IpAddress == "10.0.0.2");
+        await using (var context = db.CreateDbContext())
+        {
+            // Ein Kabel von 21 nach 22 und der eigene Verwaltungsport an 23.
+            context.DeviceNeighbors.AddRange(
+                new DeviceNeighbor { NetworkDeviceId = sw.Id, NeighborDeviceId = sw.Id, LocalPort = "21", PortId = "22", SystemName = sw.DisplayName },
+                new DeviceNeighbor { NetworkDeviceId = sw.Id, NeighborDeviceId = sw.Id, LocalPort = "22", PortId = "21", SystemName = sw.DisplayName },
+                new DeviceNeighbor { NetworkDeviceId = sw.Id, NeighborDeviceId = sw.Id, LocalPort = "23", PortId = "M-GigabitEthernet0/0/0",
+                    PortDescription = "M-GigabitEthernet0/0/0 Interface", SystemName = sw.DisplayName });
+            await context.SaveChangesAsync();
+        }
+
+        var map = await new CablingMapService(db, new VirtualizationService(db)).BuildAsync();
+
+        var loop = Assert.Single(map.Findings, f => f.Code == CablingFindingCode.SelfLoop);
+        Assert.Equal(CablingSeverity.Hint, loop.Severity);
+        Assert.Equal([sw.DisplayName, "21, 22"], loop.Args);
+        Assert.DoesNotContain(map.Findings, f => f.Code == CablingFindingCode.UnknownNeighbor && f.Args[0] == sw.DisplayName);
+        // An den Ports steht der Switch selbst, und seinen Platz sucht die Pfadsuche nicht an seinen eigenen Ports.
+        var self = Assert.Single(map.Ports, p => p.Switch == sw.Id && p.Name == "21").Neighbor;
+        Assert.Equal((sw.DisplayName, true), (self?.Name, self?.Known ?? false));
+        Assert.NotEqual(sw.Id, (await service.LocateDeviceAsync(sw.Id))?.SwitchId);
+    }
+
+    [Fact]
+    public async Task A_switch_hearing_itself_under_its_second_address_is_one_hint_at_the_switch_in_the_map()
+    {
+        using var db = new TestDb();
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        var range = await service.SaveRangeAsync(null, "Office", "10.0.0.1-100", true, null, null);
+        await service.ScanAsync(range.Id);
+        var sw = (await service.ListAsync()).Single(d => d.IpAddress == "10.0.0.2");
+        int second;
+        await using (var context = db.CreateDbContext())
+        {
+            // Derselbe Switch unter einer zweiten Adresse (er meldet sie als seine Schnittstelle); beide melden das Kabel von 21 nach 22.
+            var device = await context.NetworkDevices.FindAsync(sw.Id) ?? throw new InvalidOperationException();
+            device.InterfaceAddresses = "10.0.0.2/24,192.0.2.12/24";
+            var other = new NetworkDevice { IpAddress = "192.0.2.12", Name = "sw-second", KindOverride = DeviceKind.Switch,
+                FirstSeenUtc = DateTime.UtcNow, LastSeenUtc = DateTime.UtcNow };
+            context.NetworkDevices.Add(other);
+            await context.SaveChangesAsync();
+            second = other.Id;
+            context.DeviceNeighbors.AddRange(
+                new DeviceNeighbor { NetworkDeviceId = second, NeighborDeviceId = second, LocalPort = "21", PortId = "22", SystemName = sw.DisplayName },
+                new DeviceNeighbor { NetworkDeviceId = second, NeighborDeviceId = sw.Id, LocalPort = "22", PortId = "21", SystemName = sw.DisplayName },
+                new DeviceNeighbor { NetworkDeviceId = sw.Id, NeighborDeviceId = second, LocalPort = "21", PortId = "22", SystemName = sw.DisplayName });
+            await context.SaveChangesAsync();
+        }
+
+        var map = await new CablingMapService(db, new VirtualizationService(db)).BuildAsync();
+
+        Assert.Equal(sw.Id, map.Shown(second));
+        var loop = Assert.Single(map.Findings, f => f.Code == CablingFindingCode.SelfLoop);
+        Assert.Equal([CablingMapBuilder.DeviceNode(sw.Id)], loop.Nodes);
+        Assert.Contains(map.Nodes, n => n.Id == CablingMapBuilder.DeviceNode(sw.Id));
+        Assert.Equal([sw.DisplayName, "21, 22"], loop.Args);
     }
 
     [Fact]

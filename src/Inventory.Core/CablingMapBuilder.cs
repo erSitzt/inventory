@@ -54,6 +54,10 @@ public static class CablingFindingCode
     public const string SnmpSilent = "snmp-silent";
     /// <summary>Args: Anzahl, Namen (bis zu fünf). Switches, die der letzte Scan ihres Bereichs nicht mehr gefunden hat.</summary>
     public const string SwitchMissed = "switch-missed";
+    /// <summary>Access Points außerhalb des Inventars, zusammengefasst. Args: Anzahl, bis zu fünf Namen, ihre Verwaltungsnetze.</summary>
+    public const string UnknownAccessPoints = "unknown-access-points";
+    /// <summary>Ein Switch hört sich selbst per LLDP an Ports, die keine IRF-Ports sind. Args: Switch, Ports.</summary>
+    public const string SelfLoop = "self-loop";
 }
 
 /// <summary>Warum die Ports eines Switches fehlen oder alt sind.</summary>
@@ -246,6 +250,16 @@ public static class CablingMapBuilder
         IReadOnlyList<DevicePort>? switchPorts = null, IReadOnlySet<string>? hiddenMacs = null, IReadOnlyList<DeviceGroup>? sameDevice = null)
     {
         var sameAs = Collapse(sameDevice ?? [], ref devices, ref neighbors, ref portMacs, ref switchPorts);
+        // Rechner, die selbst LLDP senden (Linux mit lldpd, manche Netzwerkkarten und Docks): Nennt ein Nachbar den Namen genau eines
+        // Rechners, ist er dieser Rechner, und die MAC, die er meldet, gehört ihm, auch wenn kein Scan die Karte kennt.
+        var lldpComputers = LldpComputers(neighbors, computers);
+        if (lldpComputers.Count > 0)
+        {
+            var reported = lldpComputers.GroupBy(p => p.Value.Id).ToDictionary(g => g.Key,
+                g => g.SelectMany(p => new[] { p.Key.ChassisId, p.Key.PortId }).Select(WakeOnLan.NormalizeMac).OfType<string>().ToList());
+            computers = [.. computers.Select(c => reported.TryGetValue(c.Id, out var macs) && macs.Count > 0
+                ? c with { Macs = [.. c.Macs.Concat(macs).Distinct(StringComparer.OrdinalIgnoreCase)] } : c)];
+        }
         var deviceById = devices.ToDictionary(d => d.Id);
         var edges = new List<CablingEdge>();
         var extra = new List<CablingNode>();
@@ -305,16 +319,34 @@ public static class CablingMapBuilder
             used.Add(target);
         }
 
-        // LLDP-Nachbarn außerhalb des Inventars, die Netz weiterleiten (Switch, Router, Access Point): eigene Knoten und ein Befund.
+        // ESXi-Hosts senden LLDP mit ihrem Namen (über den Distributed Switch). Kennt die Virtualisierung den Host, gehört der Port
+        // zu ihm wie bei einem Host aus dem Gerätescan; er ist dann kein Nachbar außerhalb des Inventars.
+        var hostByName = hosts.GroupBy(h => Short(h.Name), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1)
+            .ToDictionary(g => g.Key, g => g.First().Key, StringComparer.OrdinalIgnoreCase);
+        foreach (var n in neighbors.Where(n => n.NeighborDeviceId is null && deviceById.ContainsKey(n.NetworkDeviceId) && !string.IsNullOrWhiteSpace(n.SystemName)))
+        {
+            if (!hostByName.TryGetValue(Short(n.SystemName!.Trim()), out var hostKey))
+                continue;
+            hostPorts[hostKey].Add((n.NetworkDeviceId, n.LocalPort));
+            lldpHosts[(hostKey, n.NetworkDeviceId)] = n.PortDescription ?? n.PortId;
+            used.Add(n.NetworkDeviceId);
+        }
+        bool IsHost(DeviceNeighbor n) => !string.IsNullOrWhiteSpace(n.SystemName) && hostByName.ContainsKey(Short(n.SystemName.Trim()));
+
+        // LLDP-Nachbarn außerhalb des Inventars, die Netz weiterleiten (Switch, Router, Access Point): eigene Knoten und ein Befund,
+        // Access Points zusammen in einem: Meist fehlt ihr ganzes Verwaltungsnetz im Gerätescan, nicht jeder einzeln.
         // Telefone und andere Endgeräte ohne Inventar zeichnet die Karte nicht; ihre Adressen stehen ohnehin am Port.
+        var accessPoints = new List<(string Node, DeviceNeighbor First, IReadOnlyList<int> Reporters)>();
         foreach (var group in neighbors.Where(n => n.NeighborDeviceId is null && deviceById.ContainsKey(n.NetworkDeviceId)
-                     && (n.LeadsToInfrastructure || n.Capabilities.HasFlag(LldpCapabilities.AccessPoint)))
+                     && (n.LeadsToInfrastructure || n.Capabilities.HasFlag(LldpCapabilities.AccessPoint)) && !IsHost(n))
                      .GroupBy(NeighborKey))
         {
             var first = group.First();
             var id = "n:" + group.Key;
+            // Access Points melden oft auch "Bridge"; ein Router bleibt ein Router.
+            var accessPoint = first.Capabilities.HasFlag(LldpCapabilities.AccessPoint) && !first.Capabilities.HasFlag(LldpCapabilities.Router);
             var icon = first.Capabilities.HasFlag(LldpCapabilities.Router) ? nameof(DeviceKind.Router)
-                : first.Capabilities.HasFlag(LldpCapabilities.AccessPoint) && !first.Capabilities.HasFlag(LldpCapabilities.Bridge) ? nameof(DeviceKind.AccessPoint)
+                : accessPoint ? nameof(DeviceKind.AccessPoint)
                 : nameof(DeviceKind.Switch);
             extra.Add(new CablingNode(id, CablingNodeType.Neighbor, first.DisplayName, icon, first.ManagementAddress,
                 Search: string.Join(' ', new[] { first.ChassisId, first.ManagementAddress, first.SystemDescription }.OfType<string>())));
@@ -324,9 +356,26 @@ public static class CablingMapBuilder
                     reporter.Select(n => n.PortDescription ?? n.PortId).OfType<string>().ToList() is { Count: > 0 } remote ? Join(remote) : null));
                 used.Add(reporter.Key);
             }
+            if (accessPoint)
+            {
+                accessPoints.Add((id, first, [.. group.Select(n => n.NetworkDeviceId).Distinct()]));
+                continue;
+            }
             var by = group.OrderBy(n => n.NetworkDeviceId).First();
             findings.Add(new CablingFinding(CablingFindingCode.UnknownNeighbor, CablingSeverity.Important,
                 [id, .. group.Select(n => DeviceNode(n.NetworkDeviceId)).Distinct()], [first.DisplayName, Name(by.NetworkDeviceId), by.LocalPort, first.ManagementAddress ?? ""]));
+        }
+        if (accessPoints.Count > 0)
+        {
+            // Die Verwaltungsnetze (IPv4 /24), damit klar ist, welcher Bereich im Gerätescan fehlt.
+            var subnets = accessPoints.Select(a => a.First.ManagementAddress).OfType<string>()
+                .Select(a => System.Net.IPAddress.TryParse(a, out var ip) && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+                    ? string.Join('.', ip.GetAddressBytes()[..3]) + ".0/24" : null)
+                .OfType<string>().GroupBy(s => s).OrderByDescending(g => g.Count()).Select(g => g.Key).Take(3).ToList();
+            findings.Add(new CablingFinding(CablingFindingCode.UnknownAccessPoints, CablingSeverity.Info,
+                [.. accessPoints.Select(a => a.Node), .. accessPoints.SelectMany(a => a.Reporters).Distinct().Select(DeviceNode)],
+                [accessPoints.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    string.Join(", ", accessPoints.Select(a => a.First.DisplayName).Order(StringComparer.OrdinalIgnoreCase).Take(5)), string.Join(", ", subnets)]));
         }
 
         // Wo eine Adresse angeschlossen ist: der Port ohne Uplink mit den wenigsten Adressen, an dem sie gelernt wurde.
@@ -622,7 +671,7 @@ public static class CablingMapBuilder
         }
 
         var switchPortList = Ports(deviceById, neighbors, portMacs, switchPorts ?? [], located, owners, hostsAt, hostByKey, infraAt,
-            orphans.Select(o => (o.Entry.NetworkDeviceId, o.Entry.Port)).ToHashSet(), vmNode, used, Shown, InMap);
+            orphans.Select(o => (o.Entry.NetworkDeviceId, o.Entry.Port)).ToHashSet(), vmNode, used, Shown, InMap, lldpComputers);
         // Aus allen Geräten, nicht nur denen in der Karte: Ein Switch ohne SNMP, den auch kein anderer per LLDP meldet, fehlt sonst ohne Grund.
         var switchNotes = SwitchNotes(devices, switchPortList.Select(p => p.Switch).ToHashSet());
         string Names(IEnumerable<CablingSwitchNote> notes) => string.Join(", ", notes.Take(5).Select(n => n.Name));
@@ -831,7 +880,7 @@ public static class CablingMapBuilder
         IReadOnlyList<DevicePortMac> portMacs, IReadOnlyList<DevicePort> switchPorts, Dictionary<string, DevicePortMac> located,
         Dictionary<string, CablingPortMac> owners, Dictionary<(int Switch, string Port), List<string>> hostsAt, Dictionary<string, CablingHost> hostByKey,
         Dictionary<(int Switch, string Port), int> infraAt, HashSet<(int Switch, string Port)> orphanPorts, Dictionary<int, string> vmNode, HashSet<int> used,
-        Func<string, string> shown, Func<string, string?> inMap)
+        Func<string, string> shown, Func<string, string?> inMap, Dictionary<DeviceNeighbor, CablingComputer> lldpComputers)
     {
         var comparer = PortNameComparer.Instance;
         var listed = switchPorts.Where(p => deviceById.ContainsKey(p.NetworkDeviceId)).GroupBy(p => (p.NetworkDeviceId, p.Name)).ToDictionary(g => g.Key, g => g.First());
@@ -889,10 +938,21 @@ public static class CablingMapBuilder
                     var remote = known is not null
                         ? back ?? lead.PortDescription ?? lead.PortId
                         : lead.PortDescription ?? lead.PortId;
+                    // Ein ESXi-Host, der sich per LLDP mit Namen meldet, ist der Host aus der Virtualisierung.
+                    var lldpHost = known is null && lead.SystemName is { } sent && hostsAt.TryGetValue(key, out var keysHere)
+                        ? keysHere.Select(k => hostByKey[k]).FirstOrDefault(h => string.Equals(Short(h.Name), Short(sent.Trim()), StringComparison.OrdinalIgnoreCase))
+                        : null;
                     neighbor = known is not null
                         ? new CablingPortNeighbor(known.Name, remote, known.Kind.ToString(), true, known.IpAddress, inMap(DeviceNode(known.Id)), Href(known.Id))
-                        : new CablingPortNeighbor(lead.DisplayName, remote, NeighborIcon(lead.Capabilities), false, lead.ManagementAddress,
-                            inMap("n:" + NeighborKey(lead)), null);
+                        : lldpComputers.TryGetValue(lead, out var computer)
+                            // Die Port-ID eines Rechners ist meist die MAC seiner Karte: als Gegenstelle nichtssagend.
+                            ? new CablingPortNeighbor(computer.Name, WakeOnLan.NormalizeMac(remote) is null ? remote : null, computer.Role.ToString(), true,
+                                computer.Address ?? lead.ManagementAddress, null, $"computers/{computer.Id}")
+                        : lldpHost is not null
+                            ? new CablingPortNeighbor(lldpHost.Name, remote, nameof(DeviceKind.Hypervisor), true, lldpHost.Address ?? lead.ManagementAddress,
+                                inMap("h:" + lldpHost.Key), lldpHost.Href)
+                            : new CablingPortNeighbor(lead.DisplayName, remote, NeighborIcon(lead.Capabilities), false, lead.ManagementAddress,
+                                inMap("n:" + NeighborKey(lead)), null);
                 }
                 var infraHere = infraAt.TryGetValue(key, out var infraId) ? deviceById[infraId] : null;
                 var uplinkNeighbor = known is not null ? IsInfrastructure(known.Kind) : lead?.LeadsToInfrastructure ?? false;
@@ -974,6 +1034,13 @@ public static class CablingMapBuilder
                     node = neighbor!.Node;
                     href = neighbor.Href;
                 }
+                else if (lead is not null && lldpComputers.TryGetValue(lead, out var lldpComputer))
+                {
+                    // Ein Rechner im Inventar, der sich nur per LLDP meldet (keine seiner Adressen steht in der MAC-Tabelle).
+                    category = CablingPortCategory.Computer;
+                    title = lldpComputer.Name;
+                    href = neighbor!.Href;
+                }
                 else if (here.Count > 0 || lead is not null)
                 {
                     category = CablingPortCategory.Unknown;
@@ -1005,6 +1072,32 @@ public static class CablingMapBuilder
     }
 
     /// <summary>Ein Nachbar außerhalb des Inventars, gleich wer ihn meldet: über die Chassis-ID, sonst Name oder Adresse.</summary>
+    /// <summary>
+    /// LLDP-Nachbarn außerhalb des Gerätescans, die keine Switches oder Router sind und den Namen genau eines Rechners nennen
+    /// (ohne Domäne, Groß- und Kleinschreibung egal) oder als Chassis- bzw. Port-ID die MAC einer seiner Karten.
+    /// </summary>
+    private static Dictionary<DeviceNeighbor, CablingComputer> LldpComputers(IReadOnlyList<DeviceNeighbor> neighbors, IReadOnlyList<CablingComputer> computers)
+    {
+        var result = new Dictionary<DeviceNeighbor, CablingComputer>(ReferenceEqualityComparer.Instance);
+        var candidates = neighbors.Where(n => n.NeighborDeviceId is null && !n.LeadsToInfrastructure).ToList();
+        if (candidates.Count == 0)
+            return result;
+        static string Short(string name) => System.Net.IPAddress.TryParse(name, out _) ? name : name.Trim().Split('.')[0];
+        var byName = computers.GroupBy(c => Short(c.Name), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var byMac = computers.SelectMany(c => c.Macs.Select(m => (Mac: m, Computer: c))).GroupBy(x => x.Mac, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Select(x => x.Computer.Id).Distinct().Count() == 1).ToDictionary(g => g.Key, g => g.First().Computer, StringComparer.OrdinalIgnoreCase);
+        foreach (var n in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(n.SystemName) && byName.TryGetValue(Short(n.SystemName), out var named))
+                result[n] = named;
+            else if (new[] { n.ChassisId, n.PortId }.Select(WakeOnLan.NormalizeMac).OfType<string>().Select(m => byMac.GetValueOrDefault(m)).OfType<CablingComputer>()
+                         .FirstOrDefault() is { } owner)
+                result[n] = owner;
+        }
+        return result;
+    }
+
     private static string NeighborKey(DeviceNeighbor n) =>
         (WakeOnLan.NormalizeMac(n.ChassisId) ?? n.ChassisId ?? n.SystemName ?? n.ManagementAddress ?? $"{n.NetworkDeviceId}/{n.LocalPort}").ToLowerInvariant();
 

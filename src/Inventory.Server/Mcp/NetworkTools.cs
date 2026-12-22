@@ -179,6 +179,9 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         + "Link aggregations (Trk, Bridge-Aggregation, lag) have aggregate = true, bundleMode (lacp or static) and their members with carrying = the member "
         + "carries traffic in the bundle (LACP selected, else link up); a member port names its bundle. Their LLDP neighbor is that of the members. "
         + "management = true marks a management port (oobm, M-GigabitEthernet, mgmt). summary counts the physical ports, without bundles and management ports. "
+        + "The lanes of a QSFP port that is not split (Aruba CX lists 1/1/49:1 to :4 next to 1/1/49) are left out unless asked for by port; "
+        + "the lanes of a split port (Ten-GigabitEthernet1/0/50:1 on Comware) are ports of their own. Aggregations without members, link or addresses "
+        + "(FASTPATH switches such as UniFi list 3/1 to 3/26 whether configured or not) are left out the same way. "
         + "parts = power supplies, fans and modules with stack member and state (ok, faulty, empty bay, unknown when the switch does not report it; "
         + "a module without a reported state counts as ok when one of its ports, for a stacking module a stacking port, has link). "
         + "layouts = the port layout template that draws the front and rear, per stack member in drawing order, with its source (photo, snmp, datasheet = not yet checked) "
@@ -208,9 +211,12 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
             CablingNodeType.Device, s.Name, nameof(DeviceKind.Switch), s.Address, $"devices/{s.Switch}", s.Issue != CablingSwitchIssue.Missed, DeviceId: s.Switch)));
         var node = McpCaller.Pick(nodes, key, n => n.DeviceId!.Value,
             n => string.Equals(n.Address, key, StringComparison.OrdinalIgnoreCase) ? key : n.Label, "switch");
-        var ports = map.Ports.Where(p => p.Switch == node.DeviceId).ToList();
+        var all = map.Ports.Where(p => p.Switch == node.DeviceId).ToList();
+        // Lanes eines Käfigs, der nicht aufgeteilt ist, und leere Bündel nur auf ausdrückliche Frage.
+        var idle = CablingFront.Idle(all);
+        var ports = all.Where(p => !idle.Contains(p.Name)).ToList();
         if (!string.IsNullOrWhiteSpace(port))
-            ports = [McpCaller.Pick(ports, port, _ => -1, p => p.Name, "port")];
+            ports = [McpCaller.Pick(all, port, _ => -1, p => p.Name, "port")];
         if (!string.IsNullOrWhiteSpace(category))
             ports = [.. ports.Where(p => string.Equals(p.Category, category.Trim(), StringComparison.OrdinalIgnoreCase))];
         var single = ports.Count == 1 && !string.IsNullOrWhiteSpace(port);
@@ -266,7 +272,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
                 state = p.State switch { DevicePartState.Ok => "ok", DevicePartState.Faulty => "faulty", DevicePartState.Missing => "empty", _ => "unknown" },
             }),
             // Wie in der Ansicht: Bündel und Verwaltungsports zählen nicht mit.
-            summary = map.Ports.Where(p => p.Switch == node.DeviceId && CablingFront.Counts(p)).GroupBy(p => p.Category).ToDictionary(g => g.Key, g => g.Count()),
+            summary = CablingFront.Countable(all).GroupBy(p => p.Category).ToDictionary(g => g.Key, g => g.Count()),
             ports = McpCaller.Page(ports.Select(p => new
             {
                 p.Name, p.Category, connected = CablingTexts.Who(p, PassthroughLocalizer.Instance), up = p.Up, speedMbps = p.SpeedMbps, description = p.Alias,

@@ -481,7 +481,7 @@ public class AgentTests
         Assert.Null(await waiting.WaitAsync(TimeSpan.FromSeconds(2)));
 
         // Eine Abfrage für alles wartet dagegen auf einen Job.
-        var any = hub.DequeueAsync("PC-11", TimeSpan.FromMilliseconds(300), CancellationToken.None, AgentLaneSet.Any);
+        var any = hub.DequeueAsync("PC-11", TimeSpan.FromSeconds(3), CancellationToken.None, AgentLaneSet.Any);
         hub.Complete(install, new JobResult { JobId = install.Manifest.JobId, Success = true });
         await Task.Delay(100);
         Assert.False(any.IsCompleted);
@@ -502,7 +502,7 @@ public class AgentTests
         Assert.Null(await stale.WaitAsync(TimeSpan.FromSeconds(2)));
 
         // Ein Job, den der Server nicht beendet hat (etwa nach seinem Neustart), hält die Abfrage dagegen nicht auf.
-        var unknown = hub.DequeueAsync("PC-14", TimeSpan.FromMilliseconds(300), CancellationToken.None, AgentLaneSet.Heavy, ["other"]);
+        var unknown = hub.DequeueAsync("PC-14", TimeSpan.FromSeconds(3), CancellationToken.None, AgentLaneSet.Heavy, ["other"]);
         await Task.Delay(100);
         Assert.False(unknown.IsCompleted);
         Assert.Null(await unknown);

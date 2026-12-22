@@ -486,6 +486,25 @@ else if (_computer.ReverseDnsMismatch)
                 <TemplateColumn Title="DHCP"><CellTemplate>@Display.YesNo(context.Item.DhcpEnabled)</CellTemplate></TemplateColumn>
             </Columns>
         </MudDataGrid>
+        @if (_earlierAdapters.Count > 0)
+        {
+            <MudText Typo="Typo.subtitle2" Class="mt-4">@L["Seen in earlier scans"]</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">@L["The last scan reports only adapters with an IP address: a dock or USB adapter is missing when the computer was scanned elsewhere. These still count where a switch learns them."]</MudText>
+            <MudSimpleTable Dense="true" Hover="true" Class="mb-2">
+                <thead><tr><th>@L["Adapter"]</th><th>@L["MAC address"]</th><th>@L["Last seen"]</th><th>@L["Switch port"]</th></tr></thead>
+                <tbody>
+                    @foreach (var adapter in _earlierAdapters)
+                    {
+                        <tr>
+                            <td>@adapter.AdapterName</td>
+                            <td>@adapter.MacAddress<CopyButton Text="@adapter.MacAddress" Label="@L["MAC address"]" Hover="true" /></td>
+                            <td>@Display.LocalTime(adapter.LastSeenUtc)</td>
+                            <td>@if (_switchPorts.GetValueOrDefault(adapter.MacAddress) is { } location) { <SwitchPortLink Location="location" /> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
     </MudTabPanel>
 
     @if (!_computer.IsMac)
@@ -1067,6 +1086,8 @@ else if (_computer.ReverseDnsMismatch)
     private List<ScanAttempt> _scans = [];
     /// <summary>Switch-Port je MAC-Adresse der Netzwerkadapter, aus den MAC-Tabellen der Switches.</summary>
     private Dictionary<string, SwitchPortLocation> _switchPorts = [];
+    /// <summary>Netzwerkkarten früherer Scans, die der letzte nicht mehr gemeldet hat (siehe <see cref="ComputerMacs"/>).</summary>
+    private List<ComputerMacs.Earlier> _earlierAdapters = [];
     /// <summary>Namen von Host und Gästen für die Verweise im Reiter Lizenzierung.</summary>
     private Dictionary<int, string> _names = [];
     private List<Computer> _guests = [];
@@ -1158,7 +1179,8 @@ else if (_computer.ReverseDnsMismatch)
         _changes = await Store.ChangesAsync(Id);
         _scans = await Store.ScanHistoryAsync(Id);
         await LoadLinksAsync();
-        _switchPorts = _computer is null ? [] : await Devices.LocateAsync(_computer.NetworkAdapters.Select(a => a.MacAddress));
+        _earlierAdapters = _computer is null ? [] : await ComputerService.EarlierAdaptersAsync(Id);
+        _switchPorts = _computer is null ? [] : await Devices.LocateAsync(_computer.NetworkAdapters.Select(a => a.MacAddress).Concat(_earlierAdapters.Select(e => e.MacAddress)));
         _shownScanUtc = ShownScan(_computer);
         _loaded = true;
     }
