@@ -279,12 +279,15 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
             Assert.True(enrolled);
 
             var hub = _app.Services.GetRequiredService<Inventory.Remoting.Agent.AgentHub>();
-            var job = hub.Enqueue("AGENT-05", new JobManifest { Steps = [new JobStep { Type = StepType.Sleep, Name = "Wait", TimeoutSeconds = 60 }] }, [], null);
+            var job = hub.Enqueue("AGENT-05", new JobManifest { Steps = [new JobStep { Type = StepType.Sleep, Name = "Wait", TimeoutSeconds = 60, Seconds = 4 }] }, [], null);
             await job.PickedUp.Task.WaitAsync(TimeSpan.FromSeconds(30));
-            await Task.Delay(SilentStep - TimeSpan.FromMilliseconds(500));
+            var pickedUp = job.PickedUpUtc!.Value;
+            // Unter Last beginnt der Job später als gedacht; das Lebenszeichen kommt trotzdem, solange der Schritt läuft.
+            for (var i = 0; i < 35 && !(job.LastSignUtc > pickedUp + TimeSpan.FromMilliseconds(800)); i++)
+                await Task.Delay(100);
 
             // Der Schritt schreibt keine Zeile, trotzdem kamen Lebenszeichen: weitere Jobs warten auf diesen Agenten.
-            Assert.True(job.LastSignUtc > job.PickedUpUtc + TimeSpan.FromMilliseconds(800), $"last sign {job.LastSignUtc:O}, picked up {job.PickedUpUtc:O}");
+            Assert.True(job.LastSignUtc > pickedUp + TimeSpan.FromMilliseconds(800), $"last sign {job.LastSignUtc:O}, picked up {pickedUp:O}");
             Assert.Same(job, hub.Running("AGENT-05"));
             Assert.True((await job.Completion.Task.WaitAsync(TimeSpan.FromSeconds(30))).Success);
         }
