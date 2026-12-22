@@ -886,7 +886,9 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
                 : n.ChassisId is { } chassis && byChassis.TryGetValue(chassis, out var b) ? b
                 : n.SystemName is { } name && byName.TryGetValue(ShortName(name).ToLowerInvariant(), out var c) ? c
                 : null;
-            n.NeighborDeviceId = match == n.NetworkDeviceId ? null : match;
+            // Hört ein Gerät sich selbst (IRF- und Stack-Ports, ein Kabel zwischen zwei eigenen Ports), zeigt der Nachbar auf das Gerät
+            // selbst: So ist er nicht "außerhalb des Inventars". Karte, Pfad und Anschlussort lassen solche Einträge aus.
+            n.NeighborDeviceId = match;
         }
         await db.SaveChangesAsync(ct);
 
@@ -988,7 +990,7 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
     public async Task<SwitchPortLocation?> LocateDeviceAsync(int deviceId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var reported = await db.DeviceNeighbors.AsNoTracking().Where(n => n.NeighborDeviceId == deviceId).ToListAsync(ct);
+        var reported = await db.DeviceNeighbors.AsNoTracking().Where(n => n.NeighborDeviceId == deviceId && n.NetworkDeviceId != deviceId).ToListAsync(ct);
         if (reported.Count > 0)
         {
             var reporterIds = reported.Select(n => n.NetworkDeviceId).Distinct().ToList();

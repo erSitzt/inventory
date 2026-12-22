@@ -344,7 +344,10 @@ markiert eine gepunktete Linie diesen Host als den vermutlichen. Ein Klick auf e
 Ports, die Rechner oder VMs mit Switch-Port und VLAN und seine Befunde; VLAN-Filter und Schalter für die Geräte an Ports
 und die Portnummern dünnen das Bild aus. **Subnetze** ist die oben beschriebene Karte. **Übersicht** stellt Kennzahlen
 (Switches, belegte Ports, VMs mit und ohne bekannten Host, Befunde) neben eine dunkle Fassung der Verkabelung und eine
-Liste der Befunde: LLDP-Nachbarn, die nicht im Inventar sind, VMs ohne bekannten Host, Ports mit fünf oder mehr
+Liste der Befunde: LLDP-Nachbarn, die nicht im Inventar sind (Access Points darunter als ein Befund mit ihren Namen und
+Subnetzen; ein ESXi-Host, der über seinen Distributed Switch LLDP sendet, zählt als dieser Host, mit seinem Namen statt
+als Gerät), Switches, die außerhalb ihrer IRF-Ports mit sich selbst verbunden sind (ein Kabel zwischen zwei eigenen
+Ports), VMs ohne bekannten Host, Ports mit fünf oder mehr
 Adressen ohne LLDP-Nachbarn (vermutlich ein Switch ohne Verwaltung), Geräte, die noch SNMP v1/v2c beantworten, obwohl
 SNMPv3-Benutzer eingerichtet sind, Switches ohne MAC-Tabelle, Geräte, die früher auf SNMP geantwortet haben, es aber
 nicht mehr tun, obwohl sie erreichbar sind (ihr SNMP-Zugang für den Server hat sich geändert, ihre Ports fehlen deshalb
