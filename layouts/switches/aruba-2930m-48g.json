@@ -2,10 +2,11 @@
   "name": "Aruba 2930M-48G, 2930M-48G-PoE+",
   "models": ["JL321A", "JL322A", "2930M-48G", "2930M-48G-PoE+"],
   "source": "photo",
-  "note": "Checked on the vendor's photos and installation drawings, ports and parts also over SNMP on a stack of 2 (one power supply bay empty per member). Ports 45-48 are dual-personality: the jacks complete the last group of twelve, the SFP cages are a 2 x 2 block right of it. The uplink module bay A is at the rear (e.g. JL083A, 4 x SFP+ in one row); from the rear, left to right: power supply 1 and 2, stacking module, bay A, fan grille.",
+  "note": "Checked on the vendor's photos and installation drawings, ports and parts also over SNMP on a stack of 2 (one power supply bay empty per member). Ports 45-48 are dual-personality: the jacks complete the last group of twelve, the SFP cages are a 2 x 2 block right of it. The uplink module bay A is at the rear (e.g. JL083A, 4 x SFP+ in one row); from the rear, left to right: power supply 1 and 2, stacking module, bay A, fan grille. The management port (OOBM) is at the front, right of the SFP cages.",
   "front": [
     { "ports": "1-44", "kind": "rj45", "rows": 2, "columns": 6 },
-    { "ports": "45-48", "kind": "combo", "rows": 2, "columns": 2, "join": true }
+    { "ports": "45-48", "kind": "combo", "rows": 2, "columns": 2, "join": true },
+    { "part": "mgmt", "apart": true }
   ],
   "rear": [
     { "part": "psu", "number": 1 },

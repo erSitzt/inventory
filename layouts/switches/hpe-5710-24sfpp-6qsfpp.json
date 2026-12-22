@@ -3,13 +3,14 @@
   "models": ["JL587A", "5710 24SFP+"],
   "source": "photo",
   "names": ["Ten-GigabitEthernet{m}/0/{n}"],
-  "note": "Checked on the vendor's photos: 1-24 SFP+ in three groups of eight, odd on top; six QSFP cages, 25-28 QSFP+ and 29-30 QSFP28. The switch calls all six FortyGigE{m}/0/25-30 while they run at 40G. At the rear from the left the management block (console, management RJ45 and SFP, USB), which a layout cannot place yet, then fans 1-4 and power supplies 1 and 2. The members of an IRF report no product number, only \"HPE 5710 24SFP+ 6QS+/2QS28 Switch\", and 6QS+/2QS28 is also part of the 48SFP+ and 48XGT models: hence the model \"5710 24SFP+\". Checked on an IRF of two (firmware 7.1.070 Release 2612P03): port names, power supplies and fans.",
+  "note": "Checked on the vendor's photos: 1-24 SFP+ in three groups of eight, odd on top; six QSFP cages, 25-28 QSFP+ and 29-30 QSFP28. The switch calls all six FortyGigE{m}/0/25-30 while they run at 40G. At the rear from the left the management block (console, management RJ45 and SFP, USB; drawn as the management port), then fans 1-4 and power supplies 1 and 2. The members of an IRF report no product number, only \"HPE 5710 24SFP+ 6QS+/2QS28 Switch\", and 6QS+/2QS28 is also part of the 48SFP+ and 48XGT models: hence the model \"5710 24SFP+\". Checked on an IRF of two (firmware 7.1.070 Release 2612P03): port names, power supplies and fans.",
   "front": [
     { "ports": "1-24", "kind": "sfpp", "rows": 2, "columns": 4 },
     { "ports": "25-28", "kind": "qsfp", "rows": 2, "names": ["FortyGigE{m}/0/{n}"], "apart": true },
     { "ports": "29-30", "kind": "qsfp28", "rows": 2, "names": ["FortyGigE{m}/0/{n}", "HundredGigE{m}/0/{n}"], "join": true }
   ],
   "rear": [
+    { "part": "mgmt" },
     { "part": "fans", "number": 1, "apart": true },
     { "part": "fans", "number": 2 },
     { "part": "fans", "number": 3 },

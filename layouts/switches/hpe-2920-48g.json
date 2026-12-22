@@ -2,8 +2,9 @@
   "name": "HPE 2920-48G, 2920-48G-PoE+",
   "models": ["J9728A", "J9729A", "2920-48G", "2920-48G-PoE+"],
   "source": "snmp",
-  "note": "Ports 45-48 are dual-personality: RJ45 jack and SFP cage of the same number, only one of them active. Bays A and B at the rear take modules such as J9731A (2 x SFP+); the stacking module J9733A sits next to them. Checked over SNMP on stacks of 4 and single switches.",
+  "note": "Ports 45-48 are dual-personality: RJ45 jack and SFP cage of the same number, only one of them active. Bays A and B at the rear take modules such as J9731A (2 x SFP+); the stacking module J9733A sits next to them. Checked over SNMP on stacks of 4 and single switches. The management port (OOBM) is at the front, left of port 1.",
   "front": [
+    { "part": "mgmt" },
     { "ports": "1-44", "kind": "rj45", "rows": 2, "columns": 6 },
     { "ports": "45-48", "kind": "combo", "rows": 2, "columns": 2, "join": true }
   ],

@@ -242,7 +242,13 @@ Bereich) und stellt fest, was antwortet – ohne Anmeldung an den Geräten und o
   durchlaufen. Als solcher Uplink gilt ein Port, an dem LLDP einen Switch oder Router meldet oder an dem die
   MAC-Adresse eines anderen bekannten Switches gelernt ist. Jedes Gerät und jeder Netzwerkadapter auf der Rechnerseite
   zeigt den **Switch-Port**, an dem er hängt (aus LLDP, sonst aus den MAC-Tabellen; mit dem Telefon oder Access Point
-  dazwischen, falls vorhanden), und das MCP-Werkzeug `get_computer` liefert ihn ebenfalls. Der Scan liest auch die
+  dazwischen, falls vorhanden), und das MCP-Werkzeug `get_computer` liefert ihn ebenfalls. Ein Rechner-Scan meldet nur
+  Adapter mit IP-Adresse; das Dock oder der USB-Adapter eines Notebooks, das zuletzt zu Hause gescannt wurde, fehlte
+  deshalb: Inventory merkt sich die Adapter früherer Scans 180 Tage, zeigt sie auf der Rechnerseite unter *In früheren
+  Scans gesehen* mit ihrem Switch-Port und rechnet sie dem Rechner an den Switch-Ports zu, solange kein anderer Rechner
+  den Adapter jetzt hat (ein geteiltes Dock zählt für den, der es zuletzt hatte). Ein Gerät, das per LLDP den Namen
+  eines Rechners oder die MAC-Adresse eines seiner Adapter meldet (lldpd unter Linux, manche Netzwerkkarten und Docks),
+  ist dieser Rechner, und die Adresse, die es meldet, gehört ihm. Der Scan liest auch die
   **Portliste** jedes Switches (Ethernet-Ports und Portbündel aus der IF-MIB mit Link-Status, Geschwindigkeit und der am
   Switch eingetragenen Beschreibung), damit auch freie Ports zu sehen sind. Aus der MAU-MIB kommt das genutzte Medium
   dazu (Kupfer, Glasfaser oder Direct-Attach-Kabel) mit dem Ethernet-Typ wie `1000BASE-SX`; bei einem
@@ -322,7 +328,9 @@ Geräten liegen, deshalb werden sie erst mit „Zusammenführen“ ein Gerät, u
 aus, bis ein weiteres Gerät mit diesem Zertifikat dazukommt. Der Scan liest auch das Zertifikat des WatchGuard-
 Verwaltungsports 4117 und des Sophos-Admin-Ports 4444 und versucht TLS auf einem HTTP-Port, der unverschlüsseltes HTTP
 abweist (etwa 8080 einer WatchGuard Firebox). Eine WatchGuard erkennt Inventory an ihrer sysObjectID oder, ohne SNMP, am
-offenen Port 4117, auch unter ihren virtuellen (VRRP-)Adressen. Ein Gerät, das unter mehreren Adressen gescannt wurde, ist überall
+offenen Port 4117, auch unter ihren virtuellen (VRRP-)Adressen. Switches auf Basis von Broadcom FASTPATH
+(UniFi-Switches, EdgeSwitch, manche Netgear-Modelle) melden die sysObjectID von Broadcom; ihr Hersteller kommt stattdessen
+aus sysDescr oder der MAC-Adresse, Broadcom nur, wenn beide keinen nennen. Adressen, die so ein Switch an seiner CPU-Schnittstelle oder an einem Bridge-Port ohne Schnittstelle (65) lernt, bleiben aus der MAC-Tabelle: Sie gehören zum Switch, nicht zu einem Port. Ein Gerät, das unter mehreren Adressen gescannt wurde, ist überall
 ein Gerät, nicht nur in den Subnetzen: Verkabelung, Switch-Ports und Pfad zeigen einen Knoten mit allen seinen Adressen
 (die Pfadsuche findet ihn unter jeder davon), und die Geräteseite nennt die anderen Adressen mit den Belegen.
 Das Diagramm nutzt [Cytoscape.js](https://js.cytoscape.org/) (MIT-Lizenz), das mit dem Server ausgeliefert wird.
@@ -352,16 +360,20 @@ gezeichnet, je Stack-Mitglied untereinander (jedes nach seinem eigenen Modell, a
 RJ45-Buchsen, SFP-Käfige und breitere QSFP-Käfige in ihren echten Gruppen, Dual-Personality-Ports als Buchse und Käfig
 nebeneinander mit gedimmter ungenutzter Hälfte (aus der MAU-MIB), Modulschächte mit den Ports ihres Moduls oder als
 leer markiert, dazu Netzteile, Lüfter und Stacking-Modul mit ihrem Zustand (ein Modul, dessen Zustand der Switch nicht
-meldet, wie die 2930M für alle außer ihrem Master, gilt als funktionierend, wenn einer seiner Ports Link hat). Ports, die
-der Switch nicht meldet, sind
-schraffiert; weitere Ports, die kein Layout verortet, stehen darunter. Portbündel (Trk, Bridge-Aggregation, lag)
-bekommen stattdessen eine Tabelle: LACP oder statisch, die Mitglieder mit ihrem Zustand (im Bündel, nicht ausgewählt,
-kein Link), die Gegenstelle aus dem LLDP der Mitglieder und wie viele Links Verkehr tragen; Bündel ohne gemeldete
-Mitglieder stehen zusammengefasst darunter. In der Zeichnung sind die Mitglieder violett umrandet, ein Klick auf ein
-Bündel hebt sie hervor. Verwaltungsports (oobm, M-GigabitEthernet, mgmt) haben einen eigenen Abschnitt. Ein Switch ohne
-Ports (keine SNMP-Antwort, beim letzten Scan nicht gefunden, meldet keine Ports) steht am Ende mit dem Grund, und über
-der Zeichnung eines Switches, dessen Ports aus einem früheren Scan stammen, steht ein Hinweis darauf. Weder Bündel noch
-Verwaltungsports zählen zu den freien oder belegten Ports. Die Layouts sind
+meldet, wie die 2930M für alle außer ihrem Master, gilt als funktionierend, wenn einer seiner Ports Link hat) und der
+Verwaltungsport, wo das Modell seine Buchse hat. Ein aufgeteilter QSFP-Käfig (Breakout) zeigt seine Lanes als schmale
+Streifen, jeder gefärbt und wählbar wie ein Port, und zählt als seine Lanes; die Lanes eines Käfigs, der nicht
+aufgeteilt ist (Aruba CX meldet 1/1/49:1 bis :4 trotzdem), bleiben verborgen und zählen nicht. Die Angaben zum gewählten
+Port bleiben beim Herunterblättern eines langen Stacks im Blick. Ports, die der Switch nicht meldet, sind schraffiert;
+weitere Ports, die kein Layout verortet, stehen darunter. Portbündel (Trk, Bridge-Aggregation, lag) bekommen
+stattdessen eine Tabelle: LACP oder statisch, die Mitglieder mit ihrem Zustand (im Bündel, nicht ausgewählt, kein
+Link), die Gegenstelle aus dem LLDP der Mitglieder und wie viele Links Verkehr tragen; Bündel ohne gemeldete Mitglieder
+stehen zusammengefasst darunter; Bündel ohne Mitglieder, Link und etwas dahinter bleiben weg (Switches mit Broadcom
+FASTPATH wie UniFi führen jedes mögliche als 3/1 bis 3/26). In der Zeichnung sind die Mitglieder violett umrandet, ein
+Klick auf ein Bündel hebt sie hervor. Verwaltungsports (oobm, M-GigabitEthernet, mgmt) haben einen eigenen Abschnitt.
+Ein Switch ohne Ports (keine SNMP-Antwort, beim letzten Scan nicht gefunden, meldet keine Ports) steht am Ende mit dem
+Grund, und über der Zeichnung eines Switches, dessen Ports aus einem früheren Scan stammen, steht ein Hinweis darauf.
+Weder Bündel noch Verwaltungsports zählen zu den freien oder belegten Ports. Die Layouts sind
 JSON-Dateien in [`layouts/switches`](layouts/switches), je Modell eine, erkannt an Produktnummer oder Modellname (oder an einer Wortfolge
 wie `5710 24SFP+`, wenn der Switch keine Produktnummer meldet und kein Wort allein eindeutig ist), und die Quelle sagt, ob ein Layout an Fotos, über SNMP oder nur nach Datenblatt geprüft ist. Unter *Switch-Layouts*
 (Schaltfläche in der Ansicht, Berechtigung devices.edit) lässt sich ein Layout in Inventory anpassen oder anlegen: Der

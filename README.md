@@ -233,7 +233,12 @@ finds out what answers – without signing in to the devices and without an agen
   an uplink if LLDP reports a switch or router there, or if the MAC address of another known switch was learned on it.
   Every device and every network adapter on the computer page shows the **switch port** it is connected to (from LLDP,
   otherwise from the MAC tables; with the phone or access point in between, if any), and the MCP tool `get_computer`
-  returns it too. The scan also reads the **port list** of each switch (Ethernet ports and link aggregations from the IF
+  returns it too. A computer scan reports only adapters with an IP address, so the dock or USB adapter of a notebook last
+  scanned at home would be missing: Inventory remembers the adapters of earlier scans for 180 days, lists them on the
+  computer page under *Seen in earlier scans* with their switch port, and counts them for the computer at switch ports
+  as long as no other computer has that adapter now (a shared dock counts for the computer that had it last). A device
+  that names a computer over LLDP (lldpd on Linux, some network cards and docks), or reports the MAC address of one of
+  its adapters, is that computer, and the address it reports belongs to it. The scan also reads the **port list** of each switch (Ethernet ports and link aggregations from the IF
   MIB with link state, speed and the description configured on the switch), so free ports show up as well. From the
   MAU MIB it adds the medium in use (copper, fiber or direct attach cable) with the Ethernet type such as `1000BASE-SX`;
   on a dual-personality port that is the half currently active. On large switches this adds a few SNMP requests per
@@ -309,7 +314,9 @@ shows how many): a wildcard or factory certificate can sit on several devices, s
 "Merge", and "Not the same device" hides the suggestion until another device with that certificate turns up. The scan
 also reads the certificate of the WatchGuard management port 4117 and of the Sophos admin port 4444, and tries TLS on an
 HTTP port that rejects plain HTTP (such as 8080 on a WatchGuard Firebox). A WatchGuard is recognised by its
-sysObjectID or, without SNMP, by the open port 4117, also at its virtual (VRRP) addresses. A device scanned under several addresses is one device everywhere, not only in the subnets: the cabling,
+sysObjectID or, without SNMP, by the open port 4117, also at its virtual (VRRP) addresses. Switches built on Broadcom
+FASTPATH (UniFi switches, EdgeSwitch, some Netgear models) report Broadcom's sysObjectID; their maker comes from sysDescr
+or the MAC address instead, and Broadcom only when neither names one. Addresses such a switch learns on its CPU interface or on a bridge port it maps to no interface (65) are left out of the MAC table: they belong to the switch, not to a port. A device scanned under several addresses is one device everywhere, not only in the subnets: the cabling,
 the switch ports and the path show one node with all its addresses (the path search finds it under each of them), and
 the device page lists the other addresses with the evidence. The diagram uses [Cytoscape.js](https://js.cytoscape.org/) (MIT licence), which
 ships with the server.
@@ -334,15 +341,20 @@ point, VMs without a known host, many addresses without LLDP neighbor, something
 **port layout** exists for the model, the front and the rear are drawn after it, one below the other per stack member
 (each member after its own model, so a mixed IRF works too): RJ45 jacks, SFP cages and wider QSFP cages in their real
 groups, dual-personality ports as jack and cage side by side with the unused half dimmed (from the MAU-MIB), module bays
-with the ports of their module or marked empty, and power supplies, fans and stacking module with their state (a module
+with the ports of their module or marked empty, power supplies, fans and stacking module with their state (a module
 the switch reports no state for, as the 2930M for all but its master, counts as working when one of its ports has a
-link). Ports the switch does not report are hatched; other ports no layout places follow below. Link aggregations (Trk,
-Bridge-Aggregation, lag) get a table instead: LACP or static, the members with their state (in the bundle, not selected,
-no link), the other end from the LLDP of the members and how many links carry traffic; aggregations without reported
-members are summed up below it. The members are outlined in violet in the drawing, and a click on an aggregation
-highlights them. Management ports (oobm, M-GigabitEthernet, mgmt) have a section of their own. A switch without ports
-(no SNMP answer, not found in the last scan, no ports reported) is listed at the end with the reason, and a switch whose
-ports are from an earlier scan says so above its drawing. Neither bundles nor management ports count towards
+link), and the management port where the model has its jack. A split QSFP cage (breakout) shows its lanes as narrow
+strips, each colored and selectable like a port, and counts as its lanes; the lanes of a cage that is not split (Aruba
+CX lists 1/1/49:1 to :4 anyway) stay hidden and do not count. The details of the selected port stay in view while
+scrolling down a long stack. Ports the switch does not report are hatched; other ports no layout places follow below.
+Link aggregations (Trk, Bridge-Aggregation, lag) get a table instead: LACP or static, the members with their state (in
+the bundle, not selected, no link), the other end from the LLDP of the members and how many links carry traffic;
+aggregations without reported members are summed up below it; aggregations without members, link or anything behind
+them are left out (switches with Broadcom FASTPATH such as UniFi list every possible one as 3/1 to 3/26). The members
+are outlined in violet in the drawing, and a click on an aggregation highlights them. Management ports (oobm,
+M-GigabitEthernet, mgmt) have a section of their own. A switch without ports (no SNMP answer, not found in the last
+scan, no ports reported) is listed at the end with the reason, and a switch whose ports are from an earlier scan says so
+above its drawing. Neither bundles nor management ports count towards
 the free or used ports. The layouts
 are JSON files in [`layouts/switches`](layouts/switches), one per model, matched by product number or model name (or a phrase such as
 `5710 24SFP+` when the switch reports no product number and no single word is unique), and the source says whether a layout was checked on photos, over SNMP or only taken from the data sheet. Under *Switch

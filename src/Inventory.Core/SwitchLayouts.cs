@@ -96,8 +96,13 @@ public static class SwitchLayoutPart
     public const string Fans = "fans";
     /// <summary>Stacking-Modul bzw. -Anschlüsse; welche Ports stacken, meldet der Switch selbst.</summary>
     public const string Stacking = "stacking";
+    /// <summary>
+    /// Die Buchse für das Verwaltungsnetz; dort liegt der Verwaltungsport, den der Switch meldet (oobm, M-GigabitEthernet, mgmt),
+    /// im Stack beim ersten Mitglied mit dieser Buchse.
+    /// </summary>
+    public const string Management = "mgmt";
 
-    public static IReadOnlyList<string> All { get; } = [PowerSupply, Rps, Fans, Stacking];
+    public static IReadOnlyList<string> All { get; } = [PowerSupply, Rps, Fans, Stacking, Management];
 }
 
 /// <summary>Lädt die Vorlagen und findet die passende zu einem Modell.</summary>

@@ -362,6 +362,16 @@ public sealed class ComputerService(IDbContextFactory<InventoryDbContext> dbFact
     /// <summary>So lange gilt ein Rechner nach dem letzten Kontakt seines Agenten als erreichbar.</summary>
     public static readonly TimeSpan AgentOnlineWindow = TimeSpan.FromMinutes(3);
 
+    /// <summary>
+    /// Netzwerkkarten früherer Scans, die der letzte nicht mehr gemeldet hat (Dock, USB-Adapter) und die kein anderer Rechner jetzt
+    /// hat; zuletzt gesehene zuerst.
+    /// </summary>
+    public async Task<List<ComputerMacs.Earlier>> EarlierAdaptersAsync(int computerId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return (await ComputerMacs.EarlierAsync(db, DateTime.UtcNow, ct, computerId)).GetValueOrDefault(computerId) ?? [];
+    }
+
     /// <summary>Die IP-Adressen, unter denen der Rechner zuletzt gesehen wurde (höchstens zehn), die jüngste zuerst.</summary>
     public async Task<List<ComputerIpSighting>> IpHistoryAsync(int computerId, CancellationToken ct = default)
     {

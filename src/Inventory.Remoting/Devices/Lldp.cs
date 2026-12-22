@@ -101,7 +101,12 @@ internal static class Lldp
     /// Einträge der MAC-Tabelle: Index VLAN.m1…m6 (Q-BRIDGE) oder m1…m6 (BRIDGE), Wert der Bridge-Port. Eigene (4) und ungültige (2)
     /// Einträge, Port 0 und Multicast-Adressen fallen weg.
     /// </summary>
-    public static List<MacTableEntry> MacTable(IEnumerable<(string Index, long? Port, long? Status)> entries, bool withVlan, Func<int, string?> portName)
+    /// <param name="keepUnnamed">
+    /// Einträge an Bridge-Ports ohne Namen mit ihrer Nummer behalten. Nur, wenn der Switch keine Zuordnung zu Schnittstellen meldet;
+    /// sonst ist ein Port ohne Namen keine Buchse (die CPU-Schnittstelle von FASTPATH an Bridge-Port 65 mit der eigenen MAC).
+    /// </param>
+    public static List<MacTableEntry> MacTable(IEnumerable<(string Index, long? Port, long? Status)> entries, bool withVlan, Func<int, string?> portName,
+        bool keepUnnamed = true)
     {
         var result = new List<MacTableEntry>();
         var seen = new HashSet<(string, string, int?)>();
@@ -117,8 +122,8 @@ internal static class Lldp
                 continue;
             var mac = WakeOnLan.Format([.. bytes.Select(b => (byte)b)]);
             int? vlan = withVlan ? int.Parse(parts[0], CultureInfo.InvariantCulture) : null;
-            var name = portName((int)port.Value) ?? port.Value.ToString(CultureInfo.InvariantCulture);
-            if (seen.Add((name, mac, vlan)))
+            var name = portName((int)port.Value) ?? (keepUnnamed ? port.Value.ToString(CultureInfo.InvariantCulture) : null);
+            if (name is not null && seen.Add((name, mac, vlan)))
                 result.Add(new MacTableEntry(name, mac, vlan));
         }
         return result;
