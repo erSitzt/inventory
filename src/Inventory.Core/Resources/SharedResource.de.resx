@@ -12776,4 +12776,73 @@
   <data name="Aggregation" xml:space="preserve">
     <value>Portbündel</value>
   </data>
+  <data name="A device no longer answers SNMP" xml:space="preserve">
+    <value>Ein Gerät antwortet nicht mehr auf SNMP</value>
+  </data>
+  <data name="{0} devices no longer answer SNMP" xml:space="preserve">
+    <value>{0} Geräte antworten nicht mehr auf SNMP</value>
+  </data>
+  <data name="A switch was not found in the last scan" xml:space="preserve">
+    <value>Ein Switch wurde beim letzten Scan nicht gefunden</value>
+  </data>
+  <data name="{0} switches were not found in the last scan" xml:space="preserve">
+    <value>{0} Switches wurden beim letzten Scan nicht gefunden</value>
+  </data>
+  <data name="{0}. They answered SNMP before but not in the recent device scans, although they are reachable, so their ports and neighbors are missing or out of date. Check the SNMP access on the device for the Inventory server (community or user, allowed addresses)." xml:space="preserve">
+    <value>{0}. Sie haben früher auf SNMP geantwortet, in den letzten Gerätescans aber nicht mehr, obwohl sie erreichbar sind; ihre Ports und Nachbarn fehlen deshalb oder sind veraltet. Den SNMP-Zugang am Gerät für den Inventory-Server prüfen (Community oder Benutzer, zugelassene Adressen).</value>
+  </data>
+  <data name="{0}. The last scan of their range did not find them: switched off, removed or moved to another address? Delete them under Devices if they are gone." xml:space="preserve">
+    <value>{0}. Der letzte Scan ihres Bereichs hat sie nicht gefunden: ausgeschaltet, abgebaut oder unter einer anderen Adresse? Gibt es sie nicht mehr, unter Geräte löschen.</value>
+  </data>
+  <data name="last seen {0}" xml:space="preserve">
+    <value>zuletzt gesehen {0}</value>
+  </data>
+  <data name="no SNMP answer since {0}" xml:space="preserve">
+    <value>kein SNMP seit {0}</value>
+  </data>
+  <data name="no SNMP answer" xml:space="preserve">
+    <value>keine SNMP-Antwort</value>
+  </data>
+  <data name="no ports reported" xml:space="preserve">
+    <value>meldet keine Ports</value>
+  </data>
+  <data name="The ports shown are from then." xml:space="preserve">
+    <value>Die gezeigten Ports sind von damals.</value>
+  </data>
+  <data name="The ports shown are out of date." xml:space="preserve">
+    <value>Die gezeigten Ports sind veraltet.</value>
+  </data>
+  <data name="The last scan of its range did not find this switch; last seen {0}." xml:space="preserve">
+    <value>Der letzte Scan seines Bereichs hat diesen Switch nicht gefunden; zuletzt gesehen {0}.</value>
+  </data>
+  <data name="No SNMP answer since {0}, although the switch is reachable." xml:space="preserve">
+    <value>Keine SNMP-Antwort seit {0}, obwohl der Switch erreichbar ist.</value>
+  </data>
+  <data name="No SNMP answer in the recent device scans, although the switch is reachable." xml:space="preserve">
+    <value>In den letzten Gerätescans keine SNMP-Antwort, obwohl der Switch erreichbar ist.</value>
+  </data>
+  <data name="Check the SNMP access on the switch for the Inventory server (community or user, allowed addresses)." xml:space="preserve">
+    <value>Den SNMP-Zugang am Switch für den Inventory-Server prüfen (Community oder Benutzer, zugelassene Adressen).</value>
+  </data>
+  <data name="The switch has never answered SNMP, so its ports are unknown. Set up the access under Devices → SNMP access." xml:space="preserve">
+    <value>Der Switch hat nie auf SNMP geantwortet, seine Ports sind deshalb unbekannt. Den Zugang unter Geräte → SNMP-Zugang einrichten.</value>
+  </data>
+  <data name="The switch answers SNMP but reports no ports." xml:space="preserve">
+    <value>Der Switch antwortet auf SNMP, meldet aber keine Ports.</value>
+  </data>
+  <data name="No longer answering SNMP, so their MAC tables are missing or out of date: {0}." xml:space="preserve">
+    <value>Antworten nicht mehr auf SNMP, ihre MAC-Tabellen fehlen deshalb oder sind veraltet: {0}.</value>
+  </data>
+  <data name="Seen in earlier scans" xml:space="preserve">
+    <value>In früheren Scans gesehen</value>
+  </data>
+  <data name="The last scan reports only adapters with an IP address: a dock or USB adapter is missing when the computer was scanned elsewhere. These still count where a switch learns them." xml:space="preserve">
+    <value>Der letzte Scan meldet nur Adapter mit IP-Adresse: Ein Dock oder USB-Adapter fehlt, wenn der Rechner woanders gescannt wurde. Diese zählen trotzdem, wo ein Switch sie lernt.</value>
+  </data>
+  <data name="Port {0}: split into {1} lanes" xml:space="preserve">
+    <value>Port {0}: aufgeteilt in {1} Lanes</value>
+  </data>
+  <data name="Management port" xml:space="preserve">
+    <value>Verwaltungsport</value>
+  </data>
 </root>

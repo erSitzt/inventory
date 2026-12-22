@@ -13,13 +13,14 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var portMacs = await db.DevicePortMacs.AsNoTracking().ToListAsync(ct);
         var neighbors = await db.DeviceNeighbors.AsNoTracking().ToListAsync(ct);
-        // Ohne LLDP und MAC-Tabellen gibt es nur etwas zu zeigen, wenn ein Switch auf SNMP antwortet (dann als Befund ohne MAC-Tabelle).
-        if (portMacs.Count == 0 && neighbors.Count == 0 && !await db.NetworkDevices.AnyAsync(d => d.SnmpResponded
-                && (d.KindOverride == DeviceKind.Switch || d.KindOverride == null && d.DetectedKind == DeviceKind.Switch), ct))
+        // Ohne LLDP und MAC-Tabellen gibt es nur etwas zu zeigen, wenn es Switches gibt: als Befund ohne MAC-Tabelle oder mit dem Grund,
+        // warum ihre Ports fehlen (kein SNMP, nicht gefunden).
+        if (portMacs.Count == 0 && neighbors.Count == 0 && !await db.NetworkDevices.AnyAsync(d =>
+                d.KindOverride == DeviceKind.Switch || d.KindOverride == null && d.DetectedKind == DeviceKind.Switch, ct))
             return CablingMap.Empty;
         bool Allowed(int? id) => id is not { } value || allowedComputers is null || allowedComputers.Contains(value);
 
-        var allDevices = await db.NetworkDevices.AsNoTracking().ToListAsync(ct);
+        var allDevices = await db.NetworkDevices.AsNoTracking().Include(d => d.NetworkRange).ToListAsync(ct);
         var rawDevices = allDevices.Where(d => Allowed(d.ComputerId)).ToList();
         // Dasselbe Gerät unter mehreren Adressen: über alle Geräte bestimmt, damit die Gruppen für jeden Benutzer gleich zusammenhängen,
         // aber ohne die Geräte und Adressen, die der Benutzer nicht sehen darf.
@@ -28,7 +29,13 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
         var groups = DeviceGroups.Build(allDevices, await NetworkMapService.GatewayGroupsAsync(db, ct))
             .Select(g => DeviceGroups.Restrict(g, byId, visible.Contains)).OfType<DeviceGroup>().ToList();
         var devices = rawDevices.Select(d => new CablingDevice(d.Id, d.DisplayName, d.Kind, d.IpAddress, WakeOnLan.NormalizeMac(d.MacAddress), d.LldpChassisId,
-                d.PingReply || d.SnmpResponded, d.SnmpResponded, d.SnmpVersion, d.SnmpUser, d.ComputerId))
+                !d.Missed && (d.PingReply || d.SnmpResponded), d.SnmpResponded, d.SnmpVersion, d.SnmpUser, d.ComputerId)
+            {
+                LastSeenUtc = d.LastSeenUtc,
+                SnmpSeenUtc = d.SnmpSeenUtc,
+                SnmpSilent = d.SnmpSilent,
+                Missed = d.Missed,
+            })
             .ToList();
 
         var hostViews = await virtualization.HostsAsync(ct);
@@ -47,14 +54,18 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
             .Select(c => new { c.Id, c.Name, c.IsOnline, c.ChassisType, c.Model, c.OsName, c.IpAddress, c.HyperVGuest, c.HostComputerId, c.HypervisorHostId,
                 Macs = c.NetworkAdapters.Select(a => a.MacAddress).ToList() })
             .ToListAsync(ct);
+        // Dazu die Karten früherer Scans, die keiner jetzt hat (das Dock eines Notebooks, das zuletzt zu Hause gescannt wurde).
+        var earlier = await ComputerMacs.EarlierAsync(db, DateTime.UtcNow, ct);
+        IEnumerable<string> MacsOf(int id, IEnumerable<string?> current) =>
+            current.Select(WakeOnLan.NormalizeMac).OfType<string>().Concat(earlier.GetValueOrDefault(id)?.Select(e => e.MacAddress) ?? []).Distinct();
         var computers = rows.Where(c => Allowed(c.Id)).Select(c => new CablingComputer(c.Id, c.Name, c.IsOnline, Chassis.Role(c.ChassisType, c.Model, c.OsName),
-                [.. c.Macs.Select(WakeOnLan.NormalizeMac).OfType<string>().Distinct()],
+                [.. MacsOf(c.Id, c.Macs)],
                 c.HyperVGuest == true || Chassis.Kind(c.ChassisType, c.Model) == ChassisKind.VirtualMachine,
                 c.HostComputerId is { } hyperV ? "c" + hyperV : c.HypervisorHostId is { } hypervisor ? "v" + hypervisor : hostOfGuest.GetValueOrDefault(c.Id),
                 c.IpAddress))
             .ToList();
         // Rechner, die der Benutzer nicht sehen darf: ihre Adressen stehen an den Ports ohne Namen.
-        var hidden = rows.Where(c => !Allowed(c.Id)).SelectMany(c => c.Macs.Select(WakeOnLan.NormalizeMac).OfType<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var hidden = rows.Where(c => !Allowed(c.Id)).SelectMany(c => MacsOf(c.Id, c.Macs)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var switchPorts = await db.DevicePorts.AsNoTracking().ToListAsync(ct);
         var v3 = await db.Settings.AsNoTracking().AnyAsync(s => s.Key == SettingKeys.DeviceSnmpV3Users && s.Value != null && s.Value != "", ct);
         var map = CablingMapBuilder.Build(devices, neighbors, portMacs, computers, hosts, v3, switchPorts, hidden, groups);

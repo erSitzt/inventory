@@ -34,7 +34,14 @@ public enum SwitchItemType
 /// <summary>Ein Platz an der Front: Buchse oder Käfig mit der aufgedruckten Nummer.</summary>
 /// <param name="Port">Der Port, wie der Switch ihn nennt; null = er meldet ihn nicht (leerer Modulschacht, abgeschaltete Hälfte …).</param>
 /// <param name="Kind"><see cref="SwitchLayoutKind"/> ohne combo.</param>
-public sealed record SwitchSlot(string Number, string? Port, string Kind, ComboHalf Half = ComboHalf.None);
+/// <param name="Lanes">
+/// Bei einem QSFP-Käfig die Lanes, die der Switch meldet, wenn er aufgeteilt werden kann oder aufgeteilt ist (Breakout:
+/// 1/1/49:1 bis :4, Ten-GigabitEthernet1/0/50:1 …); leer = keine.
+/// </param>
+public sealed record SwitchSlot(string Number, string? Port, string Kind, ComboHalf Half = ComboHalf.None, IReadOnlyList<string>? Lanes = null)
+{
+    public IReadOnlyList<string> Lanes { get; init; } = Lanes ?? [];
+}
 
 /// <summary>
 /// Nebeneinanderliegende Plätze, je Spalte von oben gezählt (in zwei Reihen die ungeraden oben); <paramref name="ByRow"/>:
@@ -121,6 +128,8 @@ public static partial class SwitchFaces
         public SwitchFaceItem Item(SwitchLayoutItem item)
         {
             var gap = item.Join ? SwitchGap.Join : item.Apart ? SwitchGap.Apart : SwitchGap.Normal;
+            if (item.Part == SwitchLayoutPart.Management)
+                return Management(gap);
             if (item.Part is { } part)
                 return Part(item, part, gap);
             var groups = item.Ports is null ? [] : Groups(item, gap);
@@ -149,16 +158,43 @@ public static partial class SwitchFaces
                     groups.Add(new SwitchSlotGroup(item.Rows, [.. chunk.Select(c => new SwitchSlot(c.Number, c.Port, SwitchLayoutKind.Sfp, ComboHalf.Cage))], SwitchGap.Normal));
                 }
                 else
-                    groups.Add(new SwitchSlotGroup(item.Rows, [.. chunk.Select(c => new SwitchSlot(c.Number, c.Port, item.Kind!))], first, Bottom: item.Bottom));
+                {
+                    var cage = item.Kind is SwitchLayoutKind.Qsfp or SwitchLayoutKind.Qsfp28;
+                    groups.Add(new SwitchSlotGroup(item.Rows, [.. chunk.Select(c => new SwitchSlot(c.Number, c.Port, item.Kind!, Lanes: cage ? Lanes(patterns, c.Number) : null))],
+                        first, Bottom: item.Bottom));
+                }
             }
             return groups;
+        }
+
+        private string Apply(string pattern, string number) =>
+            pattern.Replace("{m}", member.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("{n}", number, StringComparison.Ordinal);
+
+        /// <summary>
+        /// Die Lanes eines Käfigs: der Name nach einem der Muster mit ":1" bis ":8". Comware benennt die Lanes eines aufgeteilten
+        /// FortyGigE-Ports nach den Einzelports (Ten-GigabitEthernet1/0/50:1), daher zählen auch die Muster der Vorlage.
+        /// </summary>
+        private List<string> Lanes(IReadOnlyList<string> patterns, string number)
+        {
+            var lanes = new List<string>();
+            foreach (var pattern in patterns.Concat(layout.Names).Distinct(StringComparer.Ordinal))
+            {
+                var name = Apply(pattern, number);
+                for (var lane = 1; lane <= 8; lane++)
+                    if (known.TryGetValue(Key($"{name}:{lane}"), out var port) && !lanes.Contains(port, StringComparer.OrdinalIgnoreCase))
+                        lanes.Add(port);
+                if (lanes.Count > 0)
+                    break;
+            }
+            placed.UnionWith(lanes);
+            return lanes;
         }
 
         private string? Resolve(IReadOnlyList<string> patterns, string number)
         {
             foreach (var pattern in patterns)
             {
-                var name = pattern.Replace("{m}", member.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("{n}", number, StringComparison.Ordinal);
+                var name = Apply(pattern, number);
                 if (known.TryGetValue(Key(name), out var port))
                 {
                     placed.Add(port);
@@ -166,6 +202,19 @@ public static partial class SwitchFaces
                 }
             }
             return null;
+        }
+
+        /// <summary>
+        /// Die Verwaltungsbuchse als Port. Ein Stack meldet nur einen Verwaltungsport: Er liegt beim ersten Mitglied, bei den übrigen
+        /// bleibt die Buchse leer.
+        /// </summary>
+        private SwitchFaceItem Management(SwitchGap gap)
+        {
+            var port = known.Values.Where(CablingFront.IsManagement).Where(p => !placed.Contains(p)).Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+            if (port is not null)
+                placed.Add(port);
+            return new SwitchFaceItem(SwitchItemType.Ports, gap, [new SwitchSlotGroup(1, [new SwitchSlot("Mgmt", port, SwitchLayoutKind.Rj45)], gap)],
+                SwitchLayoutPart.Management);
         }
 
         private SwitchFaceItem Part(SwitchLayoutItem item, string part, SwitchGap gap)

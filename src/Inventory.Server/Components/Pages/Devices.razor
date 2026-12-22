@@ -113,7 +113,7 @@
                 </TemplateColumn>
                 <TemplateColumn Sortable="true" Title="@L["Last seen"]" SortBy="d => d.LastSeenUtc">
                     <CellTemplate>
-                        <span style="@(Stale(context.Item) ? "color: var(--mud-palette-text-disabled)" : null)">@Display.LocalTime(context.Item.LastSeenUtc)</span>
+                        <span style="@(context.Item.Missed ? "color: var(--mud-palette-text-disabled)" : null)">@Display.LocalTime(context.Item.LastSeenUtc)</span>
                     </CellTemplate>
                 </TemplateColumn>
             </Columns>
@@ -283,9 +283,6 @@
             _adopting = false;
         }
     }
-
-    /// <summary>Beim letzten Scan seines Bereichs nicht mehr gesehen.</summary>
-    private bool Stale(NetworkDevice d) => d.NetworkRange?.LastScanUtc is { } scanned && d.LastSeenUtc < scanned.AddMinutes(-30);
 
     private bool QuickFilter(NetworkDevice d) => string.IsNullOrWhiteSpace(_search)
         || new[] { d.DisplayName, d.IpAddress, d.Model, d.PartNumber, d.Manufacturer, d.MacVendor, d.MacAddress, d.OsGuess, d.SysLocation, d.SerialNumber, d.Computer?.Name, Display.DeviceKind(d.Kind) }

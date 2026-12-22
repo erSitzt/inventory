@@ -582,7 +582,16 @@ a:hover > .kpi {
 .cp-tab:focus-visible, .cp-port:focus-visible, .ct-match:focus-visible { outline: 3px solid var(--mud-palette-primary); outline-offset: 2px; }
 .cp-tab-name { font-weight: 600; font-size: .875rem; }
 .cp-tab-sub { font-size: .75rem; color: var(--mud-palette-text-secondary); }
+/* Ein Switch ohne Ports: gestrichelt, damit er nicht wie einer mit Ports aussieht; die Unterzeile nennt den Grund. */
+.cp-tab-quiet { border-style: dashed; }
+.cp-tab-quiet:not(.on) .cp-tab-name { color: var(--mud-palette-text-secondary); }
+.cp-note { flex-basis: 100%; }
 .cp-layout .cp-front { flex: 1; min-width: 0; overflow-x: auto; container-type: inline-size; }
+/* Die Zeichnung ist oft länger als das Fenster (Stacks): Die Angaben zum gewählten Port wandern beim Blättern mit. */
+@media (min-width: 961px) {
+    .cp-layout:not(.cp-single) { align-items: flex-start; }
+    .cp-layout:not(.cp-single) .cabling-inspector { position: sticky; top: 76px; height: auto; max-height: calc(100vh - 96px); }
+}
 .cp-block { margin-bottom: 12px; }
 .cp-block-label { font-size: .75rem; color: var(--mud-palette-text-secondary); margin-bottom: 4px; }
 /* Wie an der Front: Gruppen nebeneinander (umbrechend), in jeder Gruppe spaltenweise gefüllt, also 1 oben, 2 darunter. */
@@ -601,6 +610,7 @@ a:hover > .kpi {
     padding: 4px 2px 3px; border-radius: 6px; cursor: pointer; font: inherit; border: 1px solid transparent; position: relative; }
 .cp-port.on { box-shadow: 0 0 0 2px var(--mud-palette-surface), 0 0 0 5px var(--mud-palette-warning); z-index: 1; }
 .cp-port-number { font-size: .6875rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.cp-port-number.cp-word { font-size: .5625rem; letter-spacing: -.02em; }
 .cp-port-text { font-size: .8125rem; font-weight: 700; line-height: 16px; min-height: 16px; }
 .cp-uplink { background: var(--mud-palette-primary); color: var(--mud-palette-primary-text); border-color: var(--mud-palette-primary); }
 .cp-computer { background: color-mix(in srgb, var(--mud-palette-primary) 20%, var(--mud-palette-surface)); color: var(--mud-palette-text-primary); }
@@ -655,6 +665,15 @@ a:hover > .kpi {
 /* Käfige sind flacher als RJ45-Buchsen: so unterscheidet man SFP+- und 10GBASE-T-Switche auf einen Blick. */
 .cp-port.cp-k-sfp, .cp-port.cp-k-sfpp, .cp-port.cp-k-sfp28, .cp-port.cp-k-qsfp, .cp-port.cp-k-qsfp28 { height: var(--tile, 36px); padding: 2px 2px 2px; }
 .cp-port.idle { opacity: .35; }
+/* Aufgeteilter QSFP-Käfig (Breakout): ein Rahmen, darin je Lane ein Streifen in der Farbe dessen, was an ihr hängt. */
+.cp-port.cp-split { cursor: default; border: 1px solid var(--mud-palette-text-secondary); background: var(--mud-palette-surface); color: var(--mud-palette-text-primary); }
+.cp-lanes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; align-self: stretch; flex: 1 1 auto; margin-bottom: 2px; }
+.cp-lane { min-width: 0; padding: 0; border-radius: 1px; cursor: pointer; font: inherit; border: 1px solid transparent; position: relative; }
+.cp-lane.on { box-shadow: 0 0 0 2px var(--mud-palette-surface), 0 0 0 4px var(--mud-palette-warning); z-index: 1; }
+.cp-lane.lag { outline: 2px solid var(--cp-lag); outline-offset: 0; }
+.cp-lane.lag.mark { box-shadow: 0 0 0 2px var(--mud-palette-surface), 0 0 0 4px var(--cp-lag); z-index: 1; }
+.cp-lane.cp-unknown { border: 1px dashed var(--mud-palette-text-secondary); }
+.cp-lane.cp-free.up::after { content: ""; position: absolute; left: 1px; right: 1px; bottom: 1px; height: 3px; background: var(--mud-palette-success); }
 /* Mitglieder eines Bündels violett umrandet; die des gewählten Bündels hervorgehoben. */
 .cp-port.lag { outline: 2px solid var(--cp-lag); outline-offset: 1px; }
 .cp-port.lag.mark { box-shadow: 0 0 0 2px var(--mud-palette-surface), 0 0 0 5px var(--cp-lag); z-index: 1; }

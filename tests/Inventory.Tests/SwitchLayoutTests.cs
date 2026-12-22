@@ -115,8 +115,10 @@ public class SwitchLayoutTests
         Assert.Null(panel.Member);
         Assert.Equal("hpe-2920-48g.json", panel.Layout.File);
 
-        // Vorne: Gruppen zu 12 in zwei Reihen, die ungeraden oben (spaltenweise gefüllt); 45–48 als Buchse und Käfig.
-        var groups = panel.Front.SelectMany(i => i.Groups).ToList();
+        // Vorne links die Verwaltungsbuchse, leer: Dieser Switch meldet keinen Verwaltungsport.
+        Assert.Equal((SwitchLayoutPart.Management, null), (panel.Front[0].Name, panel.Front[0].Groups[0].Slots[0].Port));
+        // Danach Gruppen zu 12 in zwei Reihen, die ungeraden oben (spaltenweise gefüllt); 45–48 als Buchse und Käfig.
+        var groups = panel.Front.Skip(1).SelectMany(i => i.Groups).ToList();
         Assert.Equal(["1", "2", "3", "4"], groups[0].Slots.Take(4).Select(s => s.Port));
         Assert.Equal((2, 12, 6), (groups[0].Rows, groups[0].Slots.Count, groups[0].Columns));
         Assert.Equal(["37", "38", "39", "40", "41", "42", "43", "44"], groups[3].Slots.Select(s => s.Number));
@@ -124,7 +126,7 @@ public class SwitchLayoutTests
         var cages = groups[5];
         Assert.Equal((SwitchGap.Join, ComboHalf.Jack, SwitchLayoutKind.Rj45), (jacks.Gap, jacks.Slots[0].Half, jacks.Slots[0].Kind));
         Assert.Equal((ComboHalf.Cage, SwitchLayoutKind.Sfp, "45"), (cages.Slots[0].Half, cages.Slots[0].Kind, cages.Slots[0].Port));
-        Assert.Equal(26, panel.Columns);
+        Assert.Equal(27, panel.Columns);
 
         // Hinten: Schacht A mit Modul und Ports, Schacht B leer, Stacking-Modul, Netzteil, Lüfter zusammengefasst.
         var bayA = panel.Rear.Single(i => i is { Type: SwitchItemType.Bay, Name: "A" });
@@ -171,9 +173,13 @@ public class SwitchLayoutTests
         // Netzteil 1 und 2 nach der Nummer im Namen, nicht nach der Reihenfolge der Liste.
         Assert.Equal([DevicePartState.Ok, DevicePartState.Faulty], first.Rear.Where(i => i.Name == SwitchLayoutPart.PowerSupply).Select(i => i.State!.Value));
         Assert.Equal([DevicePartState.Ok, DevicePartState.Missing], second.Rear.Where(i => i.Name == SwitchLayoutPart.PowerSupply).Select(i => i.State!.Value));
-        // Mitglied 3 und der Management-Port bleiben für die geschätzte Anordnung.
+        // Mitglied 3 bleibt für die geschätzte Anordnung. Der Verwaltungsport liegt an der Buchse des ersten Mitglieds hinten links,
+        // beim zweiten bleibt sie leer.
         Assert.DoesNotContain("Ten-GigabitEthernet3/0/1", front.Placed);
-        Assert.DoesNotContain("M-GigabitEthernet0/0/0", front.Placed);
+        Assert.Equal(("Mgmt", "M-GigabitEthernet0/0/0", SwitchLayoutKind.Rj45), second.Rear[0].Groups[0].Slots[0] is var m ? (m.Number, m.Port, m.Kind) : default);
+        Assert.Null(first.Rear[0].Groups[0].Slots[0].Port);
+        Assert.Equal([SwitchLayoutPart.Management, SwitchLayoutPart.Fans, SwitchLayoutPart.Fans, SwitchLayoutPart.PowerSupply, SwitchLayoutPart.PowerSupply],
+            first.Rear.Select(i => i.Name));
     }
 
     [Fact]
@@ -207,6 +213,26 @@ public class SwitchLayoutTests
         Assert.Null(first.Rear.Single(i => i.Name == SwitchLayoutPart.Stacking).Model);
         Assert.Equal("JL325A", second.Rear.Single(i => i.Name == SwitchLayoutPart.Stacking).Model);
         Assert.Equal(100, front.Placed.Count);
+    }
+
+    [Fact]
+    public void A_split_cage_shows_its_lanes_and_the_lanes_of_an_unsplit_one_stay_out_of_the_other_ports()
+    {
+        // Comware meldet einen aufgeteilten FortyGigE-Port nur mit seinen Lanes, benannt wie die Einzelports.
+        string[] split = ["Ten-GigabitEthernet1/0/50:1", "Ten-GigabitEthernet1/0/50:2", "Ten-GigabitEthernet1/0/50:3", "Ten-GigabitEthernet1/0/50:4"];
+        var core = SwitchFaces.Build("HPE 5900AF-48XG-4QSFP+ Switch", [],
+            [.. Range("Ten-GigabitEthernet1/0/", 1, 48), "FortyGigE1/0/49", .. split, "FortyGigE1/0/51", "FortyGigE1/0/52"], []);
+        var cages = Assert.Single(core.Panels).Front[1].Groups.SelectMany(g => g.Slots).ToList();
+        Assert.Equal(("FortyGigE1/0/49", 0), (cages[0].Port, cages[0].Lanes.Count));
+        Assert.Null(cages[1].Port);
+        Assert.Equal(split, cages[1].Lanes);
+        Assert.Superset(split.ToHashSet(), core.Placed.ToHashSet());
+
+        // AOS-CX meldet zu jedem QSFP-Port auch seine Lanes, aufgeteilt oder nicht.
+        var cx = SwitchFaces.Build("Aruba JL624A 8325-48Y8C", [], [.. Range("1/1/", 1, 56), .. Range("1/1/49:", 1, 4)], []);
+        var first = Assert.Single(cx.Panels).Front[1].Groups[0].Slots[0];
+        Assert.Equal(("1/1/49", 4), (first.Port, first.Lanes.Count));
+        Assert.Contains("1/1/49:3", cx.Placed);
     }
 
     [Fact]
@@ -307,16 +333,20 @@ public class SwitchLayoutTests
                 new SwitchPartInfo(m, DevicePartKind.PowerSupply, "PSU 2", null, m == 2 ? DevicePartState.Faulty : DevicePartState.Ok) }
             .Concat(Enumerable.Range(1, 4).Select(n => new SwitchPartInfo(m, DevicePartKind.Fan, $"FAN {n}", null, DevicePartState.Ok)))).ToList();
         var irf = SwitchFaces.Build(model, [(1, model), (2, model)], ports, parts);
-        Assert.Equal(60, irf.Placed.Count);
+        // 60 Ports und der Verwaltungsport an der Buchse des ersten Mitglieds.
+        Assert.Equal(61, irf.Placed.Count);
         Assert.DoesNotContain("Bridge-Aggregation1", irf.Placed);
+        Assert.Equal("M-GigabitEthernet0/0/0", irf.Panels[0].Rear[0].Groups[0].Slots[0].Port);
         var second = irf.Panels[1];
         Assert.Equal(3, second.Front[0].Groups.Count);
         Assert.Equal("Ten-GigabitEthernet2/0/1", second.Front[0].Groups[0].Slots[0].Port);
         Assert.Equal(["FortyGigE2/0/25:qsfp", "FortyGigE2/0/26:qsfp", "FortyGigE2/0/27:qsfp", "FortyGigE2/0/28:qsfp"],
             second.Front[1].Groups.SelectMany(g => g.Slots).Select(s => $"{s.Port}:{s.Kind}"));
         Assert.Equal(["FortyGigE2/0/29:qsfp28", "FortyGigE2/0/30:qsfp28"], second.Front[2].Groups.SelectMany(g => g.Slots).Select(s => $"{s.Port}:{s.Kind}"));
-        Assert.Equal([(SwitchLayoutPart.Fans, 1), (SwitchLayoutPart.Fans, 2), (SwitchLayoutPart.Fans, 3), (SwitchLayoutPart.Fans, 4),
-            (SwitchLayoutPart.PowerSupply, 1), (SwitchLayoutPart.PowerSupply, 2)], second.Rear.Select(i => (i.Name, i.Number!.Value)));
+        // Hinten links die Verwaltungsbuchse, beim zweiten Mitglied leer: IRF meldet einen Verwaltungsport für alle.
+        Assert.Equal([(SwitchLayoutPart.Management, (int?)null), (SwitchLayoutPart.Fans, 1), (SwitchLayoutPart.Fans, 2), (SwitchLayoutPart.Fans, 3),
+            (SwitchLayoutPart.Fans, 4), (SwitchLayoutPart.PowerSupply, 1), (SwitchLayoutPart.PowerSupply, 2)], second.Rear.Select(i => (i.Name, i.Number)));
+        Assert.Null(second.Rear[0].Groups[0].Slots[0].Port);
         Assert.Equal(DevicePartState.Faulty, second.Rear[^1].State);
 
         // 2530-8G-PoE+: Ports 1 bis 10, 9 und 10 Dual-Personality, wie am Gerät erst die Buchsen, dann die Käfige; der Trunk bleibt außerhalb.

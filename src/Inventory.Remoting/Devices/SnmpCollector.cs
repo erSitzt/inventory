@@ -210,6 +210,8 @@ public static partial class SnmpCollector
             // Ohne vollständige Stack-Tabellen fehlt die Zuordnung zu den Mitgliedern: dann bleiben die gespeicherten Teile stehen.
             if (facts.StackRead || enterprise is not (11 or 25506))
                 await PartsAsync(client, facts, enterprise, chassis, ct);
+            if (facts.PartsRead && facts.PortsRead)
+                facts.Parts = ModuleStates.Infer(facts.Parts, facts.Ports, facts.Stack);
         }
         return facts;
     }

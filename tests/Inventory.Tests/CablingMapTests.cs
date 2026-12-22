@@ -1,3 +1,4 @@
+using Inventory.Contracts;
 using Inventory.Core;
 using Inventory.Core.Model;
 using Inventory.Data.Services;
@@ -9,8 +10,9 @@ namespace Inventory.Tests;
 public class CablingMapTests
 {
     /// <param name="snmp">Gespeicherte SNMP-Version: 0 = v1, 1 = v2c, 3 = v3, null = keine Antwort.</param>
-    private static CablingDevice Device(int id, string name, DeviceKind kind, string? mac = null, int? snmp = 1, string? ip = null, int? computer = null) =>
-        new(id, name, kind, ip ?? $"192.0.2.{id}", mac, null, true, snmp is not null, snmp, null, computer);
+    private static CablingDevice Device(int id, string name, DeviceKind kind, string? mac = null, int? snmp = 1, string? ip = null, int? computer = null,
+        bool online = true) =>
+        new(id, name, kind, ip ?? $"192.0.2.{id}", mac, null, online, snmp is not null, snmp, null, computer);
 
     private static DeviceNeighbor Lldp(int device, string port, int? neighbor = null, LldpCapabilities capabilities = LldpCapabilities.Bridge, string? name = null,
         string? chassis = null, string? portId = null, string? description = null, string? address = null) =>
@@ -140,6 +142,64 @@ public class CablingMapTests
     }
 
     [Fact]
+    public void A_switch_that_went_silent_or_was_not_found_keeps_its_place_with_the_reason()
+    {
+        var now = new DateTime(2026, 12, 21, 6, 0, 0, DateTimeKind.Utc);
+        IReadOnlyList<CablingDevice> devices =
+        [
+            Device(1, "core", DeviceKind.Switch),
+            // Antwortet seit drei Wochen nicht mehr auf SNMP, ist aber erreichbar; Ports gab es nie.
+            Device(2, "sw-quiet", DeviceKind.Switch) with { SnmpSilent = true, SnmpSeenUtc = now.AddDays(-20), LastSeenUtc = now },
+            // Vom letzten Scan nicht gefunden.
+            Device(3, "sw-gone", DeviceKind.Switch, online: false) with { LastSeenUtc = now.AddDays(-60), Missed = true },
+            // Verstummt, seit wann unbekannt, mit einer MAC-Tabelle von früher.
+            Device(4, "sw-stale", DeviceKind.Switch) with { SnmpSilent = true, LastSeenUtc = now },
+            Device(5, "sw-blind", DeviceKind.Switch),
+            Device(6, "sw-never", DeviceKind.Switch, snmp: null),
+            // Ein Router ohne Ports ist gewöhnlich; verstummt er, zählt er mit.
+            Device(7, "gw", DeviceKind.Router) with { SnmpSilent = true, SnmpSeenUtc = now.AddDays(-2), LastSeenUtc = now },
+            // Ohne SNMP und von keinem Switch gemeldet, also nicht in der Karte; antwortet auch nicht auf Ping, ist aber nicht vermisst.
+            Device(8, "sw-alone", DeviceKind.Switch, snmp: null, online: false),
+        ];
+        IReadOnlyList<DeviceNeighbor> lldp = [Lldp(1, "1", 2), Lldp(1, "2", 3), Lldp(1, "3", 4), Lldp(1, "4", 5), Lldp(1, "5", 6), Lldp(1, "6", 7, LldpCapabilities.Router)];
+        IReadOnlyList<DevicePortMac> macs = [Mac(1, "10", "02:00:5E:00:07:01"), Mac(4, "7", "02:00:5E:00:07:02")];
+
+        var map = Build(devices, lldp, macs);
+
+        Assert.Equal(
+        [
+            ("gw", CablingSwitchIssue.SnmpSilent, now.AddDays(-2), false), ("sw-alone", CablingSwitchIssue.NoSnmp, (DateTime?)null, false),
+            ("sw-blind", CablingSwitchIssue.NoPorts, null, false),
+            ("sw-gone", CablingSwitchIssue.Missed, now.AddDays(-60), false), ("sw-never", CablingSwitchIssue.NoSnmp, null, false),
+            ("sw-quiet", CablingSwitchIssue.SnmpSilent, now.AddDays(-20), false), ("sw-stale", CablingSwitchIssue.SnmpSilent, null, true),
+        ], map.SwitchNotes.Select(n => (n.Name, n.Issue, n.Since, n.HasPorts)));
+        Assert.Equal(["3", "gw, sw-quiet, sw-stale"], Assert.Single(map.Findings, f => f.Code == CablingFindingCode.SnmpSilent).Args);
+        Assert.Equal(CablingSeverity.Hint, map.Findings.Single(f => f.Code == CablingFindingCode.SnmpSilent).Severity);
+        Assert.Equal(["1", "sw-gone"], Assert.Single(map.Findings, f => f.Code == CablingFindingCode.SwitchMissed).Args);
+        // Ohne MAC-Tabelle heißt nur, wer jetzt antwortet: Verstummte und nicht gefundene liefern gar nichts.
+        Assert.Equal(["1", "sw-blind"], Assert.Single(map.Findings, f => f.Code == CablingFindingCode.NoMacTable).Args);
+    }
+
+    [Fact]
+    public void A_device_counts_as_silent_after_half_a_day_without_snmp_and_as_missed_when_its_range_scan_did_not_see_it()
+    {
+        var now = new DateTime(2026, 12, 21, 6, 0, 0, DateTimeKind.Utc);
+        var range = new NetworkRange { Name = "lan", Addresses = "192.0.2.0/24", LastScanUtc = now };
+        NetworkDevice Seen(bool responded, DateTime? snmp, DateTime last) =>
+            new() { IpAddress = "192.0.2.1", SnmpResponded = responded, SnmpSeenUtc = snmp, LastSeenUtc = last, NetworkRange = range };
+
+        Assert.False(Seen(true, now, now).SnmpSilent);
+        // Ein verlorener Scan zählt nicht, ein halber Tag ohne Antwort schon; ohne Zeit (vor dem Festhalten verstummt) gleich.
+        Assert.False(Seen(true, now.AddHours(-11), now).SnmpSilent);
+        Assert.True(Seen(true, now.AddHours(-13), now).SnmpSilent);
+        Assert.True(Seen(true, null, now).SnmpSilent);
+        Assert.False(Seen(false, null, now).SnmpSilent);
+        Assert.False(Seen(true, now, now.AddMinutes(-20)).Missed);
+        Assert.True(Seen(true, now, now.AddDays(-1)).Missed);
+        Assert.False(new NetworkDevice { IpAddress = "192.0.2.2", LastSeenUtc = now.AddDays(-30) }.Missed);
+    }
+
+    [Fact]
     public void Old_snmp_is_reported_only_when_v3_users_exist_and_switches_without_a_mac_table_always()
     {
         // sw-04 antwortet nur auf SNMP v1 und hat weder LLDP noch MAC-Tabelle: Er steht allein in der Karte und in beiden Befunden.
@@ -244,6 +304,77 @@ public class CablingMapTests
     }
 
     [Fact]
+    public void A_computer_that_names_itself_over_lldp_is_that_computer_at_its_port()
+    {
+        // Das Notebook hängt am Dock an Port 3/26; sein letzter Scan kannte nur das WLAN. Per LLDP meldet es sich mit Namen und der MAC des Docks.
+        IReadOnlyList<CablingDevice> devices = [Device(2, "sw-01", DeviceKind.Switch)];
+        IReadOnlyList<DeviceNeighbor> lldp =
+        [
+            Lldp(2, "3/26", capabilities: LldpCapabilities.Station, name: "nb-07.corp.example", chassis: "02:00:5e:00:0b:07", portId: "02:00:5e:00:0b:07"),
+            // Zwei Rechner heißen so: keiner von beiden.
+            Lldp(2, "3/27", capabilities: LldpCapabilities.Station, name: "twin", chassis: "02:00:5E:00:0A:02"),
+            // Ein Switch, der heißt wie ein Rechner, bleibt ein Switch.
+            Lldp(2, "3/28", name: "lab"),
+            // Ohne Namen, aber mit der MAC einer bekannten Karte als Port-ID.
+            Lldp(2, "3/29", capabilities: LldpCapabilities.Station, chassis: "pc-11", portId: "02:00:5e:00:0d:11"),
+        ];
+        IReadOnlyList<DevicePortMac> macs = [Mac(2, "3/26", "02:00:5E:00:0B:07"), Mac(2, "3/27", "02:00:5E:00:0A:02")];
+        IReadOnlyList<CablingComputer> computers =
+        [
+            Computer(7, "NB-07", "02:00:5E:00:0C:07"), Computer(8, "twin"), Computer(9, "TWIN.other.example"), Computer(10, "lab"),
+            Computer(11, "PC-11", "02:00:5E:00:0D:11"),
+        ];
+
+        var map = Build(devices, lldp, macs, computers);
+
+        var dock = Assert.Single(map.Ports, p => p.Name == "3/26");
+        Assert.Equal(CablingPortCategory.Computer, dock.Category);
+        Assert.Equal(("NB-07", true, "computers/7"), (dock.Neighbor!.Name, dock.Neighbor.Known, dock.Neighbor.Href));
+        Assert.Equal(("NB-07", CablingOwner.Computer), (Assert.Single(dock.Macs).Name, dock.Macs[0].Kind));
+        Assert.False(Assert.Single(map.Ports, p => p.Name == "3/27").Neighbor!.Known);
+        Assert.False(Assert.Single(map.Ports, p => p.Name == "3/28").Neighbor!.Known);
+        // Die MAC als Gegenstelle sagt nichts und fällt weg.
+        // Nur per LLDP, keine seiner Adressen in der MAC-Tabelle: trotzdem ein Rechner an diesem Port, nicht ein unbekanntes Gerät.
+        var lldpOnly = Assert.Single(map.Ports, p => p.Name == "3/29");
+        Assert.Equal(("PC-11", true, null), lldpOnly.Neighbor is { } pc ? (pc.Name, pc.Known, pc.Port) : default);
+        Assert.Equal((CablingPortCategory.Computer, "PC-11", "computers/11"), (lldpOnly.Category, lldpOnly.Title, lldpOnly.Href));
+        Assert.Equal(("sw-01", "3/26"), Assert.Single(map.Locations, l => l.Name == "NB-07") is var at ? (map.Nodes.Single(n => n.DeviceId == at.Switch).Label, at.Port) : default);
+    }
+
+    [Fact]
+    public async Task A_dock_seen_in_an_earlier_scan_still_places_the_notebook_until_another_computer_has_it()
+    {
+        using var db = new TestDb();
+        var service = new DeviceService(db, new SimulatedDeviceProbe(), new ReversingProtector());
+        var range = await service.SaveRangeAsync(null, "Office", "10.0.0.1-100", true, null, null);
+        await service.ScanAsync(range.Id);
+        var computers = new ComputerService(db, new SimulatedHostProbe());
+        var notebook = (await computers.ImportAsync("nb-01"))[0];
+        var other = (await computers.ImportAsync("nb-02"))[0];
+        var store = new InventoryStore(db);
+        InventoryData Scan(string name, params (string Adapter, string Mac)[] adapters) => new()
+        {
+            ComputerName = name, NetworkAdapters = [.. adapters.Select(a => new NetworkAdapterItem { Name = a.Adapter, MacAddress = a.Mac, IpAddresses = ["10.0.0.99"] })],
+        };
+        string? PortOf(CablingMap map, string name) =>
+            map.Members.Values.SelectMany(m => m).FirstOrDefault(m => m.Name == name)?.Port;
+
+        // Im Büro am Dock gescannt (dessen MAC lernt sw-02 an Port 3), danach zu Hause nur mit WLAN.
+        await store.SaveAsync(notebook.Id, Scan("nb-01", ("Realtek USB GbE Family Controller", "D4-81-D7-00-BB-02"), ("Wi-Fi", "02:00:5E:00:0C:07")));
+        await store.SaveAsync(notebook.Id, Scan("nb-01", ("Wi-Fi", "02:00:5E:00:0C:07")));
+        var maps = new CablingMapService(db, new VirtualizationService(db));
+        Assert.Equal("3", PortOf(await maps.BuildAsync(), "nb-01"));
+        var earlier = Assert.Single(await computers.EarlierAdaptersAsync(notebook.Id));
+        Assert.Equal(("D4:81:D7:00:BB:02", "Realtek USB GbE Family Controller"), (earlier.MacAddress, earlier.AdapterName));
+
+        // Jetzt hat ein anderer Rechner das Dock: Es gehört ihm, beim ersten zählt es nicht mehr.
+        await store.SaveAsync(other.Id, Scan("nb-02", ("Dock", "D4:81:D7:00:BB:02")));
+        var map = await maps.BuildAsync();
+        Assert.Equal(("3", null), (PortOf(map, "nb-02"), PortOf(map, "nb-01")));
+        Assert.Empty(await computers.EarlierAdaptersAsync(notebook.Id));
+    }
+
+    [Fact]
     public async Task The_service_builds_the_cabling_of_the_simulated_network()
     {
         using var db = new TestDb();
@@ -255,10 +386,14 @@ public class CablingMapTests
         await using (var context = db.CreateDbContext())
         {
             context.NetworkAdapters.Add(new ComputerNetworkAdapter { ComputerId = computer.Id, Name = "LAN", MacAddress = "D4-81-D7-00-BB-02" });
+            // Ein Switch ohne SNMP, den kein anderer per LLDP meldet: nicht in der Karte, aber mit seinem Hinweis.
+            context.NetworkDevices.Add(new NetworkDevice { IpAddress = "192.0.2.99", Name = "sw-dark", KindOverride = DeviceKind.Switch,
+                FirstSeenUtc = DateTime.UtcNow, LastSeenUtc = DateTime.UtcNow });
             await context.SaveChangesAsync();
         }
 
         var map = await new CablingMapService(db, new VirtualizationService(db)).BuildAsync();
+        Assert.Equal(CablingSwitchIssue.NoSnmp, Assert.Single(map.SwitchNotes, n => n.Name == "sw-dark").Issue);
         string Node(string ip) => CablingMapBuilder.DeviceNode(devices[ip].Id);
         var switches = Assert.Single(map.Edges, e => new[] { e.Source, e.Target }.Order().SequenceEqual(new[] { Node("10.0.0.2"), Node("10.0.0.3") }.Order()));
         Assert.Equal((CablingLinkKind.Lldp, "25", "25"), (switches.Kind, switches.SourcePort, switches.TargetPort));
@@ -315,5 +450,7 @@ public class CablingMapTests
         Assert.Equal(("pc-01", "computer"), (port["connected"]!.GetValue<string>(), port["category"]!.GetValue<string>()));
         Assert.Equal("pc-01", port["macs"]![0]!["owner"]!.GetValue<string>());
         Assert.Equal(28, Call(await tools.GetSwitchPorts("10.0.0.3"))["ports"]!["total"]!.GetValue<int>());
+        var dark = Call(await tools.GetSwitchPorts("192.0.2.99"));
+        Assert.Equal(("sw-dark", "noSnmp"), (dark["switch"]!["name"]!.GetValue<string>(), dark["notice"]!["issue"]!.GetValue<string>()));
     }
 }
