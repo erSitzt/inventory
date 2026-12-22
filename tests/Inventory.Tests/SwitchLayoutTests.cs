@@ -39,6 +39,10 @@ public class SwitchLayoutTests
     [InlineData("HP 2530-8G-PoE+", "hpe-2530-8g-poe.json")]
     [InlineData("HP 2530-8G-PoEP (J9774A)", "hpe-2530-8g-poe.json")]
     [InlineData("HP 2530-24G", null)]
+    // UniFi mit FASTPATH: sysDescr neuer Firmware, Modell aus ENTITY-MIB älterer.
+    [InlineData("USW-Pro-24-PoE, 7.6.11.17272, Linux 3.6.5", "ubiquiti-usw-pro-24-poe.json")]
+    [InlineData("UBNT US24PRO - 24 GE POE + 2 XE", "ubiquiti-usw-pro-24-poe.json")]
+    [InlineData("USW-Pro-48-PoE, 7.6.11.17272, Linux 3.6.5", null)]
     // Ohne Produktnummer: die Wortfolge "5710 24SFP+", nicht jedes Modell mit 24 SFP+-Ports oder mit 6QS+/2QS28.
     [InlineData("HPE 5710 24SFP+ 6QS+/2QS28 Switch", "hpe-5710-24sfpp-6qsfpp.json")]
     [InlineData("HPE 5710 48SFP+ 6QS+/2QS28 Switch", null)]
@@ -384,6 +388,23 @@ public class SwitchLayoutTests
         var layout = Assert.Single(json["layouts"]!.AsArray())!;
         Assert.Equal((null, panel.Layout.Name, "datasheet"), ((int?)layout["member"], (string?)layout["name"], (string?)layout["source"]));
     }
+    [Fact]
+    public void A_unifi_switch_shows_its_26_ports_without_the_aggregations_fastpath_lists()
+    {
+        // FASTPATH nennt die Ports 0/1 bis 0/26 und führt jedes mögliche Bündel als 3/1 bis 3/26.
+        var ports = Range("0/", 1, 26).Concat(Range("3/", 1, 26)).ToList();
+        var parts = new List<SwitchPartInfo> { new(null, DevicePartKind.PowerSupply, "Power Supply", null, DevicePartState.Ok) };
+        var face = SwitchFaces.Build("USW-Pro-24-PoE, 7.6.11.17272, Linux 3.6.5", [], ports, parts);
+        var panel = Assert.Single(face.Panels);
+        Assert.Equal("ubiquiti-usw-pro-24-poe.json", panel.Layout.File);
+        Assert.Equal(26, face.Placed.Count);
+        Assert.DoesNotContain(face.Placed, p => p.StartsWith("3/", StringComparison.Ordinal));
+        var groups = panel.Front.SelectMany(i => i.Groups).ToList();
+        Assert.Equal(["0/1", "0/2", "0/3"], groups[0].Slots.Take(3).Select(s => s.Port));
+        Assert.Equal(("0/25", SwitchLayoutKind.SfpPlus), (groups[^1].Slots[0].Port, groups[^1].Slots[0].Kind));
+        Assert.Equal([SwitchLayoutPart.Rps, SwitchLayoutPart.PowerSupply], panel.Rear.Select(i => i.Name));
+    }
+
     [Fact]
     public void Every_shipped_layout_survives_export_and_parse()
     {

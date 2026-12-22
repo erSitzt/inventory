@@ -314,7 +314,9 @@ shows how many): a wildcard or factory certificate can sit on several devices, s
 "Merge", and "Not the same device" hides the suggestion until another device with that certificate turns up. The scan
 also reads the certificate of the WatchGuard management port 4117 and of the Sophos admin port 4444, and tries TLS on an
 HTTP port that rejects plain HTTP (such as 8080 on a WatchGuard Firebox). A WatchGuard is recognised by its
-sysObjectID or, without SNMP, by the open port 4117, also at its virtual (VRRP) addresses. A device scanned under several addresses is one device everywhere, not only in the subnets: the cabling,
+sysObjectID or, without SNMP, by the open port 4117, also at its virtual (VRRP) addresses. Switches built on Broadcom
+FASTPATH (UniFi switches, EdgeSwitch, some Netgear models) report Broadcom's sysObjectID; their maker comes from sysDescr
+or the MAC address instead, and Broadcom only when neither names one. Addresses such a switch learns on its CPU interface or on a bridge port it maps to no interface (65) are left out of the MAC table: they belong to the switch, not to a port. A device scanned under several addresses is one device everywhere, not only in the subnets: the cabling,
 the switch ports and the path show one node with all its addresses (the path search finds it under each of them), and
 the device page lists the other addresses with the evidence. The diagram uses [Cytoscape.js](https://js.cytoscape.org/) (MIT licence), which
 ships with the server.

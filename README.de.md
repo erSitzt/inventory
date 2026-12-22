@@ -328,7 +328,9 @@ Geräten liegen, deshalb werden sie erst mit „Zusammenführen“ ein Gerät, u
 aus, bis ein weiteres Gerät mit diesem Zertifikat dazukommt. Der Scan liest auch das Zertifikat des WatchGuard-
 Verwaltungsports 4117 und des Sophos-Admin-Ports 4444 und versucht TLS auf einem HTTP-Port, der unverschlüsseltes HTTP
 abweist (etwa 8080 einer WatchGuard Firebox). Eine WatchGuard erkennt Inventory an ihrer sysObjectID oder, ohne SNMP, am
-offenen Port 4117, auch unter ihren virtuellen (VRRP-)Adressen. Ein Gerät, das unter mehreren Adressen gescannt wurde, ist überall
+offenen Port 4117, auch unter ihren virtuellen (VRRP-)Adressen. Switches auf Basis von Broadcom FASTPATH
+(UniFi-Switches, EdgeSwitch, manche Netgear-Modelle) melden die sysObjectID von Broadcom; ihr Hersteller kommt stattdessen
+aus sysDescr oder der MAC-Adresse, Broadcom nur, wenn beide keinen nennen. Adressen, die so ein Switch an seiner CPU-Schnittstelle oder an einem Bridge-Port ohne Schnittstelle (65) lernt, bleiben aus der MAC-Tabelle: Sie gehören zum Switch, nicht zu einem Port. Ein Gerät, das unter mehreren Adressen gescannt wurde, ist überall
 ein Gerät, nicht nur in den Subnetzen: Verkabelung, Switch-Ports und Pfad zeigen einen Knoten mit allen seinen Adressen
 (die Pfadsuche findet ihn unter jeder davon), und die Geräteseite nennt die anderen Adressen mit den Belegen.
 Das Diagramm nutzt [Cytoscape.js](https://js.cytoscape.org/) (MIT-Lizenz), das mit dem Server ausgeliefert wird.

@@ -79,6 +79,13 @@ public static class DeviceClassifier
         [41112] = ("Ubiquiti", DeviceKind.Unknown),
     };
 
+    /// <summary>
+    /// Enterprise-Nummern eines Firmware-Baukastens, den viele Hersteller nutzen: Broadcom FASTPATH steckt in UniFi-Switches,
+    /// EdgeSwitch und manchen Netgear-Modellen. Die Nummer sagt dann nur, dass es ein Switch ist; den Hersteller nennen eher
+    /// sysDescr oder die MAC-Adresse, Broadcom erst, wenn beide nichts sagen.
+    /// </summary>
+    private static readonly HashSet<int> Platforms = [4413];
+
     /// <summary>Schlüsselwörter in sysDescr, HTTP-Titel, Anmelde-Realm, Zertifikat oder MAC-Hersteller; die erste passende Regel zählt.</summary>
     private static readonly (Regex Pattern, DeviceKind Kind, string? Vendor)[] Keywords =
     [
@@ -103,6 +110,7 @@ public static class DeviceClassifier
         (Words("smart-ups|back-ups|symmetra|ups|usv|network management card"), DeviceKind.Ups, null),
         (Words("ip camera|network camera|netzwerkkamera|webcam|nvr|hikvision|dahua"), DeviceKind.Camera, null),
         (Words("yealink|snom|polycom|grandstream|gigaset|ip phone|voip"), DeviceKind.Phone, null),
+        (Words(@"usw|us-\d+(-[\w]+)*|us\d+pro|edgeswitch|unifi switch"), DeviceKind.Switch, "Ubiquiti"),
         (Words("switch|procurve|catalyst|nexus|aruba [0-9]{4}|powerconnect|smart managed|managed switch"), DeviceKind.Switch, null),
         (Words("router|ios xe|edgerouter|vigor|draytek"), DeviceKind.Router, null),
         (Words("windows"), DeviceKind.Windows, "Microsoft"),
@@ -139,12 +147,17 @@ public static class DeviceClassifier
         var (enterpriseVendor, enterpriseKind) = enterprise is { } number && Enterprises.TryGetValue(number, out var known) ? known : (null, DeviceKind.Unknown);
         var macKind = macVendor is null ? DeviceKind.Unknown : KindsByMacVendor.FirstOrDefault(v => macVendor.Contains(v.Vendor, StringComparison.OrdinalIgnoreCase)).Kind;
         var os = GuessOs(o);
-        var manufacturer = Clean(snmp?.Manufacturer) ?? Clean(enterpriseVendor);
+        var platform = enterprise is { } platformNumber && Platforms.Contains(platformNumber);
+        var manufacturer = Clean(snmp?.Manufacturer) ?? (platform ? null : Clean(enterpriseVendor));
 
         DeviceClassification Result(DeviceKind kind, string reason, string? vendor = null)
         {
             // Die VRRP-MAC gehört der IANA, nicht dem Hersteller des Geräts.
-            var maker = manufacturer ?? vendor ?? (IsVrrp(o.MacAddress) ? null : ShortVendor(macVendor));
+            // Bei einer Plattform (Broadcom FASTPATH) nennt das Entity-MIB oft deren Hersteller statt des Geräts: dann erst sysDescr und MAC.
+            var platformMaker = platform && manufacturer is not null && enterpriseVendor is not null
+                && manufacturer.Contains(enterpriseVendor, StringComparison.OrdinalIgnoreCase);
+            var maker = (platformMaker ? null : manufacturer) ?? vendor ?? (IsVrrp(o.MacAddress) ? null : ShortVendor(macVendor))
+                ?? (platform ? manufacturer ?? Clean(enterpriseVendor) : null);
             // "Linux/Unix" nur aus einem SSH-Banner geschätzt: bei Hypervisoren und Verwaltungsschnittstellen nichtssagend.
             var system = os == "Linux/Unix" && kind is not (DeviceKind.Linux or DeviceKind.Storage or DeviceKind.Unknown) ? DefaultOs(kind, maker) : os ?? DefaultOs(kind, maker);
             return new(kind, reason, maker, system);

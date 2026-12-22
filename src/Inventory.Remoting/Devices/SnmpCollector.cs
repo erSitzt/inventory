@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Net;
 using Inventory.Core;
@@ -7,7 +8,7 @@ using Inventory.Core.Model;
 namespace Inventory.Remoting.Devices;
 
 /// <summary>Liest per SNMP die Angaben, aus denen sich Art, Modell und Zustand eines Geräts ergeben.</summary>
-public static class SnmpCollector
+public static partial class SnmpCollector
 {
     private const string SysDescr = "1.3.6.1.2.1.1.1.0";
     private const string SysObjectId = "1.3.6.1.2.1.1.2.0";
@@ -742,7 +743,8 @@ public static class SnmpCollector
     internal static bool Alarmed(byte[] bits) => bits.Length > 0 && (bits[0] & 0x3C) != 0;
 
     /// <summary>Namen der Ports: Bridge-Port bzw. LLDP-Portnummer → ifIndex → ifName (sonst ifDescr).</summary>
-    private sealed record PortNames(Func<int, string?> Bridge, Func<int, string?> Lldp, IReadOnlyDictionary<string, string> Interfaces);
+    /// <param name="Mapped">Der Switch ordnet seine Bridge-Ports Schnittstellen zu (dot1dBasePortIfIndex).</param>
+    private sealed record PortNames(Func<int, string?> Bridge, Func<int, string?> Lldp, IReadOnlyDictionary<string, string> Interfaces, bool Mapped = false);
 
     /// <returns>null, wenn eine der Tabellen nicht vollständig kam.</returns>
     private static async Task<PortNames?> PortNamesAsync(SnmpClient client, bool isSwitch, CancellationToken ct)
@@ -773,7 +775,7 @@ public static class SnmpCollector
         string? Bridge(int port) => bridge.TryGetValue(port.ToString(CultureInfo.InvariantCulture), out var ifIndex) ? ByIfIndex(ifIndex) : null;
         // LLDP zählt seine Ports wie die Bridge (802.1AB); manche Geräte nehmen den ifIndex.
         string? Lldp(int port) => Bridge(port) ?? ByIfIndex(port.ToString(CultureInfo.InvariantCulture));
-        return new PortNames(Bridge, Lldp, ifNames);
+        return new PortNames(Bridge, Lldp, ifNames, bridge.Count > 0);
     }
 
     /// <summary>
@@ -799,8 +801,14 @@ public static class SnmpCollector
         if (await client.TryWalkAsync(statusRoot, MaxTableValues, ct) is not { } statusValues)
             return null;
         var status = statusValues.ToDictionary(v => v.Oid[(statusRoot.Length + 1)..], v => v.AsNumber());
-        return Lldp.MacTable(ports.Select(p => (p.Oid[(portRoot.Length + 1)..], p.AsNumber(), status.GetValueOrDefault(p.Oid[(portRoot.Length + 1)..]))), withVlan, names.Bridge);
+        // Die CPU-Schnittstelle (FASTPATH: "CPU Interface:  5/1") ist keine Buchse; an ihr lernt der Switch seine eigenen Adressen.
+        string? Port(int port) => names.Bridge(port) is { } name && !CpuInterface().IsMatch(name) ? name : null;
+        return Lldp.MacTable(ports.Select(p => (p.Oid[(portRoot.Length + 1)..], p.AsNumber(), status.GetValueOrDefault(p.Oid[(portRoot.Length + 1)..]))), withVlan,
+            Port, keepUnnamed: !names.Mapped);
     }
+
+    [GeneratedRegex(@"^\s*CPU Interface", RegexOptions.IgnoreCase)]
+    private static partial Regex CpuInterface();
 
     private static Dictionary<string, string> Table(List<SnmpValue> values, string root) =>
         values.ToDictionary(v => v.Oid[(root.Length + 1)..], v => v.AsText() ?? "");
