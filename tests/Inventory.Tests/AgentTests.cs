@@ -207,6 +207,49 @@ public class AgentTests
     }
 
     [Fact]
+    public async Task A_job_whose_answer_never_reached_the_agent_waits_for_it_again()
+    {
+        var hub = new AgentHub();
+        var transport = new AgentTransport(hub);
+        var events = new List<string?>();
+        var running = transport.RunAsync(new RemoteTarget("PC-01", null), Job, [], new ListProgress(events), CancellationToken.None);
+
+        // Die Antwort mit dem Job geht unterwegs verloren (VPN verbindet neu); ein älterer Agent sagt nicht, was er hat: nichts ändert sich.
+        Assert.NotNull(await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None));
+        Assert.Null(await hub.DequeueAsync("PC-01", TimeSpan.FromMilliseconds(50), CancellationToken.None));
+        Assert.NotNull(hub.Find(Job.JobId, "PC-01"));
+
+        // Der Agent fragt wieder und hat ihn nicht: Er bekommt ihn noch einmal.
+        var again = await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None, holds: []);
+        Assert.Same(Job, again!.Manifest);
+        var job = hub.Find(Job.JobId, "PC-01")!;
+        hub.Complete(job, new JobResult { JobId = Job.JobId, Success = true });
+
+        Assert.True((await running).Success);
+        Assert.Contains(events, e => e!.Contains("did not reach the agent"));
+    }
+
+    [Fact]
+    public async Task A_job_the_agent_has_or_reported_on_is_not_handed_out_twice()
+    {
+        var hub = new AgentHub();
+        var transport = new AgentTransport(hub);
+        var running = transport.RunAsync(new RemoteTarget("PC-01", null), Job, [], null, CancellationToken.None);
+        var job = (await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None, holds: []))!;
+
+        // Er hat ihn: bleibt bei ihm.
+        Assert.Null(await hub.DequeueAsync("PC-01", TimeSpan.FromMilliseconds(50), CancellationToken.None, holds: [Job.JobId]));
+        // Er meldete sich schon dazu (Datei, Fortschritt), fehlt aber in der Liste: Er lief dort, also nicht noch einmal.
+        await Task.Delay(20);
+        job.Touch();
+        Assert.Null(await hub.DequeueAsync("PC-01", TimeSpan.FromMilliseconds(50), CancellationToken.None, holds: []));
+        Assert.Same(job, hub.Find(Job.JobId, "PC-01"));
+
+        hub.Complete(job, new JobResult { JobId = Job.JobId, Success = true });
+        Assert.True((await running).Success);
+    }
+
+    [Fact]
     public async Task Job_fails_when_no_agent_picks_it_up_and_is_not_delivered_later()
     {
         var hub = new AgentHub();

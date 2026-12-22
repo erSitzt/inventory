@@ -9,7 +9,7 @@
 <SettingsCard Title="@L["Connection"]"
               Note="@L["Optional: a permanently installed agent fetches jobs over an outbound connection – useful for computers the server cannot reach directly (notebooks on the road, other networks). It is installed via \"Computers → Actions → Install agent\". After a server update the agents update themselves on their next request."]">
     <SettingRow Label="@L["Address of this server as seen by the agents"]" For="set-agent-url" Changed="@(Trimmed(_agentUrl) != _savedUrl)"
-                Help="@L["The address agents are installed with. If the server offers HTTPS (Security → HTTPS), they switch to it by themselves and keep this one as a fallback."]">
+                Help="@L["The address agents are installed with. If the server offers HTTPS (Security → HTTPS), they switch to it by themselves; an http:// address then only tells them where HTTPS has moved."]">
         <MudTextField T="string" InputId="set-agent-url" @bind-Value="_agentUrl" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
                       Placeholder="https://inventory.example.local:5100" />
     </SettingRow>

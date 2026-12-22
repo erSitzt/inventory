@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Text;
 using Inventory.Agent;
 using Inventory.Contracts;
@@ -617,6 +618,95 @@ public sealed class AgentLoopTests : IClassFixture<AgentLoopTests.App>
         // Nach einem Erfolg bleibt der Agent in der Runde, die gerade gilt: über HTTPS bei HTTPS, im Rückfall bei der installierten Adresse.
         Assert.Equal([0, 0, 0, 3, 3, 3, 0], Enumerable.Range(0, 7).Select(AgentLoop.AfterSuccess));
         Assert.Equal("http://inventory:5100", AgentLoop.ChooseUrl(config, AgentLoop.AfterSuccess(4) + 1));
+    }
+
+    [Fact]
+    public void Once_the_agent_knows_https_it_only_asks_the_installed_http_address_for_the_https_address()
+    {
+        var config = new AgentConfig { ServerUrl = "http://inventory:5100/", SecureUrl = "https://inventory:5101/" };
+        Assert.True(AgentLoop.OnlyAsks(config, AgentLoop.ChooseUrl(config, AgentLoop.FailuresBeforeFallback)));
+        Assert.False(AgentLoop.OnlyAsks(config, AgentLoop.ChooseUrl(config, 0)));
+        // Ohne HTTPS bleibt HTTP der Weg; eine installierte HTTPS-Adresse ist geprüft wie die gelernte.
+        Assert.False(AgentLoop.OnlyAsks(new AgentConfig { ServerUrl = "http://inventory:5100" }, "http://inventory:5100"));
+        Assert.False(AgentLoop.OnlyAsks(new AgentConfig { ServerUrl = "https://inventory:5101", SecureUrl = "https://inventory:5102" }, "https://inventory:5101"));
+    }
+
+    /// <summary>Ein Server, der nur in Teilen antwortet: HTTPS unter dem alten Port ist weg, unter der installierten Adresse antwortet jemand.</summary>
+    private sealed class OffNetwork : HttpMessageHandler
+    {
+        public string Offer { get; set; } = "https://elsewhere.example:443";
+        public List<(string Method, string Url, bool Key)> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri!.ToString();
+            // Wie die lange Abfrage des Servers, nur kürzer: sonst fragte der Agent ohne Pause.
+            if (url.EndsWith(AgentProtocol.PollPath, StringComparison.Ordinal))
+                await Task.Delay(200, cancellationToken);
+            lock (Requests)
+                Requests.Add((request.Method.Method, url, request.Headers.Contains(AgentProtocol.KeyHeader)));
+            if (url.StartsWith("https://inventory:5101/", StringComparison.Ordinal))
+                throw new HttpRequestException("unreachable");
+            var response = new HttpResponseMessage(url.StartsWith("http://", StringComparison.Ordinal) && !url.EndsWith(AgentProtocol.HttpsPath, StringComparison.Ordinal)
+                ? HttpStatusCode.InternalServerError : HttpStatusCode.NoContent);
+            if (url.EndsWith(AgentProtocol.HttpsPath, StringComparison.Ordinal))
+            {
+                response.Headers.Add(AgentProtocol.HttpsHeader, Offer);
+                response.Headers.Add(AgentProtocol.PinsHeader, "b2ZmZXJlZA==");
+            }
+            return response;
+        }
+    }
+
+    [Fact]
+    public async Task Without_its_https_address_the_agent_sends_nothing_over_http_and_follows_only_a_new_port_of_its_server()
+    {
+        var directory = Path.Combine(_app.DataDirectory, "agent-offnet");
+        Directory.CreateDirectory(directory);
+        var configPath = Path.Combine(directory, AgentProtocol.ConfigFile);
+        File.WriteAllText(configPath, JobJson.Serialize(new AgentConfig
+        {
+            ServerUrl = "http://inventory:5100", SecureUrl = "https://inventory:5101", CertificatePins = ["cGlu"], EnrollmentToken = "token",
+        }));
+        File.WriteAllText(Path.Combine(directory, AgentProtocol.KeyFile), "agent-key");
+        var network = new OffNetwork();
+        var loop = new AgentLoop(new FakePlatform(directory, "AGENT-07", RunnerRuntimes.Framework), network) { RetryDelay = TimeSpan.FromMilliseconds(20) };
+        var thread = new Thread(loop.Run) { IsBackground = true };
+        thread.Start();
+        try
+        {
+            bool Asked(int times) { lock (network.Requests) return network.Requests.Count(r => r.Url.EndsWith(AgentProtocol.HttpsPath, StringComparison.Ordinal)) >= times; }
+            // Ein anderer Rechner: nicht übernommen.
+            for (var i = 0; i < 200 && !Asked(2); i++)
+                await Task.Delay(50);
+            Assert.True(Asked(2));
+            Assert.Equal("https://inventory:5101", JobJson.Deserialize<AgentConfig>(File.ReadAllText(configPath))!.SecureUrl);
+
+            // Derselbe Server unter neuem Port: geprüft mit dem bisherigen Pin, nicht dem angebotenen, dann gewechselt.
+            network.Offer = "https://inventory:5102";
+            for (var i = 0; i < 200 && JobJson.Deserialize<AgentConfig>(File.ReadAllText(configPath))!.SecureUrl != "https://inventory:5102"; i++)
+                await Task.Delay(50);
+            var config = JobJson.Deserialize<AgentConfig>(File.ReadAllText(configPath))!;
+            Assert.Equal(("http://inventory:5100", "https://inventory:5102"), (config.ServerUrl, config.SecureUrl));
+            Assert.Equal(["cGlu"], config.CertificatePins!);
+            bool Polled() { lock (network.Requests) return network.Requests.Any(r => r.Url == "https://inventory:5102/" + AgentProtocol.PollPath && r.Key); }
+            for (var i = 0; i < 100 && !Polled(); i++)
+                await Task.Delay(50);
+            Assert.True(Polled());
+            Assert.Contains("liegt auf einem anderen Rechner", File.ReadAllText(Path.Combine(directory, "agent.log")));
+        }
+        finally
+        {
+            loop.Stop();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "The agent loop did not stop.");
+        }
+        // Über HTTP nur die Frage nach der Adresse, ohne Schlüssel: keine Abfrage, keine Anmeldung, kein Update.
+        lock (network.Requests)
+        {
+            var plain = network.Requests.Where(r => r.Url.StartsWith("http://", StringComparison.Ordinal)).ToList();
+            Assert.NotEmpty(plain);
+            Assert.All(plain, r => Assert.Equal(("GET", "http://inventory:5100/" + AgentProtocol.HttpsPath, false), (r.Method, r.Url, r.Key)));
+        }
     }
 
     [Fact]

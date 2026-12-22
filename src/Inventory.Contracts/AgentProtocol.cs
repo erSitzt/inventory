@@ -42,6 +42,12 @@ namespace Inventory.Contracts
         /// <summary>Antwortet mit 204, wenn der Schlüssel des Agenten gilt; ändert nichts. Zum Prüfen einer neuen Adresse.</summary>
         public const string PingPath = "api/agent/ping";
         /// <summary>
+        /// Ohne Schlüssel: antwortet mit 204 und der HTTPS-Adresse samt Pins (<see cref="HttpsHeader"/>, <see cref="PinsHeader"/>),
+        /// sonst mit 404. Ein Agent, der HTTPS kennt, fragt so über die installierte HTTP-Adresse nach, wenn seine HTTPS-Adresse
+        /// nicht mehr geht: Seinen Schlüssel schickt er nicht mehr unverschlüsselt.
+        /// </summary>
+        public const string HttpsPath = "api/agent/https";
+        /// <summary>
         /// Antwort-Kopfzeile auf die Fortschrittsmeldung eines Jobs: Der Job wurde abgebrochen. Der Agent bricht den laufenden
         /// Schritt ab, überspringt die übrigen und meldet sein Ergebnis wie sonst. Ältere Agenten übergehen sie.
         /// </summary>
@@ -133,6 +139,12 @@ namespace Inventory.Contracts
         /// ist die Abfrage überholt (der Job endete unterwegs): Sie kehrt gleich zurück, und der Agent fragt mit der frei gewordenen Spur.
         /// </summary>
         public List<string>? Running { get; set; }
+        /// <summary>
+        /// Alle Jobs, die der Agent hat: laufende und die, deren Ergebnis noch nicht beim Server ist. Führt der Server einen Job als
+        /// abgeholt, der hier fehlt und zu dem sich der Agent nie gemeldet hat, ging die Antwort mit dem Job unterwegs verloren (VPN
+        /// getrennt, Verbindung abgerissen): Er stellt ihn wieder ein. null bei älteren Agenten.
+        /// </summary>
+        public List<string>? Holds { get; set; }
     }
 
     /// <summary>Der Server hat neuere Runner-Dateien: herunterladen, austauschen, neu starten.</summary>

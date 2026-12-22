@@ -37,30 +37,45 @@ public sealed class AgentTransport(AgentHub hub, IStringLocalizer<SharedResource
         var pending = hub.Enqueue(target.Host, job, files, progress, target.RunAsAccount);
         try
         {
-            try
+            while (true)
             {
-                await WaitForPickupAsync(pending, target.Host, progress, ct);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                // Noch nicht abgeholt: er startet nie mehr. Sonst hat ihn der Agent gerade in diesem Moment geholt.
-                if (AgentHub.TryWithdraw(pending))
-                    throw;
-                return await CancelAsync(pending, target.Host, progress, ct);
-            }
+                try
+                {
+                    await WaitForPickupAsync(pending, target.Host, progress, ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    // Noch nicht abgeholt: er startet nie mehr. Sonst hat ihn der Agent gerade in diesem Moment geholt.
+                    if (AgentHub.TryWithdraw(pending))
+                        throw;
+                    return await CancelAsync(pending, target.Host, progress, ct);
+                }
 
-            try
-            {
-                return await pending.Completion.Task.WaitAsync(pending.Limit, ct);
-            }
-            catch (TimeoutException)
-            {
-                // Ein Notebook, das mitten im Job das Netz verlässt (etwa durch einen Neustart), meldet sein Ergebnis später nach.
-                throw new RemoteException(L["The agent on {0} returned no result (connection lost during the job?).", target.Host], resultMayFollow: true);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                return await CancelAsync(pending, target.Host, progress, ct);
+                // Die Antwort mit dem Job kann unterwegs verloren gehen (VPN verbindet neu): Dann stellt ihn der Server wieder ein,
+                // sobald der Agent erneut fragt, ohne ihn zu haben, und hier beginnt das Warten aufs Abholen von vorn.
+                var returned = pending.Returned;
+                try
+                {
+                    if (await Task.WhenAny(pending.Completion.Task, returned).WaitAsync(pending.Limit, ct) == returned)
+                    {
+                        progress?.Report(new ProgressEvent
+                        {
+                            Kind = ProgressKind.Output,
+                            Text = L["The job did not reach the agent on {0} (connection lost); it waits for the agent again.", target.Host],
+                        });
+                        continue;
+                    }
+                    return await pending.Completion.Task;
+                }
+                catch (TimeoutException)
+                {
+                    // Ein Notebook, das mitten im Job das Netz verlässt (etwa durch einen Neustart), meldet sein Ergebnis später nach.
+                    throw new RemoteException(L["The agent on {0} returned no result (connection lost during the job?).", target.Host], resultMayFollow: true);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    return await CancelAsync(pending, target.Host, progress, ct);
+                }
             }
         }
         finally
