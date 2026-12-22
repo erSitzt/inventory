@@ -52,7 +52,7 @@ public static class ManagementEndpoints
         int? PilotCollectionId = null, int PilotHoldHours = 24, int PilotMaxFailurePercent = 0);
 
     public sealed record DeploymentSummaryDto(int Id, int? PackageId, string PackageName, string? PackageVersion, DateTime CreatedUtc, DateTime? FinishedUtc,
-        int Targets, int Succeeded, int AlreadyInstalled, int Failed, int Waiting);
+        int Targets, int Succeeded, int AlreadyInstalled, int Failed, int Waiting, string? StartedBy = null, int? ScheduleId = null);
 
     public sealed record ResultDto(string Result);
 
@@ -214,8 +214,8 @@ public static class ManagementEndpoints
             (await service.ListAsync(Math.Clamp(take ?? 50, 1, 500), ct)).Select(d => new DeploymentSummaryDto(d.Id, d.PackageId, d.PackageName, d.PackageVersion, d.CreatedUtc, d.FinishedUtc,
                 d.Targets.Count, d.Targets.Count(t => t.Status == TargetStatus.Succeeded), d.Targets.Count(t => t.Status == TargetStatus.AlreadyInstalled),
                 d.Targets.Count(t => t.Status is TargetStatus.Failed or TargetStatus.Cancelled),
-                d.Targets.Count(t => t.Status.IsWaiting()))))
-            .WithSummary("Recent deployments").WithDescription("Newest first; query parameter take (default 50, at most 500).");
+                d.Targets.Count(t => t.Status.IsWaiting()), d.StartedBy, d.ScheduleId)))
+            .WithSummary("Recent deployments").WithDescription("Newest first; startedBy is the user or API token, with scheduleId the name of the schedule; query parameter take (default 50, at most 500).");
 
         deployments.MapPost("{id:int}/cancel", async (int id, DeploymentService service, AuditService audit, HttpContext http, CancellationToken ct) =>
         {

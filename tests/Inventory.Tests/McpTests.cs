@@ -319,6 +319,12 @@ public sealed class McpTests : IClassFixture<McpTests.App>
         var listed = Call(await client.CallToolAsync("list_deployments")).Root.GetProperty("items").EnumerateArray()
             .ToDictionary(d => d.GetProperty("id").GetInt32(), d => d.TryGetProperty("startedBy", out var by) ? by.GetString() : null);
         Assert.Equal("admin", listed[started.Id]);
+        using (var http = _app.CreateClient())
+        {
+            http.DefaultRequestHeaders.Authorization = new("Bearer", await _app.TokenAsync(AccessRole.Viewer));
+            var rest = await http.GetFromJsonAsync<JsonElement>("/api/deployments");
+            Assert.Equal("admin", rest.EnumerateArray().Single(d => d.GetProperty("id").GetInt32() == started.Id).GetProperty("startedBy").GetString());
+        }
         Assert.StartsWith("API token \"mcp-", listed[direct.Root.GetProperty("id").GetInt32()]);
 
         var script = Call(await client.CallToolAsync("deploy_script", new Dictionary<string, object?>
