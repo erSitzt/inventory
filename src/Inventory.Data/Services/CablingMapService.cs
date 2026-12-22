@@ -54,14 +54,18 @@ public sealed class CablingMapService(IDbContextFactory<InventoryDbContext> dbFa
             .Select(c => new { c.Id, c.Name, c.IsOnline, c.ChassisType, c.Model, c.OsName, c.IpAddress, c.HyperVGuest, c.HostComputerId, c.HypervisorHostId,
                 Macs = c.NetworkAdapters.Select(a => a.MacAddress).ToList() })
             .ToListAsync(ct);
+        // Dazu die Karten früherer Scans, die keiner jetzt hat (das Dock eines Notebooks, das zuletzt zu Hause gescannt wurde).
+        var earlier = await ComputerMacs.EarlierAsync(db, DateTime.UtcNow, ct);
+        IEnumerable<string> MacsOf(int id, IEnumerable<string?> current) =>
+            current.Select(WakeOnLan.NormalizeMac).OfType<string>().Concat(earlier.GetValueOrDefault(id)?.Select(e => e.MacAddress) ?? []).Distinct();
         var computers = rows.Where(c => Allowed(c.Id)).Select(c => new CablingComputer(c.Id, c.Name, c.IsOnline, Chassis.Role(c.ChassisType, c.Model, c.OsName),
-                [.. c.Macs.Select(WakeOnLan.NormalizeMac).OfType<string>().Distinct()],
+                [.. MacsOf(c.Id, c.Macs)],
                 c.HyperVGuest == true || Chassis.Kind(c.ChassisType, c.Model) == ChassisKind.VirtualMachine,
                 c.HostComputerId is { } hyperV ? "c" + hyperV : c.HypervisorHostId is { } hypervisor ? "v" + hypervisor : hostOfGuest.GetValueOrDefault(c.Id),
                 c.IpAddress))
             .ToList();
         // Rechner, die der Benutzer nicht sehen darf: ihre Adressen stehen an den Ports ohne Namen.
-        var hidden = rows.Where(c => !Allowed(c.Id)).SelectMany(c => c.Macs.Select(WakeOnLan.NormalizeMac).OfType<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var hidden = rows.Where(c => !Allowed(c.Id)).SelectMany(c => MacsOf(c.Id, c.Macs)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var switchPorts = await db.DevicePorts.AsNoTracking().ToListAsync(ct);
         var v3 = await db.Settings.AsNoTracking().AnyAsync(s => s.Key == SettingKeys.DeviceSnmpV3Users && s.Value != null && s.Value != "", ct);
         var map = CablingMapBuilder.Build(devices, neighbors, portMacs, computers, hosts, v3, switchPorts, hidden, groups);
