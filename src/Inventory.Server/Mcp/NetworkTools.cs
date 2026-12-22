@@ -179,7 +179,8 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         + "Link aggregations (Trk, Bridge-Aggregation, lag) have aggregate = true, bundleMode (lacp or static) and their members with carrying = the member "
         + "carries traffic in the bundle (LACP selected, else link up); a member port names its bundle. Their LLDP neighbor is that of the members. "
         + "management = true marks a management port (oobm, M-GigabitEthernet, mgmt). summary counts the physical ports, without bundles and management ports. "
-        + "parts = power supplies, fans and modules with stack member and state (ok, faulty, empty bay, unknown when the switch does not report it). "
+        + "parts = power supplies, fans and modules with stack member and state (ok, faulty, empty bay, unknown when the switch does not report it; "
+        + "a module without a reported state counts as ok when one of its ports, for a stacking module a stacking port, has link). "
         + "layouts = the port layout template that draws the front and rear, per stack member in drawing order, with its source (photo, snmp, datasheet = not yet checked) "
         + "and own = true for a layout created in Inventory instead of one that ships with it; "
         + "missing when no template fits the model and the arrangement is estimated. "
@@ -189,15 +190,23 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         + "(following the ring, so neighbors are drawn one below the other; members at one location with a rack unit top to bottom), "
         + "and the stacking cables with their link; "
         + "shape ring or mesh means one cable may fail, chain means a single cable failure splits the stack, split means it is split already; "
-        + "disputed means the other end reports a different neighbor (stale table), such a cable does not count as connected.")]
+        + "disputed means the other end reports a different neighbor (stale table), such a cable does not count as connected. "
+        + "notice = why the ports are missing or out of date: missed (the last scan of its range did not find it; sinceUtc = last seen), "
+        + "snmpSilent (answered SNMP before but not in the recent scans although reachable; sinceUtc = last answer, missing when before Inventory kept it), "
+        + "noSnmp (never answered SNMP), noPorts (answers SNMP, reports no ports); oldPorts = the ports listed are from before. "
+        + "A switch without ports is found too and comes with its notice only.")]
     public async Task<object> GetSwitchPorts([Description("Switch name, IP address or device id.")] string @switch,
         [Description("Only this port, with all its addresses.")] string? port = null,
         [Description("Only ports of this category.")] string? category = null, CancellationToken ct = default)
     {
         var map = await cabling.BuildAsync(null, ct);
-        var withPorts = map.Ports.Select(p => p.Switch).ToHashSet();
+        var withPorts = map.Ports.Select(p => p.Switch).Concat(map.SwitchNotes.Select(n => n.Switch)).ToHashSet();
         var key = @switch.Trim();
-        var node = McpCaller.Pick(map.Nodes.Where(n => n.DeviceId is { } id && withPorts.Contains(id)), key, n => n.DeviceId!.Value,
+        // Ein Switch mit Hinweis, aber ohne Knoten in der Karte (kein SNMP, von keinem gemeldet), ist trotzdem zu finden.
+        var nodes = map.Nodes.Where(n => n.DeviceId is { } id && withPorts.Contains(id)).ToList();
+        nodes.AddRange(map.SwitchNotes.Where(s => !nodes.Any(n => n.DeviceId == s.Switch)).Select(s => new CablingNode(CablingMapBuilder.DeviceNode(s.Switch),
+            CablingNodeType.Device, s.Name, nameof(DeviceKind.Switch), s.Address, $"devices/{s.Switch}", s.Issue != CablingSwitchIssue.Missed, DeviceId: s.Switch)));
+        var node = McpCaller.Pick(nodes, key, n => n.DeviceId!.Value,
             n => string.Equals(n.Address, key, StringComparison.OrdinalIgnoreCase) ? key : n.Label, "switch");
         var ports = map.Ports.Where(p => p.Switch == node.DeviceId).ToList();
         if (!string.IsNullOrWhiteSpace(port))
@@ -212,6 +221,7 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
         var places = hardware?.Places ?? new Dictionary<int, (string Location, int? RackUnit)>();
         var device = await devices.GetAsync(node.DeviceId!.Value, ct);
         var bundles = CablingBundles.Of([.. map.Ports.Where(p => p.Switch == node.DeviceId)]).ToDictionary(b => b.Port.Name);
+        var note = map.SwitchNotes.FirstOrDefault(n => n.Switch == node.DeviceId);
         return new
         {
             @switch = new
@@ -221,6 +231,14 @@ public sealed class NetworkTools(DeviceService devices, IpAddressService ipAddre
                 model = device?.Model, partNumber = device?.PartNumber, serialNumber = device?.SerialNumber, firmware = device?.Firmware,
                 sources = device is null ? null : DeviceEndpoints.Sources(device),
                 scanned = device is null ? null : DeviceEndpoints.Scanned(device),
+            },
+            notice = note is null ? null : new
+            {
+                issue = note.Issue switch
+                {
+                    CablingSwitchIssue.Missed => "missed", CablingSwitchIssue.SnmpSilent => "snmpSilent", CablingSwitchIssue.NoSnmp => "noSnmp", _ => "noPorts",
+                },
+                sinceUtc = note.Since, oldPorts = note.HasPorts && note.Issue is CablingSwitchIssue.Missed or CablingSwitchIssue.SnmpSilent ? true : (bool?)null,
             },
             layouts = front.Panels.Count == 0 ? null : front.Panels.Select(p => new { p.Member, name = p.Layout.Name, p.Layout.Source, own = p.Layout.Own ? true : (bool?)null }),
             stack = stack is null ? null : new

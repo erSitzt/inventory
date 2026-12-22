@@ -136,7 +136,25 @@ public class NetworkDevice
     /// <summary>Offene TCP-Ports, kommagetrennt und aufsteigend.</summary>
     public string? OpenPorts { get; set; }
     public bool PingReply { get; set; }
+    /// <summary>Hat irgendwann auf SNMP geantwortet; bleibt gesetzt, auch wenn es das nicht mehr tut (siehe <see cref="SnmpSilent"/>).</summary>
     public bool SnmpResponded { get; set; }
+    /// <summary>Wann SNMP zuletzt geantwortet hat; null = nicht, seit Inventory das festhält.</summary>
+    public DateTime? SnmpSeenUtc { get; set; }
+
+    /// <summary>Ab so langer Zeit ohne SNMP-Antwort, während das Gerät sonst antwortet, gilt SNMP als verstummt: Ein einzelner verlorener Scan zählt nicht.</summary>
+    public static readonly TimeSpan SnmpSilentAfter = TimeSpan.FromHours(12);
+
+    /// <summary>
+    /// Hat früher auf SNMP geantwortet, in den Scans der letzten Zeit aber nicht mehr, obwohl es erreichbar war (Zugang am Gerät geändert,
+    /// Community oder Benutzer falsch). Was SNMP geliefert hat (Ports, MAC-Tabelle, LLDP), ist dann alt oder fehlt.
+    /// </summary>
+    public bool SnmpSilent => SnmpResponded && (SnmpSeenUtc is not { } snmp || LastSeenUtc - snmp > SnmpSilentAfter);
+
+    /// <summary>
+    /// Der letzte Scan seines Bereichs hat das Gerät nicht mehr gesehen (ausgeschaltet, abgebaut, andere Adresse). Eine halbe Stunde
+    /// Spielraum: Der Scan eines großen Bereichs dauert, und sein Zeitpunkt steht erst am Ende fest.
+    /// </summary>
+    public bool Missed => NetworkRange?.LastScanUtc is { } scanned && LastSeenUtc < scanned.AddMinutes(-30);
     public string? SysDescr { get; set; }
     public string? SysObjectId { get; set; }
     public string? SysLocation { get; set; }

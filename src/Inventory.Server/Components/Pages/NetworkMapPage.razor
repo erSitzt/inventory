@@ -74,7 +74,7 @@
 else if (_view == PortsView)
 {
     <MudText Typo="Typo.body2" Class="mb-3">@L["What is connected to each port, from LLDP, the MAC tables and the hypervisors. Click a port to see the addresses behind it."]</MudText>
-    @if (_cabling is { } cabling && cabling.Ports.Count > 0)
+    @if (_cabling is { } cabling && (cabling.Ports.Count > 0 || cabling.SwitchNotes.Count > 0))
     {
         <CablingPortsView Map="cabling" Switch="@(Switch is { } shownSwitch ? cabling.Shown(shownSwitch) : null)" Port="@Port" OnSelect="PortAsync" OnShowInMap="ShowInMapAsync" OnChanged="ReloadCablingAsync" />
     }

@@ -325,18 +325,22 @@ thin the picture out. **Subnets** is the map described above. **Overview** puts 
 VMs with and without a known host, findings) next to a dark version of the cabling and a list of findings: LLDP
 neighbors that are not in the inventory, VMs without a known host, ports with five or more addresses but no LLDP
 neighbor (probably an unmanaged switch), devices that still answer SNMP v1/v2c although SNMPv3 users are configured,
-and switches without a MAC table. A click on a finding highlights its nodes. **Switch ports** shows the front of each
-switch: every port as a tile, colored by what is connected (uplink, hypervisor host, computer, phone, device, access
+switches without a MAC table, devices that answered SNMP before but no longer do although they are reachable (their
+SNMP access for the server changed, so their ports are missing or out of date), and switches the last scan of their
+range did not find. A click on a finding highlights its nodes. **Switch ports** shows the front of each switch: every port as a tile, colored by what is connected (uplink, hypervisor host, computer, phone, device, access
 point, VMs without a known host, many addresses without LLDP neighbor, something not in the inventory, free). Where a
 **port layout** exists for the model, the front and the rear are drawn after it, one below the other per stack member
 (each member after its own model, so a mixed IRF works too): RJ45 jacks, SFP cages and wider QSFP cages in their real
 groups, dual-personality ports as jack and cage side by side with the unused half dimmed (from the MAU-MIB), module bays
-with the ports of their module or marked empty, and power supplies, fans and stacking module with their state. Ports
-the switch does not report are hatched; other ports no layout places follow below. Link aggregations (Trk,
+with the ports of their module or marked empty, and power supplies, fans and stacking module with their state (a module
+the switch reports no state for, as the 2930M for all but its master, counts as working when one of its ports has a
+link). Ports the switch does not report are hatched; other ports no layout places follow below. Link aggregations (Trk,
 Bridge-Aggregation, lag) get a table instead: LACP or static, the members with their state (in the bundle, not selected,
 no link), the other end from the LLDP of the members and how many links carry traffic; aggregations without reported
 members are summed up below it. The members are outlined in violet in the drawing, and a click on an aggregation
-highlights them. Management ports (oobm, M-GigabitEthernet, mgmt) have a section of their own. Neither counts towards
+highlights them. Management ports (oobm, M-GigabitEthernet, mgmt) have a section of their own. A switch without ports
+(no SNMP answer, not found in the last scan, no ports reported) is listed at the end with the reason, and a switch whose
+ports are from an earlier scan says so above its drawing. Neither bundles nor management ports count towards
 the free or used ports. The layouts
 are JSON files in [`layouts/switches`](layouts/switches), one per model, matched by product number or model name (or a phrase such as
 `5710 24SFP+` when the switch reports no product number and no single word is unique), and the source says whether a layout was checked on photos, over SNMP or only taken from the data sheet. Under *Switch
