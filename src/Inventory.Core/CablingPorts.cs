@@ -413,6 +413,52 @@ public static partial class CablingFront
     public static bool Counts(CablingPort port) => !port.Aggregate && !IsManagement(port.Name);
 
     /// <summary>
+    /// Die Ports eines Switches, die zählen (<see cref="Counts"/>), ohne die Lanes eines Käfigs, der nicht aufgeteilt ist
+    /// (<see cref="Idle"/>).
+    /// </summary>
+    public static List<CablingPort> Countable(IReadOnlyCollection<CablingPort> ports)
+    {
+        var idle = Idle(ports);
+        return [.. ports.Where(p => Counts(p) && !idle.Contains(p.Name))];
+    }
+
+    /// <summary>
+    /// Ports, die der Switch meldet, die aber keine eigenen Buchsen oder Verbindungen sind:
+    /// <list type="bullet">
+    /// <item>Die Lanes von Käfigen, die nicht aufgeteilt sind: AOS-CX meldet zu jedem QSFP-Port (1/1/49) immer auch seine Lanes
+    /// (1/1/49:1 bis :4). Solange keine davon Link hat, belegt ist oder zu einem Bündel gehört und der Port selbst gemeldet wird, sind sie keine eigenen
+    /// Buchsen. Hat eine Lane Link, ist der Käfig aufgeteilt: Dann zählen die Lanes und der Käfig nicht. Comware meldet einen
+    /// aufgeteilten Käfig nur mit seinen Lanes (Ten-GigabitEthernet1/0/50:1).</item>
+    /// <item>Bündel ohne Mitglieder, ohne Link und ohne etwas dahinter: Switches mit Broadcom-FASTPATH (UniFi, manche Netgear)
+    /// führen alle möglichen Bündel als Schnittstellen (3/1 bis 3/26), auch nicht eingerichtete.</item>
+    /// </list>
+    /// </summary>
+    public static HashSet<string> Idle(IEnumerable<CablingPort> ports)
+    {
+        var list = ports as IReadOnlyCollection<CablingPort> ?? [.. ports];
+        var names = list.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Eine Lane, die zu einem Bündel gehört, ist eingerichtet, auch wenn sie gerade keinen Link hat.
+        static bool Unused(CablingPort p) => p.Up != true && p.Category == CablingPortCategory.Free && p.Bundle is null;
+        var cages = list.Select(p => (Port: p, Cage: CageOf(p.Name))).Where(x => x.Cage is not null && names.Contains(x.Cage))
+            .GroupBy(x => x.Cage!, StringComparer.OrdinalIgnoreCase).ToList();
+        var idle = cages.Where(g => g.All(x => Unused(x.Port)))
+            .SelectMany(g => g.Select(x => x.Port.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Ist der Käfig aufgeteilt, gehen die Verbindungen über seine Lanes; der Käfig selbst ist dann keine weitere Buchse.
+        idle.UnionWith(cages.Where(g => !g.All(x => Unused(x.Port)))
+            .Select(g => list.First(p => string.Equals(p.Name, g.Key, StringComparison.OrdinalIgnoreCase))).Where(Unused).Select(p => p.Name));
+        var bundled = list.Where(p => p.Bundle is not null).Select(p => p.Bundle!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        idle.UnionWith(list.Where(p => p.Aggregate && Unused(p) && p.Neighbor is null && p.Macs.Count == 0 && p.Transit == 0 && !bundled.Contains(p.Name))
+            .Select(p => p.Name));
+        return idle;
+    }
+
+    /// <summary>Bei einer Lane eines aufteilbaren Käfigs ("1/1/49:2", "Ten-GigabitEthernet1/0/50:1") der Name ohne Lane, sonst null.</summary>
+    public static string? CageOf(string name) => Lane().Match(name) is { Success: true } m ? m.Groups[1].Value : null;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(.*\d):[1-8]$")]
+    private static partial System.Text.RegularExpressions.Regex Lane();
+
+    /// <summary>
     /// Die Portnummer im Namen: die Ziffern am Ende (GigabitEthernet1/0/24, Trk1), sonst die letzte für sich stehende Zahl,
     /// weil der HP V1810-48G seine Ports "Port: 1 Gigabit - Level" nennt. Ports mit gleichem Text davor und danach bilden
     /// einen Block. Ohne Zahl bleibt die Nummer leer.

@@ -3,15 +3,16 @@
   "models": ["JG336A", "5900AF-48XGT-4QSFP+"],
   "source": "snmp",
   "names": ["Ten-GigabitEthernet{m}/0/{n}"],
-  "note": "Like the XG, but with 10GBASE-T jacks and the same width.",
+  "note": "Like the XG, but with 10GBASE-T jacks and the same width. Rear, left to right (installation guide, rear panel figure): management port, fan trays 1 and 2, power supplies 1 and 2.",
   "front": [
     { "ports": "1-48", "kind": "rj45", "rows": 2, "columns": 6 },
     { "ports": "49-52", "kind": "qsfp", "rows": 2, "names": ["FortyGigE{m}/0/{n}"], "apart": true }
   ],
   "rear": [
-    { "part": "psu", "number": 1 },
-    { "part": "psu", "number": 2 },
+    { "part": "mgmt" },
     { "part": "fans", "number": 1, "apart": true },
-    { "part": "fans", "number": 2 }
+    { "part": "fans", "number": 2 },
+    { "part": "psu", "number": 1, "apart": true },
+    { "part": "psu", "number": 2 }
   ]
 }
