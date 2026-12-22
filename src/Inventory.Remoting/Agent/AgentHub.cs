@@ -31,6 +31,11 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
     private int _state;
     private long _pickedUpTicks, _lastSignTicks;
     private int _receiving, _cancel;
+    /// <summary>
+    /// Lebenszeichen, Abbruch und Wiedereinstellen schließen sich aus: Meldet sich der Agent zum Job, während der Server ihn
+    /// wieder einstellen will, gewinnt die Meldung (er läuft dort), und ein abgebrochener Job wird nicht wieder ausgegeben.
+    /// </summary>
+    private readonly object _signLock = new();
 
     /// <summary>Zugangsdaten je <see cref="JobStep.CredentialId"/>, die der Verbindung unter <see cref="ConnectionAccount"/>.</summary>
     private readonly ConcurrentDictionary<int, NetworkCredential> _secrets = new();
@@ -59,7 +64,11 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
     }
 
     /// <summary>Der Agent meldet sich zu diesem Job: er arbeitet noch daran.</summary>
-    public void Touch() => Interlocked.Exchange(ref _lastSignTicks, DateTime.UtcNow.Ticks);
+    public void Touch()
+    {
+        lock (_signLock)
+            Interlocked.Exchange(ref _lastSignTicks, DateTime.UtcNow.Ticks);
+    }
 
     /// <summary>
     /// Das Ergebnis kommt gerade an. Ein großes (bis 64 MB) braucht über eine langsame Leitung Minuten, in denen der Agent sonst
@@ -67,7 +76,8 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
     /// </summary>
     public void ReceivingResult(bool receiving)
     {
-        Interlocked.Exchange(ref _receiving, receiving ? 1 : 0);
+        lock (_signLock)
+            Interlocked.Exchange(ref _receiving, receiving ? 1 : 0);
         Touch();
     }
 
@@ -77,19 +87,26 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
     /// </summary>
     public bool CancelRequested => Volatile.Read(ref _cancel) == 1;
 
-    internal void RequestCancel() => Interlocked.Exchange(ref _cancel, 1);
+    internal void RequestCancel()
+    {
+        lock (_signLock)
+            Interlocked.Exchange(ref _cancel, 1);
+    }
 
     /// <summary>Der Agent hat sich seit <paramref name="since"/> zu diesem Job gemeldet oder liefert gerade sein Ergebnis.</summary>
     internal bool LiveSince(DateTime since) => Volatile.Read(ref _receiving) == 1 || LastSignUtc >= since;
 
     internal bool TryTake()
     {
-        if (Interlocked.CompareExchange(ref _state, Taken, Queued) != Queued)
-            return false;
-        var now = DateTime.UtcNow.Ticks;
-        Interlocked.Exchange(ref _pickedUpTicks, now);
-        Interlocked.Exchange(ref _lastSignTicks, now);
-        return true;
+        lock (_signLock)
+        {
+            if (Interlocked.CompareExchange(ref _state, Taken, Queued) != Queued)
+                return false;
+            var now = DateTime.UtcNow.Ticks;
+            Interlocked.Exchange(ref _pickedUpTicks, now);
+            Interlocked.Exchange(ref _lastSignTicks, now);
+            return true;
+        }
     }
 
     /// <summary>
@@ -98,15 +115,20 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
     /// </summary>
     internal bool TryReturn()
     {
-        if (CancelRequested || Volatile.Read(ref _receiving) == 1 || Interlocked.Read(ref _lastSignTicks) != Interlocked.Read(ref _pickedUpTicks))
-            return false;
-        var returned = Volatile.Read(ref _returned);
-        // Vor dem Zustand: Wer den Job danach abholt, vollendet schon das neue.
-        Volatile.Write(ref _pickedUp, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
-        if (Interlocked.CompareExchange(ref _state, Queued, Taken) != Taken)
-            return false;
-        Interlocked.Exchange(ref _pickedUpTicks, 0);
-        Volatile.Write(ref _returned, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        TaskCompletionSource returned;
+        lock (_signLock)
+        {
+            if (CancelRequested || Volatile.Read(ref _receiving) == 1 || Interlocked.Read(ref _lastSignTicks) != Interlocked.Read(ref _pickedUpTicks)
+                || Volatile.Read(ref _state) != Taken)
+                return false;
+            returned = Volatile.Read(ref _returned);
+            // Vor dem Zustand: Wer den Job danach abholt, vollendet schon das neue.
+            Volatile.Write(ref _pickedUp, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+            Volatile.Write(ref _returned, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+            Interlocked.Exchange(ref _pickedUpTicks, 0);
+            // Nur der Transport (Zurückziehen) und das Abholen ändern den Zustand sonst; beide brauchen einen wartenden Job.
+            Interlocked.Exchange(ref _state, Queued);
+        }
         returned.TrySetResult();
         return true;
     }
@@ -261,7 +283,7 @@ public sealed class AgentHub
                         continue;
                     // Zurückgezogen, weil der Server nicht mehr wartet: überspringen.
                     queues.Exclusive.TryRemove(job, out _);
-                    if (!job.TryTake())
+                    if (job.CancelRequested || !job.TryTake())
                         continue;
                     _active[job.Manifest.JobId] = job;
                     job.PickedUp.TrySetResult();

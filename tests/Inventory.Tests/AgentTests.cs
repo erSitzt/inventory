@@ -230,6 +230,27 @@ public class AgentTests
     }
 
     [Fact]
+    public async Task A_job_returned_right_after_the_pickup_falls_back_to_the_pickup_timeout_and_a_cancel_just_withdraws_it()
+    {
+        var hub = new AgentHub();
+        // Die Verbindung war schon weg, als die Abfrage den Job nahm: gleich wieder eingestellt, und der Agent kommt nicht wieder.
+        var transport = new AgentTransport(hub) { PickupTimeout = TimeSpan.FromMilliseconds(300) };
+        var running = transport.RunAsync(new RemoteTarget("PC-01", null), Job, [], null, CancellationToken.None);
+        Assert.True(hub.Return((await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None))!));
+        var error = await Assert.ThrowsAsync<RemoteException>(() => running.WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.Equal(DeliveryFailure.AgentNotConnected, error.Failure);
+
+        // Abgebrochen, während er wieder wartet: zurückgezogen, ohne auf den Agenten zu warten, und nicht mehr ausgegeben.
+        using var cancel = new CancellationTokenSource();
+        var second = new AgentTransport(hub).RunAsync(new RemoteTarget("PC-02", null), Job, [], null, cancel.Token);
+        var job = (await hub.DequeueAsync("PC-02", TimeSpan.FromSeconds(5), CancellationToken.None))!;
+        Assert.True(hub.Return(job));
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second.WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.Null(await hub.DequeueAsync("PC-02", TimeSpan.FromMilliseconds(50), CancellationToken.None, holds: []));
+    }
+
+    [Fact]
     public async Task A_job_the_agent_has_or_reported_on_is_not_handed_out_twice()
     {
         var hub = new AgentHub();

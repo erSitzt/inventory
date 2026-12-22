@@ -39,6 +39,9 @@ public sealed class AgentTransport(AgentHub hub, IStringLocalizer<SharedResource
         {
             while (true)
             {
+                // Vor dem Abholen: Stellt der Server den Job gleich danach wieder ein (die Verbindung war schon weg), sieht es dieser
+                // Durchgang, statt auf ein späteres Wiedereinstellen zu warten.
+                var returned = pending.Returned;
                 try
                 {
                     await WaitForPickupAsync(pending, target.Host, progress, ct);
@@ -53,7 +56,6 @@ public sealed class AgentTransport(AgentHub hub, IStringLocalizer<SharedResource
 
                 // Die Antwort mit dem Job kann unterwegs verloren gehen (VPN verbindet neu): Dann stellt ihn der Server wieder ein,
                 // sobald der Agent erneut fragt, ohne ihn zu haben, und hier beginnt das Warten aufs Abholen von vorn.
-                var returned = pending.Returned;
                 try
                 {
                     if (await Task.WhenAny(pending.Completion.Task, returned).WaitAsync(pending.Limit, ct) == returned)
@@ -74,6 +76,9 @@ public sealed class AgentTransport(AgentHub hub, IStringLocalizer<SharedResource
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
+                    // Eben wieder eingestellt: Er wartet, also nur zurückziehen.
+                    if (AgentHub.TryWithdraw(pending))
+                        throw;
                     return await CancelAsync(pending, target.Host, progress, ct);
                 }
             }
