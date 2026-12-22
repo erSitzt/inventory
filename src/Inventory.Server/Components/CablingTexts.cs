@@ -19,6 +19,8 @@ public static class CablingTexts
             CablingFindingCode.NoMacTable => a[0] == "1" ? L["A switch without a MAC table"] : L["{0} switches without a MAC table", a[0]],
             CablingFindingCode.SnmpSilent => a[0] == "1" ? L["A device no longer answers SNMP"] : L["{0} devices no longer answer SNMP", a[0]],
             CablingFindingCode.SwitchMissed => a[0] == "1" ? L["A switch was not found in the last scan"] : L["{0} switches were not found in the last scan", a[0]],
+            CablingFindingCode.UnknownAccessPoints => a[0] == "1" ? L["An access point is not in the inventory"] : L["{0} access points are not in the inventory", a[0]],
+            CablingFindingCode.SelfLoop => L["{0} is connected to itself", a[0]],
             CablingFindingCode.StackCabling => a[1] == "split" ? L["{0}: the stack is split", a[0]]
                 : a[2].Length > 0 ? L["{0}: a stacking cable has no link, the ring is open", a[0]]
                 : L["{0}: stack cabled as a chain", a[0]],
@@ -44,6 +46,10 @@ public static class CablingTexts
             CablingFindingCode.NoMacTable => L["{0}. They answer SNMP but return no forwarding table (BRIDGE-MIB), so the devices at their ports are missing.", a[1]],
             CablingFindingCode.SnmpSilent => L["{0}. They answered SNMP before but not in the recent device scans, although they are reachable, so their ports and neighbors are missing or out of date. Check the SNMP access on the device for the Inventory server (community or user, allowed addresses).", a[1]],
             CablingFindingCode.SwitchMissed => L["{0}. The last scan of their range did not find them: switched off, removed or moved to another address? Delete them under Devices if they are gone.", a[1]],
+            CablingFindingCode.SelfLoop => L["At port {0} the switch receives its own LLDP: a cable between two of its own ports. Without spanning tree that is a loop; if it is meant as an IRF or stacking link, the switch does not report it as one.", a[1]],
+            CablingFindingCode.UnknownAccessPoints => a[2] is { Length: > 0 } subnets
+                ? L["{0}. Switches report them via LLDP; their management addresses are in {1}. Add that range to a device scan to see them with model and state.", a[1], subnets]
+                : L["{0}. Switches report them via LLDP. Add their addresses to a device scan range to see them with model and state.", a[1]],
             CablingFindingCode.StackCabling => a[2].Length > 0
                 ? StackShape(a[1] == "split" ? Inventory.Core.StackShape.Split : Inventory.Core.StackShape.Chain, L) + " " + L["Without link: {0}.", DownCables(a[2], L)]
                 : StackShape(a[1] == "split" ? Inventory.Core.StackShape.Split : Inventory.Core.StackShape.Chain, L),

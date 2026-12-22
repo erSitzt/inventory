@@ -85,10 +85,25 @@ public static class AgentEndpoints
             var outdated = current is not null && request?.RunnerHash != current.Hash;
             if (outdated && lanes is null or AgentLaneSet.Any)
                 return Json(new AgentJobOffer { Update = new AgentUpdateOffer { Hash = current!.Hash, Files = current.Files.Select(f => Path.GetFileName(f)!).ToList() } });
-            var job = await hub.DequeueAsync(computer.Name, PollWait, ct, outdated ? AgentLaneSet.None : lanes, request?.Running);
+            var job = await hub.DequeueAsync(computer.Name, PollWait, ct, outdated ? AgentLaneSet.None : lanes, request?.Running, request?.Holds);
+            // Die Verbindung ist weg, ehe die Antwort hinausging: Der Job wartet wieder auf den Agenten.
+            if (job is not null && ct.IsCancellationRequested && hub.Return(job))
+                return Results.NoContent();
             return job is null
                 ? Results.NoContent()
                 : Json(new AgentJobOffer { Manifest = job.Manifest, Files = job.Files.Select(f => f.RelativePath).ToList() });
+        });
+
+        // Ohne Schlüssel, für einen Agenten, dessen HTTPS-Adresse nicht mehr geht: Über HTTP fragt er nur noch nach der aktuellen
+        // Adresse und prüft sie mit den Pins, die er schon hat.
+        group.MapGet("https", (AgentService agents, HttpContext http) =>
+        {
+            if (agents.Https is not { } offer)
+                return Results.NotFound();
+            http.Response.Headers[AgentProtocol.HttpsHeader] = offer.Url;
+            if (offer.Pins.Count > 0)
+                http.Response.Headers[AgentProtocol.PinsHeader] = string.Join(",", offer.Pins);
+            return Results.NoContent();
         });
 
         // Prüft eine neue Adresse (HTTPS), bevor der Agent wechselt: gilt der Schlüssel, antwortet der Server ohne Inhalt.

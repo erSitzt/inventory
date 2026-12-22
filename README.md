@@ -314,7 +314,9 @@ shows how many): a wildcard or factory certificate can sit on several devices, s
 "Merge", and "Not the same device" hides the suggestion until another device with that certificate turns up. The scan
 also reads the certificate of the WatchGuard management port 4117 and of the Sophos admin port 4444, and tries TLS on an
 HTTP port that rejects plain HTTP (such as 8080 on a WatchGuard Firebox). A WatchGuard is recognised by its
-sysObjectID or, without SNMP, by the open port 4117, also at its virtual (VRRP) addresses. A device scanned under several addresses is one device everywhere, not only in the subnets: the cabling,
+sysObjectID or, without SNMP, by the open port 4117, also at its virtual (VRRP) addresses. Switches built on Broadcom
+FASTPATH (UniFi switches, EdgeSwitch, some Netgear models) report Broadcom's sysObjectID; their maker comes from sysDescr
+or the MAC address instead, and Broadcom only when neither names one. Addresses such a switch learns on its CPU interface or on a bridge port it maps to no interface (65) are left out of the MAC table: they belong to the switch, not to a port. A device scanned under several addresses is one device everywhere, not only in the subnets: the cabling,
 the switch ports and the path show one node with all its addresses (the path search finds it under each of them), and
 the device page lists the other addresses with the evidence. The diagram uses [Cytoscape.js](https://js.cytoscape.org/) (MIT licence), which
 ships with the server.
@@ -328,7 +330,9 @@ marks that host as the likely one. A click on a node lists its connections with 
 with switch port and VLAN, and its findings; a VLAN filter and switches for the devices at ports and the port labels
 thin the picture out. **Subnets** is the map described above. **Overview** puts key figures (switches, occupied ports,
 VMs with and without a known host, findings) next to a dark version of the cabling and a list of findings: LLDP
-neighbors that are not in the inventory, VMs without a known host, ports with five or more addresses but no LLDP
+neighbors that are not in the inventory (access points among them as one finding with their names and subnets; an ESXi
+host that sends LLDP through its distributed switch counts as that host, with its name in place of a device), switches
+connected to themselves outside their IRF ports (a cable between two of their own ports), VMs without a known host, ports with five or more addresses but no LLDP
 neighbor (probably an unmanaged switch), devices that still answer SNMP v1/v2c although SNMPv3 users are configured,
 switches without a MAC table, devices that answered SNMP before but no longer do although they are reachable (their
 SNMP access for the server changed, so their ports are missing or out of date), and switches the last scan of their
@@ -892,7 +896,7 @@ deployment is cancelled in the meantime, a continuation that already ran is not 
 | Files | `%ProgramFiles%\Inventory Agent` – the runner (`InventoryRunner.exe`, .NET Framework 4.8 or the self-contained .NET 10 file, whichever installed it), `agent.json` (server URL + enrollment secret), `agent.key` (the agent's own key), `agent.version` (hash of the installed runner files), `agent.log`; the folder is readable by SYSTEM and administrators only |
 | Enrollment | On first start the agent sends the enrollment secret and its host name to `POST /api/agent/enroll`. The server checks the secret, creates the computer if unknown (matching by short name, so an entry under its FQDN is reused), generates a random 256-bit key, stores only its SHA-256 hash and returns the key once. The agent keeps it in `agent.key` and never sends the secret again. |
 | Authentication | Every further request carries the header `X-Agent-Key: <key>`. The server looks the hash up; a key it does not know (computer deleted, "Agent" removed) returns 401, the agent deletes `agent.key` and enrolls again with the secret. |
-| Polling | `POST /api/agent/poll` is a long poll: the server holds the request for up to 50 s and answers `204` if no job came in; the agent asks again immediately. A job is therefore picked up within a second, with one open HTTP request per computer instead of a steady stream. Every poll updates "last contact"; the UI shows the agent as connected while the last contact is less than 5 minutes old. |
+| Polling | `POST /api/agent/poll` is a long poll: the server holds the request for up to 50 s and answers `204` if no job came in; the agent asks again immediately. A job is therefore picked up within a second, with one open HTTP request per computer instead of a steady stream. Every poll updates "last contact"; the UI shows the agent as connected while the last contact is less than 5 minutes old. With each poll the agent names the jobs it has (running, or with a result not yet delivered): a job the server handed out that is missing there and the agent never reported on did not reach it (the answer got lost, for example while the VPN reconnected), so it waits for the agent again instead of running into its time limit. |
 | Running a job | The job manifest arrives with the poll answer; package files are fetched one by one (`GET /api/agent/jobs/{id}/files/{n}`) into a per-job folder below the agent folder. The same `JobExecutor` as in agentless mode runs the steps as Local System (or in the logged-on user's session for steps configured that way). Progress lines are posted every second (`POST …/progress`), and at least every 15 s even when a step prints nothing, so the server knows the agent is still at work and "last contact" stays current; a step as the credentials user gets user name and password once per job, encrypted with the runner's key (`POST …/secret`); the result comes at the end (`POST …/result`, up to 64 MB for large scans), then the job folder is deleted. |
 | Timeouts | The agent runs one changing job at a time (installing, uninstalling, commands, scripts …) and next to it one read-only job – a scan, a log file or event log query or a wake-up – so these do not wait for a long installation. A job that restarts the computer or removes the agent runs alone: it starts once the read-only job is done, and nothing runs next to it; once it has scheduled the restart, the agent takes no new job until the computer has restarted (at most 5 minutes past the restart delay). If no agent picks up a job within 2 minutes the server marks the target as unreachable (deployments with "retry offline" try again later) – or, with the transport fallback switched on, delivers it over SMB or WinRM (see [How access works](#how-access-works)). While the agent is busy with another job of the same kind and keeps reporting on it, a new job waits instead (the deployment log shows "Waiting: the agent is busy with another job …"); the 2 minutes count from the end of that job. If the other job runs past its own time limit, the new one fails as "agent busy". Read-only jobs wait only the usual 2 minutes for another read-only job and then fail as "agent busy" – the next scan catches up. An agent of an older version runs one job at a time until it has updated itself, which it does as soon as it is idle. While a job runs, the server waits for the sum of the step timeouts plus a margin. |
 | Cancelling | A cancelled job reaches the agent with its next report on the job (within 15 s, also while it downloads the package files): it stops the running step, skips the rest and delivers its result, which shows how far the job got. A job the agent has not picked up yet is withdrawn and never starts. Without an answer within 30 s (agent gone, or one that has not updated itself yet and ignores the cancel), the computer is marked as cancelled anyway. |
@@ -911,12 +915,16 @@ deployment is cancelled in the meantime, a continuation that already ran is not 
   stores address and pin in `agent.json` (`secureUrl`, `certificatePins`) and connects there. It accepts the
   certificate if the system trusts it (Windows certificate store, macOS system keychain) or if the key matches the
   pin – so the self-signed certificate works without distributing it. There is no "accept any certificate" switch.
-  The installed address stays as a fallback: if the HTTPS address fails three times in a row (another port, a new
-  certificate the agent does not trust), the agent tries the installed address, learns the current HTTPS address there
-  and switches again; an address that did not work is tried again after an hour at the earliest. That fallback needs
-  an `http://` agent address: if the agent address under *Settings* is `https://` itself, a certificate the agents do
-  not trust cuts them off. A renewed self-signed certificate keeps its key and pin; a switch to another certificate
-  (for example from an internal CA on Macs without its root) does not. New installations (setup, install scripts, Mac
+  Once an agent has HTTPS, its key no longer goes out unencrypted: outside the company network (VPN not connected yet)
+  someone else may answer at the installed address. If the HTTPS address fails three times in a row, the agent only
+  asks the installed `http://` address – without its key – for the current HTTPS address, and switches only if that
+  address is on the same host and its certificate matches the pin the agent already has or is trusted by the system
+  (pins offered over HTTP do not count). It never polls, enrolls or updates over HTTP again. A new port is found that
+  way; an address that did not work is tried again after an hour at the earliest. A renewed self-signed certificate
+  keeps its key and pin; a certificate with a new key the system does not trust (for example from an internal CA on
+  Macs without its root) cuts the agents off until they are reinstalled. An `https://` agent address under *Settings*
+  is checked like the learned one and stays a full fallback. Switching HTTPS off again cuts off the agents that already
+  use it until they are reinstalled: an unencrypted answer cannot send them back to HTTP. New installations (setup, install scripts, Mac
   package, agentless install job) get the HTTPS address and the pin right away. *Settings → HTTPS*
   shows how many agents already connect over HTTPS, the computer details show it per computer. TLS 1.2 is enforced
   on Windows.

@@ -12,7 +12,15 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
     public JobManifest Manifest { get; } = manifest;
     public IReadOnlyList<JobFile> Files { get; } = files;
     public IProgress<ProgressEvent>? Progress { get; } = progress;
-    internal TaskCompletionSource PickedUp { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private TaskCompletionSource _pickedUp = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private TaskCompletionSource _returned = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>Vollendet, sobald der Agent den Job abholt; nach <see cref="TryReturn"/> ein neues für die nächste Abholung.</summary>
+    internal TaskCompletionSource PickedUp => Volatile.Read(ref _pickedUp);
+    /// <summary>
+    /// Vollendet, wenn der Server den abgeholten Job wieder einstellt, weil er nie beim Agenten ankam (<see cref="TryReturn"/>):
+    /// Der Transport wartet dann wieder aufs Abholen.
+    /// </summary>
+    internal Task Returned => Volatile.Read(ref _returned).Task;
     internal TaskCompletionSource<JobResult> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private const int Queued = 0, Taken = 1, Withdrawn = 2;
@@ -23,6 +31,11 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
     private int _state;
     private long _pickedUpTicks, _lastSignTicks;
     private int _receiving, _cancel;
+    /// <summary>
+    /// Lebenszeichen, Abbruch und Wiedereinstellen schließen sich aus: Meldet sich der Agent zum Job, während der Server ihn
+    /// wieder einstellen will, gewinnt die Meldung (er läuft dort), und ein abgebrochener Job wird nicht wieder ausgegeben.
+    /// </summary>
+    private readonly object _signLock = new();
 
     /// <summary>Zugangsdaten je <see cref="JobStep.CredentialId"/>, die der Verbindung unter <see cref="ConnectionAccount"/>.</summary>
     private readonly ConcurrentDictionary<int, NetworkCredential> _secrets = new();
@@ -51,7 +64,11 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
     }
 
     /// <summary>Der Agent meldet sich zu diesem Job: er arbeitet noch daran.</summary>
-    public void Touch() => Interlocked.Exchange(ref _lastSignTicks, DateTime.UtcNow.Ticks);
+    public void Touch()
+    {
+        lock (_signLock)
+            Interlocked.Exchange(ref _lastSignTicks, DateTime.UtcNow.Ticks);
+    }
 
     /// <summary>
     /// Das Ergebnis kommt gerade an. Ein großes (bis 64 MB) braucht über eine langsame Leitung Minuten, in denen der Agent sonst
@@ -59,7 +76,8 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
     /// </summary>
     public void ReceivingResult(bool receiving)
     {
-        Interlocked.Exchange(ref _receiving, receiving ? 1 : 0);
+        lock (_signLock)
+            Interlocked.Exchange(ref _receiving, receiving ? 1 : 0);
         Touch();
     }
 
@@ -69,18 +87,49 @@ public sealed class AgentJob(string host, JobManifest manifest, IReadOnlyList<Jo
     /// </summary>
     public bool CancelRequested => Volatile.Read(ref _cancel) == 1;
 
-    internal void RequestCancel() => Interlocked.Exchange(ref _cancel, 1);
+    internal void RequestCancel()
+    {
+        lock (_signLock)
+            Interlocked.Exchange(ref _cancel, 1);
+    }
 
     /// <summary>Der Agent hat sich seit <paramref name="since"/> zu diesem Job gemeldet oder liefert gerade sein Ergebnis.</summary>
     internal bool LiveSince(DateTime since) => Volatile.Read(ref _receiving) == 1 || LastSignUtc >= since;
 
     internal bool TryTake()
     {
-        if (Interlocked.CompareExchange(ref _state, Taken, Queued) != Queued)
-            return false;
-        var now = DateTime.UtcNow.Ticks;
-        Interlocked.Exchange(ref _pickedUpTicks, now);
-        Interlocked.Exchange(ref _lastSignTicks, now);
+        lock (_signLock)
+        {
+            if (Interlocked.CompareExchange(ref _state, Taken, Queued) != Queued)
+                return false;
+            var now = DateTime.UtcNow.Ticks;
+            Interlocked.Exchange(ref _pickedUpTicks, now);
+            Interlocked.Exchange(ref _lastSignTicks, now);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Stellt einen abgeholten Job wieder ein, zu dem sich der Agent seit dem Abholen nicht gemeldet hat (keine Datei, kein
+    /// Fortschritt, keine Zugangsdaten, kein Ergebnis) und der nicht abgebrochen wurde: Die Antwort mit dem Job kam nie an.
+    /// </summary>
+    internal bool TryReturn()
+    {
+        TaskCompletionSource returned;
+        lock (_signLock)
+        {
+            if (CancelRequested || Volatile.Read(ref _receiving) == 1 || Interlocked.Read(ref _lastSignTicks) != Interlocked.Read(ref _pickedUpTicks)
+                || Volatile.Read(ref _state) != Taken)
+                return false;
+            returned = Volatile.Read(ref _returned);
+            // Vor dem Zustand: Wer den Job danach abholt, vollendet schon das neue.
+            Volatile.Write(ref _pickedUp, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+            Volatile.Write(ref _returned, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+            Interlocked.Exchange(ref _pickedUpTicks, 0);
+            // Nur der Transport (Zurückziehen) und das Abholen ändern den Zustand sonst; beide brauchen einen wartenden Job.
+            Interlocked.Exchange(ref _state, Queued);
+        }
+        returned.TrySetResult();
         return true;
     }
 
@@ -189,9 +238,17 @@ public sealed class AgentHub
     /// </summary>
     /// <param name="lanes">Welche Jobs der Agent nimmt; null = ein älterer Agent ohne Spuren, der jeden nimmt, wenn er fragt.</param>
     /// <param name="running">Die Jobs, an denen der Agent beim Abschicken arbeitete (<see cref="AgentPollRequest.Running"/>).</param>
-    public async Task<AgentJob?> DequeueAsync(string host, TimeSpan wait, CancellationToken ct, AgentLaneSet? lanes = null, IReadOnlyCollection<string>? running = null)
+    /// <param name="holds">Alle Jobs, die der Agent hat (<see cref="AgentPollRequest.Holds"/>); null bei älteren Agenten.</param>
+    public async Task<AgentJob?> DequeueAsync(string host, TimeSpan wait, CancellationToken ct, AgentLaneSet? lanes = null, IReadOnlyCollection<string>? running = null,
+        IReadOnlyCollection<string>? holds = null)
     {
         var queues = Queues(host);
+        if (holds is not null)
+        {
+            var held = new HashSet<string>(holds, StringComparer.OrdinalIgnoreCase);
+            foreach (var lost in _active.Values.Where(j => j.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && !held.Contains(j.Manifest.JobId)).ToList())
+                Return(lost);
+        }
         // Ein Agent, der erst ein Update braucht (keine Spur), nimmt nichts neben seinem Job: Leichte Jobs warten dann wie bei
         // einem älteren Agenten auf ihn, statt als „nicht abgeholt“ zu scheitern.
         queues.Lanes = lanes is { } named && named != AgentLaneSet.None;
@@ -226,7 +283,7 @@ public sealed class AgentHub
                         continue;
                     // Zurückgezogen, weil der Server nicht mehr wartet: überspringen.
                     queues.Exclusive.TryRemove(job, out _);
-                    if (!job.TryTake())
+                    if (job.CancelRequested || !job.TryTake())
                         continue;
                     _active[job.Manifest.JobId] = job;
                     job.PickedUp.TrySetResult();
@@ -298,6 +355,23 @@ public sealed class AgentHub
         {
         }
         Interlocked.Exchange(ref queues.Finished, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
+    }
+
+    /// <summary>
+    /// Stellt einen abgeholten Job wieder ein, der nie beim Agenten ankam (<see cref="AgentJob.TryReturn"/>): Die Antwort auf die
+    /// Abfrage ging unterwegs verloren, etwa weil das VPN gerade neu verband. Er wartet wieder in seiner Spur.
+    /// </summary>
+    /// <returns>false, wenn sich der Agent zu dem Job schon gemeldet hat (dann läuft er dort) oder er abgebrochen ist.</returns>
+    public bool Return(AgentJob job)
+    {
+        if (!job.TryReturn())
+            return false;
+        _active.TryRemove(new KeyValuePair<string, AgentJob>(job.Manifest.JobId, job));
+        var queues = Queues(job.Host);
+        if (AgentLanes.IsExclusive(job.Manifest))
+            queues.Exclusive[job] = 0;
+        (AgentLanes.IsLight(job.Manifest) ? queues.Light : queues.Heavy).Writer.TryWrite(job);
+        return true;
     }
 
     /// <summary>Zieht einen wartenden Job zurück; false, wenn der Agent ihn schon abgeholt hat.</summary>

@@ -106,6 +106,25 @@ public class DeviceTests
     }
 
     [Fact]
+    public void A_fastpath_switch_takes_its_maker_from_sysdescr_or_the_mac_vendor_before_broadcom()
+    {
+        // UniFi-Switches und manche Netgear melden die Enterprise-Nummer von Broadcom FASTPATH (4413), im Entity-MIB oft auch Broadcom.
+        static DeviceObservation Switch(string descr, string? maker = "Broadcom Inc.") =>
+            new() { IpAddress = "1", OpenPorts = [22], Snmp = new SnmpFacts { SysDescr = descr, SysObjectId = "1.3.6.1.4.1.4413", Manufacturer = maker } };
+        var unifi = DeviceClassifier.Classify(Switch("USW-Pro-24-PoE, 7.6.11.17272, Linux 4.19.152"), null);
+        Assert.Equal((DeviceKind.Switch, "Ubiquiti"), (unifi.Kind, unifi.Manufacturer));
+        var netgear = DeviceClassifier.Classify(Switch("GS728TPv2 ProSAFE 24-port Gigabit PoE+ Smart Switch"), "NETGEAR");
+        Assert.Equal((DeviceKind.Switch, "NETGEAR"), (netgear.Kind, netgear.Manufacturer));
+        var unknown = DeviceClassifier.Classify(Switch("FASTPATH Switching"), null);
+        Assert.Equal((DeviceKind.Switch, "Broadcom Inc."), (unknown.Kind, unknown.Manufacturer));
+        var bare = DeviceClassifier.Classify(Switch("FASTPATH Switching", null), null);
+        Assert.Equal((DeviceKind.Switch, "Broadcom"), (bare.Kind, bare.Manufacturer));
+        // Nennt das Entity-MIB einen anderen Hersteller, gilt der.
+        var named = DeviceClassifier.Classify(Switch("FASTPATH Switching", "Ubiquiti Inc."), "NETGEAR");
+        Assert.Equal("Ubiquiti Inc.", named.Manufacturer);
+    }
+
+    [Fact]
     public void Text_values_keep_umlauts_and_show_binary_as_hex()
     {
         Assert.Equal("Büro 2", new SnmpValue("x", SnmpValue.OctetString, "Büro 2\0"u8.ToArray()).AsText());

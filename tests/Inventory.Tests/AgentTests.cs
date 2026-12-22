@@ -207,6 +207,70 @@ public class AgentTests
     }
 
     [Fact]
+    public async Task A_job_whose_answer_never_reached_the_agent_waits_for_it_again()
+    {
+        var hub = new AgentHub();
+        var transport = new AgentTransport(hub);
+        var events = new List<string?>();
+        var running = transport.RunAsync(new RemoteTarget("PC-01", null), Job, [], new ListProgress(events), CancellationToken.None);
+
+        // Die Antwort mit dem Job geht unterwegs verloren (VPN verbindet neu); ein älterer Agent sagt nicht, was er hat: nichts ändert sich.
+        Assert.NotNull(await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None));
+        Assert.Null(await hub.DequeueAsync("PC-01", TimeSpan.FromMilliseconds(50), CancellationToken.None));
+        Assert.NotNull(hub.Find(Job.JobId, "PC-01"));
+
+        // Der Agent fragt wieder und hat ihn nicht: Er bekommt ihn noch einmal.
+        var again = await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None, holds: []);
+        Assert.Same(Job, again!.Manifest);
+        var job = hub.Find(Job.JobId, "PC-01")!;
+        hub.Complete(job, new JobResult { JobId = Job.JobId, Success = true });
+
+        Assert.True((await running).Success);
+        Assert.Contains(events, e => e!.Contains("did not reach the agent"));
+    }
+
+    [Fact]
+    public async Task A_job_returned_right_after_the_pickup_falls_back_to_the_pickup_timeout_and_a_cancel_just_withdraws_it()
+    {
+        var hub = new AgentHub();
+        // Die Verbindung war schon weg, als die Abfrage den Job nahm: gleich wieder eingestellt, und der Agent kommt nicht wieder.
+        var transport = new AgentTransport(hub) { PickupTimeout = TimeSpan.FromMilliseconds(300) };
+        var running = transport.RunAsync(new RemoteTarget("PC-01", null), Job, [], null, CancellationToken.None);
+        Assert.True(hub.Return((await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None))!));
+        var error = await Assert.ThrowsAsync<RemoteException>(() => running.WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.Equal(DeliveryFailure.AgentNotConnected, error.Failure);
+
+        // Abgebrochen, während er wieder wartet: zurückgezogen, ohne auf den Agenten zu warten, und nicht mehr ausgegeben.
+        using var cancel = new CancellationTokenSource();
+        var second = new AgentTransport(hub).RunAsync(new RemoteTarget("PC-02", null), Job, [], null, cancel.Token);
+        var job = (await hub.DequeueAsync("PC-02", TimeSpan.FromSeconds(5), CancellationToken.None))!;
+        Assert.True(hub.Return(job));
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second.WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.Null(await hub.DequeueAsync("PC-02", TimeSpan.FromMilliseconds(50), CancellationToken.None, holds: []));
+    }
+
+    [Fact]
+    public async Task A_job_the_agent_has_or_reported_on_is_not_handed_out_twice()
+    {
+        var hub = new AgentHub();
+        var transport = new AgentTransport(hub);
+        var running = transport.RunAsync(new RemoteTarget("PC-01", null), Job, [], null, CancellationToken.None);
+        var job = (await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None, holds: []))!;
+
+        // Er hat ihn: bleibt bei ihm.
+        Assert.Null(await hub.DequeueAsync("PC-01", TimeSpan.FromMilliseconds(50), CancellationToken.None, holds: [Job.JobId]));
+        // Er meldete sich schon dazu (Datei, Fortschritt), fehlt aber in der Liste: Er lief dort, also nicht noch einmal.
+        await Task.Delay(20);
+        job.Touch();
+        Assert.Null(await hub.DequeueAsync("PC-01", TimeSpan.FromMilliseconds(50), CancellationToken.None, holds: []));
+        Assert.Same(job, hub.Find(Job.JobId, "PC-01"));
+
+        hub.Complete(job, new JobResult { JobId = Job.JobId, Success = true });
+        Assert.True((await running).Success);
+    }
+
+    [Fact]
     public async Task Job_fails_when_no_agent_picks_it_up_and_is_not_delivered_later()
     {
         var hub = new AgentHub();
@@ -417,7 +481,7 @@ public class AgentTests
         Assert.Null(await waiting.WaitAsync(TimeSpan.FromSeconds(2)));
 
         // Eine Abfrage für alles wartet dagegen auf einen Job.
-        var any = hub.DequeueAsync("PC-11", TimeSpan.FromMilliseconds(300), CancellationToken.None, AgentLaneSet.Any);
+        var any = hub.DequeueAsync("PC-11", TimeSpan.FromSeconds(3), CancellationToken.None, AgentLaneSet.Any);
         hub.Complete(install, new JobResult { JobId = install.Manifest.JobId, Success = true });
         await Task.Delay(100);
         Assert.False(any.IsCompleted);
@@ -438,7 +502,7 @@ public class AgentTests
         Assert.Null(await stale.WaitAsync(TimeSpan.FromSeconds(2)));
 
         // Ein Job, den der Server nicht beendet hat (etwa nach seinem Neustart), hält die Abfrage dagegen nicht auf.
-        var unknown = hub.DequeueAsync("PC-14", TimeSpan.FromMilliseconds(300), CancellationToken.None, AgentLaneSet.Heavy, ["other"]);
+        var unknown = hub.DequeueAsync("PC-14", TimeSpan.FromSeconds(3), CancellationToken.None, AgentLaneSet.Heavy, ["other"]);
         await Task.Delay(100);
         Assert.False(unknown.IsCompleted);
         Assert.Null(await unknown);

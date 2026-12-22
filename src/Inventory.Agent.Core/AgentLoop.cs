@@ -17,7 +17,8 @@ namespace Inventory.Agent
     /// </summary>
     public sealed class AgentLoop
     {
-        private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
+        /// <summary>So lange wartet der Agent nach einem Fehlschlag, ehe er es wieder versucht (Tests kürzer).</summary>
+        public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(30);
 
         private readonly IAgentPlatform _platform;
         private readonly HttpMessageHandler? _handler;
@@ -59,6 +60,12 @@ namespace Inventory.Agent
         private static readonly TimeSpan RestartGrace = TimeSpan.FromMinutes(5);
         /// <summary>Ein abgeholter Job, der noch auf eine freie Spur wartet (nur mit einem Server, der die Spuren nicht kennt).</summary>
         private RunningJob? _waiting;
+        /// <summary>
+        /// Die Jobs, die der Agent angenommen hat, bis ihr Ergebnis abgelegt ist (<see cref="AgentPollRequest.Holds"/>, mit den
+        /// abgelegten): Fehlt ein Job dort, stellt der Server ihn wieder ein. Länger als <see cref="_jobs"/>, das die Spur schon
+        /// freigibt, ehe das Ergebnis liegt.
+        /// </summary>
+        private readonly HashSet<string> _held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// So oft hintereinander darf die HTTPS-Adresse scheitern, dann versucht der Agent es mit der Adresse aus der Installation
@@ -117,6 +124,14 @@ namespace Inventory.Agent
                                  ?? throw new InvalidDataException("agent.json ist leer");
                     _config = config;
                     _baseUrl = ChooseUrl(config, _failures);
+                    if (OnlyAsks(config, _baseUrl))
+                    {
+                        // Seit der Agent HTTPS kennt, geht sein Schlüssel nicht mehr unverschlüsselt hinaus: Unter der installierten
+                        // Adresse kann außerhalb des Firmennetzes (VPN noch nicht verbunden) jemand anderes antworten.
+                        if (!AskForHttpsAddress(config))
+                            throw new InvalidOperationException($"{config.SecureUrl!.Trim().TrimEnd('/')} nicht erreichbar");
+                        continue;
+                    }
                     // Der Server hält die Anfrage offen, bis ein Job da ist; das Zeitlimit muss darüber liegen.
                     var http = _handler == null ? new HttpClient(AgentTls.Handler(config.CertificatePins)) : new HttpClient(_handler, disposeHandler: false);
                     http.BaseAddress = new Uri(_baseUrl + "/");
@@ -230,7 +245,11 @@ namespace Inventory.Agent
                 if (idle)
                     ContinueAfterRestart();
                 DeliverPending();
-                var poll = new AgentPollRequest { Version = _version, RunnerHash = InstalledHash(), Runtime = _platform.Runtime, Accepts = accepts, Running = running.Count > 0 ? running : null };
+                var poll = new AgentPollRequest
+                {
+                    Version = _version, RunnerHash = InstalledHash(), Runtime = _platform.Runtime, Accepts = accepts, Running = running.Count > 0 ? running : null,
+                    Holds = Holds(),
+                };
                 using (var response = _http.PostAsync(AgentProtocol.PollPath, Json(poll), _stop.Token).GetAwaiter().GetResult())
                 {
                     if (response.StatusCode == HttpStatusCode.NoContent)
@@ -367,6 +386,8 @@ namespace Inventory.Agent
         private void Start(AgentJobOffer offer)
         {
             var jobId = offer.Manifest.JobId;
+            lock (_jobLock)
+                _held.Add(jobId);
             var job = new RunningJob(jobId, Path.Combine(_baseDir, JobFiles.JobsFolder, jobId), AgentLanes.IsLight(offer.Manifest),
                 AgentLanes.IsExclusive(offer.Manifest), CancellationTokenSource.CreateLinkedTokenSource(_stop.Token));
             while (true)
@@ -398,6 +419,7 @@ namespace Inventory.Agent
             }
             Log($"Job {jobId} wurde abgebrochen, bevor er begann.");
             Finish(jobId, job.Dir, offer.Manifest, JobResult.Failed(jobId, "Abgebrochen"), 0);
+            Release(jobId);
             job.Cancel.Dispose();
         }
 
@@ -406,10 +428,12 @@ namespace Inventory.Agent
             try
             {
                 Finish(job.Id, job.Dir, offer.Manifest, Execute(job, offer), 0);
+                Release(job.Id);
             }
             catch (Exception ex)
             {
-                // Das Ergebnis ließ sich nicht ablegen: Der Server wartet bis zur Frist und meldet dann, dass keines kam.
+                // Das Ergebnis ließ sich nicht ablegen: Der Server wartet bis zur Frist und meldet dann, dass keines kam. Der Job
+                // bleibt festgehalten, sonst stellte ihn der Server wieder ein und er liefe ein zweites Mal.
                 Log($"Job {job.Id}: " + Describe(ex));
             }
             finally
@@ -495,6 +519,28 @@ namespace Inventory.Agent
                 cancel.Dispose();
                 _laneFreed.Set();
             }
+        }
+
+        /// <summary>Das Ergebnis des Jobs liegt ab (oder ist schon beim Server): Er zählt jetzt über die Ablage.</summary>
+        private void Release(string jobId)
+        {
+            lock (_jobLock)
+                _held.Remove(jobId);
+        }
+
+        /// <summary>
+        /// Die Jobs, die der Agent hat (<see cref="AgentPollRequest.Holds"/>): angenommene, deren Ergebnis noch nicht abgelegt ist,
+        /// und abgelegte, die noch nicht beim Server sind. In dieser Reihenfolge gelesen: Ein Job, der dazwischen freigegeben wird,
+        /// liegt dann schon in der Ablage.
+        /// </summary>
+        private List<string> Holds()
+        {
+            List<string> held;
+            lock (_jobLock)
+                held = _held.ToList();
+            if (Directory.Exists(PendingDir))
+                held.AddRange(Directory.GetFiles(PendingDir, "*.json").Select(path => ParsePendingName(path).JobId));
+            return held.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         private bool CancelledByServer(RunningJob job)
@@ -909,11 +955,54 @@ namespace Inventory.Agent
             return end;
         }
 
-        /// <summary>Die HTTPS-Adresse, solange sie nicht wiederholt scheitert; dann abwechselnd die Adresse aus der Installation.</summary>
+        /// <summary>
+        /// Die HTTPS-Adresse, solange sie nicht wiederholt scheitert; dann abwechselnd die Adresse aus der Installation. Ist die
+        /// eine HTTP-Adresse, fragt der Agent dort nur nach der aktuellen HTTPS-Adresse (<see cref="OnlyAsks"/>).
+        /// </summary>
         public static string ChooseUrl(AgentConfig config, int failures) =>
             !string.IsNullOrWhiteSpace(config.SecureUrl) && failures / FailuresBeforeFallback % 2 == 0
                 ? config.SecureUrl!.Trim().TrimEnd('/')
                 : config.ServerUrl.Trim().TrimEnd('/');
+
+        /// <summary>
+        /// Über diese Adresse fragt der Agent nur nach der HTTPS-Adresse, ohne Schlüssel, Jobs, Updates oder Anmeldung: Er kennt
+        /// schon eine HTTPS-Adresse, und diese ist keine. Was dort antwortet, ist nicht geprüft.
+        /// </summary>
+        public static bool OnlyAsks(AgentConfig config, string url) =>
+            !string.IsNullOrWhiteSpace(config.SecureUrl) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Fragt die installierte HTTP-Adresse ohne Schlüssel nach der aktuellen HTTPS-Adresse (<see cref="AgentProtocol.HttpsPath"/>)
+        /// und wechselt dorthin, wenn sie auf demselben Rechner liegt wie die bisherige oder die installierte und ihr Zertifikat
+        /// mit den Pins geht, die der Agent schon hat, oder dem System vertraut ist; die angebotenen Pins kamen unverschlüsselt und
+        /// zählen nicht. So findet der Agent einen neuen Port, aber keinen fremden Server. true, wenn er gewechselt hat.
+        /// </summary>
+        private bool AskForHttpsAddress(AgentConfig config)
+        {
+            OfferedAddress? offer;
+            using (var client = _handler == null ? new HttpClient() : new HttpClient(_handler, disposeHandler: false))
+            {
+                client.BaseAddress = new Uri(_baseUrl + "/");
+                client.Timeout = TimeSpan.FromSeconds(30);
+                using (var response = client.GetAsync(AgentProtocol.HttpsPath, _stop.Token).GetAwaiter().GetResult())
+                    offer = response.IsSuccessStatusCode ? Offered(response) : null;
+            }
+            var current = config.SecureUrl!.Trim().TrimEnd('/');
+            if (offer == null || string.Equals(offer.Url, current, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (!SameHost(offer.Url, current) && !SameHost(offer.Url, config.ServerUrl))
+            {
+                Log($"HTTPS-Adresse {offer.Url} liegt auf einem anderen Rechner als {current}: nicht übernommen.");
+                return false;
+            }
+            var keyPath = Path.Combine(_baseDir, AgentProtocol.KeyFile);
+            _key = File.Exists(keyPath) ? File.ReadAllText(keyPath).Trim() : "";
+            return SwitchToOfferedAddress(new OfferedAddress(offer.Url, config.CertificatePins ?? new List<string>()));
+        }
+
+        private static bool SameHost(string a, string b) =>
+            Uri.TryCreate(a.Trim(), UriKind.Absolute, out var first) && Uri.TryCreate(b.Trim(), UriKind.Absolute, out var second)
+            && string.Equals(first.Host, second.Host, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// Nach einer erfolgreichen Abfrage: der Zähler beginnt die laufende Runde neu. Wer gerade über die installierte Adresse
