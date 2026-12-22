@@ -25,6 +25,9 @@
         <TemplateColumn Title="@L["Started"]">
             <CellTemplate>@Display.LocalTime(context.Item.CreatedUtc)</CellTemplate>
         </TemplateColumn>
+        <TemplateColumn Title="@L["Started by"]">
+            <CellTemplate>@(context.Item is { ScheduleId: not null, StartedBy: { } schedule } ? L["Schedule \"{0}\"", schedule] : context.Item.StartedBy ?? "–")</CellTemplate>
+        </TemplateColumn>
         <TemplateColumn Title="@L["Status"]">
             <CellTemplate>
                 @if (context.Item.FinishedUtc is null)

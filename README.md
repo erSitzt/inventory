@@ -536,8 +536,8 @@ A deployment targets computers or a collection and runs in parallel. Options:
 
 ![Deployment](docs/screenshots/en/deployment.png)
 
-The deployment page shows the status per computer live, with the output of every step; it can be cancelled, and
-failed computers can be retried. Computers that wait – offline, outside their maintenance window, rebooting or
+The list shows who started each deployment: a user, an API token or a schedule. The deployment page shows the status per
+computer live, with the output of every step; it can be cancelled, and failed computers can be retried. Computers that wait – offline, outside their maintenance window, rebooting or
 postponed by the user – show why. Cancelling stops the running step on the computer, with or without agent. A computer
 that no longer answers the cancellation (for example because it restarted in the middle of the job) is ended after half a
 minute at most anyway and marked as cancelled, so a hanging deployment never blocks a server update. Agentless jobs over SMB also give up on their own once the step time limits plus ten minutes have passed
@@ -1696,7 +1696,7 @@ and the token's role decides what the assistant may do (by default as below; *Pe
 
 | Role | Tools |
 |---|---|
-| Viewer | search computers and their details, software on a computer, find software and who has it, missing updates, collections, packages, deployments, network devices, IP subnets and their addresses, the Windows Update policy of a computer with its GPOs, virtualization hosts with their VMs (which ESXi, XCP-ng or Hyper-V host a VM runs on, also VMs without an agent), Microsoft licensing; log files of log sources: list, read, search across computers (`list_log_sources`, `list_logs`, `read_log`, `search_logs`) |
+| Viewer | search computers and their details, software on a computer, find software and who has it, missing updates, collections, packages, deployments with the output of their steps (`get_deployment_output`), network devices, IP subnets and their addresses, the Windows Update policy of a computer with its GPOs, virtualization hosts with their VMs (which ESXi, XCP-ng or Hyper-V host a VM runs on, also VMs without an agent), Microsoft licensing; log files of log sources: list, read, search across computers (`list_log_sources`, `list_logs`, `read_log`, `search_logs`) |
 | Operator | additionally: scan, check reachability, wake computers; deploy packages and cancel deployments; create packages and add files to them; run a script on computers (`deploy_script`); read the event logs of computers or of the target computers of a deployment during their installation (`query_event_log`, the Security log only with an administrator token); find free IPs, reserve and release them; start the IP and device scans; read the audit log |
 
 **Packages from an assistant need a person.** Packages created over MCP (`create_package`, `deploy_script`) are named

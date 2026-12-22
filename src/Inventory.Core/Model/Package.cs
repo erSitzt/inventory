@@ -197,6 +197,8 @@ public class Deployment
     public string? StopReason { get; set; }
     /// <summary>Der Zeitplan, der dieses Deployment gestartet hat; null = von Hand oder der Zeitplan ist gelöscht.</summary>
     public int? ScheduleId { get; set; }
+    /// <summary>Wer es gestartet hat: Anmeldename oder API-Token, bei einem Zeitplan dessen Name; null = unbekannt (ältere Deployments).</summary>
+    public string? StartedBy { get; set; }
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
     public DateTime? FinishedUtc { get; set; }
     public List<DeploymentTarget> Targets { get; set; } = [];

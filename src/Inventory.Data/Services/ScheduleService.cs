@@ -211,7 +211,7 @@ public sealed class ScheduleService(IDbContextFactory<InventoryDbContext> dbFact
             var deployment = await deployments.StartAsync(packageId, ids, new DeploymentOptions(schedule.ScanAfter, schedule.RetryOffline, schedule.RespectMaintenanceWindow,
                 schedule.MaxFailures, schedule.MaxFailurePercent, schedule.MaxParallel)
             {
-                RequireApproved = true, ScheduleId = schedule.Id, Wake = schedule.WakeTargets,
+                RequireApproved = true, ScheduleId = schedule.Id, StartedBy = schedule.Name, Wake = schedule.WakeTargets,
                 PilotCollectionId = schedule.PilotCollectionId, PilotHoldHours = schedule.PilotHoldHours, PilotMaxFailurePercent = schedule.PilotMaxFailurePercent,
             }, ct);
             var pilot = deployment.Targets.Count(t => t.Pilot);
@@ -242,7 +242,7 @@ public sealed class ScheduleService(IDbContextFactory<InventoryDbContext> dbFact
                 return status;
             var batch = state.Due.Take(MembershipBatch).ToList();
             var deployment = await deployments.StartAsync(packageId, batch, new DeploymentOptions(schedule.ScanAfter, schedule.RetryOffline, schedule.RespectMaintenanceWindow,
-                schedule.MaxFailures, schedule.MaxFailurePercent, schedule.MaxParallel) { RequireApproved = true, ScheduleId = schedule.Id, Wake = schedule.WakeTargets }, ct);
+                schedule.MaxFailures, schedule.MaxFailurePercent, schedule.MaxParallel) { RequireApproved = true, ScheduleId = schedule.Id, StartedBy = schedule.Name, Wake = schedule.WakeTargets }, ct);
             return $"{status} – {L["Deployment #{0} started on {1} computers", deployment.Id, deployment.Targets.Count]}";
         }
         finally

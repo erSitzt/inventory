@@ -40,6 +40,10 @@
 
 <MudText Typo="Typo.body2" Class="mb-4">
     @L["Started {0}", Display.LocalTime(_deployment.CreatedUtc)]
+    @if (_deployment.StartedBy is { } startedBy)
+    {
+        <span> · @(_deployment.ScheduleId is null ? L["by {0}", startedBy] : L["by the schedule \"{0}\"", startedBy])</span>
+    }
     @if (_deployment.FinishedUtc is not null)
     {
         <span> · @L["finished {0}", Display.LocalTime(_deployment.FinishedUtc)]</span>
@@ -306,7 +310,7 @@
         try
         {
             var retry = await DeploymentService.StartAsync(_deployment!.PackageId!.Value, FailedTargets.Select(t => t.ComputerId!.Value), new DeploymentOptions(_deployment.ScanAfter, _deployment.RetryOffline, _deployment.RespectMaintenanceWindow,
-                    _deployment.MaxFailures, _deployment.MaxFailurePercent, _deployment.MaxParallel) { RequireApproved = !await Access.CanAsync(Permissions.PackagesApprove), Wake = _deployment.WakeTargets });
+                    _deployment.MaxFailures, _deployment.MaxFailurePercent, _deployment.MaxParallel) { RequireApproved = !await Access.CanAsync(Permissions.PackagesApprove), StartedBy = await Audit.UserNameAsync(), Wake = _deployment.WakeTargets });
             await Audit.LogAsync(L["Deployment retried"], L["#{0} {1} on {2}", retry.Id, retry.PackageName, string.Join(", ", retry.Targets.Select(t => t.ComputerName))]);
             Navigation.NavigateTo($"deployments/{retry.Id}");
         }

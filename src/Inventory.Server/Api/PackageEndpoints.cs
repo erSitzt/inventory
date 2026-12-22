@@ -19,7 +19,7 @@ public static class PackageEndpoints
 
     public sealed record TargetDto(int Id, int? ComputerId, string ComputerName, TargetStatus Status, string? Error, DateTime? StartedUtc, DateTime? FinishedUtc, List<StepResult> Steps, bool Pilot = false);
 
-    public sealed record DeploymentDto(int Id, int? PackageId, string PackageName, string? PackageVersion, DateTime CreatedUtc, DateTime? FinishedUtc, IEnumerable<TargetDto> Targets, string? StopReason = null);
+    public sealed record DeploymentDto(int Id, int? PackageId, string PackageName, string? PackageVersion, DateTime CreatedUtc, DateTime? FinishedUtc, IEnumerable<TargetDto> Targets, string? StopReason = null, string? StartedBy = null, int? ScheduleId = null);
 
     public static IEndpointRouteBuilder MapPackageEndpoints(this IEndpointRouteBuilder app)
     {
@@ -74,7 +74,7 @@ public static class PackageEndpoints
                     && (await packages.GetAsync(request.PackageId, ct))?.IsAiGenerated != true;
                 var deployment = await deployments.StartAsync(request.PackageId, request.ComputerIds, new DeploymentOptions(request.ScanAfter, request.RetryOffline, request.RespectMaintenanceWindow,
                     request.MaxFailures, request.MaxFailurePercent, request.MaxParallel) {
-                    RequireApproved = !mayTest, Wake = request.WakeTargets,
+                    RequireApproved = !mayTest, StartedBy = http.Actor().User, Wake = request.WakeTargets,
                     PilotCollectionId = request.PilotCollectionId, PilotHoldHours = request.PilotHoldHours, PilotMaxFailurePercent = request.PilotMaxFailurePercent,
                 }, ct);
                 await audit.LogAsync(http.Actor(), L["Deployment started via API"],
@@ -110,5 +110,5 @@ public static class PackageEndpoints
         DateTime.SpecifyKind(r.RequestedUtc, DateTimeKind.Utc), r.Reason, r.Status, r.DecidedBy, r.DecidedUtc is { } d ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : null, r.Note, r.DeploymentId);
 
     internal static DeploymentDto ToDto(Deployment d) => new(d.Id, d.PackageId, d.PackageName, d.PackageVersion, d.CreatedUtc, d.FinishedUtc,
-        d.Targets.Select(t => new TargetDto(t.Id, t.ComputerId, t.ComputerName, t.Status, t.Error, t.StartedUtc, t.FinishedUtc, t.Steps, t.Pilot)), d.StopReason);
+        d.Targets.Select(t => new TargetDto(t.Id, t.ComputerId, t.ComputerName, t.Status, t.Error, t.StartedUtc, t.FinishedUtc, t.Steps, t.Pilot)), d.StopReason, d.StartedBy, d.ScheduleId);
 }

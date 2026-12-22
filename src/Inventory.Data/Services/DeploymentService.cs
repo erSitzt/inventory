@@ -28,6 +28,8 @@ public sealed record DeploymentOptions(bool ScanAfter, bool RetryOffline = false
     public int PilotMaxFailurePercent { get; init; }
     /// <summary>Der auslösende Zeitplan, damit sich später sagen lässt, auf welchen Rechnern er schon erfolgreich war.</summary>
     public int? ScheduleId { get; init; }
+    /// <summary>Wer das Deployment startet, siehe <see cref="Deployment.StartedBy"/>.</summary>
+    public string? StartedBy { get; init; }
 }
 
 public sealed class DeploymentService(IDbContextFactory<InventoryDbContext> dbFactory, PackageService packages, RemoteJobService jobs, InventoryStore inventory, IHostProbe probe, IStringLocalizer<SharedResource>? localizer = null, MaintenanceService? maintenance = null, WakeService? wake = null)
@@ -208,7 +210,7 @@ public sealed class DeploymentService(IDbContextFactory<InventoryDbContext> dbFa
                 MaxFailures = options.MaxFailures is > 0 ? options.MaxFailures : null,
                 MaxFailurePercent = options.MaxFailurePercent is > 0 ? Math.Min(options.MaxFailurePercent.Value, 100) : null,
                 MaxParallel = options.MaxParallel is > 0 ? options.MaxParallel : null,
-                ScheduleId = options.ScheduleId,
+                ScheduleId = options.ScheduleId, StartedBy = options.StartedBy,
                 PilotCollectionId = pilot.Count > 0 ? options.PilotCollectionId : null,
                 PilotHoldHours = Math.Clamp(options.PilotHoldHours, 0, MaxPilotHoldHours),
                 PilotMaxFailurePercent = Math.Clamp(options.PilotMaxFailurePercent, 0, 100),

@@ -117,7 +117,7 @@
         {
             var deployment = await DeploymentService.StartAsync(_packageId!.Value, _targets.Select(c => c.Id),
                 new DeploymentOptions(_scanAfter, _retryOffline, _respectWindow, _maxFailures, _maxFailurePercent, _maxParallel) {
-                    RequireApproved = !_mayDeployUnapproved, Wake = _wake,
+                    RequireApproved = !_mayDeployUnapproved, StartedBy = await Audit.UserNameAsync(), Wake = _wake,
                     PilotCollectionId = _pilotCollectionId, PilotHoldHours = _pilotHoldHours, PilotMaxFailurePercent = _pilotMaxFailurePercent,
                 });
             await Audit.LogAsync(L["Deployment started"], L["#{0} {1} on {2}", deployment.Id, $"{deployment.PackageName} {deployment.PackageVersion}", string.Join(", ", deployment.Targets.Select(t => t.ComputerName))]);

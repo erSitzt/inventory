@@ -1,12 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Inventory.Contracts;
 using Inventory.Core.Model;
+using Inventory.Data;
 using Inventory.Data.Services;
 using Inventory.Server.Mcp;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
@@ -154,6 +157,60 @@ public sealed class McpTests : IClassFixture<McpTests.App>
     }
 
     [Fact]
+    public async Task The_output_of_a_deployment_puts_failures_first_keeps_the_end_and_names_what_did_not_fit()
+    {
+        await _app.SetEnabledAsync(true);
+        int id;
+        await using (var db = await _app.Services.GetRequiredService<IDbContextFactory<InventoryDbContext>>().CreateDbContextAsync())
+        {
+            static StepResult Step(string output, int exitCode = 0) => new()
+            {
+                Name = "Script", Status = exitCode == 0 ? StepStatus.Succeeded : StepStatus.Failed, ExitCode = exitCode, Output = output,
+            };
+            var package = new Package { Name = "MCP output" };
+            db.Packages.Add(package);
+            await db.SaveChangesAsync();
+            var deployment = new Deployment
+            {
+                PackageId = package.Id, PackageName = package.Name, CreatedUtc = DateTime.UtcNow,
+                Targets =
+                [
+                    new DeploymentTarget { ComputerName = "OUT-A", Status = TargetStatus.Succeeded, Steps = [Step("all fine\r\n")] },
+                    new DeploymentTarget { ComputerName = "OUT-B", Status = TargetStatus.Failed, Error = "exit code 5", Steps = [Step(new string('x', 70_000) + "ACCESS DENIED", 5)] },
+                ],
+            };
+            db.Deployments.Add(deployment);
+            await db.SaveChangesAsync();
+            id = deployment.Id;
+        }
+        await using var client = await ConnectAsync(await _app.TokenAsync(AccessRole.Viewer));
+        async Task<System.Text.Json.JsonElement> Output(params (string Key, object? Value)[] more)
+        {
+            var arguments = more.Append(("id", id)).ToDictionary(p => p.Item1, p => p.Item2);
+            var result = await client.CallToolAsync("get_deployment_output", arguments);
+            Assert.NotEqual(true, result.IsError);
+            return System.Text.Json.JsonDocument.Parse(Assert.IsType<TextContentBlock>(result.Content[0]).Text).RootElement;
+        }
+
+        var all = (await Output()).GetProperty("targets");
+        Assert.Equal(["OUT-B", "OUT-A"], all.EnumerateArray().Select(t => t.GetProperty("computerName").GetString()));
+        var failed = all[0].GetProperty("steps")[0];
+        Assert.Equal((5, 8000, true), (failed.GetProperty("exitCode").GetInt32(), failed.GetProperty("output").GetString()!.Length, failed.GetProperty("outputTruncated").GetBoolean()));
+        Assert.EndsWith("ACCESS DENIED", failed.GetProperty("output").GetString());
+        Assert.Equal("all fine", all[1].GetProperty("steps")[0].GetProperty("output").GetString());
+
+        // Eine Ausgabe füllt die ganze Antwort: Der andere Rechner fehlt nicht stillschweigend.
+        var full = await Output(("maxChars", 1_000_000));
+        Assert.Equal(1, full.GetProperty("targets").GetArrayLength());
+        Assert.Equal("OUT-A", full.GetProperty("omitted")[0].GetString());
+
+        Assert.Equal("OUT-A", Assert.Single((await Output(("computer", "out-a"))).GetProperty("targets").EnumerateArray()).GetProperty("computerName").GetString());
+        Assert.Equal("OUT-B", Assert.Single((await Output(("failedOnly", true))).GetProperty("targets").EnumerateArray()).GetProperty("computerName").GetString());
+        var unknown = await client.CallToolAsync("get_deployment_output", new Dictionary<string, object?> { ["id"] = id, ["computer"] = "OUT-Z" });
+        Assert.Equal(true, unknown.IsError);
+    }
+
+    [Fact]
     public async Task Search_results_are_compact_json_with_enum_names()
     {
         await _app.SetEnabledAsync(true);
@@ -257,6 +314,12 @@ public sealed class McpTests : IClassFixture<McpTests.App>
         // Freigegeben und unverändert: der Assistent verteilt nun selbst.
         var direct = Call(await client.CallToolAsync("deploy_package", new Dictionary<string, object?> { ["package"] = "MCP: Spooler fix", ["computers"] = new[] { "MCP-SRV-01" } }));
         Assert.True(direct.Root.TryGetProperty("id", out _), direct.Raw);
+
+        // Wer es war: beim freigegebenen der Mensch, beim direkten das Token des Assistenten.
+        var listed = Call(await client.CallToolAsync("list_deployments")).Root.GetProperty("items").EnumerateArray()
+            .ToDictionary(d => d.GetProperty("id").GetInt32(), d => d.TryGetProperty("startedBy", out var by) ? by.GetString() : null);
+        Assert.Equal("admin", listed[started.Id]);
+        Assert.StartsWith("API token \"mcp-", listed[direct.Root.GetProperty("id").GetInt32()]);
 
         var script = Call(await client.CallToolAsync("deploy_script", new Dictionary<string, object?>
         {
