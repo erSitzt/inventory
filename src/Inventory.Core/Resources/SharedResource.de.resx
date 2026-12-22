@@ -10673,8 +10673,8 @@
   <data name="Takes effect immediately." xml:space="preserve">
     <value>Wirkt sofort.</value>
   </data>
-  <data name="The address agents are installed with. If the server offers HTTPS (Security → HTTPS), they switch to it by themselves and keep this one as a fallback." xml:space="preserve">
-    <value>Die Adresse, mit der Agenten installiert werden. Bietet der Server HTTPS an (Sicherheit → HTTPS), wechseln sie von selbst dorthin und behalten diese als Rückfall.</value>
+  <data name="The address agents are installed with. If the server offers HTTPS (Security → HTTPS), they switch to it by themselves; an http:// address then only tells them where HTTPS has moved." xml:space="preserve">
+    <value>Die Adresse, mit der Agenten installiert werden. Bietet der Server HTTPS an (Sicherheit → HTTPS), wechseln sie von selbst dorthin; eine http://-Adresse sagt ihnen danach nur noch, wohin HTTPS umgezogen ist.</value>
   </data>
   <data name="Unsaved changes" xml:space="preserve">
     <value>Ungespeicherte Änderungen</value>
@@ -12832,6 +12832,9 @@
   </data>
   <data name="No longer answering SNMP, so their MAC tables are missing or out of date: {0}." xml:space="preserve">
     <value>Antworten nicht mehr auf SNMP, ihre MAC-Tabellen fehlen deshalb oder sind veraltet: {0}.</value>
+  </data>
+  <data name="The job did not reach the agent on {0} (connection lost); it waits for the agent again." xml:space="preserve">
+    <value>Der Job ist beim Agenten auf {0} nicht angekommen (Verbindung unterbrochen); er wartet wieder auf den Agenten.</value>
   </data>
   <data name="Seen in earlier scans" xml:space="preserve">
     <value>In früheren Scans gesehen</value>
