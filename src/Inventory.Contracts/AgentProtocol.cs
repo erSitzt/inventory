@@ -147,6 +147,21 @@ namespace Inventory.Contracts
         public List<string>? Holds { get; set; }
     }
 
+    /// <summary>
+    /// Lebenszeichen einer Fortsetzung nach einem Neustart (POST jobs/{id}/continuing). Der Agent setzt von sich aus fort; für den
+    /// Server ist der Job da schon beendet, und ohne diese Meldung hielte er den Agenten für frei oder verschwunden.
+    /// </summary>
+    public sealed class AgentContinuation
+    {
+        /// <summary>Folgenummer des Ergebnisses, das folgt (<see cref="JobResult.Sequence"/>).</summary>
+        public int Sequence { get; set; }
+        /// <summary>Die übrigen Schritte, nur mit Name, Art und Zeitlimit: woran der Agent arbeitet und wie lange es dauern darf.</summary>
+        public List<JobStep> Steps { get; set; } = new List<JobStep>();
+
+        /// <summary>Unter dieser Kennung läuft die Fortsetzung neben den Jobs des Servers; die des Jobs gilt dort schon als beendet.</summary>
+        public static string IdOf(string jobId, int sequence) => $"{jobId}.{sequence}";
+    }
+
     /// <summary>Der Server hat neuere Runner-Dateien: herunterladen, austauschen, neu starten.</summary>
     public sealed class AgentUpdateOffer
     {

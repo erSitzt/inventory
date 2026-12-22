@@ -112,7 +112,7 @@ public static class AgentEndpoints
 
         group.MapGet("update/files/{index:int}", async (int index, string? runtime, HttpContext http, AgentService agents, RunnerPackage runner, CancellationToken ct) =>
             await agents.AuthenticateAsync(http.Request.Headers[AgentProtocol.KeyHeader], null, ct) is not null && runner.For(runtime) is { } files && index >= 0 && index < files.Files.Count
-                ? Results.File(files.Files[index], "application/octet-stream")
+                ? Results.File(files.Files[index], "application/octet-stream", enableRangeProcessing: true)
                 : Results.NotFound());
 
         // Für die Installation auf dem Mac: der Agent als eine Datei. Statt eines Agentenschlüssels genügt das Anmeldegeheimnis,
@@ -129,7 +129,7 @@ public static class AgentEndpoints
 
         group.MapGet("jobs/{jobId}/files/{index:int}", async (string jobId, int index, HttpContext http, AgentService agents, AgentHub hub, CancellationToken ct) =>
             await FindJobAsync(http, agents, hub, jobId, ct) is { } job && index >= 0 && index < job.Files.Count
-                ? Results.File(job.Files[index].LocalPath, "application/octet-stream")
+                ? Results.File(job.Files[index].LocalPath, "application/octet-stream", enableRangeProcessing: true)
                 : Results.NotFound());
 
         group.MapPost("jobs/{jobId}/progress", async (string jobId, HttpContext http, AgentService agents, AgentHub hub, CancellationToken ct) =>
@@ -145,19 +145,28 @@ public static class AgentEndpoints
             return Results.NoContent();
         });
 
+        // Eine Fortsetzung nach einem Neustart: Der Server hat den Job dort schon beendet und erfährt nur so, dass der Agent arbeitet.
+        group.MapPost("jobs/{jobId}/continuing", async (string jobId, HttpContext http, AgentService agents, AgentHub hub, CancellationToken ct) =>
+        {
+            if (await agents.AuthenticateAsync(http.Request.Headers[AgentProtocol.KeyHeader], null, ct) is not { } computer)
+                return Results.Unauthorized();
+            if (await ReadAsync<AgentContinuation>(http, ct) is not { Sequence: > 0 } continuation)
+                return Results.BadRequest();
+            hub.Continues(computer.Name, jobId, continuation);
+            return Results.NoContent();
+        });
+
         // Benutzer und Passwort für einen Schritt als Konto der Zugangsdaten, verschlüsselt mit dem Schlüssel des Runners.
-        // Nur einmal je Job und Konto, nur für Konten, die Schritte des Jobs brauchen, und nur für den Agenten, dem der Job gehört.
+        // Nur für einen Schlüssel je Job und Konto, nur für Konten, die Schritte des Jobs brauchen, und nur für den Agenten, dem der Job gehört.
         group.MapPost("jobs/{jobId}/secret", async (string jobId, HttpContext http, AgentService agents, AgentHub hub, CancellationToken ct) =>
         {
             if (await FindJobAsync(http, agents, hub, jobId, ct) is not { } job)
                 return Results.NotFound();
             if (await ReadAsync<SecretRequest>(http, ct) is not { } request)
                 return Results.BadRequest();
-            if (job.TakeSecret(request.CredentialId) is not { } secret)
-                return Results.NotFound();
             try
             {
-                return Json(JobSecrets.Answer(request, JobSecrets.Account(secret), secret.Password));
+                return job.AnswerSecret(request) is { } answer ? Json(answer) : Results.NotFound();
             }
             catch (ArgumentException)
             {
@@ -193,6 +202,8 @@ public static class AgentEndpoints
             // Das Ergebnis muss selbst zu diesem Job gehören, nicht nur unter seiner Adresse eintreffen.
             if (await ReadAsync<JobResult>(http, ct) is not { } late || late.JobId != jobId)
                 return Results.BadRequest();
+            if (late.Sequence > 0)
+                hub.ContinuationEnded(computer.Name, jobId, late.Sequence);
             if (await deployments.AdoptResultAsync(computer.Id, jobId, late, ct))
                 return Results.NoContent();
             // Das Ziel speichert gerade sein vorheriges Ergebnis (Job eben beendet oder abgelaufen): später erneut versuchen lassen.

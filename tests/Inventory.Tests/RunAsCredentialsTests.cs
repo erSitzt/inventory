@@ -182,19 +182,33 @@ public class RunAsCredentialsTests
         var target = new RemoteTarget("pc-01", new NetworkCredential(@"CORP\deploy", "pw"),
             new Dictionary<int, NetworkCredential> { [7] = new(@"CORP\backup", "pw7"), [8] = new(@"CORP\other", "pw8") });
 
-        Assert.Null(hub.Enqueue("pc-01", Job(StepRunAs.System), [], null, target.RunAsAccount).TakeSecret());
+        using var key = System.Security.Cryptography.RSA.Create(JobSecrets.KeySize);
+        using var otherKey = System.Security.Cryptography.RSA.Create(JobSecrets.KeySize);
+        SecretRequest For(System.Security.Cryptography.RSA rsa, int? credentialId = null)
+        {
+            var request = JobSecrets.CreateRequest(rsa);
+            request.CredentialId = credentialId;
+            return request;
+        }
+
+        Assert.Null(hub.Enqueue("pc-01", Job(StepRunAs.System), [], null, target.RunAsAccount).AnswerSecret(For(key)));
         var job = hub.Enqueue("pc-01", Job(StepRunAs.CredentialsUser), [], null, target.RunAsAccount);
-        Assert.Same(target.Credential, job.TakeSecret());
-        Assert.Null(job.TakeSecret());
+        // Eine unbrauchbare Anfrage verbraucht nichts.
+        Assert.Throws<ArgumentException>(() => job.AnswerSecret(new SecretRequest { Modulus = "?", Exponent = "?" }));
+        var answer = job.AnswerSecret(For(key))!;
+        Assert.Equal((@"CORP\deploy", "pw"), JobSecrets.Decrypt(key, answer));
+        // Ging die Antwort verloren, bekommt derselbe Schlüssel sie wieder, ein anderer nichts.
+        Assert.Same(answer, job.AnswerSecret(For(key)));
+        Assert.Null(job.AnswerSecret(For(otherKey)));
 
         // Je Konto einmal, und nur Konten, als die ein Schritt des Jobs läuft.
         var twoAccounts = Job(StepRunAs.CredentialsUser);
         twoAccounts.Steps.Add(new JobStep { Type = StepType.PowerShell, Script = "whoami", RunAs = StepRunAs.CredentialsUser, CredentialId = 7 });
         job = hub.Enqueue("pc-01", twoAccounts, [], null, target.RunAsAccount);
-        Assert.Null(job.TakeSecret(8));
-        Assert.Same(target.Accounts![7], job.TakeSecret(7));
-        Assert.Null(job.TakeSecret(7));
-        Assert.Same(target.Credential, job.TakeSecret());
+        Assert.Null(job.AnswerSecret(For(key, 8)));
+        Assert.Equal((@"CORP\backup", "pw7"), JobSecrets.Decrypt(key, job.AnswerSecret(For(key, 7))!));
+        Assert.Null(job.AnswerSecret(For(otherKey, 7)));
+        Assert.Equal((@"CORP\deploy", "pw"), JobSecrets.Decrypt(otherKey, job.AnswerSecret(For(otherKey))!));
     }
 
     [Fact]
