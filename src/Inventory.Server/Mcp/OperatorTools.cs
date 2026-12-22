@@ -200,7 +200,7 @@ public sealed class OperatorTools(McpCaller caller, ComputerService computerServ
             }
             var deployment = await deployments.StartAsync(target.Id, ids, new DeploymentOptions(ScanAfter: true, retryOffline, respectMaintenanceWindow)
             {
-                RequireApproved = true,
+                RequireApproved = true, StartedBy = AuditActors.McpActor(caller.User).User,
             }, ct);
             await caller.LogAsync("Deployment started via MCP", $"#{deployment.Id} {deployment.PackageName} on {string.Join(", ", deployment.Targets.Select(t => t.ComputerName))}", ct);
             return new { deployment.Id, deployment.PackageName, deployment.PackageVersion, computers = deployment.Targets.Select(t => t.ComputerName) };

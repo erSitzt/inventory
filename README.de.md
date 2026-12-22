@@ -565,6 +565,7 @@ Ein Deployment zielt auf Rechner oder eine Sammlung und läuft parallel. Optione
 
 ![Deployment](docs/screenshots/de/deployment.png)
 
+Die Liste zeigt, wer jedes Deployment gestartet hat: ein Benutzer, ein API-Token oder ein Zeitplan.
 Die Deployment-Seite zeigt den Stand je Rechner live, mit der Ausgabe jedes Schritts; sie lässt sich abbrechen, und
 fehlgeschlagene Rechner lassen sich wiederholen. Rechner, die warten – offline, außerhalb ihres Wartungsfensters, im
 Neustart oder vom Benutzer verschoben –, zeigen, warum. Der Abbruch beendet den laufenden Schritt auf dem Rechner, mit
@@ -1787,7 +1788,7 @@ Ein Administrator schaltet ihn unter *Einstellungen → KI-Assistenten (MCP)* ei
 
 | Rolle | Werkzeuge |
 |---|---|
-| Betrachter | Rechner suchen und Details, Software eines Rechners, Software finden und wer sie hat, fehlende Updates, Sammlungen, Pakete, Deployments, Netzwerkgeräte, IP-Subnetze und ihre Adressen, die Windows-Update-Richtlinie eines Rechners mit ihren GPOs, Virtualisierungshosts mit ihren VMs (auf welchem ESXi-, XCP-ng- oder Hyper-V-Host eine VM läuft, auch VMs ohne Agent), Microsoft-Lizenzierung; Protokolldateien aus Quellen: auflisten, lesen, über Rechner durchsuchen (`list_log_sources`, `list_logs`, `read_log`, `search_logs`) |
+| Betrachter | Rechner suchen und Details, Software eines Rechners, Software finden und wer sie hat, fehlende Updates, Sammlungen, Pakete, Deployments mit der Ausgabe ihrer Schritte (`get_deployment_output`), Netzwerkgeräte, IP-Subnetze und ihre Adressen, die Windows-Update-Richtlinie eines Rechners mit ihren GPOs, Virtualisierungshosts mit ihren VMs (auf welchem ESXi-, XCP-ng- oder Hyper-V-Host eine VM läuft, auch VMs ohne Agent), Microsoft-Lizenzierung; Protokolldateien aus Quellen: auflisten, lesen, über Rechner durchsuchen (`list_log_sources`, `list_logs`, `read_log`, `search_logs`) |
 | Operator | zusätzlich: Rechner scannen, Erreichbarkeit prüfen, aufwecken; Pakete verteilen und Deployments abbrechen; Pakete anlegen und Dateien hinzufügen; ein Skript auf Rechnern ausführen (`deploy_script`); Ereignisprotokolle von Rechnern lesen, auch die der Zielrechner eines Deployments während ihrer Installation (`query_event_log`, das Sicherheitsprotokoll nur mit Administrator-Token); freie IPs suchen, reservieren und freigeben; IP- und Gerätescan starten; Protokoll lesen |
 
 **Pakete eines Assistenten brauchen einen Menschen.** Über MCP angelegte Pakete (`create_package`, `deploy_script`)

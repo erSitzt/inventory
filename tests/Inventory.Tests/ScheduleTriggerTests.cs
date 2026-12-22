@@ -165,6 +165,7 @@ public class ScheduleTriggerTests
         var deployment = Assert.Single(await rig.Deployments.ListAsync());
         Assert.Equal(["lap-01", "lap-02"], deployment.Targets.Select(t => t.ComputerName).Order());
         Assert.NotNull(deployment.ScheduleId);
+        Assert.Equal(Assert.Single(await schedules.ListAsync()).Name, deployment.StartedBy);
         Assert.Equal(new ScheduleService.Compliance(2, 2), (await schedules.ComplianceAsync()).Values.Single());
 
         // Nichts zu tun: kein neues Deployment, nur der Stand.

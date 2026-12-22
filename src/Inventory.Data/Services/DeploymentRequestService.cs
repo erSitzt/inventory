@@ -163,7 +163,7 @@ public sealed class DeploymentRequestService(IDbContextFactory<InventoryDbContex
             if (!await packages.ApproveIfUnchangedAsync(request.PackageId, user, reviewedModifiedUtc, ct))
                 throw new InvalidOperationException(L["The package has changed since you opened it. Please review it again."]);
             var deployment = await deployments.StartAsync(request.PackageId, request.ComputerIds,
-                new DeploymentOptions(request.ScanAfter, request.RetryOffline, request.RespectWindow) { RequireApproved = true }, ct);
+                new DeploymentOptions(request.ScanAfter, request.RetryOffline, request.RespectWindow) { RequireApproved = true, StartedBy = user }, ct);
             await using (var db = await dbFactory.CreateDbContextAsync(ct))
                 await db.DeploymentRequests.Where(r => r.Id == id).ExecuteUpdateAsync(s => s.SetProperty(r => r.DeploymentId, deployment.Id), ct);
             Changed?.Invoke();

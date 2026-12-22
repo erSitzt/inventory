@@ -1769,6 +1769,9 @@ namespace Inventory.Data.Migrations
                     b.Property<int?>("ScheduleId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("StartedBy")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("StopReason")
                         .HasColumnType("TEXT");
 

@@ -12848,6 +12848,15 @@
   <data name="Management port" xml:space="preserve">
     <value>Verwaltungsport</value>
   </data>
+  <data name="Started by" xml:space="preserve">
+    <value>Gestartet von</value>
+  </data>
+  <data name="by the schedule &quot;{0}&quot;" xml:space="preserve">
+    <value>vom Zeitplan „{0}“</value>
+  </data>
+  <data name="Schedule &quot;{0}&quot;" xml:space="preserve">
+    <value>Zeitplan „{0}“</value>
+  </data>
   <data name="An access point is not in the inventory" xml:space="preserve">
     <value>Ein Access Point ist nicht im Inventar</value>
   </data>
