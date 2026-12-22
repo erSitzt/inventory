@@ -222,11 +222,15 @@ public class AgentTests
         // Der Agent fragt wieder und hat ihn nicht: Er bekommt ihn noch einmal.
         var again = await hub.DequeueAsync("PC-01", TimeSpan.FromSeconds(5), CancellationToken.None, holds: []);
         Assert.Same(Job, again!.Manifest);
+        // Erst die Meldung abwarten: Läge das Ergebnis schon vor, wenn der Transport weiterläuft, nähme er gleich dieses.
+        bool Told() { lock (events) return events.Any(e => e!.Contains("did not reach the agent")); }
+        for (var i = 0; i < 200 && !Told(); i++)
+            await Task.Delay(50);
         var job = hub.Find(Job.JobId, "PC-01")!;
         hub.Complete(job, new JobResult { JobId = Job.JobId, Success = true });
 
         Assert.True((await running).Success);
-        Assert.Contains(events, e => e!.Contains("did not reach the agent"));
+        Assert.True(Told());
     }
 
     [Fact]
@@ -711,7 +715,11 @@ public class AgentTests
 
     private sealed class ListProgress(List<string?> events) : IProgress<ProgressEvent>
     {
-        public void Report(ProgressEvent value) => events.Add(value.Text);
+        public void Report(ProgressEvent value)
+        {
+            lock (events)
+                events.Add(value.Text);
+        }
     }
 
     [Fact]
