@@ -1,5 +1,6 @@
 @page "/software"
 @inject ReportService Reports
+@inject CollectionService CollectionService
 @inject PackageService PackageService
 @inject IDialogService Dialogs
 @inject Auditor Audit
@@ -12,9 +13,33 @@
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4" Wrap="Wrap.Wrap">
     <MudText Typo="Typo.h5">@L["Software"]</MudText>
     <MudSpacer />
+    @if (_collections.Count > 0)
+    {
+        <MudSelect T="int?" Value="_filter.CollectionId" ValueChanged="@(id => SetFilter(_filter with { CollectionId = id }))" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 240px"
+                   Label="@L["Collection"]" Clearable="true" aria-label="@L["Collection"]">
+            @foreach (var summary in _collections)
+            {
+                <MudSelectItem T="int?" Value="@summary.Collection.Id">@summary.Collection.Name (@summary.Count)</MudSelectItem>
+            }
+        </MudSelect>
+    }
+    @* Die Zahl je Eintrag: Rechner dieser Klasse mit erfasster Software, in der gewählten Sammlung. *@
+    <MudSelect T="ChassisKind" MultiSelection="true" SelectedValues="Types" SelectedValuesChanged="@(types => SetFilter(_filter with { Types = [.. types] }))" Variant="Variant.Outlined" Margin="Margin.Dense"
+               Style="max-width: 220px" Label="@L["Device type"]" Clearable="true" aria-label="@L["Device type"]"
+               MultiSelectionTextFunc="@(_ => string.Join(", ", Types.Order().Select(k => L[Chassis.Label(k)].Value)))">
+        @foreach (var kind in Enum.GetValues<ChassisKind>().Where(k => Types.Contains(k) || _deviceTypes.ContainsKey(k)))
+        {
+            <MudSelectItem T="ChassisKind" Value="@kind">@L[Chassis.Label(kind)] (@_deviceTypes.GetValueOrDefault(kind))</MudSelectItem>
+        }
+    </MudSelect>
+    <MudSelect T="InstallScope?" Value="_filter.Scope" ValueChanged="@(scope => SetFilter(_filter with { Scope = scope }))" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 180px"
+               Label="@L["Installation"]" Clearable="true" aria-label="@L["Installation"]">
+        <MudSelectItem T="InstallScope?" Value="InstallScope.Machine">@L["all users"]</MudSelectItem>
+        <MudSelectItem T="InstallScope?" Value="InstallScope.User">@L["per user"]</MudSelectItem>
+    </MudSelect>
     <MudTextField T="string" Value="_search" ValueChanged="SearchChanged" Placeholder="@L["Search program or publisher"]" Adornment="Adornment.Start" Immediate="true"
                   AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 320px" />
-    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" Href="api/reports/software.csv" Target="_blank">@L["All installations (CSV)"]</MudButton>
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" Href="@CsvAddress" Target="_blank">@(Filtered ? L["Filtered installations (CSV)"] : L["All installations (CSV)"])</MudButton>
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" Href="api/reports/computers.csv" Target="_blank">@L["Computers (CSV)"]</MudButton>
 </MudStack>
 
@@ -90,7 +115,7 @@
                 </MudSimpleTable>
             </ChildRowContent>
             <NoRecordsContent>
-                <MudText Class="pa-4">@L["No software recorded yet. The overview fills with the first inventory scan."]</MudText>
+                <MudText Class="pa-4">@(Filtered ? L["No software matches the filters."] : L["No software recorded yet. The overview fills with the first inventory scan."])</MudText>
             </NoRecordsContent>
             <PagerContent>
                 <PersistentPager Key="software" T="SoftwareGroup" PageSizeOptions="@(new[] { 50, 100, 500 })" RowsPerPageString="@L["Rows per page"]" />
@@ -133,6 +158,31 @@
     private SoftwareSummary? _selected;
     private List<SoftwareInstall> _computers = [];
     private string _search = "";
+    private SoftwareFilter _filter = SoftwareFilter.None;
+    private List<CollectionSummary> _collections = [];
+    private Dictionary<ChassisKind, int> _deviceTypes = [];
+    /// <summary>Filter der zuletzt geladenen Ansicht; nur ihre Änderung lädt neu, nicht die Suche.</summary>
+    private string? _loadedView;
+
+    private IReadOnlyCollection<ChassisKind> Types => _filter.Types ?? [];
+    private bool Filtered => _filter.LimitsComputers || _filter.Scope is not null;
+
+    /// <summary>Der Export enthält, was die Liste zählt.</summary>
+    private string CsvAddress
+    {
+        get
+        {
+            var (types, collection, install) = _filter.ToQuery();
+            return Navigation.GetUriWithQueryParameters(Navigation.ToAbsoluteUri("api/reports/software.csv").ToString(),
+                new Dictionary<string, object?> { ["type"] = types, ["collection"] = collection, ["install"] = install });
+        }
+    }
+
+    /// <summary>Geräteklassen (server, desktop, laptop …), durch Komma getrennt; eine davon genügt.</summary>
+    [SupplyParameterFromQuery(Name = "type")] public string? Type { get; set; }
+    [SupplyParameterFromQuery(Name = "collection")] public int? CollectionId { get; set; }
+    /// <summary>machine = für alle Benutzer, user = pro Benutzer installiert.</summary>
+    [SupplyParameterFromQuery(Name = "install")] public string? Install { get; set; }
 
     /// <summary>Suche, gewähltes Programm und dessen Version stehen in der Adresse (Zurück, Aktualisieren, Links aus der Suche).</summary>
     [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
@@ -142,19 +192,50 @@
     private QueryState? _url;
     private QueryState Url => _url ??= new(Navigation);
 
-    protected override async Task OnInitializedAsync() => _groups = await Reports.SoftwareGroupsAsync();
-
     protected override async Task OnParametersSetAsync()
     {
         // Nur eine fremde Adresse (Link, Zurück/Vor, Aktualisieren) setzt Suche und Auswahl.
-        if (Url.IsEcho())
+        var echo = Url.IsEcho();
+        if (!echo)
+            _search = Q ?? "";
+        var view = $"{Type}|{CollectionId}|{Install}";
+        var reload = view != _loadedView;
+        if (reload)
+        {
+            _loadedView = view;
+            var collections = await CollectionService.ListAsync();
+            // Eine gelöschte Sammlung in einem alten Link zählt nicht, wie in der Rechnerliste.
+            var filter = SoftwareFilter.Parse(Type, collections.Any(c => c.Collection.Id == CollectionId) ? CollectionId : null, Install, strict: false);
+            var deviceTypes = await Reports.SoftwareDeviceTypesAsync(filter.CollectionId);
+            var groups = await Reports.SoftwareGroupsAsync(filter: filter);
+            // Inzwischen wurde ein anderer Filter gewählt: Dessen Ergebnis gilt.
+            if (view != _loadedView)
+                return;
+            (_collections, _filter, _deviceTypes, _groups) = (collections, filter, deviceTypes, groups);
+        }
+        if (echo && !reload)
             return;
-        _search = Q ?? "";
-        var version = Program is null ? null : _groups.FirstOrDefault(g => g.Name == Program)?.Versions.FirstOrDefault(v => v.Version == Version);
-        if (version is null)
+        // Nach einem Filterwechsel bleibt das gewählte Programm offen, mit den Rechnern, die der Filter übrig lässt.
+        var (program, number) = echo ? (_selected?.Name, _selected?.Version) : (Program, Version);
+        var version = program is null ? null : _groups.SelectMany(g => g.Versions).FirstOrDefault(v => v.Name == program && v.Version == number)
+            ?? _groups.FirstOrDefault(g => g.Name == program)?.Versions.FirstOrDefault(v => v.Version == number);
+        if (version is not null)
+        {
+            if (reload || version != _selected)
+                await LoadSelectedAsync(version);
+        }
+        else if (echo && _selected is not null)
+            CloseSelected();
+        else
             _selected = null;
-        else if (version != _selected)
-            await LoadSelectedAsync(version);
+    }
+
+    /// <summary>Die Filter stehen in der Adresse; geladen wird, wenn sie dort angekommen sind.</summary>
+    private void SetFilter(SoftwareFilter filter)
+    {
+        _filter = filter;
+        var (types, collection, install) = filter.ToQuery();
+        Url.Replace(("type", types), ("collection", collection), ("install", install));
     }
 
     private void SearchChanged(string? value)
@@ -194,6 +275,10 @@
     private async Task LoadSelectedAsync(SoftwareSummary version)
     {
         _selected = version;
-        _computers = await Reports.ComputersWithSoftwareAsync(version.Name, version.Version);
+        _computers = [];
+        var computers = await Reports.ComputersWithSoftwareAsync(version.Name, version.Version, filter: _filter);
+        // Inzwischen etwas anderes gewählt oder gefiltert: nicht die Rechner der vorigen Auswahl zeigen, "Deinstallieren" nähme sie.
+        if (ReferenceEquals(_selected, version))
+            _computers = computers;
     }
 }

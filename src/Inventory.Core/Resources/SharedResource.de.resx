@@ -734,6 +734,12 @@
   <data name="All hosts of cluster {0} are licensed per VM, so that the licences move with the VMs: for the whole cluster {1:N0} remain to buy instead of {2:N0} when licensing the cores of every host." xml:space="preserve">
     <value>Alle Hosts von Cluster {0} werden je VM lizenziert, damit die Lizenzen mit den VMs wandern: Für den ganzen Cluster bleiben {1:N0} zu kaufen statt {2:N0}, wenn jeder Host nach Kernen lizenziert würde.</value>
   </data>
+  <data name="Filtered installations (CSV)" xml:space="preserve">
+    <value>Gefilterte Installationen (CSV)</value>
+  </data>
+  <data name="No software matches the filters." xml:space="preserve">
+    <value>Keine Software passt zu den Filtern.</value>
+  </data>
   <data name="All installations (CSV)" xml:space="preserve">
     <value>Alle Installationen (CSV)</value>
   </data>
