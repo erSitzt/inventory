@@ -164,6 +164,19 @@ public sealed partial class ReportService(IDbContextFactory<InventoryDbContext> 
         return computers.Select(c => new SoftwareInstall(c, c.Software.Any(s => !s.PerUser), c.Software.Any(s => s.PerUser), c.Software.Any(s => s.CarriedOver))).ToList();
     }
 
+    /// <summary>
+    /// Auf wie vielen der Rechner eine Deinstallation nach Namen (gleicher Abgleich wie im Runner, jede Version) auch
+    /// Installationen der anderen Art träfe, die der Filter ausblendet.
+    /// </summary>
+    public async Task<int> AlsoInstalledOtherwiseAsync(string name, InstallScope shown, IReadOnlyCollection<int> computerIds, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var perUser = shown == InstallScope.Machine;
+        var ids = computerIds.ToList();
+        var others = await db.Software.AsNoTracking().Where(s => s.PerUser == perUser && ids.Contains(s.ComputerId)).Select(s => new { s.ComputerId, s.Name, s.Version }).ToListAsync(ct);
+        return others.Where(s => Inventory.Contracts.SoftwareMatcher.Matches(name, null, s.Name, s.Version)).Select(s => s.ComputerId).Distinct().Count();
+    }
+
     /// <param name="includeAudit">false = ohne die letzten Protokolleinträge (für Rollen, die das Protokoll nicht lesen dürfen).</param>
     public async Task<DashboardStats> DashboardAsync(CancellationToken ct = default, bool includeAudit = true)
     {

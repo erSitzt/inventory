@@ -74,24 +74,25 @@ public class SoftwareFilterTests
         Assert.Equal(1, Assert.Single(await reports.SoftwareAsync(filter: new(Scope: InstallScope.User))).Computers);
     }
 
-    [Fact]
-    public async Task A_computer_with_both_kinds_of_installation_says_so_under_either_filter()
+    [Theory]
+    [InlineData("1.0")]
+    [InlineData("2.0")] // Deinstalliert wird nach Name: eine andere Version ist ebenso betroffen.
+    public async Task Uninstalling_under_a_filter_knows_the_computers_where_it_also_removes_the_other_kind(string version)
     {
         using var db = await SeedAsync();
+        int laptop, desktop;
         await using (var context = db.CreateDbContext())
         {
-            var laptop = await context.Computers.SingleAsync(c => c.Name == "pc-02");
-            context.Software.Add(new ComputerSoftware { ComputerId = laptop.Id, Name = "Editor", Version = "1.0" });
+            (laptop, desktop) = ((await context.Computers.SingleAsync(c => c.Name == "pc-02")).Id, (await context.Computers.SingleAsync(c => c.Name == "pc-01")).Id);
+            context.Software.Add(new ComputerSoftware { ComputerId = laptop, Name = "Editor", Version = version });
             await context.SaveChangesAsync();
         }
         var reports = new ReportService(db);
 
-        // Deinstalliert wird nach Name, also beides; die Seite warnt anhand dieser Angaben.
-        foreach (var scope in Enum.GetValues<InstallScope>())
-        {
-            var install = (await reports.ComputersWithSoftwareAsync("Editor", "1.0", filter: new(Scope: scope))).Single(c => c.Computer.Name == "pc-02");
-            Assert.True(install is { PerMachine: true, PerUser: true });
-        }
+        Assert.Equal(1, await reports.AlsoInstalledOtherwiseAsync("Editor", InstallScope.User, [laptop]));
+        Assert.Equal(1, await reports.AlsoInstalledOtherwiseAsync("Editor", InstallScope.Machine, [laptop, desktop]));
+        Assert.Equal(0, await reports.AlsoInstalledOtherwiseAsync("Editor", InstallScope.Machine, [desktop]));
+        Assert.Equal(0, await reports.AlsoInstalledOtherwiseAsync("Datenbank", InstallScope.User, [laptop, desktop]));
     }
 
     [Fact]

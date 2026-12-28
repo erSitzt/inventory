@@ -135,9 +135,9 @@
                 </MudStack>
                 <Permitted Key="@Permissions.ComputersMaintain">
                     <MudButton Variant="Variant.Outlined" Size="Size.Small" Class="mt-2" StartIcon="@Icons.Material.Filled.DeleteSweep" Disabled="@(_computers.Count == 0)" OnClick="UninstallAsync">@L["Uninstall …"]</MudButton>
-                    @if (HiddenInstallations > 0)
+                    @if (_alsoOtherwise > 0)
                     {
-                        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@L["{0} of these computers have the program both for all users and per user. Uninstalling removes both.", HiddenInstallations]</MudAlert>
+                        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@L["{0} of these computers have the program both for all users and per user. Uninstalling removes both.", _alsoOtherwise]</MudAlert>
                     }
                 </Permitted>
                 <MudList T="string" Dense="true">
@@ -170,7 +170,7 @@
 
     private IReadOnlyCollection<ChassisKind> Types => _filter.Types ?? [];
     /// <summary>Rechner, auf denen der Installationsfilter nur eine von zwei Installationen meint; deinstalliert wird nach Name, also beide.</summary>
-    private int HiddenInstallations => _filter.Scope is null ? 0 : _computers.Count(c => c.PerMachine && c.PerUser);
+    private int _alsoOtherwise;
     private bool Filtered => _filter.LimitsComputers || _filter.Scope is not null;
 
     /// <summary>Der Export enthält, was die Liste zählt.</summary>
@@ -282,9 +282,11 @@
     {
         _selected = version;
         _computers = [];
+        _alsoOtherwise = 0;
         var computers = await Reports.ComputersWithSoftwareAsync(version.Name, version.Version, filter: _filter);
+        var otherwise = _filter.Scope is { } scope ? await Reports.AlsoInstalledOtherwiseAsync(version.Name, scope, [.. computers.Select(c => c.Computer.Id)]) : 0;
         // Inzwischen etwas anderes gewählt oder gefiltert: nicht die Rechner der vorigen Auswahl zeigen, "Deinstallieren" nähme sie.
         if (ReferenceEquals(_selected, version))
-            _computers = computers;
+            (_computers, _alsoOtherwise) = (computers, otherwise);
     }
 }
