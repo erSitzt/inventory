@@ -114,14 +114,16 @@ public sealed partial class ReportService(IDbContextFactory<InventoryDbContext> 
         public int Compare(string? x, string? y) => Inventory.Contracts.VersionComparer.Compare(x ?? "", y ?? "");
     }
 
-    /// <summary>Wie viele Rechner mit erfasster Software es je Geräteklasse gibt, auf Wunsch nur in einer Sammlung.</summary>
-    public async Task<Dictionary<ChassisKind, int>> SoftwareDeviceTypesAsync(int? collectionId = null, CancellationToken ct = default)
+    /// <summary>
+    /// Wie viele Rechner mit passenden Installationen es je Geräteklasse gibt. Die Geräteklassen des Filters selbst zählen nicht
+    /// mit: Die Zahlen sagen, was eine andere Wahl brächte.
+    /// </summary>
+    public async Task<Dictionary<ChassisKind, int>> SoftwareDeviceTypesAsync(SoftwareFilter? filter = null, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var members = collectionId is { } id ? await _collections.GetMemberIdsAsync(id, ct) : null;
-        var computers = await db.Computers.AsNoTracking().Where(c => c.Software.Any()).Select(c => new { c.Id, c.ChassisType, c.Model, c.OsName }).ToListAsync(ct);
-        return computers.Where(c => members is null || members.Contains(c.Id))
-            .GroupBy(c => Chassis.Role(c.ChassisType, c.Model, c.OsName)).ToDictionary(g => g.Key, g => g.Count());
+        var counted = (await InstallationsAsync(db, filter is null ? null : filter with { Types = null }, ct)).Select(s => s.ComputerId);
+        var computers = await db.Computers.AsNoTracking().Where(c => counted.Contains(c.Id)).Select(c => new { c.ChassisType, c.Model, c.OsName }).ToListAsync(ct);
+        return computers.GroupBy(c => Chassis.Role(c.ChassisType, c.Model, c.OsName)).ToDictionary(g => g.Key, g => g.Count());
     }
 
     /// <summary>Die Rechner, auf die sich der Filter beschränkt; null = alle.</summary>

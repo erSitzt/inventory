@@ -23,7 +23,7 @@
             }
         </MudSelect>
     }
-    @* Die Zahl je Eintrag: Rechner dieser Klasse mit erfasster Software, in der gewählten Sammlung. *@
+    @* Die Zahl je Eintrag: Rechner dieser Klasse, auf denen die übrigen Filter etwas finden. *@
     <MudSelect T="ChassisKind" MultiSelection="true" SelectedValues="Types" SelectedValuesChanged="@(types => SetFilter(_filter with { Types = [.. types] }))" Variant="Variant.Outlined" Margin="Margin.Dense"
                Style="max-width: 220px" Label="@L["Device type"]" Clearable="true" aria-label="@L["Device type"]"
                MultiSelectionTextFunc="@(_ => string.Join(", ", Types.Order().Select(k => L[Chassis.Label(k)].Value)))">
@@ -135,6 +135,10 @@
                 </MudStack>
                 <Permitted Key="@Permissions.ComputersMaintain">
                     <MudButton Variant="Variant.Outlined" Size="Size.Small" Class="mt-2" StartIcon="@Icons.Material.Filled.DeleteSweep" Disabled="@(_computers.Count == 0)" OnClick="UninstallAsync">@L["Uninstall …"]</MudButton>
+                    @if (HiddenInstallations > 0)
+                    {
+                        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@L["{0} of these computers have the program both for all users and per user. Uninstalling removes both.", HiddenInstallations]</MudAlert>
+                    }
                 </Permitted>
                 <MudList T="string" Dense="true">
                     @foreach (var computer in _computers)
@@ -165,6 +169,8 @@
     private string? _loadedView;
 
     private IReadOnlyCollection<ChassisKind> Types => _filter.Types ?? [];
+    /// <summary>Rechner, auf denen der Installationsfilter nur eine von zwei Installationen meint; deinstalliert wird nach Name, also beide.</summary>
+    private int HiddenInstallations => _filter.Scope is null ? 0 : _computers.Count(c => c.PerMachine && c.PerUser);
     private bool Filtered => _filter.LimitsComputers || _filter.Scope is not null;
 
     /// <summary>Der Export enthält, was die Liste zählt.</summary>
@@ -206,7 +212,7 @@
             var collections = await CollectionService.ListAsync();
             // Eine gelöschte Sammlung in einem alten Link zählt nicht, wie in der Rechnerliste.
             var filter = SoftwareFilter.Parse(Type, collections.Any(c => c.Collection.Id == CollectionId) ? CollectionId : null, Install, strict: false);
-            var deviceTypes = await Reports.SoftwareDeviceTypesAsync(filter.CollectionId);
+            var deviceTypes = await Reports.SoftwareDeviceTypesAsync(filter);
             var groups = await Reports.SoftwareGroupsAsync(filter: filter);
             // Inzwischen wurde ein anderer Filter gewählt: Dessen Ergebnis gilt.
             if (view != _loadedView)
