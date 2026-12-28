@@ -264,12 +264,16 @@
         var (package, created) = await PackageService.EnsureUninstallPackageAsync(_selected!.Name, _selected.Name, null, approvedBy: await Audit.UserNameAsync());
         if (created)
             await Audit.LogAsync(L["Package created"], package.Name);
-        // Mit Operator-Bereich nur die Rechner darin.
-        var ids = _computers.Select(c => c.Computer.Id).ToList();
-        if (await Access.AllowedComputersAsync() is { } allowed)
-            ids = [.. ids.Where(allowed.Contains)];
+        var ids = await UninstallTargetsAsync(_computers);
         var parameters = new DialogParameters<DeployDialog> { { d => d.PackageId, package.Id }, { d => d.ComputerIds, ids } };
         await Dialogs.ShowAsync<DeployDialog>(L["Deploy \"{0}\"", package.Name], parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small });
+    }
+
+    /// <summary>Die Rechner, die "Deinstallieren" nähme: mit Operator-Bereich nur die darin.</summary>
+    private async Task<List<int>> UninstallTargetsAsync(List<SoftwareInstall> computers)
+    {
+        var ids = computers.Select(c => c.Computer.Id);
+        return await Access.AllowedComputersAsync() is { } allowed ? [.. ids.Where(allowed.Contains)] : [.. ids];
     }
 
     private async Task SelectAsync(SoftwareSummary version)
@@ -284,7 +288,7 @@
         _computers = [];
         _alsoOtherwise = 0;
         var computers = await Reports.ComputersWithSoftwareAsync(version.Name, version.Version, filter: _filter);
-        var otherwise = _filter.Scope is { } scope ? await Reports.AlsoInstalledOtherwiseAsync(version.Name, scope, [.. computers.Select(c => c.Computer.Id)]) : 0;
+        var otherwise = _filter.Scope is { } scope ? await Reports.AlsoInstalledOtherwiseAsync(version.Name, scope, await UninstallTargetsAsync(computers)) : 0;
         // Inzwischen etwas anderes gewählt oder gefiltert: nicht die Rechner der vorigen Auswahl zeigen, "Deinstallieren" nähme sie.
         if (ReferenceEquals(_selected, version))
             (_computers, _alsoOtherwise) = (computers, otherwise);
