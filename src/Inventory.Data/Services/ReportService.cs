@@ -114,14 +114,16 @@ public sealed partial class ReportService(IDbContextFactory<InventoryDbContext> 
         public int Compare(string? x, string? y) => Inventory.Contracts.VersionComparer.Compare(x ?? "", y ?? "");
     }
 
-    /// <summary>Wie viele Rechner mit erfasster Software es je Geräteklasse gibt, auf Wunsch nur in einer Sammlung.</summary>
-    public async Task<Dictionary<ChassisKind, int>> SoftwareDeviceTypesAsync(int? collectionId = null, CancellationToken ct = default)
+    /// <summary>
+    /// Wie viele Rechner mit passenden Installationen es je Geräteklasse gibt. Die Geräteklassen des Filters selbst zählen nicht
+    /// mit: Die Zahlen sagen, was eine andere Wahl brächte.
+    /// </summary>
+    public async Task<Dictionary<ChassisKind, int>> SoftwareDeviceTypesAsync(SoftwareFilter? filter = null, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var members = collectionId is { } id ? await _collections.GetMemberIdsAsync(id, ct) : null;
-        var computers = await db.Computers.AsNoTracking().Where(c => c.Software.Any()).Select(c => new { c.Id, c.ChassisType, c.Model, c.OsName }).ToListAsync(ct);
-        return computers.Where(c => members is null || members.Contains(c.Id))
-            .GroupBy(c => Chassis.Role(c.ChassisType, c.Model, c.OsName)).ToDictionary(g => g.Key, g => g.Count());
+        var counted = (await InstallationsAsync(db, filter is null ? null : filter with { Types = null }, ct)).Select(s => s.ComputerId);
+        var computers = await db.Computers.AsNoTracking().Where(c => counted.Contains(c.Id)).Select(c => new { c.ChassisType, c.Model, c.OsName }).ToListAsync(ct);
+        return computers.GroupBy(c => Chassis.Role(c.ChassisType, c.Model, c.OsName)).ToDictionary(g => g.Key, g => g.Count());
     }
 
     /// <summary>Die Rechner, auf die sich der Filter beschränkt; null = alle.</summary>
@@ -160,6 +162,19 @@ public sealed partial class ReportService(IDbContextFactory<InventoryDbContext> 
             .Where(c => counted.Contains(c.Id))
             .OrderBy(c => c.Name).ToListAsync(ct);
         return computers.Select(c => new SoftwareInstall(c, c.Software.Any(s => !s.PerUser), c.Software.Any(s => s.PerUser), c.Software.Any(s => s.CarriedOver))).ToList();
+    }
+
+    /// <summary>
+    /// Auf wie vielen der Rechner eine Deinstallation nach Namen (gleicher Abgleich wie im Runner, jede Version) auch
+    /// Installationen der anderen Art träfe, die der Filter ausblendet.
+    /// </summary>
+    public async Task<int> AlsoInstalledOtherwiseAsync(string name, InstallScope shown, IReadOnlyCollection<int> computerIds, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var perUser = shown == InstallScope.Machine;
+        var ids = computerIds.ToList();
+        var others = await db.Software.AsNoTracking().Where(s => s.PerUser == perUser && ids.Contains(s.ComputerId)).Select(s => new { s.ComputerId, s.Name, s.Version }).ToListAsync(ct);
+        return others.Where(s => Inventory.Contracts.SoftwareMatcher.Matches(name, null, s.Name, s.Version)).Select(s => s.ComputerId).Distinct().Count();
     }
 
     /// <param name="includeAudit">false = ohne die letzten Protokolleinträge (für Rollen, die das Protokoll nicht lesen dürfen).</param>

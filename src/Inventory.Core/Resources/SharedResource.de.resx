@@ -737,6 +737,9 @@
   <data name="Filtered installations (CSV)" xml:space="preserve">
     <value>Gefilterte Installationen (CSV)</value>
   </data>
+  <data name="{0} of these computers have the program both for all users and per user. Uninstalling removes both." xml:space="preserve">
+    <value>{0} dieser Rechner haben das Programm sowohl für alle Benutzer als auch pro Benutzer. Die Deinstallation entfernt beides.</value>
+  </data>
   <data name="No software matches the filters." xml:space="preserve">
     <value>Keine Software passt zu den Filtern.</value>
   </data>
