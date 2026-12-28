@@ -174,7 +174,9 @@ Die GPOs liest der Runner nur als Administrator oder Lokales System (Agent, SMB 
 
 Die Software-Übersicht zählt jedes Programm über alle Rechner, nach Name und Version, und führt zu den Rechnern, die es
 haben. *Deinstallieren …* entfernt ein Programm dort: still bei MSI-, Inno-Setup- und NSIS-Setups sowie bei Programmen
-mit eingetragenem stillen Befehl, danach mit der Prüfung, dass es wirklich weg ist.
+mit eingetragenem stillen Befehl, danach mit der Prüfung, dass es wirklich weg ist. Filter beschränken die Liste auf
+Gerätetypen (Desktop, Laptop, Server …), eine Sammlung oder auf Programme, die für alle Benutzer bzw. pro Benutzer
+installiert sind; die Anzahlen, die gezeigten Rechner, *Deinstallieren …* und der CSV-Export richten sich danach.
 
 ![Apps](docs/screenshots/de/apps.png)
 

@@ -14,8 +14,9 @@ public sealed record ReportTable(List<ReportColumn> Columns, List<string?[]> Row
 
 /// <param name="Columns">Schlüssel in der gewünschten Reihenfolge; null oder leer = alle Spalten der Quelle.</param>
 /// <param name="TimeZone">Zeitzone der Zeitangaben; null = die des Servers.</param>
+/// <param name="Installations">Nur für die Quelle Software: welche Installationen gemeint sind; gilt zusätzlich zur Sammlung.</param>
 public sealed record ReportQuery(ReportSource Source, int? CollectionId = null, int? Days = null, IReadOnlyList<string>? Columns = null,
-    string? SortColumn = null, bool SortDescending = false, TimeZoneInfo? TimeZone = null);
+    string? SortColumn = null, bool SortDescending = false, TimeZoneInfo? TimeZone = null, SoftwareFilter? Installations = null);
 
 public sealed partial class ReportService
 {
@@ -81,7 +82,7 @@ public sealed partial class ReportService
             case ReportSource.Software:
             {
                 // Erst sortieren, dann in den Zeilentyp füllen: nach einem Konstruktoraufruf kann die Datenbank nicht mehr ordnen.
-                var rows = (await db.Software.AsNoTracking().Where(s => members == null || members.Contains(s.ComputerId))
+                var rows = (await (await InstallationsAsync(db, query.Installations, ct)).Where(s => members == null || members.Contains(s.ComputerId))
                         .Join(db.Computers, s => s.ComputerId, c => c.Id, (s, c) => new { c.Id, Computer = c.Name, s.Name, s.Version, s.Publisher, s.InstallDate, s.Is64Bit, s.PerUser, s.Origin, s.Architecture })
                         .OrderBy(r => r.Computer).ThenBy(r => r.Name).ToListAsync(ct))
                     .Select(r => new SoftwareRow(r.Id, r.Computer, r.Name, r.Version, r.Publisher, r.InstallDate, r.Is64Bit, r.PerUser, r.Origin, r.Architecture));
@@ -125,8 +126,8 @@ public sealed partial class ReportService
     }
 
     /// <summary>Für die festen Exporte (alle Rechner, alle Software, alle Updates): ohne Obergrenze, wie bisher.</summary>
-    private Task<ReportTable> AllRowsAsync(ReportSource source, CancellationToken ct, TimeZoneInfo? zone = null) =>
-        TableAsync(new ReportQuery(source, TimeZone: zone), int.MaxValue, ct);
+    private Task<ReportTable> AllRowsAsync(ReportSource source, CancellationToken ct, TimeZoneInfo? zone = null, SoftwareFilter? installations = null) =>
+        TableAsync(new ReportQuery(source, TimeZone: zone, Installations: installations), int.MaxValue, ct);
 
     private static ReportTable Build<T>(List<Column<T>> all, IEnumerable<T> items, ReportQuery query, int limit)
     {

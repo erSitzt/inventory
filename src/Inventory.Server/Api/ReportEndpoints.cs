@@ -21,6 +21,17 @@ public sealed record LicenseDto(int Id, string Name, string Pattern, int Owned, 
 
 public static class ReportEndpoints
 {
+    private const string SoftwareFilterHelp = "type: device types separated by commas (desktop, laptop, tablet, server, virtualmachine, unknown); a server operating system makes a server. " +
+        "collection: id of a collection. install: machine = installed for all users, user = per user. The filters apply together.";
+
+    private static async Task<SoftwareFilter> SoftwareFilterAsync(string? type, int? collection, string? install, CollectionService collections, CancellationToken ct)
+    {
+        var filter = SoftwareFilter.Parse(type, collection, install, strict: true);
+        if (collection is { } id && await collections.GetAsync(id, ct) is null)
+            throw new KeyNotFoundException($"Collection {id} not found.");
+        return filter;
+    }
+
     public static IEndpointRouteBuilder MapReportEndpoints(this IEndpointRouteBuilder app)
     {
         // Aus der Oberfläche heruntergeladen (Cookie): Zeiten in der Zeitzone des Browsers, sonst in der des Servers.
@@ -28,12 +39,15 @@ public static class ReportEndpoints
             Csv(await reports.ComputersCsvAsync(ct, Zone(http)), "rechner.csv"))
             .WithTags("Reports").WithSummary("Computers as CSV").WithDescription("All computers with inventory and security status; UTF-8 with BOM, opens directly in Excel.").Produces<string>(200, "text/csv");
 
-        app.MapGet("/api/reports/software.csv", async (ReportService reports, HttpContext http, CancellationToken ct) =>
-            Csv(await reports.SoftwareCsvAsync(ct, Zone(http)), "software.csv"))
-            .WithTags("Reports").WithSummary("Software as CSV").WithDescription("One row per computer and installed program.").Produces<string>(200, "text/csv");
+        app.MapGet("/api/reports/software.csv", async (string? type, int? collection, string? install, ReportService reports, CollectionService collections, HttpContext http, CancellationToken ct) =>
+            Csv(await reports.SoftwareCsvAsync(ct, Zone(http), await SoftwareFilterAsync(type, collection, install, collections, ct)), "software.csv"))
+            .AddEndpointFilter(MapErrors)
+            .WithTags("Reports").WithSummary("Software as CSV").WithDescription("One row per computer and installed program. " + SoftwareFilterHelp).Produces<string>(200, "text/csv");
 
-        app.MapGet("/api/reports/software", async (ReportService reports, CancellationToken ct) => await reports.SoftwareAsync(ct))
-            .WithTags("Reports").WithSummary("Software overview").WithDescription("Every combination of program and version with the number of computers it is installed on.");
+        app.MapGet("/api/reports/software", async (string? type, int? collection, string? install, ReportService reports, CollectionService collections, CancellationToken ct) =>
+            await reports.SoftwareAsync(ct, await SoftwareFilterAsync(type, collection, install, collections, ct)))
+            .AddEndpointFilter(MapErrors)
+            .WithTags("Reports").WithSummary("Software overview").WithDescription("Every combination of program and version with the number of computers it is installed on. " + SoftwareFilterHelp);
 
         app.MapGet("/api/reports/updates.csv", async (ReportService reports, HttpContext http, CancellationToken ct) =>
             Csv(await reports.PendingUpdatesCsvAsync(ct, Zone(http)), "updates.csv"))

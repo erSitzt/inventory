@@ -76,10 +76,10 @@ public sealed partial class ReportService(IDbContextFactory<InventoryDbContext> 
 
 
     /// <summary>Jede Kombination aus Programm und Version mit der Zahl der Rechner, auf denen sie installiert ist.</summary>
-    public async Task<List<SoftwareSummary>> SoftwareAsync(CancellationToken ct = default)
+    public async Task<List<SoftwareSummary>> SoftwareAsync(CancellationToken ct = default, SoftwareFilter? filter = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var rows = await db.Software.AsNoTracking().Select(s => new { s.Name, s.Version, s.Publisher, s.ComputerId, s.PerUser }).ToListAsync(ct);
+        var rows = await (await InstallationsAsync(db, filter, ct)).Select(s => new { s.Name, s.Version, s.Publisher, s.ComputerId, s.PerUser }).ToListAsync(ct);
         return rows.GroupBy(s => (s.Name, s.Version))
             .Select(g => new SoftwareSummary(g.Key.Name, g.Key.Version, g.Select(s => s.Publisher).FirstOrDefault(p => p is not null), g.Select(s => s.ComputerId).Distinct().Count()))
             .OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(s => s.Version)
@@ -87,10 +87,10 @@ public sealed partial class ReportService(IDbContextFactory<InventoryDbContext> 
     }
 
     /// <summary>Programme zusammengefasst über Versionen ("7-Zip 24.08" und "7-Zip 26.04"), Jahreszahlen bleiben getrennt ("Office 2019" / "Office 2022").</summary>
-    public async Task<List<SoftwareGroup>> SoftwareGroupsAsync(CancellationToken ct = default)
+    public async Task<List<SoftwareGroup>> SoftwareGroupsAsync(CancellationToken ct = default, SoftwareFilter? filter = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var rows = await db.Software.AsNoTracking().Select(s => new { s.Name, s.Version, s.Publisher, s.ComputerId, s.PerUser }).ToListAsync(ct);
+        var rows = await (await InstallationsAsync(db, filter, ct)).Select(s => new { s.Name, s.Version, s.Publisher, s.ComputerId, s.PerUser }).ToListAsync(ct);
         return rows.GroupBy(s => SoftwareNames.Key(s.Name, s.Version))
             .Select(group =>
             {
@@ -114,12 +114,50 @@ public sealed partial class ReportService(IDbContextFactory<InventoryDbContext> 
         public int Compare(string? x, string? y) => Inventory.Contracts.VersionComparer.Compare(x ?? "", y ?? "");
     }
 
-    public async Task<List<SoftwareInstall>> ComputersWithSoftwareAsync(string name, string? version, CancellationToken ct = default)
+    /// <summary>Wie viele Rechner mit erfasster Software es je Geräteklasse gibt, auf Wunsch nur in einer Sammlung.</summary>
+    public async Task<Dictionary<ChassisKind, int>> SoftwareDeviceTypesAsync(int? collectionId = null, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var members = collectionId is { } id ? await _collections.GetMemberIdsAsync(id, ct) : null;
+        var computers = await db.Computers.AsNoTracking().Where(c => c.Software.Any()).Select(c => new { c.Id, c.ChassisType, c.Model, c.OsName }).ToListAsync(ct);
+        return computers.Where(c => members is null || members.Contains(c.Id))
+            .GroupBy(c => Chassis.Role(c.ChassisType, c.Model, c.OsName)).ToDictionary(g => g.Key, g => g.Count());
+    }
+
+    /// <summary>Die Rechner, auf die sich der Filter beschränkt; null = alle.</summary>
+    private async Task<List<int>?> FilteredComputersAsync(InventoryDbContext db, SoftwareFilter? filter, CancellationToken ct)
+    {
+        if (filter is not { LimitsComputers: true })
+            return null;
+        var members = filter.CollectionId is { } id ? await _collections.GetMemberIdsAsync(id, ct) : null;
+        if (filter.Types is not { Count: > 0 } types)
+            return [.. members!];
+        // Die Geräteklasse ergibt sich aus mehreren Angaben; das kann nur der Code, nicht die Datenbank.
+        var computers = await db.Computers.AsNoTracking().Select(c => new { c.Id, c.ChassisType, c.Model, c.OsName }).ToListAsync(ct);
+        return computers.Where(c => (members is null || members.Contains(c.Id)) && types.Contains(Chassis.Role(c.ChassisType, c.Model, c.OsName))).Select(c => c.Id).ToList();
+    }
+
+    private async Task<IQueryable<ComputerSoftware>> InstallationsAsync(InventoryDbContext db, SoftwareFilter? filter, CancellationToken ct)
+    {
+        var rows = db.Software.AsNoTracking();
+        if (await FilteredComputersAsync(db, filter, ct) is { } ids)
+            rows = rows.Where(s => ids.Contains(s.ComputerId));
+        if (filter?.Scope is { } scope)
+        {
+            var perUser = scope == InstallScope.User;
+            rows = rows.Where(s => s.PerUser == perUser);
+        }
+        return rows;
+    }
+
+    /// <param name="filter">Wie in der Übersicht: Es kommen genau die Rechner, die sie bei diesem Programm zählt.</param>
+    public async Task<List<SoftwareInstall>> ComputersWithSoftwareAsync(string name, string? version, CancellationToken ct = default, SoftwareFilter? filter = null)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var counted = (await InstallationsAsync(db, filter, ct)).Where(s => s.Name == name && s.Version == version).Select(s => s.ComputerId);
         var computers = await db.Computers.AsNoTracking()
             .Include(c => c.Software.Where(s => s.Name == name && s.Version == version))
-            .Where(c => c.Software.Any(s => s.Name == name && s.Version == version))
+            .Where(c => counted.Contains(c.Id))
             .OrderBy(c => c.Name).ToListAsync(ct);
         return computers.Select(c => new SoftwareInstall(c, c.Software.Any(s => !s.PerUser), c.Software.Any(s => s.PerUser), c.Software.Any(s => s.CarriedOver))).ToList();
     }
@@ -171,7 +209,8 @@ public sealed partial class ReportService(IDbContextFactory<InventoryDbContext> 
     /// <param name="zone">Zeitzone der Zeitangaben (die des Browsers); null = die des Servers. Gilt auch für die übrigen festen Exporte.</param>
     public async Task<string> ComputersCsvAsync(CancellationToken ct = default, TimeZoneInfo? zone = null) => ReportExport.Csv(await AllRowsAsync(ReportSource.Computers, ct, zone));
 
-    public async Task<string> SoftwareCsvAsync(CancellationToken ct = default, TimeZoneInfo? zone = null) => ReportExport.Csv(await AllRowsAsync(ReportSource.Software, ct, zone));
+    public async Task<string> SoftwareCsvAsync(CancellationToken ct = default, TimeZoneInfo? zone = null, SoftwareFilter? filter = null) =>
+        ReportExport.Csv(await AllRowsAsync(ReportSource.Software, ct, zone, filter));
 
     public async Task<PatchCompliance> PatchComplianceAsync(CancellationToken ct = default)
     {

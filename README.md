@@ -169,7 +169,9 @@ Reading the GPOs needs the runner to run as administrator or Local System (agent
 
 The software overview counts every program across all computers, by name and version, and leads to the computers that
 have it. *Uninstall …* removes a program from them: silently for MSI, Inno Setup and NSIS setups and for programs with
-a registered silent command, followed by a check that it is really gone.
+a registered silent command, followed by a check that it is really gone. Filters limit the list to device types
+(desktop, laptop, server …), a collection, or programs installed for all users or per user; the counts, the computers
+shown, *Uninstall …* and the CSV export follow them.
 
 ![Apps](docs/screenshots/en/apps.png)
 
