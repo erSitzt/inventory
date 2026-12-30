@@ -79,7 +79,7 @@
             return;
         _loaded = Target;
         _mayEdit = await Access.CanAsync(Permissions.PhotosEdit)
-            && (ComputerId is not { } computer || await Access.AllowedComputersForDisplayAsync() is not { } allowed || allowed.Contains(computer));
+            && (await Photos.ComputerOfAsync(Target) is not { } computer || await Access.AllowedComputersForDisplayAsync() is not { } allowed || allowed.Contains(computer));
         await ReloadAsync();
     }
 
@@ -142,8 +142,9 @@
         return buffer.ToArray();
     }
 
-    private Task<bool> DemandAsync() =>
-        ComputerId is { } computer ? Access.DemandComputersAsync(Permissions.PhotosEdit, [computer], _ => Name) : Access.DemandAsync(Permissions.PhotosEdit);
+    /// <summary>Ist das Gerät ein Rechner, stehen seine Fotos auch bei ihm: dann gilt der Operator-Bereich.</summary>
+    private async Task<bool> DemandAsync() =>
+        await Photos.ComputerOfAsync(Target) is { } computer ? await Access.DemandComputersAsync(Permissions.PhotosEdit, [computer], _ => Name) : await Access.DemandAsync(Permissions.PhotosEdit);
 
     private async Task OpenAsync(int id)
     {

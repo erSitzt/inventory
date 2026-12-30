@@ -12,9 +12,10 @@ namespace Inventory.Data.Services;
 /// <summary>Beschreibung einer Exportdatei; liegt als manifest.json neben der Datenbank im ZIP.</summary>
 /// <param name="Migration">Jüngste Migration der exportierten Datenbank: ein Import braucht eine Version, die sie kennt.</param>
 /// <param name="Salt">Salz der Schlüsselableitung aus der Passphrase (Base64).</param>
+/// <param name="MissingPhotos">Fotos, deren Bilddatei beim Export fehlte; ihre Einträge kommen mit, das Bild nicht.</param>
 /// <param name="Check">Ein bekannter Text, mit der Passphrase verschlüsselt: prüft sie, bevor etwas entpackt wird.</param>
 public sealed record TransferManifest(int Format, string AppVersion, string Migration, DateTime CreatedUtc, string MachineName,
-    bool IncludesPackages, string Salt, int Iterations, string Check, int Computers, int Packages, int Credentials, long PackageBytes);
+    bool IncludesPackages, string Salt, int Iterations, string Check, int Computers, int Packages, int Credentials, long PackageBytes, int MissingPhotos = 0);
 
 /// <summary>Ein Fehler beim Export oder Import, den die Oberfläche übersetzt anzeigt (englischer Quelltext mit Platzhaltern).</summary>
 public sealed class TransferException(string format, params object[] args) : Exception(string.Format(format, args))
@@ -144,7 +145,8 @@ public sealed partial class DataTransferService(IDbContextFactory<InventoryDbCon
                     : 0;
                 manifest = new TransferManifest(CurrentFormat, appVersion, (await db.Database.GetAppliedMigrationsAsync(ct)).Last(), time.GetUtcNow().UtcDateTime,
                     _machineName, includePackages, Convert.ToBase64String(salt), Iterations, cipher.Seal(CheckText),
-                    await db.Computers.CountAsync(ct), await db.Packages.CountAsync(ct), await db.Credentials.CountAsync(ct), packageBytes);
+                    await db.Computers.CountAsync(ct), await db.Packages.CountAsync(ct), await db.Credentials.CountAsync(ct), packageBytes,
+                    photos.Count(h => !File.Exists(Path.Combine(PhotosDirectory, h + ".jpg"))));
             }
             SqliteConnection.ClearAllPools();
 
@@ -426,7 +428,7 @@ public sealed partial class DataTransferService(IDbContextFactory<InventoryDbCon
     private static IEnumerable<string> RepositoryFiles(string root) =>
         Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".upload", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Bild und Vorschau je Foto; fehlt eine Datei, geht der Export ohne sie weiter.</summary>
+    /// <summary>Bild und Vorschau je Foto; fehlt eine Datei, geht der Export ohne sie weiter und zählt sie (<see cref="TransferManifest.MissingPhotos"/>).</summary>
     private static IEnumerable<string> PhotoFiles(string root, IEnumerable<string> hashes) =>
         hashes.SelectMany(h => new[] { Path.Combine(root, h + ".jpg"), Path.Combine(root, h + ".thumb.jpg") }).Where(File.Exists);
 

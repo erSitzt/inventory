@@ -121,6 +121,38 @@ public sealed class PhotoTests : IDisposable
     }
 
     [Fact]
+    public async Task The_operator_area_covers_the_computer_behind_a_device()
+    {
+        using var db = new TestDb();
+        var (sw, _, server) = await SeedAsync(db);
+        int device;
+        await using (var context = db.CreateDbContext())
+            device = await context.NetworkDevices.Where(d => d.ComputerId == server).Select(d => d.Id).SingleAsync();
+        var photos = new PhotoService(db, Folder);
+        Assert.Equal(server, await photos.ComputerOfAsync(PhotoTarget.Device(device)));
+        Assert.Equal(server, await photos.ComputerOfAsync(PhotoTarget.Computer(server)));
+        Assert.Null(await photos.ComputerOfAsync(PhotoTarget.Device(sw)));
+
+        var photo = await photos.AddAsync(Jpeg(), null, [PhotoTarget.Device(sw), PhotoTarget.Device(device)]);
+        Assert.Equal([server], PhotoService.ComputersOf((await photos.GetAsync(photo.Id))!));
+    }
+
+    [Fact]
+    public async Task An_export_counts_photos_without_their_image()
+    {
+        Directory.CreateDirectory(_root);
+        using var db = new TestDb();
+        var (sw, _, _) = await SeedAsync(db);
+        var photos = new PhotoService(db, Folder);
+        await photos.AddAsync(Jpeg(seed: 1), null, [PhotoTarget.Device(sw)]);
+        var lost = await photos.AddAsync(Jpeg(seed: 2), null, [PhotoTarget.Device(sw)]);
+        File.Delete((await photos.FileAsync(lost.Id, thumbnail: false))!);
+
+        var (_, manifest) = await new DataTransferService(db, new PrefixProtector("s:"), _root, TimeProvider.System, "A").ExportAsync("correct horse", includePackages: false, "1.0");
+        Assert.Equal(1, manifest.MissingPhotos);
+    }
+
+    [Fact]
     public async Task Deleting_a_device_keeps_the_photo_and_deleting_the_photo_removes_its_files()
     {
         using var db = new TestDb();

@@ -12902,6 +12902,9 @@
   <data name="Converting iPhone photos …" xml:space="preserve">
     <value>iPhone-Fotos werden umgewandelt …</value>
   </data>
+  <data name="Photos whose image file is missing on this server: {0}. They are in the export without their image." xml:space="preserve">
+    <value>Fotos, deren Bilddatei auf diesem Server fehlt: {0}. Sie sind ohne ihr Bild im Export.</value>
+  </data>
   <data name="Adding photos" xml:space="preserve">
     <value>Fotos werden hinzugefügt</value>
   </data>

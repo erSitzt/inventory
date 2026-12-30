@@ -174,6 +174,21 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
             .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).Take(limit)];
     }
 
+    /// <summary>
+    /// Die Rechner, die ein Foto zeigt, auch über ihren Eintrag in der Geräteliste: Wer es ändert, muss auf allen handeln dürfen,
+    /// denn das Foto steht auch bei ihnen.
+    /// </summary>
+    public static HashSet<int> ComputersOf(Photo photo) => [.. photo.Links.Select(l => l.ComputerId ?? l.NetworkDevice?.ComputerId).OfType<int>()];
+
+    /// <summary>Der Rechner hinter einem Ziel; null = ein Gerät, das keiner ist.</summary>
+    public async Task<int?> ComputerOfAsync(PhotoTarget target, CancellationToken ct = default)
+    {
+        if (target.DeviceId is not { } device)
+            return target.ComputerId;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.NetworkDevices.Where(d => d.Id == device).Select(d => d.ComputerId).FirstOrDefaultAsync(ct);
+    }
+
     private static IQueryable<Photo> Load(InventoryDbContext db) => db.Photos.AsNoTracking().AsSplitQuery()
         .Include(p => p.Links).ThenInclude(l => l.NetworkDevice).Include(p => p.Links).ThenInclude(l => l.Computer);
 

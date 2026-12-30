@@ -88,9 +88,14 @@
     }
 
     /// <summary>Die Rechner auf dem Foto; wer es ändert, muss auf allen handeln dürfen.</summary>
-    private IEnumerable<int> Computers() => _photo?.Links.Select(l => l.ComputerId).OfType<int>() ?? [];
+    private IReadOnlySet<int> Computers() => _photo is null ? new HashSet<int>() : PhotoService.ComputersOf(_photo);
 
-    private Task<bool> DemandAsync(params IEnumerable<int> more) => Access.DemandComputersAsync(Permissions.PhotosEdit, [.. Computers(), .. more]);
+    /// <summary>Mit dem jetzigen Stand geprüft: Zuordnungen können sich ändern, während der Dialog offen ist.</summary>
+    private async Task<bool> DemandAsync(params IReadOnlyCollection<int> more)
+    {
+        _photo = await Photos.GetAsync(PhotoId);
+        return await Access.DemandComputersAsync(Permissions.PhotosEdit, [.. Computers(), .. more]) && _photo is not null;
+    }
 
     private static string NameOf(PhotoLink link) => link.Computer?.Name ?? link.NetworkDevice?.DisplayName ?? "";
     private static string Href(PhotoLink link) => link.ComputerId is { } computer ? $"computers/{computer}" : $"devices/{link.NetworkDeviceId}";
@@ -115,7 +120,7 @@
 
     private async Task LinkAsync(PhotoTargetChoice? choice)
     {
-        if (choice is null || !await DemandAsync(choice.Target.ComputerId is { } computer ? [computer] : []))
+        if (choice is null || !await DemandAsync(await Photos.ComputerOfAsync(choice.Target) is { } computer ? [computer] : []))
             return;
         await Photos.LinkAsync(PhotoId, choice.Target);
         await Audit.LogAsync(L["Photo assigned"], choice.Name);
@@ -126,7 +131,7 @@
 
     private async Task UnlinkAsync(PhotoLink link)
     {
-        if (!await DemandAsync())
+        if (!await DemandAsync() || _photo!.Links.Count < 2)
             return;
         await Photos.UnlinkAsync(PhotoId, new PhotoTarget(link.NetworkDeviceId, link.ComputerId));
         await Audit.LogAsync(L["Photo assignment removed"], NameOf(link));
