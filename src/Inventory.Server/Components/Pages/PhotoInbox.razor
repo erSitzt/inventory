@@ -88,7 +88,7 @@
     private Dictionary<int, IReadOnlyList<PhotoSuggestion>> _suggestions = [];
     private PhotoTargetIndex? _index;
     private DateTime _indexUtc;
-    private bool _loaded, _ready, _busy;
+    private bool _loaded, _ready, _busy, _reloadPending, _disposed;
     private PageCulture _culture = default!;
 
     protected override async Task OnInitializedAsync()
@@ -99,14 +99,26 @@
         _loaded = true;
     }
 
+    // Beim Hochladen und Auslesen vieler Fotos kommen die Meldungen dicht hintereinander: Eine Aktualisierung fasst sie zusammen.
     private void OnRead(int photo) => _ = InvokeAsync(async () =>
     {
+        if (_reloadPending)
+            return;
+        _reloadPending = true;
+        await Task.Delay(500);
+        _reloadPending = false;
+        if (_disposed)
+            return;
         _culture.Apply();
         await ReloadAsync();
         StateHasChanged();
     });
 
-    public void Dispose() => Reader.Changed -= OnRead;
+    public void Dispose()
+    {
+        _disposed = true;
+        Reader.Changed -= OnRead;
+    }
 
     private async Task ReloadAsync()
     {
