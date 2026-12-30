@@ -162,7 +162,7 @@ public sealed class PhotoReader(PhotoService photos, PhotoReadingStore store, IC
     {
         var link = await photos.CurrentLinkAsync(shown.Id, ct);
         // Auch wenn das Gerät inzwischen ein Rechner der Liste ist: Dann gälte der Wert für ein anderes Ziel, mit anderer Berechtigung.
-        if (link is null || (link.ComputerId ?? link.NetworkDevice?.ComputerId) != (shown.ComputerId ?? shown.NetworkDevice?.ComputerId)
+        if (link is null || link.NetworkDeviceId != shown.NetworkDeviceId || (link.ComputerId ?? link.NetworkDevice?.ComputerId) != (shown.ComputerId ?? shown.NetworkDevice?.ComputerId)
             || findings.Any(f => f.CanTake && !string.Equals(PhotoFindings.Current(f.Field, link), f.Current, StringComparison.Ordinal)))
             throw new InvalidOperationException(L["The inventory has changed in the meantime. Check the values again."]);
         var values = findings.Where(f => f.CanTake).ToDictionary(f => f.Field, f => f.Read);
@@ -170,8 +170,7 @@ public sealed class PhotoReader(PhotoService photos, PhotoReadingStore store, IC
         {
             if ((link.ComputerId ?? link.NetworkDevice?.ComputerId) is { } id)
             {
-                var computer = await computers.GetAsync(id, ct) ?? throw new KeyNotFoundException(L["Computer {0} not found", id]);
-                await computers.UpdateAssetAsync(id, computer.Asset with { InventoryNumber = number }, ct);
+                await computers.SetInventoryNumberAsync(id, number, ct);
             }
             else
             {

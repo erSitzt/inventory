@@ -218,10 +218,16 @@ public static class PhotoFindings
     private static List<string> Addresses(PhotoLink link)
     {
         var computer = link.Computer ?? link.NetworkDevice?.Computer;
-        var all = new List<string?> { link.NetworkDevice?.IpAddress, computer?.IpAddress };
+        return [.. Addresses(link.NetworkDevice).Append(computer?.IpAddress).OfType<string>().Distinct()];
+    }
+
+    /// <summary>Die Adresse eines Geräts und die seiner Schnittstellen.</summary>
+    public static IEnumerable<string> Addresses(NetworkDevice? device)
+    {
+        var all = new List<string?> { device?.IpAddress };
         // "ip/präfix", kommagetrennt
-        all.AddRange((link.NetworkDevice?.InterfaceAddresses ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(a => a.Split('/')[0]));
-        return [.. all.OfType<string>().Distinct()];
+        all.AddRange((device?.InterfaceAddresses ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(a => a.Split('/')[0]));
+        return all.OfType<string>().Distinct();
     }
 
     /// <summary>Namen, unter denen das Gerät bekannt ist; die Adresse zählt nicht als Name.</summary>
