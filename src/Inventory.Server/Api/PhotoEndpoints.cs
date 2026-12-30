@@ -1,6 +1,7 @@
 using Inventory.Core;
 using Inventory.Data.Services;
 using Inventory.Server.Services;
+using Microsoft.Net.Http.Headers;
 
 namespace Inventory.Server.Api;
 
@@ -23,9 +24,10 @@ public static class PhotoEndpoints
     {
         if (await photos.FileAsync(id, thumbnail, ct) is not { } path)
             return Results.NotFound();
-        // Das Bild zu einer Nummer ändert sich nie; "private", weil es nur Angemeldete sehen.
-        http.Response.Headers.CacheControl = "private, max-age=86400";
+        // Der Browser fragt jedes Mal nach: Nach dem Abmelden oder ohne Berechtigung zeigt er nichts aus seinem Speicher. Der
+        // Dateiname ist die Prüfsumme des Inhalts; unverändert kostet die Nachfrage nur ein 304.
+        http.Response.Headers.CacheControl = "private, no-cache";
         http.Response.Headers.XContentTypeOptions = "nosniff";
-        return Results.File(path, "image/jpeg");
+        return Results.File(path, "image/jpeg", entityTag: new EntityTagHeaderValue($"\"{Path.GetFileNameWithoutExtension(path)}\""));
     }
 }
