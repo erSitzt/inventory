@@ -53,7 +53,7 @@
                                    aria-label="@L["Assign to {0}", suggestion.Choice.Name]">@L["Assign"]</MudButton>
                     </div>
                 }
-                @if (SuggestionsOf(photo).Count == 0 && photo.ReadState != PhotoReadState.Waiting)
+                @if (SuggestionsOf(photo).Count == 0 && (photo.ReadState != PhotoReadState.Waiting || !_ready))
                 {
                     <MudButton Size="Size.Small" OnClick="() => OpenAsync(photo.Id)">@L["Choose device"]</MudButton>
                 }
