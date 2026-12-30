@@ -21,6 +21,7 @@ public sealed class GuidedTour(IJSRuntime js, IStringLocalizer<SharedResource> L
         new(Target("run"), L["Remote command"], L["Runs a command or PowerShell on several computers at once, with live output."]),
         new(Target("devices"), L["Devices"], L["Printers, switches, routers and other network devices, found by scanning address ranges – with type, model and toner levels."]),
         new(Target("network"), L["Network map"], L["Subnets, routers, devices and computers as an interactive diagram."]),
+        new(Target("photos"), L["Photo inbox"], L["Photos from a tour through server and network rooms: add them all at once, then assign them to the devices."]),
         new(Target("ip-addresses"), L["IP addresses"], L["Used and free addresses per subnet, from ping, ARP, DNS and the inventory. Finds free IPs – also as a contiguous block – and reserves them."]),
         new(Target("virtualization"), L["Virtualization"], L["Hyper-V, vCenter and XCP-ng hosts with their virtual machines, matched to the inventoried computers."]),
         new(Target("collections"), L["Collections"], L["Groups of computers – picked by hand or kept up to date by rules such as \"Chrome older than 141\". Deployments, schedules and reports work on them."]),

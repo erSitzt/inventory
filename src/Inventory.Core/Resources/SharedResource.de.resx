@@ -13118,6 +13118,9 @@
   <data name="The endpoint answers, but the model did not read the test label correctly. Choose a model that can read images." xml:space="preserve">
     <value>Der Endpunkt antwortet, aber das Modell hat den Testaufkleber nicht richtig gelesen. Wählen Sie ein Modell, das Bilder lesen kann.</value>
   </data>
+  <data name="Photos from a tour through server and network rooms: add them all at once, then assign them to the devices." xml:space="preserve">
+    <value>Fotos von einem Rundgang durch Server- und Netzwerkräume: alle auf einmal hinzufügen und dann den Geräten zuordnen.</value>
+  </data>
   <data name="photo-inbox" xml:space="preserve">
     <value>foto-eingang</value>
   </data>
