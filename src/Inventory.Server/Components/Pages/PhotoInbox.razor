@@ -128,7 +128,8 @@
         var photos = await Photos.InboxAsync();
         // Von hier zugeordnet, auch im Dialog: Es wandert nach unten statt zu verschwinden. Gelöschte fallen weg.
         _assignedIds.UnionWith(before.Select(p => p.Id).Except(photos.Select(p => p.Id)));
-        var assigned = await Photos.AssignedAsync(_assignedIds);
+        // Was jemand anderes einem Rechner außerhalb des Bereichs zugeordnet hat, lässt sich hier nicht bearbeiten.
+        var assigned = (await Photos.AssignedAsync(_assignedIds)).Where(p => allowed is null || PhotoService.ComputersOf(p).All(allowed.Contains)).ToList();
         // Beim Hochladen und Auslesen vieler Fotos lädt die Seite oft neu; der Bestand muss dafür nicht jedes Mal gelesen werden.
         if (photos.Any(p => p.ReadState == PhotoReadState.Done) && (_index is null || DateTime.UtcNow - _indexUtc > TimeSpan.FromSeconds(30)))
             (_index, _indexUtc) = (await Photos.TargetIndexAsync(), DateTime.UtcNow);
