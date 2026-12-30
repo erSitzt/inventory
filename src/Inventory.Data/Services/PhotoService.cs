@@ -272,13 +272,14 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
     public static HashSet<int> ComputersOf(Photo photo) => [.. photo.Links.Select(l => l.ComputerId ?? l.NetworkDevice?.ComputerId).OfType<int>()];
 
     /// <summary>Die Rechner hinter den Zielen, nach dem jetzigen Stand; Geräte, die keiner sind, fehlen.</summary>
-    public async Task<List<int>> ComputersOfAsync(IEnumerable<PhotoTarget> targets, CancellationToken ct = default)
+    public async Task<Dictionary<PhotoTarget, int>> ComputersOfAsync(IEnumerable<PhotoTarget> targets, CancellationToken ct = default)
     {
-        var all = targets.ToList();
+        var all = targets.Distinct().ToList();
         var devices = all.Select(t => t.DeviceId).OfType<int>().Distinct().ToList();
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var behind = devices.Count == 0 ? [] : await db.NetworkDevices.Where(d => devices.Contains(d.Id)).Select(d => d.ComputerId).ToListAsync(ct);
-        return [.. all.Select(t => t.ComputerId).Concat(behind).OfType<int>().Distinct()];
+        var behind = devices.Count == 0 ? [] : await db.NetworkDevices.Where(d => devices.Contains(d.Id) && d.ComputerId != null).ToDictionaryAsync(d => d.Id, d => d.ComputerId!.Value, ct);
+        return all.Select(t => (Target: t, Computer: t.DeviceId is { } device ? behind.TryGetValue(device, out var id) ? id : null : t.ComputerId))
+            .Where(t => t.Computer is not null).ToDictionary(t => t.Target, t => t.Computer!.Value);
     }
 
     /// <summary>Der Rechner hinter einem Ziel; null = ein Gerät, das keiner ist.</summary>

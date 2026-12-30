@@ -219,7 +219,8 @@ public sealed class PhotoReadingTests : IDisposable
             (await db.NetworkDevices.SingleAsync()).ComputerId = old;
             await db.SaveChangesAsync();
         }
-        Assert.Equal([current, old], (await Photos.ComputersOfAsync([PhotoTarget.Device(router), PhotoTarget.Computer(current)])).Order());
+        Assert.Equal(new() { [PhotoTarget.Device(router)] = old, [PhotoTarget.Computer(current)] = current },
+            await Photos.ComputersOfAsync([PhotoTarget.Device(router), PhotoTarget.Computer(current)]));
     }
 
     [Fact]

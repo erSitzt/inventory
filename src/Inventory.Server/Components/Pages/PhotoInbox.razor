@@ -132,8 +132,11 @@
         // Beim Hochladen und Auslesen vieler Fotos lädt die Seite oft neu; der Bestand muss dafür nicht jedes Mal gelesen werden.
         if (photos.Any(p => p.ReadState == PhotoReadState.Done) && (_index is null || DateTime.UtcNow - _indexUtc > TimeSpan.FromSeconds(30)))
             (_index, _indexUtc) = (await Photos.TargetIndexAsync(), DateTime.UtcNow);
-        _suggestions = photos.ToDictionary(p => p.Id, p => (IReadOnlyList<PhotoSuggestion>)[.. (_index?.Suggest(p) ?? [])
-            .Where(s => s.Choice.Target.ComputerId is not { } computer || allowed is null || allowed.Contains(computer))]);
+        var suggestions = photos.ToDictionary(p => p.Id, p => _index?.Suggest(p) ?? []);
+        // Welche Rechner dahinterstehen, nach dem jetzigen Stand: Der Bestand darüber kann 30 Sekunden alt sein.
+        var computers = allowed is null ? [] : await Photos.ComputersOfAsync(suggestions.Values.SelectMany(s => s).Select(s => s.Choice.Target));
+        _suggestions = suggestions.ToDictionary(p => p.Key, p => (IReadOnlyList<PhotoSuggestion>)[.. p.Value
+            .Where(s => allowed is null || !computers.TryGetValue(s.Choice.Target, out var computer) || allowed.Contains(computer))]);
         (_photos, _assigned) = (photos, assigned);
     }
 
@@ -162,7 +165,7 @@
         try
         {
             // Die Vorschläge sind bis zu 30 Sekunden alt: Ein Gerät kann inzwischen ein Rechner außerhalb des Bereichs sein.
-            if (!await Access.DemandComputersAsync(Permissions.PhotosEdit, await Photos.ComputersOfAsync(choices.SelectMany(c => c.Suggestions).Select(s => s.Choice.Target))))
+            if (!await Access.DemandComputersAsync(Permissions.PhotosEdit, (await Photos.ComputersOfAsync(choices.SelectMany(c => c.Suggestions).Select(s => s.Choice.Target))).Values.Distinct()))
                 return;
             foreach (var (photo, suggestions) in choices)
             {
