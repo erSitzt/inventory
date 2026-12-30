@@ -28,7 +28,8 @@ public sealed class PhotoTargetIndex
             _choices[target] = new(target, computer.Name, computer.Model);
             Add(target, PhotoField.SerialNumber, Code(computer.SerialNumber));
             Add(target, PhotoField.InventoryNumber, Code(computer.InventoryNumber));
-            Add(target, PhotoField.MacAddress, WakeOnLan.NormalizeMac(computer.WakeMac));
+            foreach (var mac in PhotoFindings.Macs(computer))
+                Add(target, PhotoField.MacAddress, WakeOnLan.NormalizeMac(mac));
             Add(target, PhotoField.IpAddress, computer.IpAddress);
             Add(target, PhotoField.Name, PhotoFindings.HostName(computer.Name));
         }

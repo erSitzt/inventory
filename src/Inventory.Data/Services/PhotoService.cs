@@ -100,6 +100,15 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
         return await db.Photos.AsNoTracking().Where(p => p.Links.Count == 0).OrderBy(p => p.TakenUtc ?? p.UploadedUtc).ThenBy(p => p.Id).ToListAsync(ct);
     }
 
+    /// <summary>Die genannten Fotos, soweit sie einem Gerät zugeordnet sind, neueste zuerst.</summary>
+    public async Task<List<Photo>> AssignedAsync(IReadOnlyCollection<int> ids, CancellationToken ct = default)
+    {
+        if (ids.Count == 0)
+            return [];
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await Load(db).Where(p => ids.Contains(p.Id) && p.Links.Count > 0).OrderByDescending(p => p.Id).ToListAsync(ct);
+    }
+
     /// <summary>Alle Geräte und Rechner mit den Merkmalen, an denen sich ein Aufkleber erkennen lässt.</summary>
     public async Task<PhotoTargetIndex> TargetIndexAsync(CancellationToken ct = default)
     {
@@ -108,7 +117,8 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
         var computers = await db.Computers.AsNoTracking().Select(c => new Computer
         {
             Id = c.Id, Name = c.Name, Model = c.Model, SerialNumber = c.SerialNumber, InventoryNumber = c.InventoryNumber, IpAddress = c.IpAddress, WakeMac = c.WakeMac,
-        }).ToListAsync(ct);
+            NetworkAdapters = c.NetworkAdapters.Select(a => new ComputerNetworkAdapter { Name = a.Name, MacAddress = a.MacAddress }).ToList(),
+        }).AsSplitQuery().ToListAsync(ct);
         var devices = await db.NetworkDevices.AsNoTracking().Select(d => new NetworkDevice
         {
             Id = d.Id, IpAddress = d.IpAddress, MacAddress = d.MacAddress, Name = d.Name, DiscoveredName = d.DiscoveredName, SerialNumber = d.SerialNumber,

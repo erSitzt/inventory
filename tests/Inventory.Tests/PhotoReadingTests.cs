@@ -164,7 +164,11 @@ public sealed class PhotoReadingTests : IDisposable
         int computer;
         await using (var db = _db.CreateDbContext())
         {
-            var pc = new Computer { Name = "SRV-01.example.com", InventoryNumber = "INV-0815" };
+            var pc = new Computer
+            {
+                Name = "SRV-01.example.com", InventoryNumber = "INV-0815",
+                NetworkAdapters = [new() { Name = "Ethernet", MacAddress = "3C-52-82-4F-2A-10" }, new() { Name = "WLAN", MacAddress = "3C-52-82-4F-2A-11" }],
+            };
             db.Computers.Add(pc);
             await db.SaveChangesAsync();
             computer = pc.Id;
@@ -181,6 +185,7 @@ public sealed class PhotoReadingTests : IDisposable
         Assert.Equal([(PhotoTarget.Device(sw), PhotoField.Name)], Suggest(new PhotoLabel(Name: "SW-01")));
         // Ein Gerät, das ein Rechner ist, führt zum Rechner; derselbe Rechner erscheint nur einmal.
         Assert.Equal([(PhotoTarget.Computer(computer), PhotoField.SerialNumber)], Suggest(new PhotoLabel(SerialNumber: "SRV5ERIAL"), new PhotoLabel(InventoryNumber: "INV 0815")));
+        Assert.Equal([(PhotoTarget.Computer(computer), PhotoField.MacAddress)], Suggest(new PhotoLabel(MacAddresses: ["3C:52:82:4F:2A:11"])));
         Assert.Equal([(PhotoTarget.Computer(computer), PhotoField.Name)], Suggest(new PhotoLabel(Name: "srv-01")));
         Assert.Empty(Suggest(new PhotoLabel(SerialNumber: "TWICE1"), new PhotoLabel(SerialNumber: "OTHER99"), new PhotoLabel(Model: "EX-48")));
     }
@@ -196,6 +201,7 @@ public sealed class PhotoReadingTests : IDisposable
 
         await Photos.LinkAsync(early.Id, PhotoTarget.Device(device));
         Assert.Equal([late.Id], (await Photos.InboxAsync()).Select(p => p.Id));
+        Assert.Equal([early.Id], (await Photos.AssignedAsync([early.Id, late.Id])).Select(p => p.Id));
 
         // Mit dem Gerät verschwindet nur die Zuordnung.
         await using (var db = _db.CreateDbContext())

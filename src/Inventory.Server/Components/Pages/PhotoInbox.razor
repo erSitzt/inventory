@@ -128,12 +128,7 @@
         var photos = await Photos.InboxAsync();
         // Von hier zugeordnet, auch im Dialog: Es wandert nach unten statt zu verschwinden. Gelöschte fallen weg.
         _assignedIds.UnionWith(before.Select(p => p.Id).Except(photos.Select(p => p.Id)));
-        var assigned = new List<Photo>();
-        foreach (var id in _assignedIds.OrderDescending())
-        {
-            if (await Photos.GetAsync(id) is { Links.Count: > 0 } photo)
-                assigned.Add(photo);
-        }
+        var assigned = await Photos.AssignedAsync(_assignedIds);
         // Beim Hochladen und Auslesen vieler Fotos lädt die Seite oft neu; der Bestand muss dafür nicht jedes Mal gelesen werden.
         if (photos.Any(p => p.ReadState == PhotoReadState.Done) && (_index is null || DateTime.UtcNow - _indexUtc > TimeSpan.FromSeconds(30)))
             (_index, _indexUtc) = (await Photos.TargetIndexAsync(), DateTime.UtcNow);
