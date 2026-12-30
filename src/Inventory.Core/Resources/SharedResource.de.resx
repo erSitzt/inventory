@@ -13118,4 +13118,58 @@
   <data name="The endpoint answers, but the model did not read the test label correctly. Choose a model that can read images." xml:space="preserve">
     <value>Der Endpunkt antwortet, aber das Modell hat den Testaufkleber nicht richtig gelesen. Wählen Sie ein Modell, das Bilder lesen kann.</value>
   </data>
+  <data name="Photos from a tour through server and network rooms: add them all at once, then assign them to the devices." xml:space="preserve">
+    <value>Fotos von einem Rundgang durch Server- und Netzwerkräume: alle auf einmal hinzufügen und dann den Geräten zuordnen.</value>
+  </data>
+  <data name="photo-inbox" xml:space="preserve">
+    <value>foto-eingang</value>
+  </data>
+  <data name="Photo inbox" xml:space="preserve">
+    <value>Foto-Eingang</value>
+  </data>
+  <data name="Already stored and assigned to a device: {0}." xml:space="preserve">
+    <value>Schon gespeichert und einem Gerät zugeordnet: {0}.</value>
+  </data>
+  <data name="Photos that do not belong to a device yet: add all photos of a tour here at once and assign them afterwards." xml:space="preserve">
+    <value>Fotos, die noch zu keinem Gerät gehören: Fügen Sie hier alle Fotos eines Rundgangs auf einmal hinzu und ordnen Sie sie danach zu.</value>
+  </data>
+  <data name="The AI reads the labels and suggests the device." xml:space="preserve">
+    <value>Die KI liest die Aufkleber und schlägt das Gerät vor.</value>
+  </data>
+  <data name="No photos are waiting to be assigned." xml:space="preserve">
+    <value>Es warten keine Fotos auf eine Zuordnung.</value>
+  </data>
+  <data name="Accept all {0} suggestions" xml:space="preserve">
+    <value>Alle {0} Vorschläge annehmen</value>
+  </data>
+  <data name="Assign to {0}" xml:space="preserve">
+    <value>{0} zuordnen</value>
+  </data>
+  <data name="Assign" xml:space="preserve">
+    <value>Zuordnen</value>
+  </data>
+  <data name="Choose device" xml:space="preserve">
+    <value>Gerät wählen</value>
+  </data>
+  <data name="Assigned just now" xml:space="preserve">
+    <value>Eben zugeordnet</value>
+  </data>
+  <data name="Really delete this photo?" xml:space="preserve">
+    <value>Dieses Foto wirklich löschen?</value>
+  </data>
+  <data name="Photos from a tour through server and network rooms that do not belong to a device yet." xml:space="preserve">
+    <value>Fotos von einem Rundgang durch Server- und Netzwerkräume, die noch zu keinem Gerät gehören.</value>
+  </data>
+  <data name="Add all photos at once; on a phone or tablet the camera opens directly. HEIC photos from iPhone and iPad are converted." xml:space="preserve">
+    <value>Fügen Sie alle Fotos auf einmal hinzu; auf Telefon und Tablet öffnet sich auch direkt die Kamera. HEIC-Fotos von iPhone und iPad werden umgewandelt.</value>
+  </data>
+  <data name="With &quot;Reading photos (AI)&quot; in the settings, the labels are read and the device is suggested by serial number, inventory number, MAC address, IP address or name." xml:space="preserve">
+    <value>Mit „Fotos auslesen (KI)“ in den Einstellungen werden die Aufkleber gelesen und das Gerät nach Seriennummer, Inventarnummer, MAC-Adresse, IP-Adresse oder Name vorgeschlagen.</value>
+  </data>
+  <data name="Without a suggestion, open the photo and choose the device. A photo can show several devices." xml:space="preserve">
+    <value>Ohne Vorschlag öffnen Sie das Foto und wählen das Gerät. Ein Foto kann mehrere Geräte zeigen.</value>
+  </data>
+  <data name="Photos of deleted devices appear here as well." xml:space="preserve">
+    <value>Auch Fotos gelöschter Geräte erscheinen hier.</value>
+  </data>
 </root>

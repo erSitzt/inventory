@@ -86,6 +86,7 @@ public enum PhotoField
     InventoryNumber,
     IpAddress,
     Name,
+    MacAddress,
 }
 
 public enum PhotoFindingKind
@@ -133,7 +134,8 @@ public static class PhotoFindings
         return [.. reading.Devices.Select(d => assigned.TryGetValue(d, out var link) ? new PhotoMatch(d, link, Compare(d, link)) : new PhotoMatch(d, null, []))];
     }
 
-    private static PhotoReading? Reading(Photo photo)
+    /// <summary>Das gespeicherte Ergebnis; null, solange es keines gibt.</summary>
+    public static PhotoReading? Reading(Photo photo)
     {
         if (photo.ReadState != PhotoReadState.Done || photo.ReadResult is null)
             return null;
@@ -242,10 +244,15 @@ public static class PhotoFindings
     /// </summary>
     public static bool SameCode(string? read, string? known)
     {
-        static string Fold(string? value) => Letters(value).Replace('O', '0').Replace('I', '1').Replace('L', '1').Replace('S', '5').Replace('B', '8');
-        var (a, b) = (Fold(read), Fold(known));
-        return a.Length > 0 && a == b;
+        var code = Code(read);
+        return code.Length > 0 && code == Code(known);
     }
+
+    /// <summary>Eine Nummer in der Form, in der sie verglichen wird (<see cref="SameCode"/>).</summary>
+    public static string Code(string? value) => Letters(value).Replace('O', '0').Replace('I', '1').Replace('L', '1').Replace('S', '5').Replace('B', '8');
+
+    /// <summary>Ein Name in der Form, in der er verglichen wird: ohne Domäne, Trennzeichen und Groß-/Kleinschreibung.</summary>
+    public static string HostName(string? value) => Letters(value?.Split('.')[0]);
 
     /// <summary>
     /// Modelle stehen auf dem Gerät selten so, wie das Gerät sie meldet („Aruba 2930F-48G“ und „2930F 48G PoE+ Switch (JL262A)“):
@@ -265,8 +272,7 @@ public static class PhotoFindings
 
     private static bool SameName(string? read, string? known)
     {
-        static string Host(string? value) => Letters(value?.Split('.')[0]);
-        var (a, b) = (Host(read), Host(known));
-        return a.Length > 0 && a == b;
+        var name = HostName(read);
+        return name.Length > 0 && name == HostName(known);
     }
 }

@@ -155,6 +155,7 @@
     {
         (Label(PhotoField.PartNumber), label.PartNumber), (Label(PhotoField.SerialNumber), label.SerialNumber), (Label(PhotoField.InventoryNumber), label.InventoryNumber),
         (Label(PhotoField.Name), label.Name), (Label(PhotoField.IpAddress), label.Ips.Count == 0 ? null : string.Join(", ", label.Ips)),
+        (Label(PhotoField.MacAddress), label.Macs.Count == 0 ? null : string.Join(", ", label.Macs)),
     }.Where(v => v.Item2 is not null).Select(v => $"{v.Item1}: {v.Item2}"));
 
     private string Label(PhotoField field) => field switch
@@ -164,6 +165,7 @@
         PhotoField.SerialNumber => L["Serial number"],
         PhotoField.InventoryNumber => L["Inventory number"],
         PhotoField.IpAddress => L["IP address"],
+        PhotoField.MacAddress => L["MAC address"],
         _ => L["Name"],
     };
 

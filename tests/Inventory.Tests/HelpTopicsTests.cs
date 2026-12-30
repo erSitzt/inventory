@@ -24,6 +24,7 @@ public class HelpTopicsTests
     [InlineData("deployments/7", "Deployment")]
     [InlineData("schedules", "Schedules")]
     [InlineData("software", "Software")]
+    [InlineData("photos", "Photo inbox")]
     [InlineData("licenses", "Licences")]
     [InlineData("licensing", "Microsoft licensing")]
     [InlineData("updates", "Updates")]
