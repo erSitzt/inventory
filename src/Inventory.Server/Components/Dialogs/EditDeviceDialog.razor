@@ -65,8 +65,9 @@
     {
         if (!await Access.DemandAsync(Permissions.DevicesEdit))
             return;
-        await Devices.UpdateAsync(Device.Id, _name, _kind, _notes);
+        // Zuerst, weil sie eine zu lange Nummer ablehnt: dann ist noch nichts gespeichert.
         await Devices.SetInventoryNumberAsync(Device.Id, _inventoryNumber);
+        await Devices.UpdateAsync(Device.Id, _name, _kind, _notes);
         // Nur geänderte Felder: ein unveränderter Wert von Hand bleibt, ein geleerter gibt das Feld dem Scan zurück.
         var before = Device.Facts().ToDictionary(f => f.Field, f => f.Manual ? f.Value : null);
         var changed = _facts.Where(f => !string.Equals(f.Value?.Trim() is { Length: > 0 } v ? v : null, before[f.Key], StringComparison.Ordinal))
