@@ -243,6 +243,7 @@ public sealed class PhotoTests : IDisposable
         var (sw, _, _) = await SeedAsync(source);
         var photo = await new PhotoService(source, Path.Combine(sourceFolder, "photos")).AddAsync(Jpeg(), Jpeg(8, 6), [PhotoTarget.Device(sw)]);
         await File.WriteAllTextAsync(Path.Combine(sourceFolder, "photos", "stray.tmp"), "x");
+        await new SettingsService(source).SetAsync(SettingKeys.PhotoReadingApiKey, "s:secret");
 
         var exporter = new DataTransferService(source, new PrefixProtector("s:"), sourceFolder, TimeProvider.System, "A");
         var (id, _) = await exporter.ExportAsync("correct horse", includePackages: false, "1.0");
@@ -256,6 +257,12 @@ public sealed class PhotoTests : IDisposable
 
         Assert.Equal(2, Directory.GetFiles(Path.Combine(targetFolder, "photos")).Length);
         Assert.True(File.Exists(Path.Combine(previous, "photos", "old.jpg")));
+        // Der Schlüssel des KI-Endpunkts für Fotos kommt mit, neu verschlüsselt für diesen Server.
+        await using var imported = new SqliteConnection($"Data Source={Path.Combine(targetFolder, "inventory.db")};Pooling=False");
+        await imported.OpenAsync();
+        await using var query = imported.CreateCommand();
+        query.CommandText = "SELECT Value FROM Settings WHERE Key = 'PhotoReading.ApiKey'";
+        Assert.Equal("t:secret", await query.ExecuteScalarAsync());
     }
 
     [Theory]

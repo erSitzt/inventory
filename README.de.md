@@ -308,6 +308,8 @@ Der Browser verkleinert ein Foto auf höchstens 3200 Pixel; Standort, Kamera und
 entfernt. Wird ein Gerät gelöscht, bleiben seine Fotos gespeichert; das Foto selbst löscht nur *Löschen* im Foto.
 Netzwerkgeräte haben außerdem ein Feld für die eigene Inventarnummer (*Bearbeiten*), das auch die Suche findet.
 
+Ein KI-Modell kann die Beschriftung auf den Fotos lesen, siehe [Fotos auslesen (KI)](#fotos-auslesen-ki).
+
 ### Netzwerkkarte
 
 ![Netzwerkkarte](docs/screenshots/de/network-map.png)
@@ -1866,6 +1868,28 @@ Server lauscht, nicht (etwa bei einer besonderen Bindung), tragen Sie unter *Adr
 vollständige URL ein. Sie muss ein Endpunkt sein, auf dem dieser Server lauscht (Schema, Adresse und Port, Pfad `/mcp`):
 Der Chat schickt das Token des Benutzers nirgendwo anders hin, auch nicht an einen anderen Dienst auf demselben Rechner,
 und nimmt dafür keinen Proxy.
+
+### Fotos auslesen (KI)
+
+Ab Werk ausgeschaltet. Unter *Einstellungen → Fotos auslesen (KI)* kann ein Administrator ein KI-Modell die
+Typenschilder und Aufkleber auf [Fotos](#fotos) lesen lassen: Modell, Artikelnummer, Seriennummer, Inventarnummer,
+IP-Adresse und Name. Gelesen wird nach dem Hochladen im Hintergrund, ein Foto nach dem anderen; *Jetzt auslesen* holt
+ältere nach.
+
+- **Von selbst ändert sich nichts.** Das Foto zeigt das Gelesene neben dem Inventar: *neu* (das Inventar hat noch keinen
+  Wert), *weicht ab* oder *stimmt überein*. Gespeichert wird ein Wert erst mit *Übernehmen*; das verlangt die
+  Berechtigung, Geräte oder Rechner zu bearbeiten, und steht im Protokoll. Bei Rechnern lässt sich nur die
+  Inventarnummer übernehmen, weil Modell und Seriennummer vom Scan kommen; IP-Adresse und Name werden nur verglichen.
+- **Mehrere Geräte auf einem Foto** werden an Seriennummer, Inventarnummer, MAC-Adresse, IP-Adresse oder Name
+  unterschieden. Passt nichts, wählen Sie das Gerät unter *Gehört zu*. Zeichen, die auf einem Aufkleber gleich aussehen
+  (O und 0, B und 8), gelten nicht als Abweichung.
+- Die Übersicht zeigt an jedem Foto die Zahl der Hinweise; *Hinweise als erledigt markieren* nimmt sie weg.
+
+**Endpunkt:** Vorgabe sind Adresse und Schlüssel des KI-Chats, auch wenn der Chat selbst ausgeschaltet ist, auf Wunsch mit
+einem anderen Modell. *Eigener Endpunkt für Fotos* schickt sie woandershin, mit eigenem Modell und Schlüssel; der
+Schlüssel des Chats geht nie dorthin. Das Modell muss Bilder lesen können: *Verbindung testen* schickt einen kleinen
+Testaufkleber und prüft die Antwort. Jedes Foto geht mit allem, was darauf zu sehen ist, an diesen Endpunkt; verwenden
+Sie deshalb einen, den Ihre Organisation für diese Daten erlaubt.
 
 ### Plugins
 

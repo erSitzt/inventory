@@ -130,6 +130,14 @@ public static class SettingKeys
     public const string ChatMcpUrl = "Chat.McpUrl";
     /// <summary>Zusätzliche Anweisungen an das Modell (Freitext), angehängt an die eingebauten.</summary>
     public const string ChatInstructions = "Chat.Instructions";
+    /// <summary>KI liest Fotos aus (bool); aus, solange nicht gesetzt.</summary>
+    public const string PhotoReadingEnabled = "PhotoReading.Enabled";
+    /// <summary>Eigener Endpunkt für die Fotos; leer = der des KI-Chats samt dessen Schlüssel.</summary>
+    public const string PhotoReadingEndpoint = "PhotoReading.Endpoint";
+    /// <summary>Modell für die Fotos; leer = das des KI-Chats (nur ohne eigenen Endpunkt).</summary>
+    public const string PhotoReadingModel = "PhotoReading.Model";
+    /// <summary>API-Schlüssel des eigenen Endpunkts, verschlüsselt wie <see cref="ChatApiKey"/>.</summary>
+    public const string PhotoReadingApiKey = "PhotoReading.ApiKey";
     public const string AdSyncEnabled = "AdSync.Enabled";
     public const string AdSyncServer = "AdSync.Server";
     public const string AdSyncBaseDns = "AdSync.BaseDns";

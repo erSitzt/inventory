@@ -188,6 +188,15 @@ public sealed class ComputerService(IDbContextFactory<InventoryDbContext> dbFact
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>Setzt nur die Inventarnummer; was andere zugleich an den übrigen Angaben ändern, bleibt stehen.</summary>
+    public async Task SetInventoryNumberAsync(int id, string? number, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var computer = await db.Computers.FindAsync([id], ct) ?? throw new KeyNotFoundException(L["Computer {0} not found", id]);
+        computer.InventoryNumber = string.IsNullOrWhiteSpace(number) ? null : number.Trim();
+        await db.SaveChangesAsync(ct);
+    }
+
     private static void Apply(Computer computer, AssetData asset)
     {
         static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

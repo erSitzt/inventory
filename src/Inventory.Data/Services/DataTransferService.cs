@@ -397,6 +397,8 @@ public sealed partial class DataTransferService(IDbContextFactory<InventoryDbCon
             users.Value = Reseal(open, seal, users.Value, "setting", SettingKeys.DeviceSnmpV3Users);
         if (await db.Settings.FirstOrDefaultAsync(s => s.Key == SettingKeys.ChatApiKey, ct) is { } chatKey)
             chatKey.Value = Reseal(open, seal, chatKey.Value, "setting", SettingKeys.ChatApiKey);
+        if (await db.Settings.FirstOrDefaultAsync(s => s.Key == SettingKeys.PhotoReadingApiKey, ct) is { } photoKey)
+            photoKey.Value = Reseal(open, seal, photoKey.Value, "setting", SettingKeys.PhotoReadingApiKey);
         await db.SaveChangesAsync(ct);
     }
 

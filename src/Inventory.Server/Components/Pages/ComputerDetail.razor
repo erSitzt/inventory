@@ -205,7 +205,7 @@ else if (_computer.ReverseDnsMismatch)
                 </MudSimpleTable>
             </MudItem>
             <MudItem xs="12">
-                <PhotoSection ComputerId="_computer.Id" Name="@_computer.Name" />
+                <PhotoSection ComputerId="_computer.Id" Name="@_computer.Name" ValuesTaken="@(async () => _computer = await ComputerService.GetDetailAsync(Id))" />
             </MudItem>
         </MudGrid>
     </MudTabPanel>

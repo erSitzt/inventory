@@ -72,4 +72,9 @@
     <InternalsVisibleTo Include="Inventory.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Testbild für "Verbindung testen" der Fotoauswertung -->
+    <EmbeddedResource Include="Photos/test-label.jpg" LogicalName="photo-test-label.jpg" />
+  </ItemGroup>
+
 </Project>

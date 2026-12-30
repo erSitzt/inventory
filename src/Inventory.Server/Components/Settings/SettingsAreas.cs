@@ -18,6 +18,7 @@ public static class SettingsAreas
     public const string AiAssistants = "ai-assistants";
     /// <summary>Nur sichtbar, wenn der KI-Chat in der Konfiguration eingeschaltet ist.</summary>
     public const string AiChat = "ai-chat";
+    public const string AiPhotos = "ai-photos";
     public const string Plugins = "plugins";
     public const string Updates = "updates";
     public const string Reports = "reports";
@@ -43,6 +44,7 @@ public static class SettingsAreas
         new(Virtualization, Integrations, "Virtualization"),
         new(AiAssistants, Integrations, "AI assistants (MCP)"),
         new(AiChat, Integrations, "AI chat"),
+        new(AiPhotos, Integrations, "Reading photos (AI)"),
         new(Plugins, Integrations, "Plugins"),
         new(Updates, ServerAndData, "Updates"),
         new(Reports, ServerAndData, "Reports"),

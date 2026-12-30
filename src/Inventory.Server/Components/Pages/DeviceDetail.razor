@@ -156,7 +156,7 @@
     </MudItem>
 
     <MudItem xs="12">
-        <PhotoSection DeviceId="_device.Id" Name="@_device.DisplayName" />
+        <PhotoSection DeviceId="_device.Id" Name="@_device.DisplayName" ValuesTaken="@(async () => _device = await DeviceService.GetAsync(Id))" />
     </MudItem>
 
     @if (_device.Supplies.Count > 0 || _device.PageCount is not null)
