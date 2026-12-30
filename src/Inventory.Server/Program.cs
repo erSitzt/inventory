@@ -135,6 +135,8 @@ builder.Services.AddSingleton<SavedReportService>();
 builder.Services.AddSingleton<TrendService>();
 builder.Services.AddSingleton<LicenseService>();
 builder.Services.AddSingleton<DeviceService>();
+builder.Services.AddSingleton(sp => new PhotoService(sp.GetRequiredService<IDbContextFactory<InventoryDbContext>>(), Path.Combine(dataDirectory, "photos"),
+    sp.GetRequiredService<IStringLocalizer<SharedResource>>()));
 builder.Services.AddSingleton<NetworkMapService>();
 builder.Services.AddSingleton<CablingMapService>();
 builder.Services.AddSingleton<SwitchLayoutService>();
@@ -329,6 +331,7 @@ endpoints.MapPackageEndpoints();
 endpoints.MapReportEndpoints();
 endpoints.MapLicensingEndpoints();
 endpoints.MapDeviceEndpoints();
+endpoints.MapPhotoEndpoints();
 endpoints.MapIpAddressEndpoints();
 endpoints.MapManagementEndpoints();
 endpoints.MapAgentEndpoints();

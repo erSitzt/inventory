@@ -12887,4 +12887,100 @@
   <data name="At port {0} the switch receives its own LLDP: a cable between two of its own ports. Without spanning tree that is a loop; if it is meant as an IRF or stacking link, the switch does not report it as one." xml:space="preserve">
     <value>An Port {0} empfängt der Switch sein eigenes LLDP: ein Kabel zwischen zwei seiner eigenen Ports. Ohne Spanning Tree ist das eine Schleife; ist es als IRF- oder Stacking-Verbindung gedacht, meldet der Switch es nicht als solche.</value>
   </data>
+  <data name="Photos" xml:space="preserve">
+    <value>Fotos</value>
+  </data>
+  <data name="Photo" xml:space="preserve">
+    <value>Foto</value>
+  </data>
+  <data name="Take photo" xml:space="preserve">
+    <value>Foto aufnehmen</value>
+  </data>
+  <data name="Add photos" xml:space="preserve">
+    <value>Fotos hinzufügen</value>
+  </data>
+  <data name="Converting iPhone photos …" xml:space="preserve">
+    <value>iPhone-Fotos werden umgewandelt …</value>
+  </data>
+  <data name="Photos whose image file is missing on this server: {0}. They are in the export without their image." xml:space="preserve">
+    <value>Fotos, deren Bilddatei auf diesem Server fehlt: {0}. Sie sind ohne ihr Bild im Export.</value>
+  </data>
+  <data name="Adding photos" xml:space="preserve">
+    <value>Fotos werden hinzugefügt</value>
+  </data>
+  <data name="No photos yet, for example of the type plate, the labels or the rack." xml:space="preserve">
+    <value>Noch keine Fotos, zum Beispiel vom Typenschild, den Aufklebern oder dem Schrank.</value>
+  </data>
+  <data name="At most {0} photos at a time." xml:space="preserve">
+    <value>Höchstens {0} Fotos auf einmal.</value>
+  </data>
+  <data name="&quot;{0}&quot; could not be read as a photo." xml:space="preserve">
+    <value>„{0}“ ließ sich nicht als Foto lesen.</value>
+  </data>
+  <data name="Photos added" xml:space="preserve">
+    <value>Fotos hinzugefügt</value>
+  </data>
+  <data name="1 photo added." xml:space="preserve">
+    <value>1 Foto hinzugefügt.</value>
+  </data>
+  <data name="{0} photos added." xml:space="preserve">
+    <value>{0} Fotos hinzugefügt.</value>
+  </data>
+  <data name="Open in full size" xml:space="preserve">
+    <value>In voller Größe öffnen</value>
+  </data>
+  <data name="Shows" xml:space="preserve">
+    <value>Zu sehen</value>
+  </data>
+  <data name="Also shows" xml:space="preserve">
+    <value>Auch zu sehen</value>
+  </data>
+  <data name="Remove from {0}" xml:space="preserve">
+    <value>Von {0} entfernen</value>
+  </data>
+  <data name="Name, IP address, serial or inventory number" xml:space="preserve">
+    <value>Name, IP-Adresse, Serien- oder Inventarnummer</value>
+  </data>
+  <data name="This photo does not exist (anymore)." xml:space="preserve">
+    <value>Dieses Foto gibt es nicht (mehr).</value>
+  </data>
+  <data name="taken {0}" xml:space="preserve">
+    <value>aufgenommen {0}</value>
+  </data>
+  <data name="added {0} by {1}" xml:space="preserve">
+    <value>hinzugefügt {0} von {1}</value>
+  </data>
+  <data name="added {0}" xml:space="preserve">
+    <value>hinzugefügt {0}</value>
+  </data>
+  <data name="Photo assigned" xml:space="preserve">
+    <value>Foto zugeordnet</value>
+  </data>
+  <data name="Photo assignment removed" xml:space="preserve">
+    <value>Fotozuordnung entfernt</value>
+  </data>
+  <data name="Photo changed" xml:space="preserve">
+    <value>Foto geändert</value>
+  </data>
+  <data name="Delete photo" xml:space="preserve">
+    <value>Foto löschen</value>
+  </data>
+  <data name="Really delete this photo? It disappears from: {0}." xml:space="preserve">
+    <value>Dieses Foto wirklich löschen? Es verschwindet bei: {0}.</value>
+  </data>
+  <data name="Photo deleted" xml:space="preserve">
+    <value>Foto gelöscht</value>
+  </data>
+  <data name="Photo deleted." xml:space="preserve">
+    <value>Foto gelöscht.</value>
+  </data>
+  <data name="The inventory number may have at most {0} characters." xml:space="preserve">
+    <value>Die Inventarnummer darf höchstens {0} Zeichen haben.</value>
+  </data>
+  <data name="Add and edit photos" xml:space="preserve">
+    <value>Fotos hinzufügen und bearbeiten</value>
+  </data>
+  <data name="Photos of network devices and computers: add, describe, assign, delete" xml:space="preserve">
+    <value>Fotos von Netzwerkgeräten und Rechnern: hinzufügen, beschriften, zuordnen, löschen</value>
+  </data>
 </root>

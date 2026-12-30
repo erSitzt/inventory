@@ -42,6 +42,10 @@
                 @(_exportManifest.IncludesPackages ? L["Package files: {0}.", Display.FileSize(_exportManifest.PackageBytes)] : L["Without package files."])
                 @L["The file can be downloaded once; keep it in a safe place."]
             </MudText>
+            @if (_exportManifest.MissingPhotos > 0)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true">@L["Photos whose image file is missing on this server: {0}. They are in the export without their image.", _exportManifest.MissingPhotos]</MudAlert>
+            }
         }
 
         <MudText Typo="Typo.subtitle2" Class="mt-2">@L["Import"]</MudText>

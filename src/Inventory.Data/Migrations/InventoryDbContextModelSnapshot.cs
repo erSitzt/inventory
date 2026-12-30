@@ -15,7 +15,7 @@ namespace Inventory.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.12");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("AlertRuleChannels", b =>
                 {
@@ -2627,6 +2627,9 @@ namespace Inventory.Data.Migrations
                     b.Property<string>("InterfaceAddresses")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("InventoryNumber")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("IpAddress")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -3063,6 +3066,78 @@ namespace Inventory.Data.Migrations
                     b.HasIndex("PackageId");
 
                     b.ToTable("PackageSteps");
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.Photo", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Bytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Caption")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("OriginalName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("TakenUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UploadedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UploadedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Hash")
+                        .IsUnique();
+
+                    b.ToTable("Photos");
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.PhotoLink", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ComputerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("NetworkDeviceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("PhotoId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComputerId");
+
+                    b.HasIndex("NetworkDeviceId");
+
+                    b.HasIndex("PhotoId", "ComputerId")
+                        .IsUnique();
+
+                    b.HasIndex("PhotoId", "NetworkDeviceId")
+                        .IsUnique();
+
+                    b.ToTable("PhotoLinks");
                 });
 
             modelBuilder.Entity("Inventory.Core.Model.Report", b =>
@@ -3987,6 +4062,29 @@ namespace Inventory.Data.Migrations
                     b.Navigation("NestedPackage");
                 });
 
+            modelBuilder.Entity("Inventory.Core.Model.PhotoLink", b =>
+                {
+                    b.HasOne("Inventory.Core.Model.Computer", "Computer")
+                        .WithMany()
+                        .HasForeignKey("ComputerId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Inventory.Core.Model.NetworkDevice", "NetworkDevice")
+                        .WithMany()
+                        .HasForeignKey("NetworkDeviceId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Inventory.Core.Model.Photo", null)
+                        .WithMany("Links")
+                        .HasForeignKey("PhotoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Computer");
+
+                    b.Navigation("NetworkDevice");
+                });
+
             modelBuilder.Entity("Inventory.Core.Model.Report", b =>
                 {
                     b.HasOne("Inventory.Core.Model.Collection", "Collection")
@@ -4136,6 +4234,11 @@ namespace Inventory.Data.Migrations
                     b.Navigation("Dependencies");
 
                     b.Navigation("Steps");
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.Photo", b =>
+                {
+                    b.Navigation("Links");
                 });
 #pragma warning restore 612, 618
         }

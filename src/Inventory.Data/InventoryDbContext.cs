@@ -64,6 +64,8 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
     public DbSet<StackMember> StackMembers => Set<StackMember>();
     public DbSet<StackPort> StackPorts => Set<StackPort>();
     public DbSet<StackMemberLocation> StackMemberLocations => Set<StackMemberLocation>();
+    public DbSet<Photo> Photos => Set<Photo>();
+    public DbSet<PhotoLink> PhotoLinks => Set<PhotoLink>();
     public DbSet<DevicePart> DeviceParts => Set<DevicePart>();
     public DbSet<OwnSwitchLayout> OwnSwitchLayouts => Set<OwnSwitchLayout>();
     public DbSet<IpSubnet> IpSubnets => Set<IpSubnet>();
@@ -240,6 +242,19 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
             e.HasMany(d => d.Supplies).WithOne().HasForeignKey(s => s.NetworkDeviceId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<DeviceSupply>().Ignore(s => s.Percent);
+        modelBuilder.Entity<Photo>(e =>
+        {
+            e.HasIndex(p => p.Hash).IsUnique();
+            e.HasMany(p => p.Links).WithOne().HasForeignKey(l => l.PhotoId).OnDelete(DeleteBehavior.Cascade);
+        });
+        // Mit dem Gerät oder Rechner geht nur die Zuordnung; das Foto bleibt.
+        modelBuilder.Entity<PhotoLink>(e =>
+        {
+            e.HasIndex(l => new { l.PhotoId, l.NetworkDeviceId }).IsUnique();
+            e.HasIndex(l => new { l.PhotoId, l.ComputerId }).IsUnique();
+            e.HasOne(l => l.NetworkDevice).WithMany().HasForeignKey(l => l.NetworkDeviceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(l => l.Computer).WithMany().HasForeignKey(l => l.ComputerId).OnDelete(DeleteBehavior.Cascade);
+        });
         // Nachbarn und gelernte Adressen gehören zum meldenden Gerät; verschwindet der Nachbar, bleibt der Eintrag ohne Zuordnung.
         modelBuilder.Entity<DeviceNeighbor>(e =>
         {

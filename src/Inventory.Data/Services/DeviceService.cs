@@ -61,6 +61,18 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>Setzt die eigene Inventarnummer; leer = keine.</summary>
+    public async Task SetInventoryNumberAsync(int id, string? number, CancellationToken ct = default)
+    {
+        var value = string.IsNullOrWhiteSpace(number) ? null : number.Trim();
+        if (value?.Length > MaxFact)
+            throw new ArgumentException(L["The inventory number may have at most {0} characters.", MaxFact]);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var device = await db.NetworkDevices.FindAsync([id], ct) ?? throw new KeyNotFoundException(L["Device {0} not found", id]);
+        device.InventoryNumber = value;
+        await db.SaveChangesAsync(ct);
+    }
+
     /// <summary>
     /// Setzt Modell, Artikelnummer, Seriennummer oder Firmware von Hand; ein leerer Wert gibt das Feld dem Scan zurück.
     /// Felder, die nicht genannt sind, bleiben, wie sie sind.
@@ -1090,12 +1102,13 @@ public sealed class DeviceService(IDbContextFactory<InventoryDbContext> dbFactor
             new("partNumber", L["Product number"]), new("serial", L["Serial number"]), new("os", L["Operating system"]), new("mac", L["MAC address"]), new("vendor", L["MAC vendor"]),
             new("ports", L["Open ports"]), new("location", L["Location"]), new("pages", L["Page count"], Numeric: true),
             new("computer", L["Computer"]), new("range", L["Address range"]), new("firstSeen", L["First seen"]), new("lastSeen", L["Last seen"]),
+            new("inventoryNumber", L["Inventory number"]),
         };
         var rows = (await ListAsync(ct)).Select(d => new string?[]
         {
             d.IpAddress, d.DisplayName, kindName(d.Kind), d.Manufacturer, d.Model, d.PartNumber, d.SerialNumber, d.OsGuess, d.MacAddress, d.MacVendor,
             d.OpenPorts?.Replace(",", ", "), d.SysLocation, d.PageCount?.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            d.Computer?.Name, d.NetworkRange?.Name, Stamp(d.FirstSeenUtc), Stamp(d.LastSeenUtc),
+            d.Computer?.Name, d.NetworkRange?.Name, Stamp(d.FirstSeenUtc), Stamp(d.LastSeenUtc), d.InventoryNumber,
         }).ToList();
         return ReportExport.Csv(new ReportTable(columns, rows));
     }
