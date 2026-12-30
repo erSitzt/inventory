@@ -153,6 +153,20 @@ public sealed class PhotoTests : IDisposable
     }
 
     [Fact]
+    public async Task The_last_assignment_stays_even_with_two_requests_at_once()
+    {
+        using var db = new TestDb();
+        var (sw, printer, _) = await SeedAsync(db);
+        var photos = new PhotoService(db, Folder);
+        var photo = await photos.AddAsync(Jpeg(), null, [PhotoTarget.Device(sw), PhotoTarget.Device(printer)]);
+
+        var removed = await Task.WhenAll(photos.UnlinkAsync(photo.Id, PhotoTarget.Device(sw)), photos.UnlinkAsync(photo.Id, PhotoTarget.Device(printer)));
+
+        Assert.Single(removed, r => r);
+        Assert.Single((await photos.GetAsync(photo.Id))!.Links);
+    }
+
+    [Fact]
     public async Task Deleting_a_device_keeps_the_photo_and_deleting_the_photo_removes_its_files()
     {
         using var db = new TestDb();

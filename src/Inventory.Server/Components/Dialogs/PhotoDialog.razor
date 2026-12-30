@@ -131,10 +131,10 @@
 
     private async Task UnlinkAsync(PhotoLink link)
     {
-        if (!await DemandAsync() || _photo!.Links.Count < 2)
+        if (!await DemandAsync())
             return;
-        await Photos.UnlinkAsync(PhotoId, new PhotoTarget(link.NetworkDeviceId, link.ComputerId));
-        await Audit.LogAsync(L["Photo assignment removed"], NameOf(link));
+        if (await Photos.UnlinkAsync(PhotoId, new PhotoTarget(link.NetworkDeviceId, link.ComputerId)))
+            await Audit.LogAsync(L["Photo assignment removed"], NameOf(link));
         await ReloadAsync();
     }
 
