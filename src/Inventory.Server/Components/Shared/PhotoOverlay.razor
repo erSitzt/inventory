@@ -1,0 +1,218 @@
+@* Das Foto mit einem Rahmen je Gerät, das die KI gelesen hat. Rahmen lassen sich mit Maus, Finger oder Pfeiltasten richten. *@
+@using System.Globalization
+@using Inventory.Server.Api
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject IStringLocalizer<SharedResource> L
+
+<div class="@StageClass" @ref="_stage">
+    <a href="@PhotoEndpoints.ImageUrl(Photo.Id)" target="_blank" rel="noopener" title="@L["Open in full size"]">
+        <img class="photo-full" src="@PhotoEndpoints.ImageUrl(Photo.Id)" alt="@(Photo.Caption ?? Photo.OriginalName ?? L["Photo"])" />
+    </a>
+    @if (_show || _editing)
+    {
+        @foreach (var (index, box) in Boxes())
+        {
+            <button type="button" @key="index" class="@BoxClass(index)" style="@Place(box, Boxes().Count(b => b.Box.Share > box.Share))" data-index="@index" aria-pressed="@(Selected == index ? "true" : "false")"
+                    aria-label="@($"{index + 1}: {Title(Matches[index])}")" @onclick="() => SelectAsync(index)">
+                <span class="photo-box-name">@(index + 1)<span> @Title(Matches[index])</span></span>
+                @if (_editing)
+                {
+                    <span class="photo-box-grip" data-grip="nw"></span>
+                    <span class="photo-box-grip" data-grip="ne"></span>
+                    <span class="photo-box-grip" data-grip="sw"></span>
+                    <span class="photo-box-grip" data-grip="se"></span>
+                }
+            </button>
+        }
+        @if (!_editing && Selected is { } chosen && chosen < Matches.Count && Matches[chosen].Label is { Box: { } at } label)
+        {
+            <div class="@("photo-box-card" + (Open(Photo, Matches[chosen]) ? " open" : ""))" style="@PlaceCard(at)">
+                <b>@Title(Matches[chosen])</b>
+                @foreach (var line in Lines(Matches[chosen]))
+                {
+                    <span>@line</span>
+                }
+            </div>
+        }
+    }
+</div>
+@if (_editing)
+{
+    <MudText Typo="Typo.caption" Class="d-block mud-text-secondary mt-1">@L["Drag a frame or its corners. With the keyboard: arrow keys move the chosen frame, Shift and arrow keys change its size."]</MudText>
+    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1" Class="mt-1">
+        @for (var i = 0; i < _boxes.Count; i++)
+        {
+            var index = i;
+            if (_boxes[index] is null)
+            {
+                <MudButton @key="@($"add-{index}")" Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="() => AddAsync(index)">@L["Frame for {0}", $"{index + 1} {Title(Matches[index])}"]</MudButton>
+            }
+        }
+        @if (Selected is { } marked && marked < _boxes.Count && _boxes[marked] is not null)
+        {
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Delete" OnClick="() => _boxes[marked] = null">@L["Remove frame {0}", marked + 1]</MudButton>
+        }
+        <MudSpacer />
+        <MudButton Size="Size.Small" OnClick="StopAsync">@L["Cancel"]</MudButton>
+        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy" OnClick="SaveAsync">@L["Save frames"]</MudButton>
+    </MudStack>
+}
+else if (Matches.Count > 0 && (MayEdit || Matches.Any(m => m.Label.Box is not null)))
+{
+    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1" Class="mt-1">
+        @if (Matches.Any(m => m.Label.Box is not null))
+        {
+            <MudButton Size="Size.Small" StartIcon="@(_show ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)" OnClick="() => _show = !_show">@(_show ? L["Hide frames"] : L["Show frames"])</MudButton>
+        }
+        @if (MayEdit)
+        {
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Crop" OnClick="EditAsync">@L["Adjust frames"]</MudButton>
+        }
+    </MudStack>
+}
+
+@code {
+    [Parameter, EditorRequired] public Photo Photo { get; set; } = default!;
+    /// <summary>Die gelesenen Geräte in der Reihenfolge des Ergebnisses.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<PhotoMatch> Matches { get; set; } = [];
+    [Parameter] public bool MayEdit { get; set; }
+    /// <summary>Hervorgehobenes Gerät, nach Stelle in <see cref="Matches"/>.</summary>
+    [Parameter] public int? Selected { get; set; }
+    [Parameter] public EventCallback<int?> SelectedChanged { get; set; }
+    /// <summary>Speichert die Rahmen zu dem Foto, an dem sie gesetzt wurden; true, wenn das gelang.</summary>
+    [Parameter, EditorRequired] public Func<Photo, IReadOnlyList<PhotoBox?>, Task<bool>> Save { get; set; } = default!;
+
+    private ElementReference _stage;
+    private DotNetObjectReference<PhotoOverlay>? _self;
+    private List<PhotoBox?> _boxes = [];
+    private Photo? _edited;
+    private bool _show = true, _editing, _busy, _reveal;
+    private int? _revealed;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Neu gelesen, während jemand Rahmen richtet: Sie gehören dann zu anderen Geräten.
+        if (_editing && (!MayEdit || Photo.ReadResult != _edited?.ReadResult || Photo.ReadState != PhotoReadState.Done))
+            await StopAsync();
+        // In der Liste darunter gewählt: Das Foto ist dann vielleicht weggescrollt.
+        _reveal |= Selected is not null && Selected != _revealed;
+        _revealed = Selected;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_reveal)
+            return;
+        _reveal = false;
+        await JS.InvokeVoidAsync("photoFrames.reveal", _stage);
+    }
+
+    /// <summary>Anders gezeichnet: Das Foto ist zugeordnet, dieses Gerät darauf aber noch nicht. Im Foto-Eingang gilt das für alle und sagt nichts.</summary>
+    public static bool Open(Photo photo, PhotoMatch match) => match.Link is null && photo.Links.Count > 0;
+
+    private IEnumerable<(int Index, PhotoBox Box)> Boxes() =>
+        Enumerable.Range(0, Matches.Count).Select(i => (i, _editing ? _boxes[i] : Matches[i].Label.Box)).Where(b => b.Item2 is not null).Select(b => (b.i, b.Item2!));
+
+    private async Task SelectAsync(int index)
+    {
+        // Beim Richten bleibt der angefasste Rahmen gewählt; sonst schaltet ein zweiter Klick wieder ab.
+        _revealed = Selected = Selected == index && !_editing ? null : index;
+        await SelectedChanged.InvokeAsync(Selected);
+    }
+
+    private async Task EditAsync()
+    {
+        (_edited, _boxes, _editing) = (Photo, [.. Matches.Select(m => m.Label.Box)], true);
+        _self ??= DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("photoFrames.start", _stage, _self, PhotoBox.Scale, PhotoBox.MinSize);
+        _reveal = true;
+    }
+
+    private async Task AddAsync(int index)
+    {
+        _boxes[index] = new PhotoBox(300, 350, 700, 650);
+        _reveal = true;
+        await SelectedChanged.InvokeAsync(Selected = index);
+    }
+
+    /// <summary>Vom Skript: Ein Rahmen wurde losgelassen.</summary>
+    [JSInvokable]
+    public void Moved(int index, int left, int top, int right, int bottom)
+    {
+        if (!_editing || index < 0 || index >= _boxes.Count || new PhotoBox(left, top, right, bottom) is not { Valid: true } box)
+            return;
+        _boxes[index] = box;
+        StateHasChanged();
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        try
+        {
+            if (await Save(_edited!, _boxes))
+                await StopAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task StopAsync()
+    {
+        (_editing, _edited) = (false, null);
+        await JS.InvokeVoidAsync("photoFrames.stop", _stage);
+    }
+
+    /// <summary>So heißt das Gerät im Inventar; ohne Zuordnung, was von ihm zu lesen war.</summary>
+    public static string Title(PhotoMatch match) => match.Link is { } link ? link.Computer?.Name ?? link.NetworkDevice?.DisplayName ?? ""
+        : Summary(match.Label) is { Length: > 0 } summary ? summary
+        : match.Label.Name ?? match.Label.Ips.Concat(match.Label.Macs).FirstOrDefault() ?? match.Label.SerialNumber ?? match.Label.InventoryNumber ?? match.Label.PartNumber ?? "";
+
+    public static string Summary(PhotoLabel label) => string.Join(" ", new[] { label.Manufacturer, label.Model }.OfType<string>());
+
+    private IEnumerable<string> Lines(PhotoMatch match)
+    {
+        var label = match.Label;
+        if (match.Link is not null && Summary(label) is { Length: > 0 } summary)
+            yield return summary;
+        foreach (var ip in label.Ips)
+            yield return ip;
+        if (label.SerialNumber is { } serial)
+            yield return $"{L["Serial number"]}: {serial}";
+        if (label.InventoryNumber is { } number)
+            yield return $"{L["Inventory number"]}: {number}";
+        if (Open(Photo, match))
+            yield return L["Not assigned to a device"];
+    }
+
+    private string StageClass => "photo-stage" + (_editing ? " editing" : Selected is { } s && s < Matches.Count && Matches[s].Label.Box is not null && _show ? " chosen" : "");
+
+    private string BoxClass(int index) => "photo-box" + (Open(Photo, Matches[index]) ? " open" : "") + (Selected == index ? " on" : "");
+
+    private static string Percent(int thousandths) => (thousandths / 10.0).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+
+    /// <param name="level">Kleinere Rahmen liegen über größeren, damit sie anklickbar bleiben.</param>
+    private static string Place(PhotoBox box, int level) => $"z-index:{level};left:{Percent(box.Left)};top:{Percent(box.Top)};width:{Percent(box.Right - box.Left)};height:{Percent(box.Bottom - box.Top)}";
+
+    /// <summary>Unter dem Rahmen, wenn dort Platz ist, sonst darüber; bei hohen Geräten unten im Bild.</summary>
+    private static string PlaceCard(PhotoBox box) => $"left:min({Percent(box.Left)},100% - 268px);" + (box.Bottom <= 650 ? $"top:calc({Percent(box.Bottom)} + 8px)"
+        : box.Top >= 350 ? $"bottom:calc({Percent(PhotoBox.Scale - box.Top)} + 28px)" : "bottom:8px");
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_self is null)
+            return;
+        try
+        {
+            await JS.InvokeVoidAsync("photoFrames.stop", _stage);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
+        {
+            // Die Seite ist schon weg.
+        }
+        _self.Dispose();
+    }
+}

@@ -14,9 +14,7 @@
     <DialogContent>
         @if (_photo is { } photo)
         {
-            <a href="@PhotoEndpoints.ImageUrl(photo.Id)" target="_blank" rel="noopener" title="@L["Open in full size"]">
-                <img class="photo-full" src="@PhotoEndpoints.ImageUrl(photo.Id)" alt="@(photo.Caption ?? photo.OriginalName ?? L["Photo"])" />
-            </a>
+            <PhotoOverlay Photo="photo" Matches="_matches" MayEdit="_mayEdit" @bind-Selected="_selected" Save="SaveBoxesAsync" />
             <MudText Typo="Typo.caption" Class="d-block mud-text-secondary mt-1">@Info(photo)</MudText>
             <MudText Typo="Typo.subtitle2" Class="mt-3 mb-1">@L["Shows"]</MudText>
             @if (photo.Links.Count == 0)
@@ -49,7 +47,7 @@
             {
                 <MudText Class="mt-3">@photo.Caption</MudText>
             }
-            <PhotoReadingPanel Photo="photo" MayEdit="_mayEdit" Demand="() => DemandAsync()" Changed="OnReadingChangedAsync" />
+            <PhotoReadingPanel Photo="photo" MayEdit="_mayEdit" Demand="() => DemandAsync()" Changed="OnReadingChangedAsync" @bind-Selected="_selected" />
         }
         else if (_loaded)
         {
@@ -77,6 +75,9 @@
     /// <summary>Ein Wert vom Foto steht jetzt im Inventar: Die Seite darunter lädt neu.</summary>
     [Parameter] public EventCallback ValuesTaken { get; set; }
 
+    private IReadOnlyList<PhotoMatch> _matches = [];
+    /// <summary>Auf dem Foto und in der Liste hervorgehobenes Gerät, nach Stelle in <see cref="_matches"/>.</summary>
+    private int? _selected;
     private Photo? _photo;
     private PageCulture _culture = default!;
     private bool _loaded;
@@ -111,9 +112,38 @@
 
     private async Task ReloadAsync()
     {
-        _photo = await Photos.GetAsync(PhotoId);
+        Show(await Photos.GetAsync(PhotoId));
         var allowed = await Access.AllowedComputersForDisplayAsync();
         _mayEdit = await Access.CanAsync(Permissions.PhotosEdit) && (allowed is null || Computers().All(allowed.Contains));
+    }
+
+    private void Show(Photo? photo)
+    {
+        // Nach einer neuen Auswertung steht an derselben Stelle vielleicht ein anderes Gerät.
+        if (photo?.ReadUtc != _photo?.ReadUtc)
+            _selected = null;
+        _photo = photo;
+        _matches = photo is null ? [] : PhotoFindings.For(photo);
+    }
+
+    /// <summary>Speichert die Rahmen, wenn das Foto noch das ist, an dem sie gesetzt wurden.</summary>
+    private async Task<bool> SaveBoxesAsync(Photo shown, IReadOnlyList<PhotoBox?> boxes)
+    {
+        if (!await DemandAsync())
+            return false;
+        var saved = await Photos.SetBoxesAsync(shown, boxes);
+        if (saved)
+        {
+            await Audit.LogAsync(L["Frames on photo changed"], string.Join(", ", _photo!.Links.Select(NameOf)) is { Length: > 0 } names ? names : _photo.OriginalName ?? $"{PhotoId}");
+        }
+        else
+        {
+            Snackbar.Add(L["The photo has been read again in the meantime. The frames were not saved."], Severity.Warning);
+        }
+        await ReloadAsync();
+        // Aufgerufen wird das aus dem Bild heraus: Ohne diese Zeile zeigte es weiter die alten Rahmen.
+        StateHasChanged();
+        return saved;
     }
 
     /// <summary>Die Rechner auf dem Foto; wer es ändert, muss auf allen handeln dürfen.</summary>
@@ -122,7 +152,7 @@
     /// <summary>Mit dem jetzigen Stand geprüft: Zuordnungen können sich ändern, während der Dialog offen ist.</summary>
     private async Task<bool> DemandAsync(params IReadOnlyCollection<int> more)
     {
-        _photo = await Photos.GetAsync(PhotoId);
+        Show(await Photos.GetAsync(PhotoId));
         return await Access.DemandComputersAsync(Permissions.PhotosEdit, [.. Computers(), .. more]) && _photo is not null;
     }
 

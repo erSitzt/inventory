@@ -41,9 +41,14 @@
         var link = LinkOf(index);
         var findings = FindingsOf(index);
         var takeable = link is not null && MayTake(link) ? findings.Where(f => f is { Kind: PhotoFindingKind.Addition, CanTake: true }).ToList() : [];
-        <MudPaper Outlined="true" Class="pa-2 mb-2 photo-reading" @key="match.Label">
+        <MudPaper Outlined="true" Class="@("pa-2 mb-2 photo-reading" + (Selected == index ? " on" : ""))" @key="match.Label">
             <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
-                <MudText Typo="Typo.body2"><b>@(link is null ? L["Not assigned to a device"] : NameOf(link))</b> <span class="mud-text-secondary">@Summary(match.Label)</span></MudText>
+                @if (match.Label.Box is not null)
+                {
+                    <button type="button" class="@("photo-number" + (PhotoOverlay.Open(Photo, match) ? " open" : ""))" title="@L["Show on the photo"]" aria-label="@L["Show {0} on the photo", index + 1]"
+                            aria-pressed="@(Selected == index ? "true" : "false")" @onclick="() => SelectedChanged.InvokeAsync(Selected == index ? null : index)">@(index + 1)</button>
+                }
+                <MudText Typo="Typo.body2"><b>@(link is null ? L["Not assigned to a device"] : NameOf(link))</b> <span class="mud-text-secondary">@PhotoOverlay.Summary(match.Label)</span></MudText>
                 <MudSpacer />
                 @if (match.Link is null && Photo.Links.Count > 0)
                 {
@@ -114,6 +119,9 @@
     [Parameter, EditorRequired] public Func<Task<bool>> Demand { get; set; } = default!;
     /// <summary>Foto neu laden; true, wenn ein Wert ins Inventar übernommen wurde.</summary>
     [Parameter] public EventCallback<bool> Changed { get; set; }
+    /// <summary>Auf dem Foto hervorgehobenes Gerät, nach Stelle in der Liste.</summary>
+    [Parameter] public int? Selected { get; set; }
+    [Parameter] public EventCallback<int?> SelectedChanged { get; set; }
 
     private IReadOnlyList<PhotoMatch> _matches = [];
     /// <summary>Von Hand gewählte Zuordnungen, nach Stelle in der Liste.</summary>
@@ -148,8 +156,6 @@
     private bool MayTake(PhotoLink link) => ComputerOf(link) is { } computer ? _mayComputers && (_allowed is null || _allowed.Contains(computer)) : _mayDevices;
 
     private static string NameOf(PhotoLink link) => link.Computer?.Name ?? link.NetworkDevice?.DisplayName ?? "";
-
-    private static string Summary(PhotoLabel label) => string.Join(" ", new[] { label.Manufacturer, label.Model }.OfType<string>());
 
     private string Values(PhotoLabel label) => string.Join(" · ", new[]
     {

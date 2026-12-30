@@ -20,6 +20,9 @@
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.3.0" />
     <PackageReference Include="MudBlazor" Version="9.11.0" />
     <PackageReference Include="Scalar.AspNetCore" Version="2.17.14" />
+    <!-- Ausschnitte aus Fotos für die KI; das Linux-Paket brauchen nur Entwicklung und CI. -->
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -76,5 +79,12 @@
     <!-- Testbild für "Verbindung testen" der Fotoauswertung -->
     <EmbeddedResource Include="Photos/test-label.jpg" LogicalName="photo-test-label.jpg" />
   </ItemGroup>
+
+  <!-- SkiaSharp bringt zu seiner Bibliothek 100 MB Debugdaten mit; im Paket nützen sie niemandem. -->
+  <Target Name="LeaveOutNativeSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'libSkiaSharp.pdb'" />
+    </ItemGroup>
+  </Target>
 
 </Project>

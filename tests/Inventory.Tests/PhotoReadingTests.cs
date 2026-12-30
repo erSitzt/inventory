@@ -427,6 +427,222 @@ public sealed class PhotoReadingTests : IDisposable
         Assert.Equal(new byte[] { 0xFF, 0xD8 }, _model.Images.Single()[..2]);
     }
 
+    [Theory]
+    [InlineData("192.0.2.1:4444", "192.0.2.1")]
+    [InlineData("https://192.0.2.1:4444/admin", "192.0.2.1")]
+    [InlineData("IP: 10.0.0.2/24", "10.0.0.2")]
+    [InlineData("010.000.000.002", "10.0.0.2")]
+    [InlineData("[2001:DB8::1]:443", "2001:db8::1")]
+    [InlineData("2001:db8::1/64", "2001:db8::1")]
+    [InlineData("0.2.17", null)]
+    [InlineData("10.0.0.256", null)]
+    [InlineData("1.2.3.4.5", null)]
+    [InlineData("4444", null)]
+    public void An_address_is_found_in_what_the_label_says(string text, string? expected) =>
+        Assert.Equal(expected is null ? [] : [expected], PhotoReading.Parse($$"""{"devices":[{"model":"X","ipAddresses":["{{text}}"]}]}""").Devices.Single().Ips);
+
+    [Theory]
+    [InlineData("[100,200,300,400]", true)]
+    [InlineData("[99.6,200,300,400.2]", true)]
+    [InlineData("[300,200,100,400]", false)]
+    [InlineData("[0.1,0.2,0.3,0.4]", false)]
+    [InlineData("[-5,200,300,400]", false)]
+    [InlineData("[100,200,300]", false)]
+    [InlineData("[100,200,300,\"400\"]", false)]
+    [InlineData("[1e300,200,300,400]", false)]
+    [InlineData("null", false)]
+    public void Only_a_usable_frame_is_kept(string box, bool usable)
+    {
+        var label = PhotoReading.Parse($$"""{"devices":[{"model":"X","box":{{box}}}]}""").Devices.Single();
+
+        Assert.Equal(usable ? new PhotoBox(100, 200, 300, 400) : null, label.Box);
+        Assert.Equal(label.Box, PhotoReading.Parse(new PhotoReading([label]).ToJson()).Devices.Single().Box);
+    }
+
+    [Fact]
+    public void Frames_in_pixels_are_all_dropped()
+    {
+        var reading = PhotoReading.Parse("""{"devices":[{"model":"A","box":[100,100,900,200]},{"model":"B","box":[100,900,1800,1200]}]}""");
+
+        Assert.All(reading.Devices, d => Assert.Null(d.Box));
+    }
+
+    private static readonly PhotoBox Place = new(100, 200, 300, 400);
+
+    private static PhotoLabel Merge(PhotoLabel seen, PhotoLabel detail, params PhotoLabel[] others) => PhotoDetails.Merge(seen with { Box = Place }, others, new PhotoReading([detail]));
+
+    [Fact]
+    public void The_enlarged_section_corrects_reading_errors()
+    {
+        var merged = Merge(new("EXAMQLE", SerialNumber: "TX4807KMRP215", IpAddresses: ["10.0.0.1"], Name: "fw-01"), new("EXAMPLE", "EX-1", SerialNumber: "TX4807KWMRP215"));
+
+        Assert.Equal(("EXAMPLE", "EX-1", "TX4807KWMRP215", "fw-01", "10.0.0.1", Place),
+            (merged.Manufacturer, merged.Model, merged.SerialNumber, merged.Name, merged.Ips.Single(), merged.Box));
+    }
+
+    [Fact]
+    public void A_section_of_another_device_changes_nothing_and_its_frame_goes()
+    {
+        var seen = new PhotoLabel("Example", "EX-48", SerialNumber: "CN12ABC001", IpAddresses: ["10.0.0.1"]);
+
+        foreach (var merged in new[]
+        {
+            Merge(seen, new("Example", "EX-48", SerialNumber: "TW99XYZ777", IpAddresses: ["10.0.0.9"])),
+            Merge(seen, new("Example")  { IpAddresses = ["10.0.0.9"] }),
+            Merge(seen, new()),
+            Merge(seen, new("Example")),
+            // Baugleich, die Nummer nur um ein Zeichen anders: Es ist der Nachbar, kein Lesefehler.
+            Merge(seen, new("Example", "EX-48", SerialNumber: "CN12ABC002"), new PhotoLabel(SerialNumber: "CN12ABC002")),
+        })
+        {
+            Assert.Null(merged.Box);
+            Assert.Equal(("EX-48", "CN12ABC001", "10.0.0.1"), (merged.Model, merged.SerialNumber, merged.Ips.Single()));
+        }
+    }
+
+    [Fact]
+    public void A_mixed_answer_brings_no_values_of_the_neighbour()
+    {
+        var neighbour = new PhotoLabel(SerialNumber: "TW55XYZ777", InventoryNumber: "INV-9", IpAddresses: ["10.0.0.9"], MacAddresses: ["00:11:22:33:44:55"]);
+
+        var byNumber = Merge(new(SerialNumber: "CN12ABC001", IpAddresses: ["10.0.0.1"]),
+            new("Example", SerialNumber: "CN12ABC001", InventoryNumber: "INV-9", IpAddresses: ["10.0.0.9"], MacAddresses: ["00:11:22:33:44:55"]), neighbour);
+        var byAddress = Merge(new(IpAddresses: ["10.0.0.1"]), new(SerialNumber: "TW55XYZ777", IpAddresses: ["10.0.0.1", "10.0.0.9"]), neighbour);
+
+        Assert.Equal(("Example", "CN12ABC001", null, "10.0.0.1", Place), (byNumber.Manufacturer, byNumber.SerialNumber, byNumber.InventoryNumber, byNumber.Ips.Single(), byNumber.Box));
+        Assert.Empty(byNumber.Macs);
+        Assert.Equal((null, "10.0.0.1", Place), (byAddress.SerialNumber, byAddress.Ips.Single(), byAddress.Box));
+    }
+
+    [Fact]
+    public void If_only_the_manufacturer_was_legible_it_confirms_the_device()
+    {
+        var merged = Merge(new("Example"), new("Example", "EX-48"));
+
+        Assert.Equal(("EX-48", Place), (merged.Model, merged.Box));
+    }
+
+    [Fact]
+    public void A_device_without_readable_labels_gets_its_values_from_the_section_unless_they_belong_to_another()
+    {
+        Assert.Equal("CN1", Merge(new(), new(SerialNumber: "CN1")).SerialNumber);
+        Assert.True(Merge(new(), new(SerialNumber: "CN1"), new PhotoLabel(SerialNumber: "CN1")).Empty);
+    }
+
+    private static byte[] Picture(int width = 800, int height = 600)
+    {
+        using var bitmap = new SkiaSharp.SKBitmap(width, height);
+        bitmap.Erase(SkiaSharp.SKColors.White);
+        using var image = SkiaSharp.SKImage.FromBitmap(bitmap);
+        return image.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 80).ToArray();
+    }
+
+    [Fact]
+    public void A_section_is_enlarged_and_stays_inside_the_photo()
+    {
+        using var sections = PhotoSections.Open(Picture())!;
+
+        using var middle = SkiaSharp.SKBitmap.Decode(sections.Cut(new(250, 250, 500, 500)));
+        using var corner = SkiaSharp.SKBitmap.Decode(sections.Cut(new(900, 900, 1000, 1000)));
+
+        // 25 % und je 2 % Rand, doppelt so groß.
+        Assert.Equal((464, 348), (middle.Width, middle.Height));
+        Assert.Equal((192, 144), (corner.Width, corner.Height));
+        Assert.Null(PhotoSections.Open([1, 2, 3]));
+    }
+
+    private const string TwoDevices = """
+        {"devices":[{"model":"EX-48","serialNumber":"CN12ABC00I2","box":[100,100,500,300]},{"box":[100,400,500,600]},{"box":[100,700,500,900]}]}
+        """;
+
+    [Fact]
+    public async Task Each_device_is_read_again_enlarged()
+    {
+        await EnableAsync();
+        var photo = await Photos.AddAsync(Picture(), null, []);
+        foreach (var answer in new[] { TwoDevices, """{"devices":[{"model":"EX-48","serialNumber":"CN12ABC0012"}]}""", """{"devices":[{"name":"sw-02"}]}""", """{"devices":[{}]}""" })
+            _model.Answers.Enqueue(answer);
+
+        await Reader().RequestAsync(photo.Id);
+        await Reader().ReadNextAsync();
+
+        Assert.Equal(4, _model.Images.Count);
+        // Das dritte Gerät hat auch vergrößert nichts zu lesen: Es bleibt weg.
+        var devices = PhotoFindings.Reading((await Photos.GetAsync(photo.Id))!)!.Devices;
+        Assert.Equal([("CN12ABC0012", null, new PhotoBox(100, 100, 500, 300)), (null, "sw-02", new PhotoBox(100, 400, 500, 600))], devices.Select(d => (d.SerialNumber, d.Name, d.Box!)));
+    }
+
+    [Fact]
+    public async Task If_the_second_pass_fails_the_first_result_stays()
+    {
+        await EnableAsync();
+        var photo = await Photos.AddAsync(Picture(), null, []);
+        _model.Answers.Enqueue(TwoDevices);
+
+        await Reader().RequestAsync(photo.Id);
+        await Reader().ReadNextAsync();
+
+        var saved = (await Photos.GetAsync(photo.Id))!;
+        Assert.Equal(PhotoReadState.Done, saved.ReadState);
+        Assert.Equal(new PhotoBox(100, 100, 500, 300), PhotoFindings.Reading(saved)!.Devices.Single().Box);
+        // Nach der ersten Absage wird nicht für jedes weitere Gerät noch einmal gefragt.
+        Assert.Equal(2, _model.Images.Count);
+    }
+
+    [Fact]
+    public async Task If_the_second_pass_stops_halfway_confirmed_values_stay()
+    {
+        await EnableAsync();
+        var photo = await Photos.AddAsync(Picture(), null, []);
+        _model.Answers.Enqueue("""{"devices":[{"serialNumber":"CN12ABC002","box":[100,100,500,300]},{"serialNumber":"TW55XYZ777","box":[100,400,500,600]}]}""");
+        _model.Answers.Enqueue("""{"devices":[{"serialNumber":"CN12ABCD002"}]}""");
+
+        await Reader().RequestAsync(photo.Id);
+        await Reader().ReadNextAsync();
+
+        var devices = PhotoFindings.Reading((await Photos.GetAsync(photo.Id))!)!.Devices;
+        Assert.Equal(["CN12ABCD002", "TW55XYZ777"], devices.Select(d => d.SerialNumber));
+        Assert.All(devices, d => Assert.NotNull(d.Box));
+    }
+
+    [Fact]
+    public async Task The_second_pass_can_be_switched_off()
+    {
+        await EnableAsync();
+        Assert.True((await Store.LoadAsync()).Details);
+        await Store.SaveAsync(await Store.LoadAsync() with { Details = false }, null);
+        var photo = await Photos.AddAsync(Picture(), null, []);
+        _model.Answer = TwoDevices;
+
+        await Reader().RequestAsync(photo.Id);
+        await Reader().ReadNextAsync();
+
+        Assert.Single(_model.Images);
+        Assert.False((await Store.LoadAsync()).Details);
+    }
+
+    [Fact]
+    public async Task Frames_set_by_hand_are_kept_unless_the_photo_was_read_again()
+    {
+        await EnableAsync();
+        var photo = await Photos.AddAsync(PhotoTests.Jpeg(), null, []);
+        _model.Answer = OneDevice;
+        await Reader().RequestAsync(photo.Id);
+        await Reader().ReadNextAsync();
+        var shown = (await Photos.GetAsync(photo.Id))!;
+
+        Assert.True(await Photos.SetBoxesAsync(shown, [Place]));
+
+        var saved = (await Photos.GetAsync(photo.Id))!;
+        var label = PhotoFindings.Reading(saved)!.Devices.Single();
+        Assert.Equal((Place, "CN 12-ABC", shown.ReadUtc), (label.Box, label.SerialNumber, saved.ReadUtc));
+        // "shown" ist jetzt veraltet, wie nach einer neuen Auswertung.
+        Assert.False(await Photos.SetBoxesAsync(shown, [null]));
+        Assert.True(await Photos.SetBoxesAsync(saved, [null]));
+        await Assert.ThrowsAsync<ArgumentException>(() => Photos.SetBoxesAsync(saved, []));
+        await Assert.ThrowsAsync<ArgumentException>(() => Photos.SetBoxesAsync(saved, [new(5, 5, 6, 6)]));
+    }
+
     private sealed class Protector : ISecretProtector
     {
         public string Protect(string plaintext) => "p:" + plaintext;
@@ -437,6 +653,8 @@ public sealed class PhotoReadingTests : IDisposable
     private sealed class FakeModel : IChatClientFactory, IChatClient
     {
         public string? Answer { get; set; }
+        /// <summary>Antworten der Reihe nach; danach gilt <see cref="Answer"/>. null = der Endpunkt lehnt ab.</summary>
+        public Queue<string?> Answers { get; } = [];
         public List<byte[]> Images { get; } = [];
         public List<ChatEndpoint> Endpoints { get; } = [];
 
@@ -449,7 +667,8 @@ public sealed class PhotoReadingTests : IDisposable
         public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             Images.AddRange(messages.SelectMany(m => m.Contents).OfType<DataContent>().Select(c => c.Data.ToArray()));
-            return Answer is null ? throw new HttpRequestException("refused") : Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, Answer)));
+            var answer = Answers.TryDequeue(out var next) ? next : Answer;
+            return answer is null ? throw new HttpRequestException("refused") : Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, answer)));
         }
 
         public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
