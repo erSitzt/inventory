@@ -146,7 +146,7 @@ public sealed partial class DataTransferService(IDbContextFactory<InventoryDbCon
                 manifest = new TransferManifest(CurrentFormat, appVersion, (await db.Database.GetAppliedMigrationsAsync(ct)).Last(), time.GetUtcNow().UtcDateTime,
                     _machineName, includePackages, Convert.ToBase64String(salt), Iterations, cipher.Seal(CheckText),
                     await db.Computers.CountAsync(ct), await db.Packages.CountAsync(ct), await db.Credentials.CountAsync(ct), packageBytes,
-                    photos.Count(h => !File.Exists(Path.Combine(PhotosDirectory, h + ".jpg"))));
+                    photos.Count(h => Photo.FileName(h) is not { } name || !File.Exists(Path.Combine(PhotosDirectory, name))));
             }
             SqliteConnection.ClearAllPools();
 
@@ -430,7 +430,7 @@ public sealed partial class DataTransferService(IDbContextFactory<InventoryDbCon
 
     /// <summary>Bild und Vorschau je Foto; fehlt eine Datei, geht der Export ohne sie weiter und zählt sie (<see cref="TransferManifest.MissingPhotos"/>).</summary>
     private static IEnumerable<string> PhotoFiles(string root, IEnumerable<string> hashes) =>
-        hashes.SelectMany(h => new[] { Path.Combine(root, h + ".jpg"), Path.Combine(root, h + ".thumb.jpg") }).Where(File.Exists);
+        hashes.SelectMany(h => new[] { Photo.FileName(h), Photo.FileName(h, thumbnail: true) }).OfType<string>().Select(n => Path.Combine(root, n)).Where(File.Exists);
 
     [System.Text.RegularExpressions.GeneratedRegex(@"\A[0-9a-f]{64}(\.thumb)?\.jpg\z")]
     private static partial System.Text.RegularExpressions.Regex PhotoName();

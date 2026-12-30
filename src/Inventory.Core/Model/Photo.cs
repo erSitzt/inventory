@@ -20,6 +20,13 @@ public class Photo
     public DateTime UploadedUtc { get; set; } = DateTime.UtcNow;
     public string? UploadedBy { get; set; }
     public List<PhotoLink> Links { get; set; } = [];
+
+    /// <summary>
+    /// Dateiname zu einem gespeicherten <see cref="Hash"/>; null, wenn er keiner ist. Der Wert kommt aus der Datenbank, auch aus
+    /// einer importierten: Mit "../" darin zeigte er sonst auf fremde Dateien.
+    /// </summary>
+    public static string? FileName(string hash, bool thumbnail = false) =>
+        hash.Length == 64 && hash.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f') ? hash + (thumbnail ? ".thumb.jpg" : ".jpg") : null;
 }
 
 /// <summary>

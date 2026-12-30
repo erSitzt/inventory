@@ -53,9 +53,9 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
             await CheckTargetsAsync(db, targets, ct);
             // Erst die Datei, dann der Eintrag: ein Eintrag ohne Bild wäre schlimmer als eine Datei ohne Eintrag.
             Directory.CreateDirectory(directory);
-            await WriteAsync(ImagePath(hash), data, ct);
+            await WriteAsync(ImagePath(hash)!, data, ct);
             if (small is not null)
-                await WriteAsync(ThumbnailPath(hash), small, ct);
+                await WriteAsync(ThumbnailPath(hash)!, small, ct);
             var photo = await db.Photos.Include(p => p.Links).FirstOrDefaultAsync(p => p.Hash == hash, ct);
             if (photo is null)
             {
@@ -139,8 +139,8 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
             if (hash is null)
                 return;
             await db.Photos.Where(p => p.Id == id).ExecuteDeleteAsync(ct);
-            File.Delete(ImagePath(hash));
-            File.Delete(ThumbnailPath(hash));
+            foreach (var path in new[] { ImagePath(hash), ThumbnailPath(hash) }.OfType<string>())
+                File.Delete(path);
         }
         finally
         {
@@ -217,8 +217,8 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
                 photo.Links.Add(new PhotoLink { NetworkDeviceId = target.DeviceId, ComputerId = target.ComputerId });
     }
 
-    private string ImagePath(string hash) => Path.Combine(directory, hash + ".jpg");
-    private string ThumbnailPath(string hash) => Path.Combine(directory, hash + ".thumb.jpg");
+    private string? ImagePath(string hash) => Photo.FileName(hash) is { } name ? Path.Combine(directory, name) : null;
+    private string? ThumbnailPath(string hash) => Photo.FileName(hash, thumbnail: true) is { } name ? Path.Combine(directory, name) : null;
 
     private static async Task WriteAsync(string path, byte[] data, CancellationToken ct)
     {

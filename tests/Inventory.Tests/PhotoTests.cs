@@ -152,6 +152,37 @@ public sealed class PhotoTests : IDisposable
         Assert.Equal(1, manifest.MissingPhotos);
     }
 
+    [Theory]
+    [InlineData("../secret")]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
+    [InlineData("../aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    public async Task A_forged_hash_never_leads_out_of_the_folder(string hash)
+    {
+        using var db = new TestDb();
+        Directory.CreateDirectory(Folder);
+        var foreign = Path.GetFullPath(Path.Combine(Folder, hash + ".jpg"));
+        await File.WriteAllTextAsync(foreign, "secret");
+        int id;
+        await using (var context = db.CreateDbContext())
+        {
+            var photo = new Photo { Hash = hash };
+            context.Photos.Add(photo);
+            await context.SaveChangesAsync();
+            id = photo.Id;
+        }
+        var photos = new PhotoService(db, Folder);
+
+        Assert.Null(await photos.FileAsync(id, thumbnail: false));
+        Assert.Null(await photos.FileAsync(id, thumbnail: true));
+        var transfer = new DataTransferService(db, new PrefixProtector("s:"), _root, TimeProvider.System, "A");
+        var (export, manifest) = await transfer.ExportAsync("correct horse", includePackages: false, "1.0");
+        Assert.Equal(1, manifest.MissingPhotos);
+        using (var zip = ZipFile.OpenRead(transfer.ExportFile(export)!))
+            Assert.DoesNotContain(zip.Entries, e => e.FullName.StartsWith("photos/"));
+        await photos.DeleteAsync(id);
+        Assert.True(File.Exists(foreign));
+    }
+
     [Fact]
     public async Task The_last_assignment_stays_even_with_two_requests_at_once()
     {
