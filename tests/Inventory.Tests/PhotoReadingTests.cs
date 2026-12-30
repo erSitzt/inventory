@@ -191,6 +191,38 @@ public sealed class PhotoReadingTests : IDisposable
     }
 
     [Fact]
+    public async Task The_inbox_uses_only_addresses_that_are_current()
+    {
+        int current, old;
+        await using (var db = _db.CreateDbContext())
+        {
+            var first = new Computer { Name = "PC-1", IpAddress = "10.0.0.50", IpSeenUtc = DateTime.UtcNow };
+            var second = new Computer { Name = "PC-2", IpAddress = "10.0.0.51", IpSeenUtc = DateTime.UtcNow - Computer.IpCurrentFor - TimeSpan.FromHours(1) };
+            db.Computers.AddRange(first, second);
+            await db.SaveChangesAsync();
+            (current, old) = (first.Id, second.Id);
+        }
+        var router = await DeviceAsync(d => d.InterfaceAddresses = "10.0.0.2/24, 192.168.7.1/24");
+        var index = await Photos.TargetIndexAsync();
+        PhotoTarget[] Suggest(string ip) => [.. index.Suggest(Read(new PhotoReading([new(IpAddresses: [ip])]))).Select(s => s.Choice.Target)];
+
+        Assert.Equal([PhotoTarget.Computer(current)], Suggest("10.0.0.50"));
+        // Lange nicht bestätigt: Die Adresse kann ein anderer Rechner haben.
+        Assert.Empty(Suggest("10.0.0.51"));
+        // Auch die Adresse einer Schnittstelle führt zum Gerät.
+        Assert.Equal([PhotoTarget.Device(router)], Suggest("192.168.7.1"));
+
+        // Der Bereich wird nach dem jetzigen Stand geprüft, nicht nach dem des Vorschlags.
+        Assert.Empty(await Photos.ComputersOfAsync([PhotoTarget.Device(router)]));
+        await using (var db = _db.CreateDbContext())
+        {
+            (await db.NetworkDevices.SingleAsync()).ComputerId = old;
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal([current, old], (await Photos.ComputersOfAsync([PhotoTarget.Device(router), PhotoTarget.Computer(current)])).Order());
+    }
+
+    [Fact]
     public async Task The_inbox_holds_photos_without_a_device_in_the_order_they_were_taken()
     {
         var device = await DeviceAsync();

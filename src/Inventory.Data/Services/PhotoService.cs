@@ -116,15 +116,16 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
         // Nur die nötigen Spalten: Ein Rechner trägt sonst sein ganzes Inventar mit.
         var computers = await db.Computers.AsNoTracking().Select(c => new Computer
         {
-            Id = c.Id, Name = c.Name, Model = c.Model, SerialNumber = c.SerialNumber, InventoryNumber = c.InventoryNumber, IpAddress = c.IpAddress, WakeMac = c.WakeMac,
+            Id = c.Id, Name = c.Name, Model = c.Model, SerialNumber = c.SerialNumber, InventoryNumber = c.InventoryNumber, IpAddress = c.IpAddress, IpSeenUtc = c.IpSeenUtc,
+            WakeMac = c.WakeMac,
             NetworkAdapters = c.NetworkAdapters.Select(a => new ComputerNetworkAdapter { Name = a.Name, MacAddress = a.MacAddress }).ToList(),
         }).AsSplitQuery().ToListAsync(ct);
         var devices = await db.NetworkDevices.AsNoTracking().Select(d => new NetworkDevice
         {
             Id = d.Id, IpAddress = d.IpAddress, MacAddress = d.MacAddress, Name = d.Name, DiscoveredName = d.DiscoveredName, SerialNumber = d.SerialNumber,
-            InventoryNumber = d.InventoryNumber, ComputerId = d.ComputerId,
+            InventoryNumber = d.InventoryNumber, ComputerId = d.ComputerId, InterfaceAddresses = d.InterfaceAddresses,
         }).ToListAsync(ct);
-        return new PhotoTargetIndex(computers, devices);
+        return new PhotoTargetIndex(computers, devices, DateTime.UtcNow);
     }
 
     public async Task<Photo?> GetAsync(int id, CancellationToken ct = default)
@@ -269,6 +270,16 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
     /// denn das Foto steht auch bei ihnen.
     /// </summary>
     public static HashSet<int> ComputersOf(Photo photo) => [.. photo.Links.Select(l => l.ComputerId ?? l.NetworkDevice?.ComputerId).OfType<int>()];
+
+    /// <summary>Die Rechner hinter den Zielen, nach dem jetzigen Stand; Geräte, die keiner sind, fehlen.</summary>
+    public async Task<List<int>> ComputersOfAsync(IEnumerable<PhotoTarget> targets, CancellationToken ct = default)
+    {
+        var all = targets.ToList();
+        var devices = all.Select(t => t.DeviceId).OfType<int>().Distinct().ToList();
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var behind = devices.Count == 0 ? [] : await db.NetworkDevices.Where(d => devices.Contains(d.Id)).Select(d => d.ComputerId).ToListAsync(ct);
+        return [.. all.Select(t => t.ComputerId).Concat(behind).OfType<int>().Distinct()];
+    }
 
     /// <summary>Der Rechner hinter einem Ziel; null = ein Gerät, das keiner ist.</summary>
     public async Task<int?> ComputerOfAsync(PhotoTarget target, CancellationToken ct = default)

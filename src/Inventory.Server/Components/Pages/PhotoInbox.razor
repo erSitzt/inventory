@@ -156,11 +156,14 @@
 
     private async Task AssignAsync(IReadOnlyList<(Photo Photo, IReadOnlyList<PhotoSuggestion> Suggestions)> choices)
     {
-        if (_busy || !await Access.DemandComputersAsync(Permissions.PhotosEdit, choices.SelectMany(c => c.Suggestions).Select(s => s.Choice.Target.ComputerId).OfType<int>().Distinct()))
+        if (_busy)
             return;
         _busy = true;
         try
         {
+            // Die Vorschläge sind bis zu 30 Sekunden alt: Ein Gerät kann inzwischen ein Rechner außerhalb des Bereichs sein.
+            if (!await Access.DemandComputersAsync(Permissions.PhotosEdit, await Photos.ComputersOfAsync(choices.SelectMany(c => c.Suggestions).Select(s => s.Choice.Target))))
+                return;
             foreach (var (photo, suggestions) in choices)
             {
                 foreach (var suggestion in suggestions)

@@ -20,7 +20,7 @@ public sealed class PhotoTargetIndex
     private readonly Dictionary<(PhotoField, string), HashSet<PhotoTarget>> _targets = [];
     private readonly Dictionary<PhotoTarget, PhotoTargetChoice> _choices = [];
 
-    public PhotoTargetIndex(IEnumerable<Computer> computers, IEnumerable<NetworkDevice> devices)
+    public PhotoTargetIndex(IEnumerable<Computer> computers, IEnumerable<NetworkDevice> devices, DateTime now)
     {
         foreach (var computer in computers)
         {
@@ -30,7 +30,9 @@ public sealed class PhotoTargetIndex
             Add(target, PhotoField.InventoryNumber, Code(computer.InventoryNumber));
             foreach (var mac in PhotoFindings.Macs(computer))
                 Add(target, PhotoField.MacAddress, WakeOnLan.NormalizeMac(mac));
-            Add(target, PhotoField.IpAddress, computer.IpAddress);
+            // Eine alte Adresse kann per DHCP längst ein anderer Rechner haben.
+            if (!computer.IpOutdated(now))
+                Add(target, PhotoField.IpAddress, computer.IpAddress);
             Add(target, PhotoField.Name, PhotoFindings.HostName(computer.Name));
         }
         foreach (var device in devices)
@@ -41,7 +43,8 @@ public sealed class PhotoTargetIndex
             Add(target, PhotoField.SerialNumber, Code(device.SerialNumber));
             Add(target, PhotoField.InventoryNumber, Code(device.InventoryNumber));
             Add(target, PhotoField.MacAddress, WakeOnLan.NormalizeMac(device.MacAddress));
-            Add(target, PhotoField.IpAddress, device.IpAddress);
+            foreach (var address in PhotoFindings.Addresses(device))
+                Add(target, PhotoField.IpAddress, address);
             Add(target, PhotoField.Name, PhotoFindings.HostName(device.Name));
             Add(target, PhotoField.Name, PhotoFindings.HostName(device.DiscoveredName));
         }
