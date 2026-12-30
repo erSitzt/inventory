@@ -227,6 +227,62 @@ public sealed class PhotoReadingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_value_changed_in_the_meantime_is_not_overwritten()
+    {
+        var id = await DeviceAsync();
+        var photo = await Photos.AddAsync(PhotoTests.Jpeg(), null, [PhotoTarget.Device(id)]);
+        var link = (await Photos.GetAsync(photo.Id))!.Links.Single();
+        var findings = PhotoFindings.Compare(new PhotoLabel(SerialNumber: "PHOTO1", InventoryNumber: "INV-7"), link);
+        // Nach dem Öffnen des Fotos trägt ein Scan oder jemand anderes die Seriennummer ein.
+        await using (var db = _db.CreateDbContext())
+        {
+            (await db.NetworkDevices.SingleAsync()).SerialNumber = "SCAN1";
+            await db.SaveChangesAsync();
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Reader().TakeAsync(link, findings));
+
+        await using (var db = _db.CreateDbContext())
+        {
+            var device = await db.NetworkDevices.SingleAsync();
+            Assert.Equal(("SCAN1", null), (device.SerialNumber, device.InventoryNumber));
+        }
+        // Mit dem neuen Stand geht es, auch gegen einen Wert vom Scan.
+        link = (await Photos.GetAsync(photo.Id))!.Links.Single();
+        await Reader().TakeAsync(link, PhotoFindings.Compare(new PhotoLabel(SerialNumber: "PHOTO1"), link));
+        await using (var db = _db.CreateDbContext())
+            Assert.Equal("PHOTO1", (await db.NetworkDevices.SingleAsync()).SerialNumber);
+    }
+
+    [Fact]
+    public async Task A_computer_is_recognised_by_the_mac_address_of_its_scan()
+    {
+        int computer;
+        await using (var db = _db.CreateDbContext())
+        {
+            var pc = new Computer { Name = "SRV-01", NetworkAdapters = [new() { Name = "Ethernet", MacAddress = "3C-52-82-4F-2A-10" }] };
+            db.Computers.Add(pc);
+            await db.SaveChangesAsync();
+            computer = pc.Id;
+        }
+        var photo = await Photos.AddAsync(PhotoTests.Jpeg(), null, [PhotoTarget.Device(await DeviceAsync()), PhotoTarget.Computer(computer)]);
+        await Photos.SaveReadingAsync(photo.Id, new PhotoReading([new(MacAddresses: ["3C:52:82:4F:2A:10"])]), null);
+
+        Assert.Equal(computer, Assert.Single(PhotoFindings.For((await Photos.GetAsync(photo.Id))!)).Link?.ComputerId);
+    }
+
+    [Fact]
+    public async Task The_same_photo_at_another_device_shows_its_hints_again()
+    {
+        var photo = await Photos.AddAsync(PhotoTests.Jpeg(), null, [PhotoTarget.Device(await DeviceAsync())]);
+        await Photos.HideHintsAsync(photo.Id, true);
+        await Photos.AddAsync(PhotoTests.Jpeg(), null, [PhotoTarget.Device((await Photos.GetAsync(photo.Id))!.Links[0].NetworkDeviceId!.Value)]);
+        Assert.True((await Photos.GetAsync(photo.Id))!.HintsHidden);
+        await Photos.AddAsync(PhotoTests.Jpeg(), null, [PhotoTarget.Device(await DeviceAsync(ip: "10.0.0.3"))]);
+        Assert.False((await Photos.GetAsync(photo.Id))!.HintsHidden);
+    }
+
+    [Fact]
     public async Task A_failure_is_kept_with_its_reason_and_can_be_repeated()
     {
         await EnableAsync();

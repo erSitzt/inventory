@@ -153,9 +153,18 @@ public sealed class PhotoReader(PhotoService photos, PhotoReadingStore store, IC
         }
     }
 
-    /// <summary>Übernimmt Werte in das Gerät oder den Rechner dahinter. Die Berechtigung prüft die Oberfläche.</summary>
-    public async Task TakeAsync(PhotoLink link, IReadOnlyCollection<PhotoFinding> findings, CancellationToken ct = default)
+    /// <summary>
+    /// Übernimmt Werte in das Gerät oder den Rechner dahinter. Hat ein Scan oder jemand anderes ein Feld inzwischen geändert,
+    /// wird nichts gespeichert: Zugestimmt wurde zu dem, was angezeigt war. Die Berechtigung prüft die Oberfläche.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Ein Wert im Inventar ist nicht mehr der angezeigte.</exception>
+    public async Task TakeAsync(PhotoLink shown, IReadOnlyCollection<PhotoFinding> findings, CancellationToken ct = default)
     {
+        var link = await photos.CurrentLinkAsync(shown.Id, ct);
+        // Auch wenn das Gerät inzwischen ein Rechner der Liste ist: Dann gälte der Wert für ein anderes Ziel, mit anderer Berechtigung.
+        if (link is null || (link.ComputerId ?? link.NetworkDevice?.ComputerId) != (shown.ComputerId ?? shown.NetworkDevice?.ComputerId)
+            || findings.Any(f => f.CanTake && !string.Equals(PhotoFindings.Current(f.Field, link), f.Current, StringComparison.Ordinal)))
+            throw new InvalidOperationException(L["The inventory has changed in the meantime. Check the values again."]);
         var values = findings.Where(f => f.CanTake).ToDictionary(f => f.Field, f => f.Read);
         if (values.Remove(PhotoField.InventoryNumber, out var number))
         {

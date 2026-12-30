@@ -114,8 +114,6 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
         var photo = await db.Photos.Include(p => p.Links).FirstOrDefaultAsync(p => p.Id == id, ct)
             ?? throw new KeyNotFoundException(L["This photo does not exist (anymore)."]);
         AddLinks(photo, [target]);
-        // Zu einem weiteren Gerät kann es neue Hinweise geben.
-        photo.HintsHidden = false;
         await db.SaveChangesAsync(ct);
     }
 
@@ -248,7 +246,14 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
     }
 
     private static IQueryable<Photo> Load(InventoryDbContext db) => db.Photos.AsNoTracking().AsSplitQuery()
-        .Include(p => p.Links).ThenInclude(l => l.NetworkDevice!.Computer).Include(p => p.Links).ThenInclude(l => l.Computer);
+        .Include(p => p.Links).ThenInclude(l => l.NetworkDevice!.Computer!.NetworkAdapters).Include(p => p.Links).ThenInclude(l => l.Computer!.NetworkAdapters);
+
+    /// <summary>Eine Zuordnung mit dem jetzigen Stand ihres Geräts; null, wenn es sie nicht mehr gibt.</summary>
+    public async Task<PhotoLink?> CurrentLinkAsync(int linkId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.PhotoLinks.AsNoTracking().Include(l => l.NetworkDevice!.Computer).Include(l => l.Computer).FirstOrDefaultAsync(l => l.Id == linkId, ct);
+    }
 
     private async Task CheckTargetsAsync(InventoryDbContext db, IReadOnlyCollection<PhotoTarget> targets, CancellationToken ct)
     {
@@ -267,7 +272,11 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
     {
         foreach (var target in targets.Distinct())
             if (!photo.Links.Any(l => l.NetworkDeviceId == target.DeviceId && l.ComputerId == target.ComputerId))
+            {
                 photo.Links.Add(new PhotoLink { NetworkDeviceId = target.DeviceId, ComputerId = target.ComputerId });
+                // Zu einem weiteren Gerät kann es neue Hinweise geben.
+                photo.HintsHidden = false;
+            }
     }
 
     private string? ImagePath(string hash) => Photo.FileName(hash) is { } name ? Path.Combine(directory, name) : null;

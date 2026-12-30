@@ -213,10 +213,11 @@
             Snackbar.Add(findings.Count == 1 ? L["{0} taken over.", Label(findings[0].Field)] : L["{0} values taken over.", findings.Count], Severity.Success);
             await Changed.InvokeAsync(true);
         }
-        catch (Exception ex) when (ex is KeyNotFoundException or ArgumentException)
+        catch (Exception ex) when (ex is KeyNotFoundException or ArgumentException or InvalidOperationException)
         {
-            // Das Gerät wurde inzwischen gelöscht.
-            Snackbar.Add(ex.Message, Severity.Error);
+            // Das Gerät wurde inzwischen gelöscht oder geändert: Meldung und der neue Stand.
+            Snackbar.Add(ex.Message, Severity.Warning);
+            await Changed.InvokeAsync(true);
         }
         finally
         {

@@ -13034,6 +13034,9 @@
   <data name="differs" xml:space="preserve">
     <value>weicht ab</value>
   </data>
+  <data name="The inventory has changed in the meantime. Check the values again." xml:space="preserve">
+    <value>Das Inventar hat sich inzwischen geändert. Prüfen Sie die Werte noch einmal.</value>
+  </data>
   <data name="Taken over from a photo" xml:space="preserve">
     <value>Von einem Foto übernommen</value>
   </data>

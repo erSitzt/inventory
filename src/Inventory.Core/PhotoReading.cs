@@ -190,11 +190,29 @@ public static class PhotoFindings
             return 5;
         if (SameCode(label.InventoryNumber, computer?.InventoryNumber) || SameCode(label.InventoryNumber, device?.InventoryNumber))
             return 4;
-        if (label.Macs.Any(m => m == WakeOnLan.NormalizeMac(device?.MacAddress) || m == WakeOnLan.NormalizeMac(computer?.WakeMac)))
+        if (label.Macs.Any(new[] { device?.MacAddress }.Concat(Macs(computer)).Select(WakeOnLan.NormalizeMac).Contains))
             return 3;
         if (label.Ips.Any(Addresses(link).Contains))
             return 2;
         return Names(link).Any(n => SameName(label.Name, n)) ? 1 : 0;
+    }
+
+    /// <summary>MAC-Adressen eines Rechners: die Netzwerkkarten vom Scan und die von Hand eingetragene fürs Aufwecken.</summary>
+    public static IEnumerable<string?> Macs(Computer? computer) => computer is null ? [] : [computer.WakeMac, .. computer.NetworkAdapters.Select(a => a.MacAddress)];
+
+    /// <summary>Was zu einem Feld jetzt im Inventar steht, für Felder, die sich übernehmen lassen.</summary>
+    public static string? Current(PhotoField field, PhotoLink link)
+    {
+        var computer = link.Computer ?? link.NetworkDevice?.Computer;
+        var value = field switch
+        {
+            PhotoField.InventoryNumber => computer is not null ? computer.InventoryNumber : link.NetworkDevice?.InventoryNumber,
+            PhotoField.Model => link.NetworkDevice?.Model,
+            PhotoField.PartNumber => link.NetworkDevice?.PartNumber,
+            PhotoField.SerialNumber => link.NetworkDevice?.SerialNumber,
+            _ => null,
+        };
+        return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
     private static List<string> Addresses(PhotoLink link)
