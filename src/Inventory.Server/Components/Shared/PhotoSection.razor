@@ -5,39 +5,15 @@
 @inject PhotoService Photos
 @inject PhotoReader Reader
 @inject Access Access
-@inject Auditor Audit
-@inject ISnackbar Snackbar
 @inject IDialogService Dialogs
 @inject IStringLocalizer<SharedResource> L
-@inject ILogger<PhotoSection> Logger
 
 @if (_photos.Count > 0 || _mayEdit)
 {
     <MudPaper Outlined="true" Class="pa-3">
-        <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-2">
+        <PhotoUpload Enabled="_mayEdit" Targets="[Target]" Name="@Name" Demand="DemandAsync" Added="ReloadAsync">
             <MudText Typo="Typo.h6">@(_photos.Count == 0 ? L["Photos"] : $"{L["Photos"]} ({_photos.Count})")</MudText>
-            <MudSpacer />
-            @if (_mayEdit)
-            {
-                @* Ohne "capture" bietet manches Telefon nur die Galerie an; am PC gibt es keine Kamera, dort fehlt die Schaltfläche. *@
-                <span class="photo-camera">
-                    <MudButton HtmlTag="label" for="photo-camera" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="_busy"
-                               StartIcon="@Icons.Material.Filled.PhotoCamera">@L["Take photo"]</MudButton>
-                    <InputFile id="photo-camera" OnChange="UploadAsync" accept="image/*" capture="environment" data-photos disabled="@_busy" hidden />
-                </span>
-                <MudButton HtmlTag="label" for="photo-files" Variant="Variant.Outlined" Size="Size.Small" Disabled="_busy"
-                           StartIcon="@Icons.Material.Filled.AddPhotoAlternate">@L["Add photos"]</MudButton>
-                <InputFile id="photo-files" OnChange="UploadAsync" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" data-photos multiple disabled="@_busy" hidden />
-            }
-        </MudStack>
-        @* Ein- und ausgeblendet von js/photos.js, das HEIC umwandelt, bevor die Dateien hier ankommen. *@
-        <div id="photo-converting" role="status" hidden>
-            <MudText Typo="Typo.body2" Class="mb-2">@L["Converting iPhone photos …"]</MudText>
-        </div>
-        @if (_busy)
-        {
-            <MudProgressLinear Color="Color.Primary" Value="_done" Max="Math.Max(1, _total)" Class="mb-2" aria-label="@L["Adding photos"]" />
-        }
+        </PhotoUpload>
         @if (_photos.Count == 0)
         {
             <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["No photos yet, for example of the type plate, the labels or the rack."]</MudText>
@@ -66,11 +42,6 @@
 }
 
 @code {
-    /// <summary>So viele Fotos nimmt ein Vorgang an.</summary>
-    private const int MaxFiles = 30;
-    /// <summary>Kann der Browser ein Bild nicht lesen, meldet er sich nicht; so lange wird gewartet.</summary>
-    private static readonly TimeSpan ConvertTimeout = TimeSpan.FromSeconds(20);
-
     [Parameter] public int? DeviceId { get; set; }
     [Parameter] public int? ComputerId { get; set; }
     /// <summary>Name für Protokoll und Meldungen.</summary>
@@ -81,8 +52,6 @@
 
     private List<Photo> _photos = [];
     private bool _mayEdit;
-    private bool _busy;
-    private int _done, _total;
     private PhotoTarget _loaded;
 
     private PhotoTarget Target => new(DeviceId, ComputerId);
@@ -120,63 +89,6 @@
         _photos = DeviceId is { } device ? await Photos.ForDeviceAsync(device) : await Photos.ForComputerAsync(ComputerId!.Value);
 
     private string Title(Photo photo) => photo.Caption ?? photo.OriginalName ?? L["Photo"];
-
-    private async Task UploadAsync(InputFileChangeEventArgs e)
-    {
-        if (_busy || e.FileCount == 0 || !await DemandAsync())
-            return;
-        if (e.FileCount > MaxFiles)
-        {
-            Snackbar.Add(L["At most {0} photos at a time.", MaxFiles], Severity.Error);
-            return;
-        }
-        (_busy, _done, _total) = (true, 0, e.FileCount);
-        var added = 0;
-        try
-        {
-            var user = await Audit.UserNameAsync();
-            foreach (var file in e.GetMultipleFiles(MaxFiles))
-            {
-                try
-                {
-                    // Der Browser dreht das Bild richtig herum, verkleinert es und lässt EXIF (Standort, Gerät) weg.
-                    var image = await ReadAsync(file, PhotoService.MaxEdge);
-                    var thumbnail = await ReadAsync(file, PhotoService.ThumbnailEdge);
-                    var taken = file.LastModified.Year > 1990 ? file.LastModified.UtcDateTime : (DateTime?)null;
-                    var photo = await Photos.AddAsync(image, thumbnail, [Target], file.Name, taken, user);
-                    // Dasselbe Bild noch einmal hochgeladen: Sein Ergebnis gibt es schon.
-                    if (photo.ReadState is PhotoReadState.None or PhotoReadState.Failed)
-                        await Reader.RequestAsync(photo.Id);
-                    added++;
-                }
-                catch (Exception ex) when (ex is InvalidDataException or IOException or TimeoutException or JSException)
-                {
-                    Logger.LogWarning(ex, "Photo upload failed");
-                    Snackbar.Add(L["\"{0}\" could not be read as a photo.", file.Name], Severity.Error);
-                }
-                _done++;
-                StateHasChanged();
-            }
-        }
-        finally
-        {
-            _busy = false;
-        }
-        if (added == 0)
-            return;
-        await Audit.LogAsync(L["Photos added"], $"{Name}: {added}");
-        await ReloadAsync();
-        Snackbar.Add(added == 1 ? L["1 photo added."] : L["{0} photos added.", added], Severity.Success);
-    }
-
-    private static async Task<byte[]> ReadAsync(IBrowserFile file, int edge)
-    {
-        var converted = await file.RequestImageFileAsync("image/jpeg", edge, edge).AsTask().WaitAsync(ConvertTimeout);
-        await using var stream = converted.OpenReadStream(PhotoService.MaxBytes);
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer);
-        return buffer.ToArray();
-    }
 
     /// <summary>Ist das Gerät ein Rechner, stehen seine Fotos auch bei ihm: dann gilt der Operator-Bereich.</summary>
     private async Task<bool> DemandAsync() =>

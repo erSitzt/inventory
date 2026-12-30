@@ -305,10 +305,18 @@ Bearbeiten verlangt die Berechtigung *Fotos hinzufügen und bearbeiten* (ab Werk
 sieht auch die Fotos.
 
 Der Browser verkleinert ein Foto auf höchstens 3200 Pixel; Standort, Kamera und andere Metadaten werden vor dem Speichern
-entfernt. Wird ein Gerät gelöscht, bleiben seine Fotos gespeichert; das Foto selbst löscht nur *Löschen* im Foto.
+entfernt. Wird ein Gerät gelöscht, bleiben seine Fotos gespeichert und wandern in den Foto-Eingang; das Foto selbst löscht
+nur *Löschen* im Foto.
 Netzwerkgeräte haben außerdem ein Feld für die eigene Inventarnummer (*Bearbeiten*), das auch die Suche findet.
 
 Ein KI-Modell kann die Beschriftung auf den Fotos lesen, siehe [Fotos auslesen (KI)](#fotos-auslesen-ki).
+
+#### Foto-Eingang
+
+**Nach einem Rundgang** durch Server- und Netzwerkräume fügen Sie alle Fotos auf einmal unter *Foto-Eingang* hinzu (bis
+zu 100 je Vorgang) und ordnen sie danach zu: Foto öffnen und Gerät wählen. Liest die KI die Fotos aus, schlägt der Eingang
+das Gerät nach Seriennummer, Inventarnummer, MAC-Adresse, IP-Adresse oder Name vor; *Alle Vorschläge annehmen* ordnet sie
+in einem Schritt zu. Ein Merkmal, das auf mehrere Geräte passt, führt zu keinem Vorschlag.
 
 ### Netzwerkkarte
 

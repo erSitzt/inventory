@@ -40,6 +40,13 @@ public static class HelpTopics
                 L["\"What the device reports\" shows the raw clues (SNMP, banners, web page, certificate) the detection used."],
                 L["Printers that answer SNMP show their supplies and page count."],
             ], L["network-devices"]),
+            ("photos", _) => new(L["Photo inbox"], L["Photos from a tour through server and network rooms that do not belong to a device yet."],
+            [
+                L["Add all photos at once; on a phone or tablet the camera opens directly. HEIC photos from iPhone and iPad are converted."],
+                L["With \"Reading photos (AI)\" in the settings, the labels are read and the device is suggested by serial number, inventory number, MAC address, IP address or name."],
+                L["Without a suggestion, open the photo and choose the device. A photo can show several devices."],
+                L["Photos of deleted devices appear here as well."],
+            ], L["photo-inbox"]),
             ("devices", false) => new(L["Network devices"], L["Printers, switches, routers, storage, Linux servers and everything else found in the address ranges you enter."],
             [
                 L["Add address ranges on the second tab; the server scans them itself with ping, common ports, SNMP (v1, v2c and v3) and the web interface of the devices."],

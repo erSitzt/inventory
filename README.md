@@ -292,10 +292,18 @@ computer and its entry in the device list share their photos. Adding and editing
 photos* (operators by default); everyone who sees the inventory sees the photos.
 
 The browser scales a photo down to at most 3200 pixels, and position, camera and other metadata are removed before it is
-stored. If a device is deleted, its photos stay stored; the photo itself is only deleted with *Delete* in the photo.
+stored. If a device is deleted, its photos stay stored and move to the photo inbox; the photo itself is only deleted with
+*Delete* in the photo.
 Network devices also have a field for your own inventory number (*Edit*), which the search finds.
 
 An AI model can read the labels on the photos, see [Reading photos (AI)](#reading-photos-ai).
+
+#### Photo inbox
+
+**After a tour** through server and network rooms, add all photos at once under *Photo inbox* (up to 100 at a time) and
+assign them afterwards: open a photo and choose the device. If the AI reads the photos, the inbox suggests the device by
+serial number, inventory number, MAC address, IP address or name; *Accept all suggestions* assigns them in one go. A
+feature that fits several devices is not used for a suggestion.
 
 ### Network map
 

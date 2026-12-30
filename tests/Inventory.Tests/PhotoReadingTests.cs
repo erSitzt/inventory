@@ -159,6 +159,51 @@ public sealed class PhotoReadingTests : IDisposable
     }
 
     [Fact]
+    public async Task The_inbox_suggests_the_device_only_if_a_feature_is_unique()
+    {
+        int computer;
+        await using (var db = _db.CreateDbContext())
+        {
+            var pc = new Computer { Name = "SRV-01.example.com", InventoryNumber = "INV-0815" };
+            db.Computers.Add(pc);
+            await db.SaveChangesAsync();
+            computer = pc.Id;
+        }
+        var sw = await DeviceAsync(d => (d.SerialNumber, d.Name) = ("CN12ABC", "sw-01"));
+        await DeviceAsync(d => (d.SerialNumber, d.ComputerId) = ("SRV5ERIAL", computer), "10.0.0.4");
+        await DeviceAsync(d => d.SerialNumber = "TWICE1", "10.0.0.5");
+        await DeviceAsync(d => d.SerialNumber = "TWICE1", "10.0.0.6");
+        var index = await Photos.TargetIndexAsync();
+        (PhotoTarget, PhotoField)[] Suggest(params PhotoLabel[] labels) => [.. index.Suggest(Read(new PhotoReading(labels))).Select(s => (s.Choice.Target, s.Reason))];
+
+        // Die Seriennummer zählt mehr als eine Adresse, die inzwischen ein anderes Gerät hat.
+        Assert.Equal([(PhotoTarget.Device(sw), PhotoField.SerialNumber)], Suggest(new PhotoLabel(SerialNumber: "CN-12A8C", IpAddresses: ["10.0.0.5"])));
+        Assert.Equal([(PhotoTarget.Device(sw), PhotoField.Name)], Suggest(new PhotoLabel(Name: "SW-01")));
+        // Ein Gerät, das ein Rechner ist, führt zum Rechner; derselbe Rechner erscheint nur einmal.
+        Assert.Equal([(PhotoTarget.Computer(computer), PhotoField.SerialNumber)], Suggest(new PhotoLabel(SerialNumber: "SRV5ERIAL"), new PhotoLabel(InventoryNumber: "INV 0815")));
+        Assert.Equal([(PhotoTarget.Computer(computer), PhotoField.Name)], Suggest(new PhotoLabel(Name: "srv-01")));
+        Assert.Empty(Suggest(new PhotoLabel(SerialNumber: "TWICE1"), new PhotoLabel(SerialNumber: "OTHER99"), new PhotoLabel(Model: "EX-48")));
+    }
+
+    [Fact]
+    public async Task The_inbox_holds_photos_without_a_device_in_the_order_they_were_taken()
+    {
+        var device = await DeviceAsync();
+        var late = await Photos.AddAsync(PhotoTests.Jpeg(seed: 1), null, [], takenUtc: new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc));
+        var early = await Photos.AddAsync(PhotoTests.Jpeg(seed: 2), null, [], takenUtc: new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc));
+        var orphan = await Photos.AddAsync(PhotoTests.Jpeg(seed: 3), null, [PhotoTarget.Device(device)], takenUtc: new DateTime(2026, 12, 3, 0, 0, 0, DateTimeKind.Utc));
+        Assert.Equal([early.Id, late.Id], (await Photos.InboxAsync()).Select(p => p.Id));
+
+        await Photos.LinkAsync(early.Id, PhotoTarget.Device(device));
+        Assert.Equal([late.Id], (await Photos.InboxAsync()).Select(p => p.Id));
+
+        // Mit dem Gerät verschwindet nur die Zuordnung.
+        await using (var db = _db.CreateDbContext())
+            await db.NetworkDevices.ExecuteDeleteAsync();
+        Assert.Equal([early.Id, late.Id, orphan.Id], (await Photos.InboxAsync()).Select(p => p.Id));
+    }
+
+    [Fact]
     public async Task Switched_off_nothing_is_queued_or_sent()
     {
         var photo = await Photos.AddAsync(PhotoTests.Jpeg(), null, [PhotoTarget.Device(await DeviceAsync())]);

@@ -93,6 +93,30 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
             .OrderByDescending(p => p.UploadedUtc).ThenByDescending(p => p.Id).ToListAsync(ct);
     }
 
+    /// <summary>Der Foto-Eingang: Fotos ohne Gerät, auch die gelöschter Geräte, in der Reihenfolge der Aufnahme.</summary>
+    public async Task<List<Photo>> InboxAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Photos.AsNoTracking().Where(p => p.Links.Count == 0).OrderBy(p => p.TakenUtc ?? p.UploadedUtc).ThenBy(p => p.Id).ToListAsync(ct);
+    }
+
+    /// <summary>Alle Geräte und Rechner mit den Merkmalen, an denen sich ein Aufkleber erkennen lässt.</summary>
+    public async Task<PhotoTargetIndex> TargetIndexAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        // Nur die nötigen Spalten: Ein Rechner trägt sonst sein ganzes Inventar mit.
+        var computers = await db.Computers.AsNoTracking().Select(c => new Computer
+        {
+            Id = c.Id, Name = c.Name, Model = c.Model, SerialNumber = c.SerialNumber, InventoryNumber = c.InventoryNumber, IpAddress = c.IpAddress, WakeMac = c.WakeMac,
+        }).ToListAsync(ct);
+        var devices = await db.NetworkDevices.AsNoTracking().Select(d => new NetworkDevice
+        {
+            Id = d.Id, IpAddress = d.IpAddress, MacAddress = d.MacAddress, Name = d.Name, DiscoveredName = d.DiscoveredName, SerialNumber = d.SerialNumber,
+            InventoryNumber = d.InventoryNumber, ComputerId = d.ComputerId,
+        }).ToListAsync(ct);
+        return new PhotoTargetIndex(computers, devices);
+    }
+
     public async Task<Photo?> GetAsync(int id, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);

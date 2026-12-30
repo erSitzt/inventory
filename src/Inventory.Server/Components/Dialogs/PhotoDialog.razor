@@ -19,6 +19,10 @@
             </a>
             <MudText Typo="Typo.caption" Class="d-block mud-text-secondary mt-1">@Info(photo)</MudText>
             <MudText Typo="Typo.subtitle2" Class="mt-3 mb-1">@L["Shows"]</MudText>
+            @if (photo.Links.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["Not assigned to a device"]</MudText>
+            }
             <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
                 @foreach (var link in photo.Links)
                 {
@@ -33,7 +37,7 @@
             @if (_mayEdit)
             {
                 <MudAutocomplete T="PhotoTargetChoice" @ref="_picker" Value="null" ValueChanged="LinkAsync" SearchFunc="FindAsync" ToStringFunc="@(c => c?.Name ?? "")"
-                                 Label="@L["Also shows"]" Placeholder="@L["Name, IP address, serial or inventory number"]" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                 Label="@(photo.Links.Count == 0 ? L["Choose device"] : L["Also shows"])" Placeholder="@L["Name, IP address, serial or inventory number"]" Variant="Variant.Outlined" Margin="Margin.Dense"
                                  ShowProgressIndicator="true" MinCharacters="2" ResetValueOnEmptyText="true" Class="mt-3">
                     <ItemTemplate Context="choice">
                         @choice.Name <span class="mud-text-secondary">@choice.Detail</span>
@@ -180,7 +184,7 @@
         if (!await DemandAsync())
             return;
         var names = string.Join(", ", _photo!.Links.Select(NameOf));
-        var confirmed = await Dialogs.ShowMessageBoxAsync(L["Delete photo"], L["Really delete this photo? It disappears from: {0}.", names], yesText: L["Delete"], cancelText: L["Cancel"]);
+        var confirmed = await Dialogs.ShowMessageBoxAsync(L["Delete photo"], names.Length == 0 ? L["Really delete this photo?"] : L["Really delete this photo? It disappears from: {0}.", names], yesText: L["Delete"], cancelText: L["Cancel"]);
         if (confirmed != true)
             return;
         await Photos.DeleteAsync(PhotoId);

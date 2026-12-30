@@ -1,0 +1,188 @@
+@page "/photos"
+@attribute [UiPermission(Permissions.PhotosEdit)]
+@using Inventory.Server.Api
+@using Inventory.Server.Photos
+@implements IDisposable
+@inject PhotoService Photos
+@inject PhotoReader Reader
+@inject Access Access
+@inject Auditor Audit
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<SharedResource> L
+
+<PageTitle>@L["Photo inbox"] – Inventory</PageTitle>
+
+<PhotoUpload Enabled="true" MaxFiles="100" Name="@L["Photo inbox"]" Demand="() => Access.DemandAsync(Permissions.PhotosEdit)" Added="ReloadAsync">
+    <MudText Typo="Typo.h5">@(_photos.Count == 0 ? L["Photo inbox"] : $"{L["Photo inbox"]} ({_photos.Count})")</MudText>
+</PhotoUpload>
+<MudText Typo="Typo.body2" Class="mb-4">@L["Photos that do not belong to a device yet: add all photos of a tour here at once and assign them afterwards."]
+    @if (_ready)
+    {
+        @($" {L["The AI reads the labels and suggests the device."]}")
+    }
+</MudText>
+
+@if (_loaded && _photos.Count == 0)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">@L["No photos are waiting to be assigned."]</MudAlert>
+}
+@if (_photos.Sum(p => SuggestionsOf(p).Count) is > 1 and var total)
+{
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mb-3" Disabled="_busy" StartIcon="@Icons.Material.Filled.DoneAll" OnClick="AssignAllAsync">@L["Accept all {0} suggestions", total]</MudButton>
+}
+<div class="photo-grid photo-inbox">
+    @foreach (var photo in _photos)
+    {
+        <MudPaper Outlined="true" @key="photo.Id" Class="photo-card">
+            <button type="button" class="photo-tile" @onclick="() => OpenAsync(photo.Id)" title="@Title(photo)">
+                <img src="@PhotoEndpoints.ThumbnailUrl(photo.Id)" alt="@Title(photo)" loading="lazy" />
+                <span>@Title(photo)</span>
+            </button>
+            <div class="photo-card-body">
+                @if (photo.ReadState == PhotoReadState.Waiting && _ready)
+                {
+                    <MudText Typo="Typo.caption" role="status">@L["is being read …"]</MudText>
+                }
+                @foreach (var suggestion in SuggestionsOf(photo))
+                {
+                    <div @key="suggestion.Choice.Target">
+                        <MudText Typo="Typo.body2"><b>@suggestion.Choice.Name</b></MudText>
+                        <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">@Label(suggestion.Reason): @suggestion.Value</MudText>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="_busy" OnClick="() => AssignAsync(photo, [suggestion])"
+                                   aria-label="@L["Assign to {0}", suggestion.Choice.Name]">@L["Assign"]</MudButton>
+                    </div>
+                }
+                @if (SuggestionsOf(photo).Count == 0 && photo.ReadState != PhotoReadState.Waiting)
+                {
+                    <MudButton Size="Size.Small" OnClick="() => OpenAsync(photo.Id)">@L["Choose device"]</MudButton>
+                }
+            </div>
+        </MudPaper>
+    }
+</div>
+
+@if (_assigned.Count > 0)
+{
+    <MudText Typo="Typo.h6" Class="mt-6 mb-2">@L["Assigned just now"]</MudText>
+    <div class="photo-grid">
+        @foreach (var photo in _assigned)
+        {
+            <button type="button" class="photo-tile" @key="photo.Id" @onclick="() => OpenAsync(photo.Id)" title="@Title(photo)">
+                <img src="@PhotoEndpoints.ThumbnailUrl(photo.Id)" alt="@Title(photo)" loading="lazy" />
+                <span>@string.Join(", ", photo.Links.Select(l => l.Computer?.Name ?? l.NetworkDevice?.DisplayName))</span>
+                @if (PhotoFindings.Open(photo) is > 0 and var hints)
+                {
+                    <span class="photo-note photo-hints">@(hints == 1 ? L["1 hint"] : L["{0} hints", hints])</span>
+                }
+            </button>
+        }
+    </div>
+}
+
+@code {
+    private List<Photo> _photos = [];
+    /// <summary>In diesem Besuch zugeordnet: So lassen sich ihre Hinweise gleich erledigen, ohne jedes Gerät zu öffnen.</summary>
+    private List<Photo> _assigned = [];
+    private readonly HashSet<int> _assignedIds = [];
+    private Dictionary<int, IReadOnlyList<PhotoSuggestion>> _suggestions = [];
+    private PhotoTargetIndex? _index;
+    private DateTime _indexUtc;
+    private bool _loaded, _ready, _busy;
+    private PageCulture _culture = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _culture = new();
+        Reader.Changed += OnRead;
+        await ReloadAsync();
+        _loaded = true;
+    }
+
+    private void OnRead(int photo) => _ = InvokeAsync(async () =>
+    {
+        _culture.Apply();
+        await ReloadAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose() => Reader.Changed -= OnRead;
+
+    private async Task ReloadAsync()
+    {
+        var before = _photos;
+        var allowed = await Access.AllowedComputersForDisplayAsync();
+        _ready = await Reader.IsReadyAsync();
+        var photos = await Photos.InboxAsync();
+        // Von hier zugeordnet, auch im Dialog: Es wandert nach unten statt zu verschwinden. Gelöschte fallen weg.
+        _assignedIds.UnionWith(before.Select(p => p.Id).Except(photos.Select(p => p.Id)));
+        var assigned = new List<Photo>();
+        foreach (var id in _assignedIds.OrderDescending())
+        {
+            if (await Photos.GetAsync(id) is { Links.Count: > 0 } photo)
+                assigned.Add(photo);
+        }
+        // Beim Hochladen und Auslesen vieler Fotos lädt die Seite oft neu; der Bestand muss dafür nicht jedes Mal gelesen werden.
+        if (photos.Any(p => p.ReadState == PhotoReadState.Done) && (_index is null || DateTime.UtcNow - _indexUtc > TimeSpan.FromSeconds(30)))
+            (_index, _indexUtc) = (await Photos.TargetIndexAsync(), DateTime.UtcNow);
+        _suggestions = photos.ToDictionary(p => p.Id, p => (IReadOnlyList<PhotoSuggestion>)[.. (_index?.Suggest(p) ?? [])
+            .Where(s => s.Choice.Target.ComputerId is not { } computer || allowed is null || allowed.Contains(computer))]);
+        (_photos, _assigned) = (photos, assigned);
+    }
+
+    private IReadOnlyList<PhotoSuggestion> SuggestionsOf(Photo photo) => _suggestions.GetValueOrDefault(photo.Id) ?? [];
+
+    private string Title(Photo photo) => photo.Caption ?? photo.OriginalName ?? L["Photo"];
+
+    private string Label(PhotoField field) => field switch
+    {
+        PhotoField.SerialNumber => L["Serial number"],
+        PhotoField.InventoryNumber => L["Inventory number"],
+        PhotoField.MacAddress => L["MAC address"],
+        PhotoField.IpAddress => L["IP address"],
+        _ => L["Name"],
+    };
+
+    private Task AssignAllAsync() => AssignAsync([.. _photos.Select(p => (p, SuggestionsOf(p))).Where(s => s.Item2.Count > 0)]);
+
+    private Task AssignAsync(Photo photo, IReadOnlyList<PhotoSuggestion> suggestions) => AssignAsync([(photo, suggestions)]);
+
+    private async Task AssignAsync(IReadOnlyList<(Photo Photo, IReadOnlyList<PhotoSuggestion> Suggestions)> choices)
+    {
+        if (_busy || !await Access.DemandComputersAsync(Permissions.PhotosEdit, choices.SelectMany(c => c.Suggestions).Select(s => s.Choice.Target.ComputerId).OfType<int>().Distinct()))
+            return;
+        _busy = true;
+        try
+        {
+            foreach (var (photo, suggestions) in choices)
+            {
+                foreach (var suggestion in suggestions)
+                {
+                    try
+                    {
+                        await Photos.LinkAsync(photo.Id, suggestion.Choice.Target);
+                        await Audit.LogAsync(L["Photo assigned"], suggestion.Choice.Name);
+                    }
+                    catch (KeyNotFoundException ex)
+                    {
+                        // Foto oder Gerät wurde inzwischen gelöscht.
+                        Snackbar.Add(ex.Message, Severity.Error);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+        await ReloadAsync();
+    }
+
+    private async Task OpenAsync(int id)
+    {
+        var dialog = await Dialogs.ShowAsync<PhotoDialog>(L["Photo"], new DialogParameters<PhotoDialog> { { d => d.PhotoId, id } },
+            new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Large, CloseButton = true, CloseOnEscapeKey = true });
+        await dialog.Result;
+        await ReloadAsync();
+    }
+}
