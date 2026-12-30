@@ -1134,5 +1134,32 @@ tr:hover .copy-on-hover, .mud-list-item:hover .copy-on-hover, .mud-expand-panel-
 .photo-card .photo-tile { width: 100%; border: 0; }
 .photo-card-body { padding: 4px 8px 8px; display: flex; flex-direction: column; gap: 8px; }
 .photo-full { display: block; max-width: 100%; max-height: 55vh; margin: 0 auto; object-fit: contain; }
+/* Rahmen auf dem Foto: feste Farben, denn sie liegen auf dem Bild und nicht auf dem Design. */
+.photo-stage { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; overflow: hidden; --known: #00d0ff; --open: #ff8a3d; }
+.photo-box { --c: var(--known); position: absolute; padding: 0; border: 1px solid color-mix(in srgb, var(--c) 65%, transparent); background: color-mix(in srgb, var(--c) 14%, transparent); cursor: pointer; font: inherit; transition: background .15s, opacity .15s; }
+.photo-box.open, .photo-box-card.open, .photo-number.open { --c: var(--open); }
+.photo-box.open { border-style: dashed; }
+.photo-box::before { content: ""; position: absolute; inset: -2px; pointer-events: none; filter: drop-shadow(0 0 4px var(--c)); --l: min(22px, 40%); --g: linear-gradient(var(--c), var(--c)); background: var(--g) 0 0 / var(--l) 3px, var(--g) 0 0 / 3px var(--l), var(--g) 100% 0 / var(--l) 3px, var(--g) 100% 0 / 3px var(--l), var(--g) 0 100% / var(--l) 3px, var(--g) 0 100% / 3px var(--l), var(--g) 100% 100% / var(--l) 3px, var(--g) 100% 100% / 3px var(--l); background-repeat: no-repeat; }
+.photo-box:hover { background: color-mix(in srgb, var(--c) 28%, transparent); }
+.photo-box:focus-visible, .photo-number:focus-visible { outline: 3px solid #fff; outline-offset: 1px; box-shadow: 0 0 0 5px #000; }
+.photo-box-name { position: absolute; left: -1px; top: -1px; padding: 3px 6px; background: var(--c); color: #000; font-size: .75rem; line-height: 1.2; font-weight: 600; white-space: nowrap; }
+.photo-box-name span { margin-left: 5px; }
+.photo-stage.editing { user-select: none; -webkit-user-select: none; }
+.photo-stage.chosen .photo-box:not(.on) { opacity: .3; }
+.photo-stage.chosen .photo-box.on { background: none; box-shadow: 0 0 0 3000px rgba(0, 0, 0, .6); z-index: 100 !important; }
+.photo-stage.editing .photo-box { cursor: move; touch-action: none; }
+.photo-stage.editing .photo-box.on { background: color-mix(in srgb, var(--c) 32%, transparent); z-index: 100 !important; }
+.photo-box-grip { position: absolute; width: 24px; height: 24px; }
+.photo-box-grip::after { content: ""; position: absolute; inset: 6px; background: #fff; border: 2px solid #000; }
+.photo-box-grip[data-grip^=n] { top: -12px; } .photo-box-grip[data-grip^=s] { bottom: -12px; }
+.photo-box-grip[data-grip$=w] { left: -12px; } .photo-box-grip[data-grip$=e] { right: -12px; }
+.photo-box-grip[data-grip=nw], .photo-box-grip[data-grip=se] { cursor: nwse-resize; } .photo-box-grip[data-grip=ne], .photo-box-grip[data-grip=sw] { cursor: nesw-resize; }
+.photo-box-card { --c: var(--known); position: absolute; z-index: 101; width: 260px; padding: 8px 10px; background: rgba(11, 13, 16, .92); color: #fff; border-top: 3px solid var(--c); font-size: .85rem; pointer-events: none; }
+.photo-box-card b, .photo-box-card span { display: block; overflow-wrap: anywhere; }
+.photo-number { --c: #00d0ff; --open: #ff8a3d; min-width: 28px; height: 28px; border: 0; background: var(--c); color: #000; font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
+.photo-reading.on { border-color: var(--mud-palette-primary); }
+/* Auf dem Handy reicht die Nummer; die Werte stehen in der Liste darunter. */
+@media (max-width: 700px) { .photo-box-name span, .photo-box-card { display: none; } }
+@media (prefers-reduced-motion: reduce) { .photo-box { transition: none; } }
 .photo-camera { display: none; }
 @media (pointer: coarse) { .photo-camera { display: inline-flex; } }

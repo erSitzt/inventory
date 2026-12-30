@@ -1804,6 +1804,13 @@ Photos are read in the background after the upload, one after the other; *Read n
 - **Several devices on one photo** are told apart by serial number, inventory number, MAC address, IP address or name.
   If nothing fits, choose the device under *Belongs to*. Characters that look alike on a label (O and 0, B and 8) are
   not reported as a difference.
+- **Frames on the photo** show where each device is. Click a frame, or its number in the list below, to highlight the
+  device with its values. A dashed orange frame marks a device that is not assigned yet. *Adjust frames* moves, resizes,
+  adds and removes them with mouse, finger or arrow keys; reading the photo again replaces them. Whether the positions
+  are right depends on the model; one that gives none that can be used simply gets no frames.
+- **Small print is read twice.** After the whole photo, the model gets an enlarged section of each device it found (up to
+  20 per photo), because small serial numbers are easily misread otherwise. A section that shows a different device is
+  ignored. This takes longer and needs one more request per device; switch it off with *Read each device again, enlarged*.
 - The overview shows the number of hints on each photo; *Mark hints as done* removes it.
 
 **Endpoint:** by default the address and key of the [AI chat](#ai-chat-own-ai-endpoint) are used, also while the chat
@@ -1901,4 +1908,5 @@ Not part of the export:
 
 [MIT](LICENSE). Inventory uses, among others, MudBlazor (MIT), Cytoscape.js (MIT), Entity Framework Core and ASP.NET Core (MIT) and
 SQLite (public domain). HEIC photos are opened with [libheif](https://github.com/strukturag/libheif) (LGPL-3.0), which is
-shipped unmodified as a separate file (`wwwroot/lib/libheif`).
+shipped unmodified as a separate file (`wwwroot/lib/libheif`). Sections of photos are cut out with
+[SkiaSharp](https://github.com/mono/SkiaSharp) (MIT).

@@ -208,6 +208,19 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>Speichert von Hand gesetzte Rahmen, einen je gelesenem Gerät (null = keiner).</summary>
+    /// <param name="shown">Das Foto, wie es angezeigt war.</param>
+    /// <returns>false, wenn es inzwischen neu gelesen oder geändert wurde: Dann gehören die Rahmen zu anderen Geräten.</returns>
+    public async Task<bool> SetBoxesAsync(Photo shown, IReadOnlyList<PhotoBox?> boxes, CancellationToken ct = default)
+    {
+        if (PhotoFindings.Reading(shown) is not { } reading || reading.Devices.Count != boxes.Count || boxes.Any(b => b is { Valid: false }))
+            throw new ArgumentException("One valid frame or none per device is needed.", nameof(boxes));
+        var changed = new PhotoReading([.. reading.Devices.Select((d, i) => d with { Box = boxes[i] })]).ToJson();
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Photos.Where(p => p.Id == shown.Id && p.ReadState == PhotoReadState.Done && p.ReadResult == shown.ReadResult)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.ReadResult, changed), ct) > 0;
+    }
+
     public async Task HideHintsAsync(int id, bool hidden, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);

@@ -1,14 +1,43 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Inventory.Core.Model;
 
 namespace Inventory.Core;
 
+/// <summary>Wo ein Gerät auf dem Foto ist, in Tausendsteln von Breite und Höhe; gespeichert als [links, oben, rechts, unten].</summary>
+[JsonConverter(typeof(Converter))]
+public sealed record PhotoBox(int Left, int Top, int Right, int Bottom)
+{
+    public const int Scale = 1000;
+    /// <summary>Kleiner lässt sich ein Rahmen weder sehen noch greifen.</summary>
+    public const int MinSize = 10;
+
+    [JsonIgnore]
+    public bool Valid => Left >= 0 && Top >= 0 && Right <= Scale && Bottom <= Scale && Right - Left >= MinSize && Bottom - Top >= MinSize;
+
+    /// <summary>Anteil des Fotos, den der Rahmen einnimmt.</summary>
+    [JsonIgnore]
+    public double Share => (double)(Right - Left) * (Bottom - Top) / (Scale * Scale);
+
+    internal sealed class Converter : JsonConverter<PhotoBox>
+    {
+        public override PhotoBox? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
+            JsonSerializer.Deserialize<int[]>(ref reader, options) is { Length: 4 } v ? new(v[0], v[1], v[2], v[3]) : null;
+
+        public override void Write(Utf8JsonWriter writer, PhotoBox value, JsonSerializerOptions options) =>
+            JsonSerializer.Serialize(writer, new[] { value.Left, value.Top, value.Right, value.Bottom }, options);
+    }
+}
+
 /// <summary>Was die KI von einem Gerät auf dem Foto ablesen konnte; null = nicht zu sehen oder nicht lesbar.</summary>
+/// <param name="Box">Wo das Gerät auf dem Foto ist; null = unbekannt, dann gibt es keinen Rahmen.</param>
 public sealed record PhotoLabel(string? Manufacturer = null, string? Model = null, string? PartNumber = null, string? SerialNumber = null,
-    string? InventoryNumber = null, string? Name = null, IReadOnlyList<string>? IpAddresses = null, IReadOnlyList<string>? MacAddresses = null)
+    string? InventoryNumber = null, string? Name = null, IReadOnlyList<string>? IpAddresses = null, IReadOnlyList<string>? MacAddresses = null,
+    PhotoBox? Box = null)
 {
     [JsonIgnore]
     public IReadOnlyList<string> Ips => IpAddresses ?? [];
@@ -19,7 +48,7 @@ public sealed record PhotoLabel(string? Manufacturer = null, string? Model = nul
 }
 
 /// <summary>Das Ergebnis einer Auswertung: je erkanntem Gerät ein Eintrag.</summary>
-public sealed record PhotoReading(IReadOnlyList<PhotoLabel> Devices)
+public sealed partial record PhotoReading(IReadOnlyList<PhotoLabel> Devices)
 {
     public const int MaxDevices = 40;
     public const int MaxValue = 200;
@@ -33,8 +62,9 @@ public sealed record PhotoReading(IReadOnlyList<PhotoLabel> Devices)
     /// Liest die Antwort des Modells. Sie ist fremder Text: manche Modelle setzen ihn in ```-Zäune oder schreiben etwas davor,
     /// und auf dem Aufkleber kann alles stehen. Übernommen werden nur die bekannten Felder, gekürzt und ohne Steuerzeichen.
     /// </summary>
+    /// <param name="keepUnlabelled">Auch Geräte behalten, von denen nur die Stelle bekannt ist: Vergrößert ist dort vielleicht etwas zu lesen.</param>
     /// <exception cref="FormatException">Kein JSON-Objekt mit einer Liste "devices".</exception>
-    public static PhotoReading Parse(string? text)
+    public static PhotoReading Parse(string? text, bool keepUnlabelled = false)
     {
         var start = text?.IndexOf('{') ?? -1;
         var end = text?.LastIndexOf('}') ?? -1;
@@ -45,7 +75,10 @@ public sealed record PhotoReading(IReadOnlyList<PhotoLabel> Devices)
             using var document = JsonDocument.Parse(text!.Substring(start, end - start + 1), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
             if (!document.RootElement.TryGetProperty("devices", out var devices) || devices.ValueKind != JsonValueKind.Array)
                 throw new FormatException("The answer contains no list of devices.");
-            return new PhotoReading([.. devices.EnumerateArray().Where(d => d.ValueKind == JsonValueKind.Object).Take(MaxDevices).Select(Read).Where(l => !l.Empty)]);
+            var labels = devices.EnumerateArray().Where(d => d.ValueKind == JsonValueKind.Object).Take(MaxDevices).ToList();
+            // Manche Modelle rechnen in Bildpunkten statt in Tausendsteln. Ein Wert darüber verrät es: Dann stimmt keiner der Rahmen.
+            var scaled = labels.All(d => Numbers(d) is not { } box || box.All(n => n <= PhotoBox.Scale));
+            return new PhotoReading([.. labels.Select(d => Read(d, scaled)).Where(l => !l.Empty || (keepUnlabelled && l.Box is not null))]);
         }
         catch (JsonException ex)
         {
@@ -53,10 +86,37 @@ public sealed record PhotoReading(IReadOnlyList<PhotoLabel> Devices)
         }
     }
 
-    private static PhotoLabel Read(JsonElement device) => new(Text(device, "manufacturer"), Text(device, "model"), Text(device, "partNumber"),
+    private static PhotoLabel Read(JsonElement device, bool scaled) => new(Text(device, "manufacturer"), Text(device, "model"), Text(device, "partNumber"),
         Text(device, "serialNumber"), Text(device, "inventoryNumber"), Text(device, "name"),
-        [.. Texts(device, "ipAddresses").Where(a => IPAddress.TryParse(a, out _)).Distinct()],
-        [.. Texts(device, "macAddresses").Select(WakeOnLan.NormalizeMac).OfType<string>().Distinct()]);
+        [.. Texts(device, "ipAddresses").Select(Address).OfType<string>().Distinct()],
+        [.. Texts(device, "macAddresses").Select(WakeOnLan.NormalizeMac).OfType<string>().Distinct()],
+        scaled && Numbers(device) is { } n && new PhotoBox((int)Math.Round(n[0]), (int)Math.Round(n[1]), (int)Math.Round(n[2]), (int)Math.Round(n[3])) is { Valid: true } box ? box : null);
+
+    /// <summary>Die vier Zahlen des Rahmens; null, wenn es andere oder keine sind.</summary>
+    private static double[]? Numbers(JsonElement device) =>
+        device.TryGetProperty("box", out var box) && box.ValueKind == JsonValueKind.Array && box.GetArrayLength() == 4
+            && box.EnumerateArray().All(v => v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var n) && Math.Abs(n) < 1_000_000)
+            ? [.. box.EnumerateArray().Select(v => v.GetDouble())]
+            : null;
+
+    /// <summary>
+    /// Die IP-Adresse aus dem, was auf dem Aufkleber steht: oft mit Port, Präfix oder als Adresse der Weboberfläche. Eine
+    /// abgeschnittene Adresse ("0.2.17") ist keine, auch wenn <see cref="IPAddress"/> sie ergänzen würde.
+    /// </summary>
+    private static string? Address(string text)
+    {
+        if (IPv4().Match(text) is { Success: true } match)
+        {
+            var parts = match.Value.Split('.').Select(int.Parse).ToArray();
+            return parts.All(p => p <= 255) ? string.Join('.', parts) : null;
+        }
+        if (text.IndexOf('[') is >= 0 and var open && text.IndexOf(']', open) is > 0 and var close)
+            text = text[(open + 1)..close];
+        return IPAddress.TryParse(text.Split('/')[0], out var address) && address.AddressFamily == AddressFamily.InterNetworkV6 ? address.ToString() : null;
+    }
+
+    [GeneratedRegex(@"(?<![\d.])[0-9]{1,3}(\.[0-9]{1,3}){3}(?!\.?\d)")]
+    private static partial Regex IPv4();
 
     private static string? Text(JsonElement device, string name) => device.TryGetProperty(name, out var value) ? Clean(value) : null;
 

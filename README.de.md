@@ -1891,6 +1891,14 @@ IP-Adresse und Name. Gelesen wird nach dem Hochladen im Hintergrund, ein Foto na
 - **Mehrere Geräte auf einem Foto** werden an Seriennummer, Inventarnummer, MAC-Adresse, IP-Adresse oder Name
   unterschieden. Passt nichts, wählen Sie das Gerät unter *Gehört zu*. Zeichen, die auf einem Aufkleber gleich aussehen
   (O und 0, B und 8), gelten nicht als Abweichung.
+- **Rahmen auf dem Foto** zeigen, wo welches Gerät ist. Ein Klick auf den Rahmen oder auf seine Nummer in der Liste
+  darunter hebt das Gerät mit seinen Werten hervor. Ein gestrichelter oranger Rahmen heißt: noch keinem Gerät zugeordnet.
+  *Rahmen anpassen* verschiebt, vergrößert, ergänzt und entfernt sie mit Maus, Finger oder Pfeiltasten; eine neue
+  Auswertung ersetzt sie. Ob die Positionen stimmen, hängt vom Modell ab; liefert es keine brauchbaren, gibt es keine Rahmen.
+- **Kleingedrucktes wird zweimal gelesen.** Nach dem ganzen Foto bekommt das Modell von jedem gefundenen Gerät einen
+  vergrößerten Ausschnitt (höchstens 20 je Foto), weil es sich bei kleinen Seriennummern sonst leicht verliest. Zeigt ein
+  Ausschnitt ein anderes Gerät, zählt er nicht. Das dauert länger und braucht je Gerät eine weitere Anfrage; abschalten
+  lässt es sich mit *Jedes Gerät vergrößert noch einmal lesen*.
 - Die Übersicht zeigt an jedem Foto die Zahl der Hinweise; *Hinweise als erledigt markieren* nimmt sie weg.
 
 **Endpunkt:** Vorgabe sind Adresse und Schlüssel des KI-Chats, auch wenn der Chat selbst ausgeschaltet ist, auf Wunsch mit
@@ -1991,4 +1999,5 @@ Nicht Teil des Exports:
 
 [MIT](LICENSE). Inventory verwendet unter anderem MudBlazor (MIT), Cytoscape.js (MIT), Entity Framework Core und ASP.NET Core (MIT) sowie
 SQLite (Public Domain). HEIC-Fotos öffnet [libheif](https://github.com/strukturag/libheif) (LGPL-3.0), das unverändert
-als eigene Datei beiliegt (`wwwroot/lib/libheif`).
+als eigene Datei beiliegt (`wwwroot/lib/libheif`). Ausschnitte aus Fotos schneidet
+[SkiaSharp](https://github.com/mono/SkiaSharp) (MIT) zu.

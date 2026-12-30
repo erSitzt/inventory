@@ -8,7 +8,8 @@ namespace Inventory.Server.Photos;
 /// <summary>Die Einstellungen der Fotoauswertung, wie die Seite sie zeigt; der Schlüssel selbst verlässt den Server nie.</summary>
 /// <param name="Endpoint">Eigener Endpunkt; null = der des KI-Chats.</param>
 /// <param name="Model">Modell; null = das des KI-Chats, nur ohne eigenen Endpunkt.</param>
-public sealed record PhotoReadingSettings(bool Enabled, string? Endpoint, string? Model, bool HasApiKey);
+/// <param name="Details">Jedes gefundene Gerät vergrößert ein zweites Mal lesen.</param>
+public sealed record PhotoReadingSettings(bool Enabled, string? Endpoint, string? Model, bool HasApiKey, bool Details = true);
 
 public sealed class PhotoReadingStore(SettingsService settings, ISecretProtector protector, ChatSettingsStore chat)
 {
@@ -16,7 +17,8 @@ public sealed class PhotoReadingStore(SettingsService settings, ISecretProtector
         bool.TryParse(await settings.GetAsync(SettingKeys.PhotoReadingEnabled, ct), out var enabled) && enabled,
         Trimmed(await settings.GetAsync(SettingKeys.PhotoReadingEndpoint, ct)),
         Trimmed(await settings.GetAsync(SettingKeys.PhotoReadingModel, ct)),
-        !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.PhotoReadingApiKey, ct)));
+        !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.PhotoReadingApiKey, ct)),
+        !bool.TryParse(await settings.GetAsync(SettingKeys.PhotoReadingDetails, ct), out var details) || details);
 
     /// <param name="apiKey">null = unverändert, leer = entfernen. Ohne eigenen Endpunkt wird er immer entfernt.</param>
     public async Task SaveAsync(PhotoReadingSettings value, string? apiKey, CancellationToken ct = default)
@@ -28,6 +30,7 @@ public sealed class PhotoReadingStore(SettingsService settings, ISecretProtector
             apiKey = "";
         await settings.SetAsync(SettingKeys.PhotoReadingEndpoint, endpoint, ct);
         await settings.SetAsync(SettingKeys.PhotoReadingModel, Trimmed(value.Model), ct);
+        await settings.SetAsync(SettingKeys.PhotoReadingDetails, value.Details ? bool.TrueString : bool.FalseString, ct);
         if (apiKey is not null)
             await settings.SetAsync(SettingKeys.PhotoReadingApiKey, apiKey.Trim() is { Length: > 0 } key ? protector.Protect(key) : null, ct);
         // Zuletzt: Eingeschaltet gilt erst, wenn die Werte schon gespeichert sind.

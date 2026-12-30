@@ -20,6 +20,9 @@ public sealed class PhotoReader(PhotoService photos, PhotoReadingStore store, IC
     /// <summary>Lokale Modelle brauchen für ein großes Bild Minuten; danach gilt der Versuch als gescheitert.</summary>
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(5);
 
+    /// <summary>So viele Geräte eines Fotos werden vergrößert noch einmal gelesen; jedes ist eine eigene Anfrage.</summary>
+    private const int MaxDetails = 20;
+
     private readonly SemaphoreSlim _signal = new(0, 1);
 
     /// <summary>Stand oder Ergebnis eines Fotos hat sich geändert (Nummer des Fotos); offene Seiten laden es neu.</summary>
@@ -75,9 +78,18 @@ public sealed class PhotoReader(PhotoService photos, PhotoReadingStore store, IC
         try
         {
             if (await photos.FileAsync(photo.Id, thumbnail: false, limit.Token) is { } path)
-                reading = await ReadAsync(endpoint, await File.ReadAllBytesAsync(path, limit.Token), limit.Token);
+            {
+                var image = await File.ReadAllBytesAsync(path, limit.Token);
+                reading = await ReadAsync(endpoint, image, Instructions, limit.Token);
+                if ((await store.LoadAsync(ct)).Details)
+                    reading = await ReadDetailsAsync(endpoint, image, reading, photo.Id, ct);
+                // Wo nichts zu lesen war, gibt es nichts zu vergleichen.
+                reading = new PhotoReading([.. reading.Devices.Where(d => !d.Empty)]);
+            }
             else
+            {
                 error = L["The image file is missing on the server."];
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -99,15 +111,57 @@ public sealed class PhotoReader(PhotoService photos, PhotoReadingStore store, IC
         return true;
     }
 
-    private async Task<PhotoReading> ReadAsync(ChatEndpoint endpoint, byte[] jpeg, CancellationToken ct)
+    /// <summary>
+    /// Liest jedes gefundene Gerät vergrößert noch einmal: Auf dem ganzen Foto verlesen sich Modelle bei kleinen Seriennummern.
+    /// Scheitert das, bleibt es beim ersten Ergebnis.
+    /// </summary>
+    private async Task<PhotoReading> ReadDetailsAsync(ChatEndpoint endpoint, byte[] image, PhotoReading reading, int photoId, CancellationToken ct)
+    {
+        var devices = reading.Devices.ToList();
+        var worthwhile = Enumerable.Range(0, devices.Count).Where(i => devices[i].Box is { } box && PhotoSections.Worthwhile(box)).Take(MaxDetails).ToList();
+        if (worthwhile.Count == 0)
+            return reading;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(Limit);
+        try
+        {
+            using var sections = PhotoSections.Open(image);
+            if (sections is null)
+                return reading;
+            foreach (var index in worthwhile)
+            {
+                try
+                {
+                    var detail = await ReadAsync(endpoint, sections.Cut(devices[index].Box!), DetailInstructions, limit.Token);
+                    devices[index] = PhotoDetails.Merge(devices[index], devices.Where((_, i) => i != index), detail);
+                }
+                catch (FormatException ex)
+                {
+                    // Eine unbrauchbare Antwort sagt nichts über die anderen Geräte.
+                    logger.LogDebug(ex, "The AI answer for device {Index} on photo {Photo} could not be read", index, photoId);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Reading the devices on photo {Photo} enlarged failed; the first result is kept", photoId);
+        }
+        return new PhotoReading(devices);
+    }
+
+    private async Task<PhotoReading> ReadAsync(ChatEndpoint endpoint, byte[] jpeg, string instructions, CancellationToken ct)
     {
         using var client = clients.Create(endpoint);
         var response = await client.GetResponseAsync(
         [
-            new ChatMessage(ChatRole.System, Instructions),
+            new ChatMessage(ChatRole.System, instructions),
             new ChatMessage(ChatRole.User, [new TextContent("Read the labels on this photo."), new DataContent(jpeg, "image/jpeg")]),
         ], new ChatOptions { ModelId = endpoint.Model }, ct);
-        return PhotoReading.Parse(response.Text);
+        return PhotoReading.Parse(response.Text, keepUnlabelled: true);
     }
 
     /// <summary>
@@ -117,8 +171,22 @@ public sealed class PhotoReader(PhotoService photos, PhotoReadingStore store, IC
     private const string Instructions = """
         You read type plates, stickers and handwritten labels on photos of network devices, servers and computers.
         Answer with one JSON object and nothing else, in this form:
+        {"devices":[{"manufacturer":null,"model":null,"partNumber":null,"serialNumber":null,"inventoryNumber":null,"name":null,"ipAddresses":[],"macAddresses":[],"box":[0,0,0,0]}]}
+        One entry per device that can be seen, also without a readable label; an empty list if there is none.
+        box: the outline of the whole device front on the photo as [left, top, right, bottom], each from 0 to 1000 relative to the width and height of the photo.
+        """ + Rules;
+
+    /// <summary>Für den vergrößerten Ausschnitt um ein Gerät.</summary>
+    private const string DetailInstructions = """
+        You read type plates, stickers and handwritten labels on photos of network devices, servers and computers.
+        This photo is an enlarged section around one device. Parts of neighbouring devices can be visible at its edges.
+        Answer with one JSON object and nothing else, in this form:
         {"devices":[{"manufacturer":null,"model":null,"partNumber":null,"serialNumber":null,"inventoryNumber":null,"name":null,"ipAddresses":[],"macAddresses":[]}]}
-        One entry per device whose labels can be read; an empty list if there is none.
+        Exactly one entry, for the device in the middle. Leave out everything that stands on a neighbouring device, also its manufacturer.
+        """ + Rules;
+
+    private const string Rules = """
+
         Copy values exactly as printed. Never guess or complete a value: use null for everything that is missing, cut off or not clearly legible.
         serialNumber: marked S/N, SN, Serial, Service Tag. partNumber: marked P/N, Part, Product No., Prod. No., REF.
         inventoryNumber: the owner's own asset tag (Inventory, Inventar-Nr., Inv., Asset), not a number of the manufacturer.
@@ -134,7 +202,7 @@ public sealed class PhotoReader(PhotoService photos, PhotoReadingStore store, IC
             await using var stream = typeof(PhotoReader).Assembly.GetManifestResourceStream("photo-test-label.jpg")!;
             using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer, ct);
-            var reading = await ReadAsync(endpoint, buffer.ToArray(), ct);
+            var reading = await ReadAsync(endpoint, buffer.ToArray(), DetailInstructions, ct);
             return reading.Devices.Any(d => PhotoFindings.SameCode(d.SerialNumber, "TX48K7315"))
                 ? new(true, true, L["The endpoint answers and the model read the test label."])
                 : new(true, false, L["The endpoint answers, but the model did not read the test label correctly. Choose a model that can read images."]);

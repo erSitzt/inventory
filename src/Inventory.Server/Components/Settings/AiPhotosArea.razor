@@ -22,6 +22,13 @@
         @L["Every photo is sent to the AI endpoint, with everything visible on it. Use an endpoint your organisation allows for this data, ideally one in your own network."]
     </MudAlert>
 
+    <SettingsCard Title="@L["Accuracy"]">
+        <SettingRow Label="@L["Read each device again, enlarged"]" Changed="@(_details != _saved.Details)"
+                    Help="@L["After the whole photo, the AI gets an enlarged section of each device it found. Small serial numbers are read more reliably, but it takes longer and needs one more request per device."]">
+            <MudSwitch T="bool" @bind-Value="_details" @bind-Value:after="Edited" Color="Color.Primary" AriaLabel="@L["Read each device again, enlarged"]" />
+        </SettingRow>
+    </SettingsCard>
+
     <SettingsCard Title="@L["AI endpoint"]">
         <SettingRow Label="@L["Own endpoint for photos"]" Changed="@(_own != (_saved.Endpoint is not null))"
                     Help="@(_own ? null : _chat is null ? L["The AI chat has no endpoint yet. Set one up there or enter an own one here."] : L["Off: the endpoint of the AI chat is used, {0}. The chat itself can stay switched off.", ChatSettingsStore.ForLog(_chat.Url.ToString()) ?? ""])">
@@ -95,7 +102,7 @@
     private PhotoReadingSettings _saved = new(false, null, null, false);
     private ChatEndpoint? _chat;
     private PageCulture _culture = default!;
-    private bool _enabled, _own, _testing;
+    private bool _enabled, _own, _testing, _details = true;
     private string? _endpoint, _model;
     /// <summary>null = unverändert, leer = entfernen, sonst der neue Schlüssel.</summary>
     private string? _apiKey;
@@ -104,7 +111,7 @@
 
     // Ausgeschaltet zählt nur der Schalter: die übrigen Felder sind dann nicht zu sehen.
     public override int Changes => !_enabled ? Count(_enabled != _saved.Enabled)
-        : Count(_enabled != _saved.Enabled, _own != (_saved.Endpoint is not null), _own && _saved.Endpoint is not null && Clean(_endpoint) != _saved.Endpoint, Clean(_model) != _saved.Model, _own && _apiKey is not null);
+        : Count(_enabled != _saved.Enabled, _details != _saved.Details, _own != (_saved.Endpoint is not null), _own && _saved.Endpoint is not null && Clean(_endpoint) != _saved.Endpoint, Clean(_model) != _saved.Model, _own && _apiKey is not null);
 
     public override string? Status => !_saved.Enabled ? L["off"] : _saved.Endpoint is null && _chat is null ? L["not set up"] : _saved.Model ?? _chat?.Model;
 
@@ -177,6 +184,7 @@
         var changed = new List<string>();
         void Note(bool differs, string text) { if (differs) changed.Add(text); }
         Note(_enabled != _saved.Enabled, _enabled ? L["switched on"] : L["switched off"]);
+        Note(_details != _saved.Details, $"{L["Read each device again, enlarged"]}: {(_details ? L["switched on"] : L["switched off"])}");
         // Ohne Benutzerinfo und Abfrage: dort stehen manchmal Zugangsdaten, und das Protokoll lesen auch andere.
         Note(endpoint != _saved.Endpoint, $"{L["Endpoint address"]}: {ChatSettingsStore.ForLog(endpoint) ?? L["AI chat"]}");
         Note(Clean(_model) != _saved.Model, $"{L["Model"]}: {Clean(_model) ?? L["AI chat"]}");
@@ -184,7 +192,7 @@
         Note(_own && _apiKey is not null, $"{L["API key"]}: {(_apiKey == "" ? L["removed"] : L["replaced"])}");
         if (changed.Count > 0)
         {
-            await Store.SaveAsync(new PhotoReadingSettings(_enabled, endpoint, Clean(_model), _saved.HasApiKey), _apiKey);
+            await Store.SaveAsync(new PhotoReadingSettings(_enabled, endpoint, Clean(_model), _saved.HasApiKey, _details), _apiKey);
             await Audit.LogAsync(L["Setting changed"], $"{L["Reading photos (AI)"]}: {string.Join("; ", changed)}");
         }
         await LoadAsync();
@@ -194,7 +202,7 @@
 
     public override void Discard()
     {
-        (_enabled, _own, _endpoint, _model, _apiKey, _checked) = (_saved.Enabled, _saved.Endpoint is not null, _saved.Endpoint, _saved.Model, null, false);
+        (_enabled, _details, _own, _endpoint, _model, _apiKey, _checked) = (_saved.Enabled, _saved.Details, _saved.Endpoint is not null, _saved.Endpoint, _saved.Model, null, false);
         StateHasChanged();
     }
 

@@ -138,6 +138,8 @@ public static class SettingKeys
     public const string PhotoReadingModel = "PhotoReading.Model";
     /// <summary>API-Schlüssel des eigenen Endpunkts, verschlüsselt wie <see cref="ChatApiKey"/>.</summary>
     public const string PhotoReadingApiKey = "PhotoReading.ApiKey";
+    /// <summary>Jedes gefundene Gerät vergrößert ein zweites Mal lesen (bool); an, solange nicht gesetzt.</summary>
+    public const string PhotoReadingDetails = "PhotoReading.Details";
     public const string AdSyncEnabled = "AdSync.Enabled";
     public const string AdSyncServer = "AdSync.Server";
     public const string AdSyncBaseDns = "AdSync.BaseDns";

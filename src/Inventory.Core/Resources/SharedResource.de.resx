@@ -13172,4 +13172,46 @@
   <data name="Photos of deleted devices appear here as well." xml:space="preserve">
     <value>Auch Fotos gelöschter Geräte erscheinen hier.</value>
   </data>
+  <data name="Accuracy" xml:space="preserve">
+    <value>Genauigkeit</value>
+  </data>
+  <data name="Adjust frames" xml:space="preserve">
+    <value>Rahmen anpassen</value>
+  </data>
+  <data name="After the whole photo, the AI gets an enlarged section of each device it found. Small serial numbers are read more reliably, but it takes longer and needs one more request per device." xml:space="preserve">
+    <value>Nach dem ganzen Foto bekommt die KI von jedem gefundenen Gerät einen vergrößerten Ausschnitt. Kleine Seriennummern liest sie so zuverlässiger, es dauert aber länger und braucht je Gerät eine weitere Anfrage.</value>
+  </data>
+  <data name="Drag a frame or its corners. With the keyboard: arrow keys move the chosen frame, Shift and arrow keys change its size." xml:space="preserve">
+    <value>Ziehen Sie einen Rahmen oder seine Ecken. Mit der Tastatur: Pfeiltasten verschieben den gewählten Rahmen, Umschalt und Pfeiltasten ändern seine Größe.</value>
+  </data>
+  <data name="Frame for {0}" xml:space="preserve">
+    <value>Rahmen für {0}</value>
+  </data>
+  <data name="Frames on photo changed" xml:space="preserve">
+    <value>Rahmen auf Foto geändert</value>
+  </data>
+  <data name="Hide frames" xml:space="preserve">
+    <value>Rahmen ausblenden</value>
+  </data>
+  <data name="Read each device again, enlarged" xml:space="preserve">
+    <value>Jedes Gerät vergrößert noch einmal lesen</value>
+  </data>
+  <data name="Remove frame {0}" xml:space="preserve">
+    <value>Rahmen {0} entfernen</value>
+  </data>
+  <data name="Save frames" xml:space="preserve">
+    <value>Rahmen speichern</value>
+  </data>
+  <data name="Show frames" xml:space="preserve">
+    <value>Rahmen einblenden</value>
+  </data>
+  <data name="Show on the photo" xml:space="preserve">
+    <value>Auf dem Foto zeigen</value>
+  </data>
+  <data name="Show {0} on the photo" xml:space="preserve">
+    <value>{0} auf dem Foto zeigen</value>
+  </data>
+  <data name="The photo has been read again in the meantime. The frames were not saved." xml:space="preserve">
+    <value>Das Foto wurde inzwischen neu gelesen. Die Rahmen wurden nicht gespeichert.</value>
+  </data>
 </root>
