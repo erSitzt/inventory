@@ -241,15 +241,14 @@
                 || !await Access.DemandAsync(Permissions.PhotosEdit))
                 return;
             // Hat es inzwischen jemand zugeordnet, gehört es zur Dokumentation eines Geräts: Dann löscht es nur, wer es dort sieht.
-            if (await Photos.GetAsync(shown.Id) is { Links.Count: > 0 } photo)
+            if (await Photos.DeleteAsync(shown.Id, onlyUnassigned: true))
             {
-                Snackbar.Add(L["The photo was assigned to {0} in the meantime and was not deleted.", Names(photo)], Severity.Warning);
-            }
-            else
-            {
-                await Photos.DeleteAsync(shown.Id);
                 await Audit.LogAsync(L["Photo deleted"], Title(shown));
                 Snackbar.Add(L["Photo deleted."], Severity.Success);
+            }
+            else if (await Photos.GetAsync(shown.Id) is { Links.Count: > 0 } photo)
+            {
+                Snackbar.Add(L["The photo was assigned to {0} in the meantime and was not deleted.", Names(photo)], Severity.Warning);
             }
         }
         finally

@@ -228,18 +228,22 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
     }
 
     /// <summary>Löscht das Foto mit seinen Dateien, bei allen Geräten.</summary>
-    public async Task DeleteAsync(int id, CancellationToken ct = default)
+    /// <param name="id">Das Foto.</param>
+    /// <param name="onlyUnassigned">Nur, wenn es zu keinem Gerät gehört; geprüft im selben Befehl, damit keine Zuordnung dazwischenkommt.</param>
+    /// <param name="ct">Bricht ab.</param>
+    /// <returns>false = nicht gelöscht, weil es zugeordnet ist oder nicht mehr besteht.</returns>
+    public async Task<bool> DeleteAsync(int id, bool onlyUnassigned = false, CancellationToken ct = default)
     {
         await _files.WaitAsync(ct);
         try
         {
             await using var db = await dbFactory.CreateDbContextAsync(ct);
             var hash = await db.Photos.Where(p => p.Id == id).Select(p => p.Hash).FirstOrDefaultAsync(ct);
-            if (hash is null)
-                return;
-            await db.Photos.Where(p => p.Id == id).ExecuteDeleteAsync(ct);
+            if (hash is null || await db.Photos.Where(p => p.Id == id && (!onlyUnassigned || p.Links.Count == 0)).ExecuteDeleteAsync(ct) == 0)
+                return false;
             foreach (var path in new[] { ImagePath(hash), ThumbnailPath(hash) }.OfType<string>())
                 File.Delete(path);
+            return true;
         }
         finally
         {

@@ -193,12 +193,18 @@ public sealed class PhotoTests : IDisposable
 
         Assert.True(await photos.UnlinkAsync(photo.Id, PhotoTarget.Device(sw)));
         Assert.Empty(await photos.InboxAsync());
+        // Solange es zu einem Gerät gehört, löscht der Eingang es nicht.
+        Assert.False(await photos.DeleteAsync(photo.Id, onlyUnassigned: true));
         Assert.True(await photos.UnlinkAsync(photo.Id, PhotoTarget.Device(printer)));
 
         Assert.False(await photos.UnlinkAsync(photo.Id, PhotoTarget.Device(printer)));
         Assert.Equal(photo.Id, Assert.Single(await photos.InboxAsync()).Id);
         Assert.Empty(await photos.ForDeviceAsync(printer));
         Assert.True(File.Exists(await photos.FileAsync(photo.Id, thumbnail: false)));
+
+        Assert.True(await photos.DeleteAsync(photo.Id, onlyUnassigned: true));
+        Assert.Empty(await photos.InboxAsync());
+        Assert.False(await photos.DeleteAsync(photo.Id));
     }
 
     [Fact]
