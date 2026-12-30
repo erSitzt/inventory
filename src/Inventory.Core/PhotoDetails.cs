@@ -24,12 +24,12 @@ public static class PhotoDetails
             better.Ips.Count > 0 ? better.Ips : seen.Ips, better.Macs.Count > 0 ? better.Macs : seen.Macs, seen.Box);
     }
 
-    /// <summary>Beide zeigen dasselbe Gerät. Nummern und Adressen entscheiden vor Modell und Name, der Hersteller zuletzt.</summary>
+    /// <summary>Beide zeigen dasselbe Gerät. Nummern und Adressen entscheiden vor Modell und Name. Der Hersteller genügt nur, wenn
+    /// vorher nichts anderes zu lesen war: Sonst müsste der Ausschnitt auch davon etwas zeigen, und im Schrank ist oft alles von einem.</summary>
     private static bool Confirms(PhotoLabel seen, PhotoLabel detail) =>
         Any(Similar(seen.SerialNumber, detail.SerialNumber), Similar(seen.InventoryNumber, detail.InventoryNumber), Overlap(seen.Ips, detail.Ips), Overlap(seen.Macs, detail.Macs))
         ?? Any(Similar(seen.Model, detail.Model), Similar(seen.PartNumber, detail.PartNumber), Similar(seen.Name, detail.Name))
-        ?? Similar(seen.Manufacturer, detail.Manufacturer)
-        ?? false;
+        ?? ((seen with { Manufacturer = null }).Empty && Similar(seen.Manufacturer, detail.Manufacturer) == true);
 
     /// <summary>true, wenn etwas übereinstimmt; false, wenn sich nur Verschiedenes gegenübersteht; null ohne Vergleich.</summary>
     private static bool? Any(params ReadOnlySpan<bool?> results)

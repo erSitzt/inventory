@@ -490,6 +490,7 @@ public sealed class PhotoReadingTests : IDisposable
             Merge(seen, new("Example", "EX-48", SerialNumber: "TW99XYZ777", IpAddresses: ["10.0.0.9"])),
             Merge(seen, new("Example")  { IpAddresses = ["10.0.0.9"] }),
             Merge(seen, new()),
+            Merge(seen, new("Example")),
             // Baugleich, die Nummer nur um ein Zeichen anders: Es ist der Nachbar, kein Lesefehler.
             Merge(seen, new("Example", "EX-48", SerialNumber: "CN12ABC002"), new PhotoLabel(SerialNumber: "CN12ABC002")),
         })
@@ -497,6 +498,14 @@ public sealed class PhotoReadingTests : IDisposable
             Assert.Null(merged.Box);
             Assert.Equal(("EX-48", "CN12ABC001", "10.0.0.1"), (merged.Model, merged.SerialNumber, merged.Ips.Single()));
         }
+    }
+
+    [Fact]
+    public void If_only_the_manufacturer_was_legible_it_confirms_the_device()
+    {
+        var merged = Merge(new("Example"), new("Example", "EX-48"));
+
+        Assert.Equal(("EX-48", Place), (merged.Model, merged.Box));
     }
 
     [Fact]
@@ -564,6 +573,22 @@ public sealed class PhotoReadingTests : IDisposable
         Assert.Equal(new PhotoBox(100, 100, 500, 300), PhotoFindings.Reading(saved)!.Devices.Single().Box);
         // Nach der ersten Absage wird nicht für jedes weitere Gerät noch einmal gefragt.
         Assert.Equal(2, _model.Images.Count);
+    }
+
+    [Fact]
+    public async Task If_the_second_pass_stops_halfway_confirmed_values_stay()
+    {
+        await EnableAsync();
+        var photo = await Photos.AddAsync(Picture(), null, []);
+        _model.Answers.Enqueue("""{"devices":[{"serialNumber":"CN12ABC002","box":[100,100,500,300]},{"serialNumber":"TW55XYZ777","box":[100,400,500,600]}]}""");
+        _model.Answers.Enqueue("""{"devices":[{"serialNumber":"CN12ABCD002"}]}""");
+
+        await Reader().RequestAsync(photo.Id);
+        await Reader().ReadNextAsync();
+
+        var devices = PhotoFindings.Reading((await Photos.GetAsync(photo.Id))!)!.Devices;
+        Assert.Equal(["CN12ABCD002", "TW55XYZ777"], devices.Select(d => d.SerialNumber));
+        Assert.All(devices, d => Assert.NotNull(d.Box));
     }
 
     [Fact]

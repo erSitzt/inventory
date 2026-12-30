@@ -77,6 +77,7 @@ public sealed partial record PhotoReading(IReadOnlyList<PhotoLabel> Devices)
                 throw new FormatException("The answer contains no list of devices.");
             var labels = devices.EnumerateArray().Where(d => d.ValueKind == JsonValueKind.Object).Take(MaxDevices).ToList();
             // Manche Modelle rechnen in Bildpunkten statt in Tausendsteln. Ein Wert darüber verrät es: Dann stimmt keiner der Rahmen.
+            // Bei kleinen Fotos bleibt das unbemerkt; dort fallen falsche Rahmen erst beim vergrößerten Lesen auf (PhotoDetails).
             var scaled = labels.All(d => Numbers(d) is not { } box || box.All(n => n <= PhotoBox.Scale));
             return new PhotoReading([.. labels.Select(d => Read(d, scaled)).Where(l => !l.Empty || (keepUnlabelled && l.Box is not null))]);
         }

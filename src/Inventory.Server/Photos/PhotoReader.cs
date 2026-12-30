@@ -113,7 +113,8 @@ public sealed class PhotoReader(PhotoService photos, PhotoReadingStore store, IC
 
     /// <summary>
     /// Liest jedes gefundene Gerät vergrößert noch einmal: Auf dem ganzen Foto verlesen sich Modelle bei kleinen Seriennummern.
-    /// Scheitert das, bleibt es beim ersten Ergebnis.
+    /// Bricht das ab, etwa weil der Endpunkt nicht mehr antwortet, bleiben die schon bestätigten Werte; für die übrigen Geräte gilt
+    /// das erste Ergebnis.
     /// </summary>
     private async Task<PhotoReading> ReadDetailsAsync(ChatEndpoint endpoint, byte[] image, PhotoReading reading, int photoId, CancellationToken ct)
     {
@@ -148,7 +149,7 @@ public sealed class PhotoReader(PhotoService photos, PhotoReadingStore store, IC
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Reading the devices on photo {Photo} enlarged failed; the first result is kept", photoId);
+            logger.LogWarning(ex, "Reading the devices on photo {Photo} enlarged failed; the devices not read yet keep their first result", photoId);
         }
         return new PhotoReading(devices);
     }
