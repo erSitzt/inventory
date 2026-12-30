@@ -281,6 +281,20 @@ The scan contacts every address of a range on 30 ports; an intrusion detection s
 let the network team know. Routed subnets need to be reachable from the server (ICMP, the ports above, UDP 161 for
 SNMP).
 
+#### Photos
+
+Network devices and computers carry photos: the type plate, labels with inventory number and IP address, the whole
+rack. *Add photos* takes several files at once (JPEG, PNG, WebP and HEIC); on a phone or tablet *Take photo* opens the
+camera. HEIC photos from iPhone and iPad are converted to JPEG on the way, also when they are uploaded from a Windows
+computer whose browser cannot open them.
+One photo can show several devices: open it, pick the others under *Also shows*, and it appears on each of them. A
+computer and its entry in the device list share their photos. Adding and editing needs the permission *Add and edit
+photos* (operators by default); everyone who sees the inventory sees the photos.
+
+The browser scales a photo down to at most 3200 pixels, and position, camera and other metadata are removed before it is
+stored. If a device is deleted, its photos stay stored; the photo itself is only deleted with *Delete* in the photo.
+Network devices also have a field for your own inventory number (*Edit*), which the search finds.
+
 ### Network map
 
 ![Network map](docs/screenshots/en/network-map.png)
@@ -1407,7 +1421,7 @@ download page and *Update now* – still take effect immediately.
 | Key | Meaning |
 |---|---|
 | `Urls` | HTTP addresses of the web interface, e.g. `http://*:5100`; HTTPS is set up in the interface (see [HTTPS](#https)) |
-| `Inventory:DataDirectory` | database, keys, package files (`repository`), backups (`backups`) |
+| `Inventory:DataDirectory` | database, keys, package files (`repository`), photos (`photos`), backups (`backups`) |
 | `Inventory:Language` | default language of the interface and of background jobs (`en` or `de`); users can switch in the top bar |
 | `Inventory:Authentication` | `Windows` (default on Windows), `Oidc`, both (`Windows,Oidc`) or `None` |
 | `Inventory:AllowedGroups` | Windows groups of the **administrators**, as name (`COMPANY\IT-Admins`) or SID. Default: local administrators (`S-1-5-32-544`) |
@@ -1685,7 +1699,8 @@ The protocol between agent and server (`/api/agent/…`) is not part of the docu
 **Backup and housekeeping.** Once a day the server writes a consistent copy of the database to `backups` and, next
 to it, the keys as `…-keys.zip` – without them the stored passwords of a backup are unreadable; 14 copies are kept.
 On Windows the keys are bound to the server (DPAPI), so they restore on the same machine. Package files
-(`repository`) are not part of the backup: include that folder in the backup of the server if you need them. For a
+(`repository`) and photos (`photos`) are not part of the backup: include these folders in the backup of the server,
+above all the photos, which cannot be downloaded again. For a
 backup that restores on another computer, use the [export](#moving-to-another-server-export-and-import).
 
 After the backup the server removes what has outlived its retention – audit entries and finished deployments
@@ -1824,7 +1839,7 @@ bound to the computer, so it also works as a backup that can be restored anywher
 **Export.** Choose a passphrase (at least 8 characters) and whether the package files should be included. The file
 contains the database – computers with inventory and history, packages, collections, schedules, deployments, reports,
 alert rules, notification channels, credentials, virtualization and licensing data, network devices, settings, API
-tokens and the audit log – plus the package files (`repository`) if selected. Stored passwords, webhook addresses,
+tokens and the audit log – and the photos of devices, plus the package files (`repository`) if selected. Stored passwords, webhook addresses,
 SNMP communities and users and the enrollment secret for agents are encrypted with the passphrase (PBKDF2-SHA256 and AES-GCM);
 nothing secret is in the file in plain text. The file can be downloaded once.
 
@@ -1832,7 +1847,7 @@ nothing secret is in the file in plain text. The file can be downloaded once.
 passphrase. Inventory checks the file and the passphrase, refuses exports from a newer version, brings the data up to
 its own database schema and encrypts the secrets with the keys of the new server. The import then **replaces** all
 data of the installation with the next start: *Restart now* restarts the service (through the recovery options the
-setup configures); without a service, stop and start Inventory. The previous database – and the previous package files
+setup configures); without a service, stop and start Inventory. The previous database with its photos – and the previous package files
 if the export brings its own – is kept in `backups\before-import-…`. Merging several installations is not supported.
 
 Not part of the export:
@@ -1854,4 +1869,5 @@ Not part of the export:
 ## License
 
 [MIT](LICENSE). Inventory uses, among others, MudBlazor (MIT), Cytoscape.js (MIT), Entity Framework Core and ASP.NET Core (MIT) and
-SQLite (public domain).
+SQLite (public domain). HEIC photos are opened with [libheif](https://github.com/strukturag/libheif) (LGPL-3.0), which is
+shipped unmodified as a separate file (`wwwroot/lib/libheif`).

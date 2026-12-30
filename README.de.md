@@ -294,6 +294,20 @@ Der Scan spricht jede Adresse eines Bereichs auf 30 Ports an; ein Intrusion-Dete
 melden – also vorher dem Netzwerkteam Bescheid geben. Geroutete Subnetze müssen vom Server aus erreichbar sein (ICMP, die
 genannten Ports, UDP 161 für SNMP).
 
+#### Fotos
+
+Netzwerkgeräte und Rechner tragen Fotos: das Typenschild, Aufkleber mit Inventarnummer und IP-Adresse, den ganzen
+Schrank. *Fotos hinzufügen* nimmt mehrere Dateien auf einmal (JPEG, PNG, WebP und HEIC); auf Telefon und Tablet öffnet
+*Foto aufnehmen* die Kamera. HEIC-Fotos von iPhone und iPad werden dabei in JPEG umgewandelt, auch wenn sie von einem
+Windows-PC kommen, dessen Browser sie nicht öffnen kann. Ein Foto kann mehrere Geräte zeigen: Foto öffnen, die anderen unter *Auch zu sehen* auswählen, und
+es erscheint bei jedem davon. Ein Rechner und sein Eintrag in der Geräteliste teilen sich ihre Fotos. Hinzufügen und
+Bearbeiten verlangt die Berechtigung *Fotos hinzufügen und bearbeiten* (ab Werk Operatoren); wer das Inventar sieht,
+sieht auch die Fotos.
+
+Der Browser verkleinert ein Foto auf höchstens 3200 Pixel; Standort, Kamera und andere Metadaten werden vor dem Speichern
+entfernt. Wird ein Gerät gelöscht, bleiben seine Fotos gespeichert; das Foto selbst löscht nur *Löschen* im Foto.
+Netzwerkgeräte haben außerdem ein Feld für die eigene Inventarnummer (*Bearbeiten*), das auch die Suche findet.
+
 ### Netzwerkkarte
 
 ![Netzwerkkarte](docs/screenshots/de/network-map.png)
@@ -1481,7 +1495,7 @@ aktualisieren* – wirken weiterhin sofort.
 | Schlüssel | Bedeutung |
 |---|---|
 | `Urls` | HTTP-Adressen der Weboberfläche, z. B. `http://*:5100`; HTTPS wird in der Oberfläche eingerichtet (siehe [HTTPS](#https)) |
-| `Inventory:DataDirectory` | Datenbank, Schlüssel, Paketdateien (`repository`), Sicherungen (`backups`) |
+| `Inventory:DataDirectory` | Datenbank, Schlüssel, Paketdateien (`repository`), Fotos (`photos`), Sicherungen (`backups`) |
 | `Inventory:Language` | Standardsprache der Oberfläche und der Hintergrundläufe (`en` oder `de`); Benutzer schalten in der Kopfleiste um |
 | `Inventory:Authentication` | `Windows` (Standard auf Windows), `Oidc`, beides (`Windows,Oidc`) oder `None` |
 | `Inventory:AllowedGroups` | Windows-Gruppen der **Administratoren**, als Name (`FIRMA\IT-Admins`) oder SID. Standard: lokale Administratoren (`S-1-5-32-544`) |
@@ -1766,8 +1780,8 @@ Das Protokoll zwischen Agent und Server (`/api/agent/…`) ist nicht Teil der do
 **Sicherung und Aufräumen.** Einmal täglich schreibt der Server eine konsistente Kopie der Datenbank nach `backups`
 und daneben die Schlüssel als `…-keys.zip` – ohne sie sind die gespeicherten Passwörter einer Sicherung nicht lesbar;
 14 Stände bleiben erhalten. Unter Windows sind die Schlüssel an den Server gebunden (DPAPI), sie lassen sich also auf
-demselben Rechner zurückspielen. Paketdateien (`repository`) sind nicht Teil der Sicherung: wer sie braucht, nimmt
-diesen Ordner in die Sicherung des Servers auf. Für eine Sicherung, die sich auch auf einem anderen Rechner
+demselben Rechner zurückspielen. Paketdateien (`repository`) und Fotos (`photos`) sind nicht Teil der Sicherung: Diese
+Ordner gehören in die Sicherung des Servers, vor allem die Fotos, die sich nicht erneut herunterladen lassen. Für eine Sicherung, die sich auch auf einem anderen Rechner
 zurückspielen lässt, dient der [Export](#umzug-auf-einen-anderen-server-export-und-import).
 
 Nach der Sicherung entfernt der Server, was seine Aufbewahrungsfrist überschritten hat – Protokolleinträge und
@@ -1912,7 +1926,7 @@ der Export nicht an den Rechner gebunden und taugt damit auch als Sicherung, die
 **Export.** Eine Passphrase wählen (mindestens 8 Zeichen) und entscheiden, ob die Paketdateien dazugehören. Die Datei
 enthält die Datenbank – Rechner mit Inventar und Verlauf, Pakete, Sammlungen, Zeitpläne, Deployments, Berichte,
 Alarmregeln, Benachrichtigungskanäle, Anmeldedaten, Virtualisierungs- und Lizenzdaten, Netzwerkgeräte, Einstellungen,
-API-Tokens und das Protokoll – und auf Wunsch die Paketdateien (`repository`). Gespeicherte Passwörter,
+API-Tokens und das Protokoll –, die Fotos der Geräte und auf Wunsch die Paketdateien (`repository`). Gespeicherte Passwörter,
 Webhook-Adressen, SNMP-Communities und -Benutzer und das Anmeldegeheimnis für Agenten sind mit der Passphrase verschlüsselt
 (PBKDF2-SHA256 und AES-GCM); kein Geheimnis steht im Klartext in der Datei. Die Datei lässt sich einmal herunterladen.
 
@@ -1921,7 +1935,7 @@ Passphrase eingeben. Inventory prüft Datei und Passphrase, lehnt Exporte einer 
 das eigene Datenbankschema und verschlüsselt die Geheimnisse mit den Schlüsseln des neuen Servers. Der Import
 **ersetzt** dann beim nächsten Start alle Daten der Installation: *Jetzt neu starten* startet den Dienst neu (über die
 Wiederherstellungsoptionen, die das Setup einträgt); ohne Dienst Inventory beenden und starten. Die bisherige
-Datenbank – und die bisherigen Paketdateien, wenn der Export eigene mitbringt – bleibt in `backups\before-import-…`
+Datenbank mit ihren Fotos – und die bisherigen Paketdateien, wenn der Export eigene mitbringt – bleibt in `backups\before-import-…`
 erhalten. Mehrere Installationen zusammenzuführen ist nicht vorgesehen.
 
 Nicht Teil des Exports:
@@ -1944,4 +1958,5 @@ Nicht Teil des Exports:
 ## Lizenz
 
 [MIT](LICENSE). Inventory verwendet unter anderem MudBlazor (MIT), Cytoscape.js (MIT), Entity Framework Core und ASP.NET Core (MIT) sowie
-SQLite (Public Domain).
+SQLite (Public Domain). HEIC-Fotos öffnet [libheif](https://github.com/strukturag/libheif) (LGPL-3.0), das unverändert
+als eigene Datei beiliegt (`wwwroot/lib/libheif`).

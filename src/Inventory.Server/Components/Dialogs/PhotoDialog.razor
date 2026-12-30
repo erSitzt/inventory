@@ -1,0 +1,161 @@
+@using Inventory.Server.Api
+@inject PhotoService Photos
+@inject Access Access
+@inject Auditor Audit
+@inject Display Display
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject IStringLocalizer<SharedResource> L
+
+<MudDialog>
+    <DialogContent>
+        @if (_photo is { } photo)
+        {
+            <a href="@PhotoEndpoints.ImageUrl(photo.Id)" target="_blank" rel="noopener" title="@L["Open in full size"]">
+                <img class="photo-full" src="@PhotoEndpoints.ImageUrl(photo.Id)" alt="@(photo.Caption ?? photo.OriginalName ?? L["Photo"])" />
+            </a>
+            <MudText Typo="Typo.caption" Class="d-block mud-text-secondary mt-1">@Info(photo)</MudText>
+            <MudText Typo="Typo.subtitle2" Class="mt-3 mb-1">@L["Shows"]</MudText>
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+                @foreach (var link in photo.Links)
+                {
+                    <MudChip T="string" @key="link.Id" Variant="Variant.Outlined" Href="@Href(link)" Icon="@(link.ComputerId is null ? Icons.Material.Filled.Lan : Icons.Material.Filled.Computer)">@NameOf(link)</MudChip>
+                    @* Die letzte Zuordnung bleibt: Ein Foto ohne Gerät fände niemand wieder. *@
+                    @if (_mayEdit && photo.Links.Count > 1)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.LinkOff" Size="Size.Small" title="@L["Remove from {0}", NameOf(link)]" aria-label="@L["Remove from {0}", NameOf(link)]" OnClick="() => UnlinkAsync(link)" />
+                    }
+                }
+            </MudStack>
+            @if (_mayEdit)
+            {
+                <MudAutocomplete T="PhotoTargetChoice" @ref="_picker" Value="null" ValueChanged="LinkAsync" SearchFunc="FindAsync" ToStringFunc="@(c => c?.Name ?? "")"
+                                 Label="@L["Also shows"]" Placeholder="@L["Name, IP address, serial or inventory number"]" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                 ShowProgressIndicator="true" MinCharacters="2" ResetValueOnEmptyText="true" Class="mt-3">
+                    <ItemTemplate Context="choice">
+                        @choice.Name <span class="mud-text-secondary">@choice.Detail</span>
+                    </ItemTemplate>
+                </MudAutocomplete>
+                <MudTextField @bind-Value="_caption" Label="@L["Description"]" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="PhotoService.MaxCaption" Class="mt-3" />
+            }
+            else if (photo.Caption is not null)
+            {
+                <MudText Class="mt-3">@photo.Caption</MudText>
+            }
+        }
+        else if (_loaded)
+        {
+            <MudAlert Severity="Severity.Warning">@L["This photo does not exist (anymore)."]</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        @if (_photo is not null && _mayEdit)
+        {
+            <MudButton Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">@L["Delete"]</MudButton>
+            <MudSpacer />
+            <MudButton OnClick="@(() => MudDialog.Close())">@L["Close"]</MudButton>
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync">@L["Save"]</MudButton>
+        }
+        else
+        {
+            <MudButton OnClick="@(() => MudDialog.Close())">@L["Close"]</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter, EditorRequired] public int PhotoId { get; set; }
+
+    private Photo? _photo;
+    private bool _loaded;
+    private bool _mayEdit;
+    private string? _caption;
+    private MudAutocomplete<PhotoTargetChoice>? _picker;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadAsync();
+        _caption = _photo?.Caption;
+        _loaded = true;
+    }
+
+    private async Task ReloadAsync()
+    {
+        _photo = await Photos.GetAsync(PhotoId);
+        var allowed = await Access.AllowedComputersForDisplayAsync();
+        _mayEdit = await Access.CanAsync(Permissions.PhotosEdit) && (allowed is null || Computers().All(allowed.Contains));
+    }
+
+    /// <summary>Die Rechner auf dem Foto; wer es ändert, muss auf allen handeln dürfen.</summary>
+    private IEnumerable<int> Computers() => _photo?.Links.Select(l => l.ComputerId).OfType<int>() ?? [];
+
+    private Task<bool> DemandAsync(params IEnumerable<int> more) => Access.DemandComputersAsync(Permissions.PhotosEdit, [.. Computers(), .. more]);
+
+    private static string NameOf(PhotoLink link) => link.Computer?.Name ?? link.NetworkDevice?.DisplayName ?? "";
+    private static string Href(PhotoLink link) => link.ComputerId is { } computer ? $"computers/{computer}" : $"devices/{link.NetworkDeviceId}";
+
+    private string Info(Photo photo)
+    {
+        var parts = new List<string>();
+        if (photo.TakenUtc is { } taken)
+            parts.Add(L["taken {0}", Display.LocalTime(taken)]);
+        parts.Add(photo.UploadedBy is { } user ? L["added {0} by {1}", Display.LocalTime(photo.UploadedUtc), user] : L["added {0}", Display.LocalTime(photo.UploadedUtc)]);
+        parts.Add($"{photo.Width} × {photo.Height}");
+        parts.Add(Display.FileSize(photo.Bytes));
+        return string.Join(" · ", parts);
+    }
+
+    private async Task<IEnumerable<PhotoTargetChoice>> FindAsync(string? text, CancellationToken ct)
+    {
+        var allowed = await Access.AllowedComputersForDisplayAsync();
+        return (await Photos.FindTargetsAsync(text, ct: ct)).Where(c => c.Target.ComputerId is not { } computer || allowed is null || allowed.Contains(computer))
+            .Where(c => _photo?.Links.Any(l => l.ComputerId == c.Target.ComputerId && l.NetworkDeviceId == c.Target.DeviceId) != true);
+    }
+
+    private async Task LinkAsync(PhotoTargetChoice? choice)
+    {
+        if (choice is null || !await DemandAsync(choice.Target.ComputerId is { } computer ? [computer] : []))
+            return;
+        await Photos.LinkAsync(PhotoId, choice.Target);
+        await Audit.LogAsync(L["Photo assigned"], choice.Name);
+        await ReloadAsync();
+        if (_picker is not null)
+            await _picker.ClearAsync();
+    }
+
+    private async Task UnlinkAsync(PhotoLink link)
+    {
+        if (!await DemandAsync())
+            return;
+        await Photos.UnlinkAsync(PhotoId, new PhotoTarget(link.NetworkDeviceId, link.ComputerId));
+        await Audit.LogAsync(L["Photo assignment removed"], NameOf(link));
+        await ReloadAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!await DemandAsync())
+            return;
+        if ((string.IsNullOrWhiteSpace(_caption) ? null : _caption.Trim()) != _photo!.Caption)
+        {
+            await Photos.SetCaptionAsync(PhotoId, _caption);
+            await Audit.LogAsync(L["Photo changed"], $"{string.Join(", ", _photo.Links.Select(NameOf))}: {_caption}");
+        }
+        MudDialog.Close();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (!await DemandAsync())
+            return;
+        var names = string.Join(", ", _photo!.Links.Select(NameOf));
+        var confirmed = await Dialogs.ShowMessageBoxAsync(L["Delete photo"], L["Really delete this photo? It disappears from: {0}.", names], yesText: L["Delete"], cancelText: L["Cancel"]);
+        if (confirmed != true)
+            return;
+        await Photos.DeleteAsync(PhotoId);
+        await Audit.LogAsync(L["Photo deleted"], names);
+        Snackbar.Add(L["Photo deleted."], Severity.Success);
+        MudDialog.Close();
+    }
+}

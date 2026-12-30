@@ -9,7 +9,8 @@ namespace Inventory.Server.Api;
 
 public sealed record DeviceDto(int Id, string IpAddress, string Name, DeviceKind Kind, string? KindReason, string? Manufacturer, string? Model, string? PartNumber,
     string? SerialNumber, string? Firmware, DeviceSourcesDto Sources, DeviceScannedDto? Scanned, string? OperatingSystem, string? MacAddress, string? MacVendor, IReadOnlyList<int> OpenPorts,
-    string? Location, string? Contact, long? PageCount, IReadOnlyList<DeviceSupplyDto> Supplies, int? ComputerId, string? RangeName, DateTime FirstSeenUtc, DateTime LastSeenUtc);
+    string? Location, string? Contact, long? PageCount, IReadOnlyList<DeviceSupplyDto> Supplies, int? ComputerId, string? RangeName, DateTime FirstSeenUtc, DateTime LastSeenUtc,
+    string? InventoryNumber = null);
 
 /// <summary>Woher Modell, Artikelnummer, Seriennummer und Firmware stammen: manual, deviceMib, entityMib, sysObjectId oder sysDescr; null = unbekannt.</summary>
 public sealed record DeviceSourcesDto(string? Model, string? PartNumber, string? SerialNumber, string? Firmware);
@@ -50,7 +51,7 @@ public static class DeviceEndpoints
 
     internal static DeviceDto ToDto(NetworkDevice d) => new(d.Id, d.IpAddress, d.DisplayName, d.Kind, d.KindReason, d.Manufacturer, d.Model, d.PartNumber,
         d.SerialNumber, d.Firmware, Sources(d), Scanned(d), d.OsGuess, d.MacAddress, d.MacVendor, [.. d.Ports], d.SysLocation, d.SysContact, d.PageCount,
-        [.. d.Supplies.Select(s => new DeviceSupplyDto(s.Description, s.Percent))], d.ComputerId, d.NetworkRange?.Name, d.FirstSeenUtc, d.LastSeenUtc);
+        [.. d.Supplies.Select(s => new DeviceSupplyDto(s.Description, s.Percent))], d.ComputerId, d.NetworkRange?.Name, d.FirstSeenUtc, d.LastSeenUtc, d.InventoryNumber);
 
     internal static DeviceSourcesDto Sources(NetworkDevice d) =>
         new(SourceName(d.ModelSource), SourceName(d.PartNumberSource), SourceName(d.SerialNumberSource), SourceName(d.FirmwareSource));

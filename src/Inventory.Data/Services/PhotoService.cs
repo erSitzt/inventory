@@ -1,0 +1,214 @@
+using System.Security.Cryptography;
+using Inventory.Core;
+using Inventory.Core.Model;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
+
+namespace Inventory.Data.Services;
+
+/// <summary>Worauf sich ein Foto bezieht: genau eines von beiden.</summary>
+public readonly record struct PhotoTarget(int? DeviceId, int? ComputerId)
+{
+    public static PhotoTarget Device(int id) => new(id, null);
+    public static PhotoTarget Computer(int id) => new(null, id);
+    public bool Valid => DeviceId is null != ComputerId is null;
+}
+
+/// <summary>Ein Treffer der Auswahl „Auch zu sehen“.</summary>
+public sealed record PhotoTargetChoice(PhotoTarget Target, string Name, string? Detail);
+
+/// <summary>
+/// Fotos von Geräten und Rechnern. Die Dateien liegen neben der Datenbank im Ordner "photos": in ihr würden sie jede tägliche
+/// Sicherung um dieselben Bilder vergrößern.
+/// </summary>
+public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory, string directory, IStringLocalizer<SharedResource>? localizer = null)
+{
+    /// <summary>Höchstgröße einer Datei beim Speichern; der Browser verkleinert vorher.</summary>
+    public const int MaxBytes = 15 * 1024 * 1024;
+    /// <summary>Lange Seite, auf die der Browser verkleinert: Aufkleber bleiben lesbar, die Datei bleibt bei 1 bis 3 MB.</summary>
+    public const int MaxEdge = 3200;
+    public const int ThumbnailEdge = 480;
+    public const int MaxCaption = 500;
+
+    private readonly IStringLocalizer<SharedResource> L = localizer ?? PassthroughLocalizer.Instance;
+    /// <summary>Speichern und Löschen derselben Datei dürfen sich nicht überholen.</summary>
+    private readonly SemaphoreSlim _files = new(1, 1);
+
+    /// <summary>Speichert ein JPEG und ordnet es zu. Gibt es das Bild schon, kommen nur die Zuordnungen dazu.</summary>
+    /// <param name="thumbnail">Verkleinerte Fassung für die Übersicht (JPEG); null = die Übersicht zeigt das ganze Bild.</param>
+    /// <exception cref="InvalidDataException">Kein lesbares JPEG.</exception>
+    public async Task<Photo> AddAsync(byte[] image, byte[]? thumbnail, IReadOnlyCollection<PhotoTarget> targets, string? originalName = null,
+        DateTime? takenUtc = null, string? uploadedBy = null, CancellationToken ct = default)
+    {
+        if (image.Length > MaxBytes || thumbnail?.Length > MaxBytes)
+            throw new InvalidDataException("The image is too large.");
+        var (data, width, height) = JpegFile.Clean(image);
+        var small = thumbnail is null ? null : JpegFile.Clean(thumbnail).Data;
+        var hash = Convert.ToHexStringLower(SHA256.HashData(data));
+
+        await _files.WaitAsync(ct);
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            await CheckTargetsAsync(db, targets, ct);
+            // Erst die Datei, dann der Eintrag: ein Eintrag ohne Bild wäre schlimmer als eine Datei ohne Eintrag.
+            Directory.CreateDirectory(directory);
+            await WriteAsync(ImagePath(hash), data, ct);
+            if (small is not null)
+                await WriteAsync(ThumbnailPath(hash), small, ct);
+            var photo = await db.Photos.Include(p => p.Links).FirstOrDefaultAsync(p => p.Hash == hash, ct);
+            if (photo is null)
+            {
+                photo = new Photo
+                {
+                    Hash = hash, Width = width, Height = height, Bytes = data.Length, OriginalName = Clip(originalName, 260),
+                    TakenUtc = takenUtc, UploadedBy = Clip(uploadedBy, 200),
+                };
+                db.Photos.Add(photo);
+            }
+            AddLinks(photo, targets);
+            await db.SaveChangesAsync(ct);
+            return photo;
+        }
+        finally
+        {
+            _files.Release();
+        }
+    }
+
+    /// <summary>Fotos eines Geräts, auch die des Rechners, der es ist; neueste zuerst.</summary>
+    public async Task<List<Photo>> ForDeviceAsync(int deviceId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var computer = await db.NetworkDevices.Where(d => d.Id == deviceId).Select(d => d.ComputerId).FirstOrDefaultAsync(ct);
+        return await Load(db).Where(p => p.Links.Any(l => l.NetworkDeviceId == deviceId || (computer != null && l.ComputerId == computer)))
+            .OrderByDescending(p => p.UploadedUtc).ThenByDescending(p => p.Id).ToListAsync(ct);
+    }
+
+    /// <summary>Fotos eines Rechners, auch die der Geräte des Gerätescans, die er ist; neueste zuerst.</summary>
+    public async Task<List<Photo>> ForComputerAsync(int computerId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await Load(db).Where(p => p.Links.Any(l => l.ComputerId == computerId || (l.NetworkDevice != null && l.NetworkDevice.ComputerId == computerId)))
+            .OrderByDescending(p => p.UploadedUtc).ThenByDescending(p => p.Id).ToListAsync(ct);
+    }
+
+    public async Task<Photo?> GetAsync(int id, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await Load(db).FirstOrDefaultAsync(p => p.Id == id, ct);
+    }
+
+    public async Task SetCaptionAsync(int id, string? caption, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var photo = await db.Photos.FindAsync([id], ct) ?? throw new KeyNotFoundException(L["This photo does not exist (anymore)."]);
+        photo.Caption = Clip(caption, MaxCaption);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task LinkAsync(int id, PhotoTarget target, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await CheckTargetsAsync(db, [target], ct);
+        var photo = await db.Photos.Include(p => p.Links).FirstOrDefaultAsync(p => p.Id == id, ct)
+            ?? throw new KeyNotFoundException(L["This photo does not exist (anymore)."]);
+        AddLinks(photo, [target]);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task UnlinkAsync(int id, PhotoTarget target, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await db.PhotoLinks.Where(l => l.PhotoId == id && l.NetworkDeviceId == target.DeviceId && l.ComputerId == target.ComputerId).ExecuteDeleteAsync(ct);
+    }
+
+    /// <summary>Löscht das Foto mit seinen Dateien, bei allen Geräten.</summary>
+    public async Task DeleteAsync(int id, CancellationToken ct = default)
+    {
+        await _files.WaitAsync(ct);
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            var hash = await db.Photos.Where(p => p.Id == id).Select(p => p.Hash).FirstOrDefaultAsync(ct);
+            if (hash is null)
+                return;
+            await db.Photos.Where(p => p.Id == id).ExecuteDeleteAsync(ct);
+            File.Delete(ImagePath(hash));
+            File.Delete(ThumbnailPath(hash));
+        }
+        finally
+        {
+            _files.Release();
+        }
+    }
+
+    /// <summary>Pfad der Bilddatei; ohne Vorschaubild auch für <paramref name="thumbnail"/> das ganze Bild, null = Datei fehlt.</summary>
+    public async Task<string?> FileAsync(int id, bool thumbnail, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        if (await db.Photos.Where(p => p.Id == id).Select(p => p.Hash).FirstOrDefaultAsync(ct) is not { } hash)
+            return null;
+        if (thumbnail && File.Exists(ThumbnailPath(hash)))
+            return ThumbnailPath(hash);
+        return File.Exists(ImagePath(hash)) ? ImagePath(hash) : null;
+    }
+
+    /// <summary>Geräte und Rechner zu einer Eingabe (Name, Adresse, Serien- oder Inventarnummer), für die Zuordnung.</summary>
+    public async Task<List<PhotoTargetChoice>> FindTargetsAsync(string? text, int limit = 15, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return [];
+        var like = $"%{text.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var computers = await db.Computers.AsNoTracking()
+            .Where(c => EF.Functions.Like(c.Name, like, "\\") || EF.Functions.Like(c.SerialNumber!, like, "\\") || EF.Functions.Like(c.InventoryNumber!, like, "\\"))
+            .OrderBy(c => c.Name).Take(limit).Select(c => new { c.Id, c.Name, c.Model }).ToListAsync(ct);
+        // Ein Gerät, das ein Rechner der Liste ist, steht dort schon.
+        var devices = await db.NetworkDevices.AsNoTracking().Where(d => d.ComputerId == null)
+            .Where(d => EF.Functions.Like(d.Name!, like, "\\") || EF.Functions.Like(d.DiscoveredName!, like, "\\") || EF.Functions.Like(d.IpAddress, like, "\\")
+                || EF.Functions.Like(d.SerialNumber!, like, "\\") || EF.Functions.Like(d.InventoryNumber!, like, "\\"))
+            .OrderBy(d => d.Name ?? d.DiscoveredName ?? d.IpAddress).Take(limit).ToListAsync(ct);
+        return [.. computers.Select(c => new PhotoTargetChoice(PhotoTarget.Computer(c.Id), c.Name, c.Model))
+            .Concat(devices.Select(d => new PhotoTargetChoice(PhotoTarget.Device(d.Id), d.DisplayName, d.IpAddress)))
+            .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).Take(limit)];
+    }
+
+    private static IQueryable<Photo> Load(InventoryDbContext db) => db.Photos.AsNoTracking().AsSplitQuery()
+        .Include(p => p.Links).ThenInclude(l => l.NetworkDevice).Include(p => p.Links).ThenInclude(l => l.Computer);
+
+    private async Task CheckTargetsAsync(InventoryDbContext db, IReadOnlyCollection<PhotoTarget> targets, CancellationToken ct)
+    {
+        foreach (var target in targets)
+        {
+            if (!target.Valid)
+                throw new ArgumentException("A photo shows either a device or a computer.", nameof(targets));
+            if (target.DeviceId is { } device && !await db.NetworkDevices.AnyAsync(d => d.Id == device, ct))
+                throw new KeyNotFoundException(L["Device {0} not found", device]);
+            if (target.ComputerId is { } computer && !await db.Computers.AnyAsync(c => c.Id == computer, ct))
+                throw new KeyNotFoundException(L["Computer {0} not found", computer]);
+        }
+    }
+
+    private static void AddLinks(Photo photo, IEnumerable<PhotoTarget> targets)
+    {
+        foreach (var target in targets.Distinct())
+            if (!photo.Links.Any(l => l.NetworkDeviceId == target.DeviceId && l.ComputerId == target.ComputerId))
+                photo.Links.Add(new PhotoLink { NetworkDeviceId = target.DeviceId, ComputerId = target.ComputerId });
+    }
+
+    private string ImagePath(string hash) => Path.Combine(directory, hash + ".jpg");
+    private string ThumbnailPath(string hash) => Path.Combine(directory, hash + ".thumb.jpg");
+
+    private static async Task WriteAsync(string path, byte[] data, CancellationToken ct)
+    {
+        if (File.Exists(path))
+            return;
+        var partial = path + ".tmp";
+        await File.WriteAllBytesAsync(partial, data, ct);
+        File.Move(partial, path, overwrite: true);
+    }
+
+    private static string? Clip(string? text, int length) =>
+        string.IsNullOrWhiteSpace(text) ? null : text.Trim() is var t && t.Length > length ? t[..length] : text.Trim();
+}

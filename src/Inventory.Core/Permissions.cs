@@ -75,6 +75,8 @@ public static class Permissions
     public const string NetworkScan = "network.scan";
     public const string NetworkEdit = "network.edit";
     public const string DevicesEdit = "devices.edit";
+    /// <summary>Fotos an Geräten und Rechnern hinzufügen, beschriften, zuordnen und löschen.</summary>
+    public const string PhotosEdit = "photos.edit";
     public const string AuditRead = "audit.read";
     public const string LicensesEdit = "licenses.edit";
     public const string ReportsEdit = "reports.edit";
@@ -105,6 +107,7 @@ public static class Permissions
         new(IpReserve, PermissionArea.Network, [O, O, O], [Free, Free, Free]),
         new(NetworkScan, PermissionArea.Network, [O, O, O], [Free, Free, Free]),
         new(DevicesEdit, PermissionArea.Network, [O, Off, Off], [Free, NoApi, NoTool]),
+        new(PhotosEdit, PermissionArea.Inventory, [O, Off, Off], [Free, NoApi, NoTool]),
         new(NetworkEdit, PermissionArea.Network, [A, Off, Off], [Free, NoApi, NoTool]),
         new(AuditRead, PermissionArea.Administration, [O, O, O], [Free, Free, Free]),
         new(LicensesEdit, PermissionArea.Administration, [A, A, Off], [Free, Free, NoTool]),

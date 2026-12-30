@@ -142,7 +142,7 @@ public sealed class SearchService(IDbContextFactory<InventoryDbContext> dbFactor
                 .Select(d => new Entry(d.Id, d.DisplayName, () => Join(d.IpAddress, Join(d.Manufacturer, d.ModelText, " ")), $"devices/{d.Id}",
                     [(null, d.DisplayName), (null, d.IpAddress), (null, d.Manufacturer), (null, d.Model), ("Product number", d.PartNumber), ("MAC address", d.MacAddress),
                         ("Discovered name", d.DiscoveredName), ("Reverse DNS", d.ReverseName), ("Name", d.WindowsName), ("Serial number", d.SerialNumber),
-                        ("Location", d.SysLocation), ("Contact", d.SysContact), ("Firmware", d.Firmware),
+                        ("Location", d.SysLocation), ("Contact", d.SysContact), ("Firmware", d.Firmware), ("Inventory number", d.InventoryNumber),
                         .. Addresses(d.InterfaceAddresses).Select(a => ("IP address", a))])));
         if (Wanted(SearchKind.Subnet))
             Add(SearchKind.Subnet, await SubnetsAsync(db, ct));

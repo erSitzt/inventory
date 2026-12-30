@@ -149,9 +149,14 @@
                 @Row(L["Responds to SNMP"], Display.YesNo(_device.SnmpResponded) + SnmpVersion(_device))
                 @Row(L["First seen"], Display.LocalTime(_device.FirstSeenUtc))
                 @Row(L["Last seen"], Display.LocalTime(_device.LastSeenUtc))
+                @Row(L["Inventory number"], _device.InventoryNumber, copy: true)
                 @Row(L["Notes"], _device.Notes)
             </tbody>
         </MudSimpleTable>
+    </MudItem>
+
+    <MudItem xs="12">
+        <PhotoSection DeviceId="_device.Id" Name="@_device.DisplayName" />
     </MudItem>
 
     @if (_device.Supplies.Count > 0 || _device.PageCount is not null)

@@ -31,7 +31,7 @@ public sealed class TransferException(string format, params object[] args) : Exc
 /// neu verschlüsselt) und beim nächsten Start eingesetzt, bevor jemand die Datenbank öffnet.
 /// </summary>
 /// <param name="machineName">Name dieses Rechners; null = der echte (Tests geben einen anderen vor).</param>
-public sealed class DataTransferService(IDbContextFactory<InventoryDbContext> dbFactory, ISecretProtector protector, string dataDirectory, TimeProvider time, string? machineName = null)
+public sealed partial class DataTransferService(IDbContextFactory<InventoryDbContext> dbFactory, ISecretProtector protector, string dataDirectory, TimeProvider time, string? machineName = null)
 {
     private readonly string _machineName = machineName ?? Environment.MachineName;
 
@@ -45,6 +45,7 @@ public sealed class DataTransferService(IDbContextFactory<InventoryDbContext> db
     private const string ManifestEntry = "manifest.json";
     private const string DatabaseEntry = "inventory.db";
     private const string RepositoryEntry = "repository/";
+    private const string PhotosEntry = "photos/";
 
     /// <summary>Gehören zum Rechner, nicht zum Bestand: auf einem anderen Server wären sie falsch.</summary>
     internal static readonly string[] MachineSettings =
@@ -77,6 +78,7 @@ public sealed class DataTransferService(IDbContextFactory<InventoryDbContext> db
     private string PendingDirectory => Path.Combine(dataDirectory, "import-pending");
     private string ReadyDirectory => Path.Combine(PendingDirectory, "ready");
     private string RepositoryDirectory => Path.Combine(dataDirectory, "repository");
+    private string PhotosDirectory => Path.Combine(dataDirectory, "photos");
 
     /// <summary>Wartet ein vorbereiteter Import auf den Neustart, seine Beschreibung; sonst null.</summary>
     public TransferManifest? PendingImport
@@ -131,10 +133,12 @@ public sealed class DataTransferService(IDbContextFactory<InventoryDbContext> db
                 await db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", [copy], ct);
 
             TransferManifest manifest;
+            List<string> photos;
             await using (var db = Open(copy))
             {
                 await ReplaceSecretsAsync(db, protector.Unprotect, cipher.Seal, ct);
                 await ConvertPlainSecretsAsync(db, cipher.Seal, ct);
+                photos = await db.Photos.Select(p => p.Hash).ToListAsync(ct);
                 var packageBytes = includePackages && Directory.Exists(RepositoryDirectory)
                     ? RepositoryFiles(RepositoryDirectory).Sum(f => new FileInfo(f).Length)
                     : 0;
@@ -151,6 +155,9 @@ public sealed class DataTransferService(IDbContextFactory<InventoryDbContext> db
                 await using (var entry = archive.CreateEntry(ManifestEntry).Open())
                     await JsonSerializer.SerializeAsync(entry, manifest, Json, ct);
                 await AddFileAsync(archive, copy, DatabaseEntry, CompressionLevel.Optimal, ct);
+                // Fotos gehören immer dazu: anders als Paketdateien lassen sie sich nicht neu beschaffen. Nur, was die Datenbank kennt.
+                foreach (var file in PhotoFiles(PhotosDirectory, photos))
+                    await AddFileAsync(archive, file, PhotosEntry + Path.GetFileName(file), CompressionLevel.NoCompression, ct);
                 if (includePackages && Directory.Exists(RepositoryDirectory))
                 {
                     foreach (var file in RepositoryFiles(RepositoryDirectory))
@@ -224,12 +231,22 @@ public sealed class DataTransferService(IDbContextFactory<InventoryDbContext> db
             var database = Path.Combine(staging, DatabaseEntry);
             var repository = Path.Combine(staging, "repository");
             var root = Path.GetFullPath(repository) + Path.DirectorySeparatorChar;
+            // Auch ohne Fotos: der Ordner sagt dem Einsetzen, dass die bisherigen Fotos weichen.
+            var photos = Path.Combine(staging, "photos");
+            Directory.CreateDirectory(photos);
             foreach (var entry in archive.Entries)
             {
                 if (entry.FullName == ManifestEntry)
                     continue;
                 if (entry.FullName == DatabaseEntry)
                     entry.ExtractToFile(database);
+                else if (entry.FullName.StartsWith(PhotosEntry, StringComparison.Ordinal))
+                {
+                    var name = entry.FullName[PhotosEntry.Length..];
+                    if (!PhotoName().IsMatch(name))
+                        throw new TransferException("The export file is damaged or not an Inventory export.");
+                    entry.ExtractToFile(Path.Combine(photos, name));
+                }
                 else if (!manifest.IncludesPackages || !entry.FullName.StartsWith(RepositoryEntry, StringComparison.Ordinal))
                     throw new TransferException("The export file is damaged or not an Inventory export.");
                 else if (!entry.FullName.EndsWith('/'))
@@ -278,7 +295,7 @@ public sealed class DataTransferService(IDbContextFactory<InventoryDbContext> db
 
     /// <summary>
     /// Setzt beim Start einen vorbereiteten Import ein, bevor die Datenbank geöffnet wird. Der bisherige Stand (Datenbank und,
-    /// wenn der Import Paketdateien mitbringt, das Repository) wandert nach backups\before-import-…; gelöscht wird nichts.
+    /// wenn der Import sie mitbringt, Paketdateien und Fotos) wandert nach backups\before-import-…; gelöscht wird nichts.
     /// Räumt außerdem liegengebliebene Exportdateien weg.
     /// </summary>
     /// <returns>Der Ordner mit dem bisherigen Stand, wenn ein Import eingesetzt wurde; sonst null.</returns>
@@ -313,6 +330,15 @@ public sealed class DataTransferService(IDbContextFactory<InventoryDbContext> db
             if (Directory.Exists(repository) && !Directory.Exists(Path.Combine(previous, "repository")))
                 Directory.Move(repository, Path.Combine(previous, "repository"));
             Directory.Move(importedRepository, repository);
+        }
+
+        var importedPhotos = Path.Combine(ready, "photos");
+        if (Directory.Exists(importedPhotos))
+        {
+            var photos = Path.Combine(dataDirectory, "photos");
+            if (Directory.Exists(photos) && !Directory.Exists(Path.Combine(previous, "photos")))
+                Directory.Move(photos, Path.Combine(previous, "photos"));
+            Directory.Move(importedPhotos, photos);
         }
 
         var importedDatabase = Path.Combine(ready, DatabaseEntry);
@@ -399,6 +425,13 @@ public sealed class DataTransferService(IDbContextFactory<InventoryDbContext> db
     /// <summary>Die Paketdateien ohne halbe Uploads.</summary>
     private static IEnumerable<string> RepositoryFiles(string root) =>
         Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".upload", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Bild und Vorschau je Foto; fehlt eine Datei, geht der Export ohne sie weiter.</summary>
+    private static IEnumerable<string> PhotoFiles(string root, IEnumerable<string> hashes) =>
+        hashes.SelectMany(h => new[] { Path.Combine(root, h + ".jpg"), Path.Combine(root, h + ".thumb.jpg") }).Where(File.Exists);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\A[0-9a-f]{64}(\.thumb)?\.jpg\z")]
+    private static partial System.Text.RegularExpressions.Regex PhotoName();
 
     private static ZipArchive OpenArchive(string zipPath) => new(File.OpenRead(zipPath), ZipArchiveMode.Read);
 

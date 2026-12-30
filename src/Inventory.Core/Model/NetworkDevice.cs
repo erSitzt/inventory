@@ -184,6 +184,8 @@ public class NetworkDevice
     public Computer? Computer { get; set; }
     public int? NetworkRangeId { get; set; }
     public NetworkRange? NetworkRange { get; set; }
+    /// <summary>Eigene Inventarnummer (Aufkleber); trägt der Benutzer ein, der Scan kennt sie nicht.</summary>
+    public string? InventoryNumber { get; set; }
     public string? Notes { get; set; }
 
     public DateTime FirstSeenUtc { get; set; } = DateTime.UtcNow;
