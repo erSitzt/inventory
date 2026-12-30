@@ -14,7 +14,8 @@ public static class PhotoDetails
     public static PhotoLabel Merge(PhotoLabel seen, IEnumerable<PhotoLabel> others, PhotoReading detail)
     {
         var neighbours = others.ToList();
-        var candidates = detail.Devices.Where(d => !neighbours.Any(o => SharesNumber(o, d) && !SharesNumber(seen, d))).ToList();
+        var candidates = detail.Devices.Where(d => !neighbours.Any(o => SharesNumber(o, d) && !SharesNumber(seen, d)))
+            .Select(d => WithoutForeign(d, seen, neighbours)).ToList();
         // War vorher nichts zu lesen, bestätigt auch nichts: Dann zählt nur eine eindeutige Antwort.
         var better = seen.Empty ? (detail.Devices.Count == 1 ? candidates.SingleOrDefault() : null) : candidates.FirstOrDefault(d => Confirms(seen, d));
         if (better is null)
@@ -22,6 +23,23 @@ public static class PhotoDetails
         return new PhotoLabel(better.Manufacturer ?? seen.Manufacturer, better.Model ?? seen.Model, better.PartNumber ?? seen.PartNumber,
             better.SerialNumber ?? seen.SerialNumber, better.InventoryNumber ?? seen.InventoryNumber, better.Name ?? seen.Name,
             better.Ips.Count > 0 ? better.Ips : seen.Ips, better.Macs.Count > 0 ? better.Macs : seen.Macs, seen.Box);
+    }
+
+    /// <summary>
+    /// Ohne die Nummern und Adressen, die nur ein Nachbar hat: Am Rand des Ausschnitts ist er mit zu sehen, und manche Antwort
+    /// mischt beide.
+    /// </summary>
+    private static PhotoLabel WithoutForeign(PhotoLabel detail, PhotoLabel seen, IReadOnlyCollection<PhotoLabel> neighbours)
+    {
+        string? Code(Func<PhotoLabel, string?> value) =>
+            !PhotoFindings.SameCode(value(seen), value(detail)) && neighbours.Any(n => PhotoFindings.SameCode(value(n), value(detail))) ? null : value(detail);
+        IReadOnlyList<string> Addresses(Func<PhotoLabel, IReadOnlyList<string>> values) =>
+            [.. values(detail).Where(v => values(seen).Contains(v) || !neighbours.Any(n => values(n).Contains(v)))];
+        return detail with
+        {
+            SerialNumber = Code(l => l.SerialNumber), InventoryNumber = Code(l => l.InventoryNumber),
+            IpAddresses = Addresses(l => l.Ips), MacAddresses = Addresses(l => l.Macs),
+        };
     }
 
     /// <summary>Beide zeigen dasselbe Gerät. Nummern und Adressen entscheiden vor Modell und Name. Der Hersteller genügt nur, wenn

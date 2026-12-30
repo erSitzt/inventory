@@ -501,6 +501,20 @@ public sealed class PhotoReadingTests : IDisposable
     }
 
     [Fact]
+    public void A_mixed_answer_brings_no_values_of_the_neighbour()
+    {
+        var neighbour = new PhotoLabel(SerialNumber: "TW55XYZ777", InventoryNumber: "INV-9", IpAddresses: ["10.0.0.9"], MacAddresses: ["00:11:22:33:44:55"]);
+
+        var byNumber = Merge(new(SerialNumber: "CN12ABC001", IpAddresses: ["10.0.0.1"]),
+            new("Example", SerialNumber: "CN12ABC001", InventoryNumber: "INV-9", IpAddresses: ["10.0.0.9"], MacAddresses: ["00:11:22:33:44:55"]), neighbour);
+        var byAddress = Merge(new(IpAddresses: ["10.0.0.1"]), new(SerialNumber: "TW55XYZ777", IpAddresses: ["10.0.0.1", "10.0.0.9"]), neighbour);
+
+        Assert.Equal(("Example", "CN12ABC001", null, "10.0.0.1", Place), (byNumber.Manufacturer, byNumber.SerialNumber, byNumber.InventoryNumber, byNumber.Ips.Single(), byNumber.Box));
+        Assert.Empty(byNumber.Macs);
+        Assert.Equal((null, "10.0.0.1", Place), (byAddress.SerialNumber, byAddress.Ips.Single(), byAddress.Box));
+    }
+
+    [Fact]
     public void If_only_the_manufacturer_was_legible_it_confirms_the_device()
     {
         var merged = Merge(new("Example"), new("Example", "EX-48"));
