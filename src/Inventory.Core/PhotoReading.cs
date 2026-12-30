@@ -118,11 +118,13 @@ public static class PhotoFindings
             return [];
         var links = photo.Links.Where(l => l.Computer is not null || l.NetworkDevice is not null).ToList();
         var assigned = new Dictionary<PhotoLabel, PhotoLink>(ReferenceEqualityComparer.Instance);
-        // Eindeutige Merkmale zuerst, die stärksten vorn; jedes Gerät bekommt höchstens einen Eintrag.
-        foreach (var (label, link, _) in reading.Devices.SelectMany(d => links.Select(l => (Label: d, Link: l, Score: Score(d, l))))
-            .Where(c => c.Score > 0).OrderByDescending(c => c.Score))
+        // Die stärksten Merkmale zuerst; jedes Gerät bekommt höchstens einen Eintrag.
+        foreach (var level in reading.Devices.SelectMany(d => links.Select(l => (Label: d, Link: l, Score: Score(d, l))))
+            .Where(c => c.Score > 0).GroupBy(c => c.Score).OrderByDescending(g => g.Key))
         {
-            if (!assigned.ContainsKey(label) && !assigned.ContainsValue(link))
+            var open = level.Where(c => !assigned.ContainsKey(c.Label) && !assigned.ContainsValue(c.Link)).ToList();
+            // Passt ein Merkmal auf mehrere, etwa zwei Geräte mit demselben Namen, bleibt die Wahl dem Benutzer.
+            foreach (var (label, link, _) in open.Where(c => open.Count(o => ReferenceEquals(o.Label, c.Label)) == 1 && open.Count(o => ReferenceEquals(o.Link, c.Link)) == 1))
                 assigned[label] = link;
         }
         // Ein Gerät auf dem Foto, eine Zuordnung: Dann ist es dieses, auch wenn nichts übereinstimmt. Genau das ist ein Widerspruch.

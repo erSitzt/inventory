@@ -137,6 +137,19 @@ public sealed class PhotoReadingTests : IDisposable
     }
 
     [Fact]
+    public void A_name_two_devices_share_is_left_to_the_user()
+    {
+        var first = Link(new NetworkDevice { IpAddress = "10.0.0.2", Name = "sw-01" });
+        var second = Link(new NetworkDevice { IpAddress = "10.0.0.3", Name = "SW-01.example.com" });
+
+        Assert.Null(Assert.Single(PhotoFindings.For(Read(new PhotoReading([new(Name: "sw-01", InventoryNumber: "INV-7")]), first, second))).Link);
+        // Die Adresse entscheidet, auch wenn der Name auf beide passt.
+        Assert.Same(second, Assert.Single(PhotoFindings.For(Read(new PhotoReading([new(Name: "sw-01", IpAddresses: ["10.0.0.3"])]), first, second))).Link);
+        // Zwei Aufkleber, ein Gerät: ebenso offen.
+        Assert.All(PhotoFindings.For(Read(new PhotoReading([new(Name: "sw-01", Model: "A"), new(Name: "sw-01", Model: "B")]), first)), m => Assert.Null(m.Link));
+    }
+
+    [Fact]
     public void One_label_and_one_device_belong_together_even_if_nothing_matches()
     {
         var link = Link(new NetworkDevice { IpAddress = "10.0.0.2", SerialNumber = "SN-A1" });
