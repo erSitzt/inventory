@@ -184,17 +184,21 @@ public sealed class PhotoTests : IDisposable
     }
 
     [Fact]
-    public async Task The_last_assignment_stays_even_with_two_requests_at_once()
+    public async Task Without_its_last_assignment_a_photo_is_in_the_inbox_again()
     {
         using var db = new TestDb();
         var (sw, printer, _) = await SeedAsync(db);
         var photos = new PhotoService(db, Folder);
         var photo = await photos.AddAsync(Jpeg(), null, [PhotoTarget.Device(sw), PhotoTarget.Device(printer)]);
 
-        var removed = await Task.WhenAll(photos.UnlinkAsync(photo.Id, PhotoTarget.Device(sw)), photos.UnlinkAsync(photo.Id, PhotoTarget.Device(printer)));
+        Assert.True(await photos.UnlinkAsync(photo.Id, PhotoTarget.Device(sw)));
+        Assert.Empty(await photos.InboxAsync());
+        Assert.True(await photos.UnlinkAsync(photo.Id, PhotoTarget.Device(printer)));
 
-        Assert.Single(removed, r => r);
-        Assert.Single((await photos.GetAsync(photo.Id))!.Links);
+        Assert.False(await photos.UnlinkAsync(photo.Id, PhotoTarget.Device(printer)));
+        Assert.Equal(photo.Id, Assert.Single(await photos.InboxAsync()).Id);
+        Assert.Empty(await photos.ForDeviceAsync(printer));
+        Assert.True(File.Exists(await photos.FileAsync(photo.Id, thumbnail: false)));
     }
 
     [Fact]

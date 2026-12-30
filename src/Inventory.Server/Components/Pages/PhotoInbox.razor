@@ -57,6 +57,8 @@
                 {
                     <MudButton Size="Size.Small" OnClick="() => OpenAsync(photo.Id)">@L["Choose device"]</MudButton>
                 }
+                <MudButton Size="Size.Small" Color="Color.Error" Disabled="_busy" StartIcon="@Icons.Material.Filled.Delete" OnClick="() => DeleteAsync(photo)"
+                           aria-label="@($"{L["Delete photo"]}: {Title(photo)}")">@L["Delete"]</MudButton>
             </div>
         </MudPaper>
     }
@@ -65,17 +67,23 @@
 @if (_assigned.Count > 0)
 {
     <MudText Typo="Typo.h6" Class="mt-6 mb-2">@L["Assigned just now"]</MudText>
-    <div class="photo-grid">
+    <div class="photo-grid photo-inbox">
         @foreach (var photo in _assigned)
         {
-            <button type="button" class="photo-tile" @key="photo.Id" @onclick="() => OpenAsync(photo.Id)" title="@Title(photo)">
-                <img src="@PhotoEndpoints.ThumbnailUrl(photo.Id)" alt="@Title(photo)" loading="lazy" />
-                <span>@string.Join(", ", photo.Links.Select(l => l.Computer?.Name ?? l.NetworkDevice?.DisplayName))</span>
-                @if (PhotoFindings.Open(photo) is > 0 and var hints)
-                {
-                    <span class="photo-note photo-hints">@(hints == 1 ? L["1 hint"] : L["{0} hints", hints])</span>
-                }
-            </button>
+            <MudPaper Outlined="true" @key="photo.Id" Class="photo-card">
+                <button type="button" class="photo-tile" @onclick="() => OpenAsync(photo.Id)" title="@Title(photo)">
+                    <img src="@PhotoEndpoints.ThumbnailUrl(photo.Id)" alt="@Title(photo)" loading="lazy" />
+                    <span>@Names(photo)</span>
+                    @if (PhotoFindings.Open(photo) is > 0 and var hints)
+                    {
+                        <span class="photo-note photo-hints">@(hints == 1 ? L["1 hint"] : L["{0} hints", hints])</span>
+                    }
+                </button>
+                <div class="photo-card-body">
+                    <MudButton Size="Size.Small" Disabled="_busy" StartIcon="@Icons.Material.Filled.LinkOff" OnClick="() => UnassignAsync(photo)"
+                               aria-label="@L["Remove from {0}", Names(photo)]">@L["Undo assignment"]</MudButton>
+                </div>
+            </MudPaper>
         }
     </div>
 }
@@ -145,6 +153,10 @@
 
     private string Title(Photo photo) => photo.Caption ?? photo.OriginalName ?? L["Photo"];
 
+    private static string Names(Photo photo) => string.Join(", ", photo.Links.Select(NameOf));
+
+    private static string NameOf(PhotoLink link) => link.Computer?.Name ?? link.NetworkDevice?.DisplayName ?? "";
+
     private string Label(PhotoField field) => field switch
     {
         PhotoField.SerialNumber => L["Serial number"],
@@ -183,6 +195,61 @@
                         Snackbar.Add(ex.Message, Severity.Error);
                     }
                 }
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+        await ReloadAsync();
+    }
+
+    /// <summary>Löst alle Zuordnungen, nach dem jetzigen Stand: Das Foto steht danach wieder oben im Eingang.</summary>
+    private async Task UnassignAsync(Photo shown)
+    {
+        if (_busy)
+            return;
+        _busy = true;
+        try
+        {
+            if (await Photos.GetAsync(shown.Id) is { } photo)
+            {
+                if (!await Access.DemandComputersAsync(Permissions.PhotosEdit, PhotoService.ComputersOf(photo)))
+                    return;
+                foreach (var link in photo.Links)
+                {
+                    if (await Photos.UnlinkAsync(photo.Id, new PhotoTarget(link.NetworkDeviceId, link.ComputerId)))
+                        await Audit.LogAsync(L["Photo assignment removed"], NameOf(link));
+                }
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+        await ReloadAsync();
+    }
+
+    private async Task DeleteAsync(Photo shown)
+    {
+        if (_busy)
+            return;
+        _busy = true;
+        try
+        {
+            if (await Dialogs.ShowMessageBoxAsync(L["Delete photo"], L["Really delete this photo?"], yesText: L["Delete"], cancelText: L["Cancel"]) != true
+                || !await Access.DemandAsync(Permissions.PhotosEdit))
+                return;
+            // Hat es inzwischen jemand zugeordnet, gehört es zur Dokumentation eines Geräts: Dann löscht es nur, wer es dort sieht.
+            if (await Photos.GetAsync(shown.Id) is { Links.Count: > 0 } photo)
+            {
+                Snackbar.Add(L["The photo was assigned to {0} in the meantime and was not deleted.", Names(photo)], Severity.Warning);
+            }
+            else
+            {
+                await Photos.DeleteAsync(shown.Id);
+                await Audit.LogAsync(L["Photo deleted"], Title(shown));
+                Snackbar.Add(L["Photo deleted."], Severity.Success);
             }
         }
         finally

@@ -25,8 +25,7 @@
                 @foreach (var link in photo.Links)
                 {
                     <MudChip T="string" @key="link.Id" Variant="Variant.Outlined" Href="@Href(link)" Icon="@(link.ComputerId is null ? Icons.Material.Filled.Lan : Icons.Material.Filled.Computer)">@NameOf(link)</MudChip>
-                    @* Die letzte Zuordnung bleibt: Ein Foto ohne Gerät fände niemand wieder. *@
-                    @if (_mayEdit && photo.Links.Count > 1)
+                    @if (_mayEdit)
                     {
                         <MudIconButton Icon="@Icons.Material.Filled.LinkOff" Size="Size.Small" title="@L["Remove from {0}", NameOf(link)]" aria-label="@L["Remove from {0}", NameOf(link)]" OnClick="() => UnlinkAsync(link)" />
                     }
@@ -195,6 +194,8 @@
         if (await Photos.UnlinkAsync(PhotoId, new PhotoTarget(link.NetworkDeviceId, link.ComputerId)))
             await Audit.LogAsync(L["Photo assignment removed"], NameOf(link));
         await ReloadAsync();
+        if (_photo?.Links.Count == 0)
+            Snackbar.Add(L["The photo is not deleted. It is in the photo inbox again."], Severity.Info);
     }
 
     private async Task SaveAsync()

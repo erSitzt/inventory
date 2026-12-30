@@ -153,14 +153,14 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
     }
 
     /// <summary>
-    /// Nimmt eine Zuordnung weg, außer es ist die letzte: Ein Foto ohne Gerät fände niemand wieder. Geprüft wird im selben Befehl,
-    /// damit zwei gleichzeitige Aufrufe nicht beide durchkommen. false = nichts entfernt.
+    /// Nimmt eine Zuordnung weg; das Foto selbst bleibt. Nach der letzten steht es wieder im Foto-Eingang (<see cref="InboxAsync"/>).
+    /// false = nichts entfernt.
     /// </summary>
     public async Task<bool> UnlinkAsync(int id, PhotoTarget target, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await db.PhotoLinks.Where(l => l.PhotoId == id && l.NetworkDeviceId == target.DeviceId && l.ComputerId == target.ComputerId)
-            .Where(l => db.PhotoLinks.Count(o => o.PhotoId == id) > 1).ExecuteDeleteAsync(ct) > 0;
+            .ExecuteDeleteAsync(ct) > 0;
     }
 
     /// <summary>Stellt ein Foto für die Auswertung an, auch noch einmal.</summary>
