@@ -131,8 +131,8 @@ public static partial class InventoryDiff
         if (current.PrinterConnections is { } connections && previous.PrinterConnectionsScanUtc is not null)
         {
             Set("Network printer",
-                previous.PrinterConnections.Select(p => (NetworkPrinters.Label(p.Path, p.UserName, p.UserSid), NetworkPrinters.OriginLabel(p.GpoName, p.FormerGpo))),
-                connections.Select(p => (NetworkPrinters.Label(p.Path, p.UserName, p.UserSid), NetworkPrinters.OriginLabel(p.GpoName, p.FormerGpo))));
+                previous.PrinterConnections.Select(p => (NetworkPrinters.Label(p.Path, p.UserName, p.UserSid), NetworkPrinters.OriginLabel(p.Origin, p.GpoName, p.FormerGpo))),
+                connections.Select(p => (NetworkPrinters.Label(p.Path, p.UserName, p.UserSid), NetworkPrinters.OriginLabel(p.Origin, p.GpoName, p.FormerGpo))));
         }
         if (current.Wsl is { } wsl && previous.WslScanUtc is not null)
         {

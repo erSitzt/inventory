@@ -51,9 +51,13 @@ public static class NetworkPrinters
     public static string Label(string path, string? userName, string? userSid) =>
         (userName ?? userSid) is { } user ? $"{path} ({user})" : path;
 
-    /// <summary>Herkunft im Verlauf; null = nicht aus einer Gruppenrichtlinie.</summary>
-    public static string? OriginLabel(string? gpoName, bool formerGpo) =>
-        gpoName is null ? null : formerGpo ? $"formerly Group Policy: {gpoName}" : $"Group Policy: {gpoName}";
+    /// <summary>
+    /// Herkunft im Verlauf; null = nicht aus einer Gruppenrichtlinie. Der Standarddrucker steht nicht im Verlauf: Windows wechselt
+    /// ihn ab Werk von selbst auf den zuletzt benutzten.
+    /// </summary>
+    public static string? OriginLabel(PrinterOrigin origin, string? gpoName, bool formerGpo) => gpoName is null ? null
+        : formerGpo ? $"formerly Group Policy: {gpoName}"
+        : origin == PrinterOrigin.Preferences ? $"Group Policy: {gpoName} (preferences)" : $"Group Policy: {gpoName}";
 
     private static string Key(string? sid, string path) => $"{sid}|{path}";
 }

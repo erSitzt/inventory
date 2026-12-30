@@ -74,6 +74,19 @@ public class NetworkPrinterTests
     }
 
     [Fact]
+    public void The_history_shows_a_change_from_deployed_printers_to_preferences()
+    {
+        var computer = new Computer { Name = "PC-1", LastScanUtc = DateTime.UtcNow, PrinterConnectionsScanUtc = DateTime.UtcNow, PrinterConnections = [Stored(@"\\srv-print\Floor2", Ben, "Floor 2")] };
+
+        var change = Assert.Single(InventoryDiff.Compare(computer, Scan(new PrinterConnectionItem
+        {
+            Path = @"\\srv-print\Floor2", UserSid = Ben, GpoName = "Floor 2", Origin = PrinterOrigin.Preferences,
+        }), DateTime.UtcNow), c => c.Category == "Network printer");
+
+        Assert.Equal(("Group Policy: Floor 2", "Group Policy: Floor 2 (preferences)"), (change.OldValue, change.NewValue));
+    }
+
+    [Fact]
     public void Without_the_list_of_profiles_nothing_is_dropped()
     {
         var current = Scan();

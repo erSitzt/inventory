@@ -111,7 +111,7 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
             // null = noch nicht erfasst (älterer Runner, Mac). Ohne gpo kam die Verbindung nicht aus einer Gruppenrichtlinie.
             networkPrinters = c.PrinterConnectionsScanUtc is null ? null : c.PrinterConnections.Select(p => new
             {
-                p.Path, user = p.UserName ?? p.UserSid, p.Default, gpo = p.FormerGpo ? null : p.GpoName, formerGpo = p.FormerGpo ? p.GpoName : null, fromEarlierScan = p.CarriedOver,
+                p.Path, user = p.UserName ?? p.UserSid, p.Default, p.Origin, gpo = p.FormerGpo ? null : p.GpoName, formerGpo = p.FormerGpo ? p.GpoName : null, fromEarlierScan = p.CarriedOver,
             }),
             wsl = c.WslScanUtc is null ? null : new
             {
