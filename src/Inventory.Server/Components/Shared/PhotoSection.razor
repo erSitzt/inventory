@@ -1,6 +1,9 @@
 @* Fotos eines Netzwerkgeräts oder Rechners: Übersicht, Hochladen, auf dem Telefon direkt aus der Kamera. *@
 @using Inventory.Server.Api
+@using Inventory.Server.Photos
+@implements IDisposable
 @inject PhotoService Photos
+@inject PhotoReader Reader
 @inject Access Access
 @inject Auditor Audit
 @inject ISnackbar Snackbar
@@ -48,6 +51,14 @@
                     {
                         <span>@photo.Caption</span>
                     }
+                    @if (photo.ReadState == PhotoReadState.Waiting)
+                    {
+                        <span class="photo-note">@L["is being read …"]</span>
+                    }
+                    else if (PhotoFindings.Open(photo) is > 0 and var hints)
+                    {
+                        <span class="photo-note photo-hints">@(hints == 1 ? L["1 hint"] : L["{0} hints", hints])</span>
+                    }
                 </button>
             }
         </div>
@@ -65,6 +76,9 @@
     /// <summary>Name für Protokoll und Meldungen.</summary>
     [Parameter, EditorRequired] public string Name { get; set; } = "";
 
+    /// <summary>Ein Wert vom Foto steht jetzt im Inventar.</summary>
+    [Parameter] public EventCallback ValuesTaken { get; set; }
+
     private List<Photo> _photos = [];
     private bool _mayEdit;
     private bool _busy;
@@ -72,6 +86,25 @@
     private PhotoTarget _loaded;
 
     private PhotoTarget Target => new(DeviceId, ComputerId);
+
+    private PageCulture _culture = default!;
+
+    protected override void OnInitialized()
+    {
+        _culture = new();
+        Reader.Changed += OnRead;
+    }
+
+    private void OnRead(int photo) => _ = InvokeAsync(async () =>
+    {
+        if (_photos.All(p => p.Id != photo))
+            return;
+        _culture.Apply();
+        await ReloadAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose() => Reader.Changed -= OnRead;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -110,7 +143,10 @@
                     var image = await ReadAsync(file, PhotoService.MaxEdge);
                     var thumbnail = await ReadAsync(file, PhotoService.ThumbnailEdge);
                     var taken = file.LastModified.Year > 1990 ? file.LastModified.UtcDateTime : (DateTime?)null;
-                    await Photos.AddAsync(image, thumbnail, [Target], file.Name, taken, user);
+                    var photo = await Photos.AddAsync(image, thumbnail, [Target], file.Name, taken, user);
+                    // Dasselbe Bild noch einmal hochgeladen: Sein Ergebnis gibt es schon.
+                    if (photo.ReadState is PhotoReadState.None or PhotoReadState.Failed)
+                        await Reader.RequestAsync(photo.Id);
                     added++;
                 }
                 catch (Exception ex) when (ex is InvalidDataException or IOException or TimeoutException or JSException)
@@ -148,7 +184,7 @@
 
     private async Task OpenAsync(int id)
     {
-        var dialog = await Dialogs.ShowAsync<PhotoDialog>(L["Photo"], new DialogParameters<PhotoDialog> { { d => d.PhotoId, id } },
+        var dialog = await Dialogs.ShowAsync<PhotoDialog>(L["Photo"], new DialogParameters<PhotoDialog> { { d => d.PhotoId, id }, { d => d.ValuesTaken, ValuesTaken } },
             new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Large, CloseButton = true, CloseOnEscapeKey = true });
         await dialog.Result;
         await ReloadAsync();

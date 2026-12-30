@@ -1,0 +1,226 @@
+@* Was die KI auf einem Foto gelesen hat, verglichen mit dem Inventar. Übernommen wird nur, was hier jemand anklickt. *@
+@using Inventory.Server.Photos
+@inject PhotoService Photos
+@inject PhotoReader Reader
+@inject Access Access
+@inject Auditor Audit
+@inject Display Display
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<SharedResource> L
+
+@if (Photo.ReadState != PhotoReadState.None || (_ready && MayEdit))
+{
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mt-4 mb-1">
+        <MudText Typo="Typo.subtitle2">@L["Read by AI"]</MudText>
+        <MudSpacer />
+        @if (_ready && MayEdit && Photo.ReadState != PhotoReadState.Waiting)
+        {
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.DocumentScanner" OnClick="ReadAsync">@(Photo.ReadState == PhotoReadState.None ? L["Read photo"] : L["Read again"])</MudButton>
+        }
+    </MudStack>
+    @if (Photo.ReadState == PhotoReadState.Waiting)
+    {
+        <MudText Typo="Typo.body2" role="status">@(_ready ? L["The AI is reading this photo …"] : L["Waiting: reading photos is switched off or has no AI endpoint."])</MudText>
+        @if (_ready)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-1" aria-label="@L["The AI is reading this photo …"]" />
+        }
+    }
+    else if (Photo.ReadState == PhotoReadState.Failed)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true">@L["This photo could not be read: {0}", Photo.ReadError ?? ""]</MudAlert>
+    }
+    else if (Photo.ReadState == PhotoReadState.Done && _matches.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["No labels recognised."]</MudText>
+    }
+    @for (var i = 0; i < _matches.Count; i++)
+    {
+        var index = i;
+        var match = _matches[index];
+        var link = LinkOf(index);
+        var findings = FindingsOf(index);
+        var takeable = link is not null && MayTake(link) ? findings.Where(f => f is { Kind: PhotoFindingKind.Addition, CanTake: true }).ToList() : [];
+        <MudPaper Outlined="true" Class="pa-2 mb-2 photo-reading" @key="match.Label">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
+                <MudText Typo="Typo.body2"><b>@(link is null ? L["Not assigned to a device"] : NameOf(link))</b> <span class="mud-text-secondary">@Summary(match.Label)</span></MudText>
+                <MudSpacer />
+                @if (match.Link is null && Photo.Links.Count > 0)
+                {
+                    <MudSelect T="PhotoLink" Value="link" ValueChanged="l => _chosen[index] = l" Label="@L["Belongs to"]" ToStringFunc="@(l => l is null ? "" : NameOf(l))"
+                               Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" FullWidth="false" Style="min-width: 200px">
+                        @foreach (var choice in Photo.Links)
+                        {
+                            <MudSelectItem T="PhotoLink" @key="choice.Id" Value="choice">@NameOf(choice)</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                @if (takeable.Count > 1)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="_busy" OnClick="() => TakeAsync(link!, takeable)">@L["Take over {0} additions", takeable.Count]</MudButton>
+                }
+            </MudStack>
+            @if (link is null)
+            {
+                <MudText Typo="Typo.body2">@Values(match.Label)</MudText>
+            }
+            else if (findings.Count > 0)
+            {
+                <table class="photo-findings">
+                    <tbody>
+                        @foreach (var finding in findings)
+                        {
+                            <tr @key="finding.Field">
+                                <th scope="row">@Label(finding.Field)</th>
+                                <td>
+                                    @finding.Read
+                                    @if (finding.Kind == PhotoFindingKind.Contradiction)
+                                    {
+                                        <div class="mud-text-secondary">@L["In the inventory: {0}", finding.Current ?? ""]</div>
+                                    }
+                                </td>
+                                <td><MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@ColorOf(finding.Kind)" Icon="@IconOf(finding.Kind)">@Text(finding.Kind)</MudChip></td>
+                                <td>
+                                    @if (finding.CanTake && finding.Kind != PhotoFindingKind.Match && MayTake(link))
+                                    {
+                                        <MudButton Size="Size.Small" Disabled="_busy" OnClick="() => TakeAsync(link, [finding])"
+                                                   aria-label="@($"{L["Take over"]}: {Label(finding.Field)} {finding.Read}")">@L["Take over"]</MudButton>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </MudPaper>
+    }
+    @if (_matches.Count > 0)
+    {
+        <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["Read by an AI, which can be wrong: compare with the photo before taking a value over."]</MudText>
+            <MudSpacer />
+            @if (MayEdit && (Photo.HintsHidden || PhotoFindings.Open(Photo) > 0))
+            {
+                <MudButton Size="Size.Small" OnClick="HideAsync">@(Photo.HintsHidden ? L["Count hints again"] : L["Mark hints as done"])</MudButton>
+            }
+        </MudStack>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public Photo Photo { get; set; } = default!;
+    [Parameter] public bool MayEdit { get; set; }
+    /// <summary>Prüft beim Handeln noch einmal, ob das Foto bearbeitet werden darf.</summary>
+    [Parameter, EditorRequired] public Func<Task<bool>> Demand { get; set; } = default!;
+    /// <summary>Foto neu laden; true, wenn ein Wert ins Inventar übernommen wurde.</summary>
+    [Parameter] public EventCallback<bool> Changed { get; set; }
+
+    private IReadOnlyList<PhotoMatch> _matches = [];
+    /// <summary>Von Hand gewählte Zuordnungen, nach Stelle in der Liste.</summary>
+    private readonly Dictionary<int, PhotoLink?> _chosen = [];
+    private Photo? _shown;
+    private bool _ready, _busy, _mayDevices, _mayComputers;
+    private IReadOnlySet<int>? _allowed;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(_shown, Photo))
+            return;
+        // Nach einer neuen Auswertung kann die Liste anders aussehen: Dann gelten die gewählten Zuordnungen nicht mehr.
+        if (_shown?.ReadUtc != Photo.ReadUtc)
+            _chosen.Clear();
+        _shown = Photo;
+        _matches = PhotoFindings.For(Photo);
+        _ready = await Reader.IsReadyAsync();
+        _mayDevices = await Access.CanAsync(Permissions.DevicesEdit);
+        _mayComputers = await Access.CanAsync(Permissions.ComputersEdit);
+        _allowed = await Access.AllowedComputersForDisplayAsync();
+    }
+
+    // Nach dem Neuladen sind die Zuordnungen neue Objekte: Verglichen wird über die Nummer.
+    private PhotoLink? LinkOf(int index) => _matches[index].Link ?? (_chosen.GetValueOrDefault(index) is { } chosen ? Photo.Links.FirstOrDefault(l => l.Id == chosen.Id) : null);
+
+    private IReadOnlyList<PhotoFinding> FindingsOf(int index) =>
+        _matches[index].Link is not null ? _matches[index].Findings : LinkOf(index) is { } link ? PhotoFindings.Compare(_matches[index].Label, link) : [];
+
+    private static int? ComputerOf(PhotoLink link) => link.ComputerId ?? link.NetworkDevice?.ComputerId;
+
+    private bool MayTake(PhotoLink link) => ComputerOf(link) is { } computer ? _mayComputers && (_allowed is null || _allowed.Contains(computer)) : _mayDevices;
+
+    private static string NameOf(PhotoLink link) => link.Computer?.Name ?? link.NetworkDevice?.DisplayName ?? "";
+
+    private static string Summary(PhotoLabel label) => string.Join(" ", new[] { label.Manufacturer, label.Model }.OfType<string>());
+
+    private string Values(PhotoLabel label) => string.Join(" · ", new[]
+    {
+        (Label(PhotoField.PartNumber), label.PartNumber), (Label(PhotoField.SerialNumber), label.SerialNumber), (Label(PhotoField.InventoryNumber), label.InventoryNumber),
+        (Label(PhotoField.Name), label.Name), (Label(PhotoField.IpAddress), label.Ips.Count == 0 ? null : string.Join(", ", label.Ips)),
+    }.Where(v => v.Item2 is not null).Select(v => $"{v.Item1}: {v.Item2}"));
+
+    private string Label(PhotoField field) => field switch
+    {
+        PhotoField.Model => L["Model"],
+        PhotoField.PartNumber => L["Product number"],
+        PhotoField.SerialNumber => L["Serial number"],
+        PhotoField.InventoryNumber => L["Inventory number"],
+        PhotoField.IpAddress => L["IP address"],
+        _ => L["Name"],
+    };
+
+    private string Text(PhotoFindingKind kind) => kind switch
+    {
+        PhotoFindingKind.Match => L["agrees"],
+        PhotoFindingKind.Addition => L["new"],
+        _ => L["differs"],
+    };
+
+    private static Color ColorOf(PhotoFindingKind kind) => kind switch { PhotoFindingKind.Match => Color.Success, PhotoFindingKind.Addition => Color.Info, _ => Color.Warning };
+
+    private static string IconOf(PhotoFindingKind kind) => kind switch
+    {
+        PhotoFindingKind.Match => Icons.Material.Filled.Check,
+        PhotoFindingKind.Addition => Icons.Material.Filled.Add,
+        _ => Icons.Material.Filled.WarningAmber,
+    };
+
+    private async Task ReadAsync()
+    {
+        if (!await Demand())
+            return;
+        await Reader.RequestAsync(Photo.Id);
+        await Changed.InvokeAsync(false);
+    }
+
+    private async Task HideAsync()
+    {
+        if (!await Demand())
+            return;
+        await Photos.HideHintsAsync(Photo.Id, !Photo.HintsHidden);
+        await Changed.InvokeAsync(false);
+    }
+
+    private async Task TakeAsync(PhotoLink link, IReadOnlyList<PhotoFinding> findings)
+    {
+        if (_busy)
+            return;
+        _busy = true;
+        try
+        {
+            if (!(ComputerOf(link) is { } computer ? await Access.DemandComputersAsync(Permissions.ComputersEdit, [computer], _ => NameOf(link)) : await Access.DemandAsync(Permissions.DevicesEdit)))
+                return;
+            await Reader.TakeAsync(link, findings);
+            await Audit.LogAsync(L["Taken over from a photo"], $"{NameOf(link)}: {string.Join("; ", findings.Select(f => $"{Label(f.Field)}: {f.Read}{(f.Current is null ? "" : $" ({L["before: {0}", f.Current]})")}"))}");
+            Snackbar.Add(findings.Count == 1 ? L["{0} taken over.", Label(findings[0].Field)] : L["{0} values taken over.", findings.Count], Severity.Success);
+            await Changed.InvokeAsync(true);
+        }
+        catch (Exception ex) when (ex is KeyNotFoundException or ArgumentException)
+        {
+            // Das Gerät wurde inzwischen gelöscht.
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

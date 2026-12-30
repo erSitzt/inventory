@@ -1,0 +1,223 @@
+@inherits SettingsArea
+@using Inventory.Server.Chat
+@using Inventory.Server.Photos
+@implements IDisposable
+@inject PhotoReadingStore Store
+@inject PhotoReader Reader
+@inject PhotoService Photos
+@inject ChatSettingsStore ChatStore
+@inject Auditor Audit
+@inject IStringLocalizer<SharedResource> L
+
+<SettingsCard Title="@L["Reading photos (AI)"]"
+              Note="@L["An AI model reads type plates and labels on the photos of devices and computers: model, product number, serial number, inventory number, IP address and name. It offers additions and points out contradictions; a value is only changed when someone takes it over."]">
+    <SettingRow Label="@L["Read photos after the upload"]" Changed="@(_enabled != _saved.Enabled)">
+        <MudSwitch T="bool" @bind-Value="_enabled" @bind-Value:after="Edited" Color="Color.Primary" AriaLabel="@L["Read photos after the upload"]" />
+    </SettingRow>
+</SettingsCard>
+
+@if (_enabled)
+{
+    <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-4">
+        @L["Every photo is sent to the AI endpoint, with everything visible on it. Use an endpoint your organisation allows for this data, ideally one in your own network."]
+    </MudAlert>
+
+    <SettingsCard Title="@L["AI endpoint"]">
+        <SettingRow Label="@L["Own endpoint for photos"]" Changed="@(_own != (_saved.Endpoint is not null))"
+                    Help="@(_own ? null : _chat is null ? L["The AI chat has no endpoint yet. Set one up there or enter an own one here."] : L["Off: the endpoint of the AI chat is used, {0}. The chat itself can stay switched off.", ChatSettingsStore.ForLog(_chat.Url.ToString()) ?? ""])">
+            <MudSwitch T="bool" @bind-Value="_own" @bind-Value:after="Edited" Color="Color.Primary" AriaLabel="@L["Own endpoint for photos"]" />
+        </SettingRow>
+        @if (_own)
+        {
+            <SettingRow Label="@L["Endpoint address"]" For="set-photo-endpoint" Changed="@(_endpoint != _saved.Endpoint)"
+                        Help="@L["The base address of an endpoint with the OpenAI chat completions interface, e.g. http://ollama.example.local:11434/v1."]">
+                <MudTextField T="string" InputId="set-photo-endpoint" @bind-Value="_endpoint" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              Class="setting-mono" Error="@(EndpointError is not null)" ErrorText="@EndpointError" />
+            </SettingRow>
+        }
+        <SettingRow Label="@L["Model"]" For="set-photo-model" Changed="@(_model != _saved.Model)"
+                    Help="@(_own ? L["The model name as the endpoint expects it. It must be able to read images."] : L["Empty = the model of the AI chat. It must be able to read images."])">
+            <MudTextField T="string" InputId="set-photo-model" @bind-Value="_model" @bind-Value:after="Edited" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Class="setting-mono" Placeholder="@(_own ? null : _chat?.Model)" Error="@(ModelError is not null)" ErrorText="@ModelError" />
+        </SettingRow>
+        @if (_own)
+        {
+            <SettingRow Label="@L["API key"]" For="set-photo-key" Changed="@(_apiKey is not null)"
+                        Help="@(_saved.HasApiKey ? L["A key is stored (encrypted). Enter a new one to replace it."] : L["Leave empty for endpoints without a key, such as a local Ollama."])">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                    <MudTextField T="string" InputId="set-photo-key" Value="@(_apiKey ?? "")" ValueChanged="@(v => { _apiKey = string.IsNullOrEmpty(v) ? null : v; Edited(); })"
+                                  Immediate="true" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  Placeholder="@(_saved.HasApiKey && _apiKey != "" ? L["stored"].Value : null)" autocomplete="new-password" />
+                    @if (_saved.HasApiKey && _apiKey != "")
+                    {
+                        <MudTooltip Text="@L["Remove the stored key"]">
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="@L["Remove the stored key"]" OnClick="@(() => { _apiKey = ""; Edited(); })" />
+                        </MudTooltip>
+                    }
+                    else if (_apiKey == "")
+                    {
+                        <MudText Typo="Typo.caption">@L["will be removed"]</MudText>
+                    }
+                </MudStack>
+            </SettingRow>
+        }
+        <SettingRow Label="@L["Test the connection"]" Help="@L["Sends a small picture of a label to the endpoint, with the values entered here, and checks whether the model can read it."]">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" Class="flex-shrink-0" Disabled="@(_testing || !Complete)" StartIcon="@Icons.Material.Filled.NetworkCheck" OnClick="TestAsync">@L["Test"]</MudButton>
+                @if (_testing)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                }
+                else if (_test is not null)
+                {
+                    <MudText Typo="Typo.body2" Color="@(_test.ReadsImages ? Color.Success : _test.Reachable ? Color.Warning : Color.Error)">@_test.Message</MudText>
+                }
+            </MudStack>
+        </SettingRow>
+    </SettingsCard>
+
+    @if (_saved.Enabled && (_unread > 0 || _waiting > 0))
+    {
+        <SettingsCard Title="@L["Photos"]">
+            <SettingRow Label="@L["Photos without a result"]" Help="@L["Photos from before the feature was switched on and photos that could not be read."]">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                    <MudText Typo="Typo.body2">@(_waiting > 0 ? L["{0}, {1} more are waiting", _unread, _waiting] : _unread.ToString())</MudText>
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_unread == 0)" OnClick="ReadUnreadAsync">@L["Read now"]</MudButton>
+                </MudStack>
+            </SettingRow>
+        </SettingsCard>
+    }
+}
+
+@code {
+    public override string Id => SettingsAreas.AiPhotos;
+
+    private PhotoReadingSettings _saved = new(false, null, null, false);
+    private ChatEndpoint? _chat;
+    private PageCulture _culture = default!;
+    private bool _enabled, _own, _testing;
+    private string? _endpoint, _model;
+    /// <summary>null = unverändert, leer = entfernen, sonst der neue Schlüssel.</summary>
+    private string? _apiKey;
+    private PhotoReadingTest? _test;
+    private int _unread, _waiting;
+
+    // Ausgeschaltet zählt nur der Schalter: die übrigen Felder sind dann nicht zu sehen.
+    public override int Changes => !_enabled ? Count(_enabled != _saved.Enabled)
+        : Count(_enabled != _saved.Enabled, _own != (_saved.Endpoint is not null), _own && _saved.Endpoint is not null && Clean(_endpoint) != _saved.Endpoint, Clean(_model) != _saved.Model, _own && _apiKey is not null);
+
+    public override string? Status => !_saved.Enabled ? L["off"] : _saved.Endpoint is null && _chat is null ? L["not set up"] : _saved.Model ?? _chat?.Model;
+
+    private string? EndpointError => !_own ? null
+        : string.IsNullOrWhiteSpace(_endpoint) ? (_checked ? L["An absolute http or https address"].Value : null)
+        : ChatSettingsStore.ParseEndpoint(_endpoint) is null ? L["An absolute http or https address"].Value : null;
+
+    private string? ModelError => _own && _checked && string.IsNullOrWhiteSpace(_model) ? L["An own endpoint needs a model."].Value : null;
+
+    /// <summary>Nach einem Versuch zu speichern: Erst dann stören leere Pflichtfelder.</summary>
+    private bool _checked;
+
+    private bool Complete => _own ? ChatSettingsStore.ParseEndpoint(_endpoint ?? "") is not null && !string.IsNullOrWhiteSpace(_model) : _chat is not null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _culture = new();
+        ChatStore.Changed += OnChatChanged;
+        Reader.Changed += OnRead;
+        await LoadAsync();
+        Discard();
+        Edited();
+    }
+
+    private async Task LoadAsync()
+    {
+        _saved = await Store.LoadAsync();
+        _chat = await ChatStore.EndpointAsync();
+        (_unread, _waiting) = await Photos.CountUnreadAsync();
+    }
+
+    // Der Endpunkt des Chats wurde nebenan gespeichert: Der Hinweis hier folgt.
+    private void OnChatChanged() => _ = InvokeAsync(async () =>
+    {
+        // Auch hier: gespeichert hat vielleicht jemand mit einer anderen Sprache.
+        _culture.Apply();
+        _chat = await ChatStore.EndpointAsync();
+        Edited();
+        StateHasChanged();
+    });
+
+    private void OnRead(int photo) => _ = InvokeAsync(async () =>
+    {
+        _culture.Apply();
+        (_unread, _waiting) = await Photos.CountUnreadAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        ChatStore.Changed -= OnChatChanged;
+        Reader.Changed -= OnRead;
+    }
+
+    public override async Task<bool> SaveAsync()
+    {
+        if (!_enabled)
+        {
+            // Ausgeschaltet sind die Felder nicht zu sehen: Was dort geändert war, wird nicht gespeichert.
+            Discard();
+            _enabled = false;
+        }
+        _checked = true;
+        if (_enabled && (EndpointError ?? ModelError) is not null)
+        {
+            StateHasChanged();
+            return false;
+        }
+        var endpoint = _own ? Clean(_endpoint) : null;
+        var changed = new List<string>();
+        void Note(bool differs, string text) { if (differs) changed.Add(text); }
+        Note(_enabled != _saved.Enabled, _enabled ? L["switched on"] : L["switched off"]);
+        // Ohne Benutzerinfo und Abfrage: dort stehen manchmal Zugangsdaten, und das Protokoll lesen auch andere.
+        Note(endpoint != _saved.Endpoint, $"{L["Endpoint address"]}: {ChatSettingsStore.ForLog(endpoint) ?? L["AI chat"]}");
+        Note(Clean(_model) != _saved.Model, $"{L["Model"]}: {Clean(_model) ?? L["AI chat"]}");
+        // Der Schlüssel selbst kommt nie ins Protokoll.
+        Note(_own && _apiKey is not null, $"{L["API key"]}: {(_apiKey == "" ? L["removed"] : L["replaced"])}");
+        if (changed.Count > 0)
+        {
+            await Store.SaveAsync(new PhotoReadingSettings(_enabled, endpoint, Clean(_model), _saved.HasApiKey), _apiKey);
+            await Audit.LogAsync(L["Setting changed"], $"{L["Reading photos (AI)"]}: {string.Join("; ", changed)}");
+        }
+        await LoadAsync();
+        Discard();
+        return true;
+    }
+
+    public override void Discard()
+    {
+        (_enabled, _own, _endpoint, _model, _apiKey, _checked) = (_saved.Enabled, _saved.Endpoint is not null, _saved.Endpoint, _saved.Model, null, false);
+        StateHasChanged();
+    }
+
+    private async Task TestAsync()
+    {
+        (_testing, _test) = (true, null);
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            if (await Store.ResolveAsync(_own ? _endpoint : null, _model, _apiKey, timeout.Token) is { } endpoint)
+                _test = await Reader.TestAsync(endpoint, timeout.Token);
+        }
+        finally
+        {
+            _testing = false;
+        }
+    }
+
+    private async Task ReadUnreadAsync()
+    {
+        await Reader.RequestUnreadAsync();
+        (_unread, _waiting) = await Photos.CountUnreadAsync();
+    }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}

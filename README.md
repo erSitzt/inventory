@@ -295,6 +295,8 @@ The browser scales a photo down to at most 3200 pixels, and position, camera and
 stored. If a device is deleted, its photos stay stored; the photo itself is only deleted with *Delete* in the photo.
 Network devices also have a field for your own inventory number (*Edit*), which the search finds.
 
+An AI model can read the labels on the photos, see [Reading photos (AI)](#reading-photos-ai).
+
 ### Network map
 
 ![Network map](docs/screenshots/en/network-map.png)
@@ -1780,6 +1782,27 @@ The chat reaches the tools through the server's own `/mcp` address. If the addre
 for that (e.g. behind a special binding), enter the full URL under *Address of the own MCP server*. It must be an
 endpoint this server listens on (scheme, address and port, path `/mcp`): the chat sends the user's token nowhere else,
 not to another service on the same machine either, and uses no proxy for it.
+
+### Reading photos (AI)
+
+Switched off by default. Under *Settings → Reading photos (AI)* an administrator can let an AI model read the type
+plates and labels on [photos](#photos): model, product number, serial number, inventory number, IP address and name.
+Photos are read in the background after the upload, one after the other; *Read now* catches up on older ones.
+
+- **Nothing is changed by itself.** The photo shows what was read next to the inventory: *new* (the inventory has no
+  value yet), *differs* or *agrees*. A value is only stored with *Take over*, which needs the permission to edit devices
+  or computers and is in the audit log. For computers only the inventory number can be taken over, because model and
+  serial number come from the scan; IP address and name are only compared.
+- **Several devices on one photo** are told apart by serial number, inventory number, MAC address, IP address or name.
+  If nothing fits, choose the device under *Belongs to*. Characters that look alike on a label (O and 0, B and 8) are
+  not reported as a difference.
+- The overview shows the number of hints on each photo; *Mark hints as done* removes it.
+
+**Endpoint:** by default the address and key of the [AI chat](#ai-chat-own-ai-endpoint) are used, also while the chat
+itself is switched off, optionally with another model. *Own endpoint for photos* sends them somewhere else, with its own
+model and key; the key of the chat never goes there. The model must be able to read images: *Test the connection* sends
+a small test label and checks the answer. Every photo goes to this endpoint with everything visible on it, so use one
+your organisation allows for this data.
 
 ### Plugins
 

@@ -1,5 +1,8 @@
 @using Inventory.Server.Api
+@using Inventory.Server.Photos
+@implements IDisposable
 @inject PhotoService Photos
+@inject PhotoReader Reader
 @inject Access Access
 @inject Auditor Audit
 @inject Display Display
@@ -42,6 +45,7 @@
             {
                 <MudText Class="mt-3">@photo.Caption</MudText>
             }
+            <PhotoReadingPanel Photo="photo" MayEdit="_mayEdit" Demand="() => DemandAsync()" Changed="OnReadingChangedAsync" />
         }
         else if (_loaded)
         {
@@ -66,8 +70,11 @@
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter, EditorRequired] public int PhotoId { get; set; }
+    /// <summary>Ein Wert vom Foto steht jetzt im Inventar: Die Seite darunter lädt neu.</summary>
+    [Parameter] public EventCallback ValuesTaken { get; set; }
 
     private Photo? _photo;
+    private PageCulture _culture = default!;
     private bool _loaded;
     private bool _mayEdit;
     private string? _caption;
@@ -75,9 +82,27 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _culture = new();
+        Reader.Changed += OnRead;
         await ReloadAsync();
         _caption = _photo?.Caption;
         _loaded = true;
+    }
+
+    // Die Auswertung läuft im Hintergrund: Ihr Ergebnis erscheint, ohne dass jemand den Dialog neu öffnet.
+    private void OnRead(int photo)
+    {
+        if (photo == PhotoId)
+            _ = InvokeAsync(async () => { _culture.Apply(); await ReloadAsync(); StateHasChanged(); });
+    }
+
+    public void Dispose() => Reader.Changed -= OnRead;
+
+    private async Task OnReadingChangedAsync(bool taken)
+    {
+        await ReloadAsync();
+        if (taken)
+            await ValuesTaken.InvokeAsync();
     }
 
     private async Task ReloadAsync()

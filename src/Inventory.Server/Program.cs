@@ -9,6 +9,7 @@ using Inventory.Remoting.WinRm;
 using Inventory.Server;
 using Inventory.Server.Api;
 using Inventory.Server.Chat;
+using Inventory.Server.Photos;
 using Inventory.Server.Mcp;
 using Inventory.Server.Plugins;
 using Inventory.Server.Components;
@@ -261,6 +262,9 @@ builder.Services.AddScoped<PluginActions>();
 builder.Services.AddHostedService<PluginJobWorker>();
 builder.Services.AddInventoryMcp(plugins.McpToolTypes);
 builder.Services.AddInventoryChat();
+builder.Services.AddSingleton<PhotoReadingStore>();
+builder.Services.AddSingleton<PhotoReader>();
+builder.Services.AddHostedService<PhotoReadingWorker>();
 
 var app = builder.Build();
 

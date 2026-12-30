@@ -114,6 +114,8 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
         var photo = await db.Photos.Include(p => p.Links).FirstOrDefaultAsync(p => p.Id == id, ct)
             ?? throw new KeyNotFoundException(L["This photo does not exist (anymore)."]);
         AddLinks(photo, [target]);
+        // Zu einem weiteren Gerät kann es neue Hinweise geben.
+        photo.HintsHidden = false;
         await db.SaveChangesAsync(ct);
     }
 
@@ -126,6 +128,57 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await db.PhotoLinks.Where(l => l.PhotoId == id && l.NetworkDeviceId == target.DeviceId && l.ComputerId == target.ComputerId)
             .Where(l => db.PhotoLinks.Count(o => o.PhotoId == id) > 1).ExecuteDeleteAsync(ct) > 0;
+    }
+
+    /// <summary>Stellt ein Foto für die Auswertung an, auch noch einmal.</summary>
+    public async Task QueueReadingAsync(int id, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await db.Photos.Where(p => p.Id == id).ExecuteUpdateAsync(s => s.SetProperty(p => p.ReadState, PhotoReadState.Waiting).SetProperty(p => p.ReadError, (string?)null), ct);
+    }
+
+    /// <summary>Stellt alle Fotos an, die noch kein Ergebnis haben, auch die gescheiterten; gibt ihre Zahl zurück.</summary>
+    public async Task<int> QueueUnreadAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Photos.Where(p => p.ReadState == PhotoReadState.None || p.ReadState == PhotoReadState.Failed)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.ReadState, PhotoReadState.Waiting).SetProperty(p => p.ReadError, (string?)null), ct);
+    }
+
+    /// <summary>Fotos ohne Ergebnis und Fotos in der Warteschlange.</summary>
+    public async Task<(int Unread, int Waiting)> CountUnreadAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return (await db.Photos.CountAsync(p => p.ReadState == PhotoReadState.None || p.ReadState == PhotoReadState.Failed, ct),
+            await db.Photos.CountAsync(p => p.ReadState == PhotoReadState.Waiting, ct));
+    }
+
+    /// <summary>Das Foto, das am längsten auf die Auswertung wartet.</summary>
+    public async Task<Photo?> NextWaitingAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Photos.AsNoTracking().Where(p => p.ReadState == PhotoReadState.Waiting).OrderBy(p => p.Id).FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>Legt das Ergebnis ab: entweder das Abgelesene oder den Grund, warum es keines gibt.</summary>
+    public async Task SaveReadingAsync(int id, PhotoReading? reading, string? error, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        // Inzwischen gelöscht: dann trifft das keinen Eintrag.
+        if (await db.Photos.FindAsync([id], ct) is not { } photo)
+            return;
+        photo.ReadUtc = DateTime.UtcNow;
+        photo.ReadState = reading is null ? PhotoReadState.Failed : PhotoReadState.Done;
+        photo.ReadError = Clip(error, 1000);
+        if (reading is not null)
+            (photo.ReadResult, photo.HintsHidden) = (reading.ToJson(), false);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task HideHintsAsync(int id, bool hidden, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await db.Photos.Where(p => p.Id == id).ExecuteUpdateAsync(s => s.SetProperty(p => p.HintsHidden, hidden), ct);
     }
 
     /// <summary>Löscht das Foto mit seinen Dateien, bei allen Geräten.</summary>
@@ -195,7 +248,7 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
     }
 
     private static IQueryable<Photo> Load(InventoryDbContext db) => db.Photos.AsNoTracking().AsSplitQuery()
-        .Include(p => p.Links).ThenInclude(l => l.NetworkDevice).Include(p => p.Links).ThenInclude(l => l.Computer);
+        .Include(p => p.Links).ThenInclude(l => l.NetworkDevice!.Computer).Include(p => p.Links).ThenInclude(l => l.Computer);
 
     private async Task CheckTargetsAsync(InventoryDbContext db, IReadOnlyCollection<PhotoTarget> targets, CancellationToken ct)
     {

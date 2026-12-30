@@ -12983,4 +12983,136 @@
   <data name="Photos of network devices and computers: add, describe, assign, delete" xml:space="preserve">
     <value>Fotos von Netzwerkgeräten und Rechnern: hinzufügen, beschriften, zuordnen, löschen</value>
   </data>
+  <data name="Read by AI" xml:space="preserve">
+    <value>Von der KI gelesen</value>
+  </data>
+  <data name="Read photo" xml:space="preserve">
+    <value>Foto auslesen</value>
+  </data>
+  <data name="Read again" xml:space="preserve">
+    <value>Noch einmal auslesen</value>
+  </data>
+  <data name="The AI is reading this photo …" xml:space="preserve">
+    <value>Die KI liest dieses Foto …</value>
+  </data>
+  <data name="Waiting: reading photos is switched off or has no AI endpoint." xml:space="preserve">
+    <value>Wartet: Das Auslesen von Fotos ist ausgeschaltet oder hat keinen KI-Endpunkt.</value>
+  </data>
+  <data name="This photo could not be read: {0}" xml:space="preserve">
+    <value>Dieses Foto konnte nicht ausgelesen werden: {0}</value>
+  </data>
+  <data name="No labels recognised." xml:space="preserve">
+    <value>Keine Beschriftung erkannt.</value>
+  </data>
+  <data name="Not assigned to a device" xml:space="preserve">
+    <value>Keinem Gerät zugeordnet</value>
+  </data>
+  <data name="Belongs to" xml:space="preserve">
+    <value>Gehört zu</value>
+  </data>
+  <data name="Take over {0} additions" xml:space="preserve">
+    <value>{0} Ergänzungen übernehmen</value>
+  </data>
+  <data name="In the inventory: {0}" xml:space="preserve">
+    <value>Im Inventar: {0}</value>
+  </data>
+  <data name="Take over" xml:space="preserve">
+    <value>Übernehmen</value>
+  </data>
+  <data name="Read by an AI, which can be wrong: compare with the photo before taking a value over." xml:space="preserve">
+    <value>Von einer KI gelesen, die sich irren kann: Vergleichen Sie mit dem Foto, bevor Sie einen Wert übernehmen.</value>
+  </data>
+  <data name="Count hints again" xml:space="preserve">
+    <value>Hinweise wieder zählen</value>
+  </data>
+  <data name="Mark hints as done" xml:space="preserve">
+    <value>Hinweise als erledigt markieren</value>
+  </data>
+  <data name="agrees" xml:space="preserve">
+    <value>stimmt überein</value>
+  </data>
+  <data name="differs" xml:space="preserve">
+    <value>weicht ab</value>
+  </data>
+  <data name="Taken over from a photo" xml:space="preserve">
+    <value>Von einem Foto übernommen</value>
+  </data>
+  <data name="before: {0}" xml:space="preserve">
+    <value>vorher: {0}</value>
+  </data>
+  <data name="{0} taken over." xml:space="preserve">
+    <value>{0} übernommen.</value>
+  </data>
+  <data name="{0} values taken over." xml:space="preserve">
+    <value>{0} Werte übernommen.</value>
+  </data>
+  <data name="Reading photos (AI)" xml:space="preserve">
+    <value>Fotos auslesen (KI)</value>
+  </data>
+  <data name="An AI model reads type plates and labels on the photos of devices and computers: model, product number, serial number, inventory number, IP address and name. It offers additions and points out contradictions; a value is only changed when someone takes it over." xml:space="preserve">
+    <value>Ein KI-Modell liest Typenschilder und Aufkleber auf den Fotos von Geräten und Rechnern: Modell, Artikelnummer, Seriennummer, Inventarnummer, IP-Adresse und Name. Es bietet Ergänzungen an und weist auf Widersprüche hin; geändert wird ein Wert erst, wenn ihn jemand übernimmt.</value>
+  </data>
+  <data name="Read photos after the upload" xml:space="preserve">
+    <value>Fotos nach dem Hochladen auslesen</value>
+  </data>
+  <data name="Every photo is sent to the AI endpoint, with everything visible on it. Use an endpoint your organisation allows for this data, ideally one in your own network." xml:space="preserve">
+    <value>Jedes Foto geht an den KI-Endpunkt, mit allem, was darauf zu sehen ist. Verwenden Sie einen Endpunkt, den Ihre Organisation für diese Daten erlaubt, am besten einen im eigenen Netz.</value>
+  </data>
+  <data name="Own endpoint for photos" xml:space="preserve">
+    <value>Eigener Endpunkt für Fotos</value>
+  </data>
+  <data name="The AI chat has no endpoint yet. Set one up there or enter an own one here." xml:space="preserve">
+    <value>Der KI-Chat hat noch keinen Endpunkt. Richten Sie dort einen ein oder tragen Sie hier einen eigenen ein.</value>
+  </data>
+  <data name="Off: the endpoint of the AI chat is used, {0}. The chat itself can stay switched off." xml:space="preserve">
+    <value>Aus: Es gilt der Endpunkt des KI-Chats, {0}. Der Chat selbst kann ausgeschaltet bleiben.</value>
+  </data>
+  <data name="The base address of an endpoint with the OpenAI chat completions interface, e.g. http://ollama.example.local:11434/v1." xml:space="preserve">
+    <value>Die Basisadresse eines Endpunkts mit der Chat-Completions-Schnittstelle von OpenAI, z. B. http://ollama.example.local:11434/v1.</value>
+  </data>
+  <data name="The model name as the endpoint expects it. It must be able to read images." xml:space="preserve">
+    <value>Der Modellname, wie ihn der Endpunkt erwartet. Das Modell muss Bilder lesen können.</value>
+  </data>
+  <data name="Empty = the model of the AI chat. It must be able to read images." xml:space="preserve">
+    <value>Leer = das Modell des KI-Chats. Es muss Bilder lesen können.</value>
+  </data>
+  <data name="An own endpoint needs a model." xml:space="preserve">
+    <value>Ein eigener Endpunkt braucht ein Modell.</value>
+  </data>
+  <data name="Sends a small picture of a label to the endpoint, with the values entered here, and checks whether the model can read it." xml:space="preserve">
+    <value>Schickt mit den hier eingetragenen Werten ein kleines Bild eines Aufklebers an den Endpunkt und prüft, ob das Modell es lesen kann.</value>
+  </data>
+  <data name="Photos without a result" xml:space="preserve">
+    <value>Fotos ohne Ergebnis</value>
+  </data>
+  <data name="Photos from before the feature was switched on and photos that could not be read." xml:space="preserve">
+    <value>Fotos von vor dem Einschalten und Fotos, die nicht ausgelesen werden konnten.</value>
+  </data>
+  <data name="{0}, {1} more are waiting" xml:space="preserve">
+    <value>{0}, {1} weitere warten</value>
+  </data>
+  <data name="Read now" xml:space="preserve">
+    <value>Jetzt auslesen</value>
+  </data>
+  <data name="is being read …" xml:space="preserve">
+    <value>wird ausgelesen …</value>
+  </data>
+  <data name="1 hint" xml:space="preserve">
+    <value>1 Hinweis</value>
+  </data>
+  <data name="{0} hints" xml:space="preserve">
+    <value>{0} Hinweise</value>
+  </data>
+  <data name="The image file is missing on the server." xml:space="preserve">
+    <value>Die Bilddatei fehlt auf dem Server.</value>
+  </data>
+  <data name="The model did not answer in the expected form. A model that can read images is needed." xml:space="preserve">
+    <value>Das Modell hat nicht in der erwarteten Form geantwortet. Nötig ist ein Modell, das Bilder lesen kann.</value>
+  </data>
+  <data name="The endpoint answers and the model read the test label." xml:space="preserve">
+    <value>Der Endpunkt antwortet, und das Modell hat den Testaufkleber gelesen.</value>
+  </data>
+  <data name="The endpoint answers, but the model did not read the test label correctly. Choose a model that can read images." xml:space="preserve">
+    <value>Der Endpunkt antwortet, aber das Modell hat den Testaufkleber nicht richtig gelesen. Wählen Sie ein Modell, das Bilder lesen kann.</value>
+  </data>
 </root>

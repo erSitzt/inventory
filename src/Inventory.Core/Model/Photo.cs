@@ -1,5 +1,15 @@
 namespace Inventory.Core.Model;
 
+/// <summary>Stand der Auswertung durch die KI.</summary>
+public enum PhotoReadState
+{
+    /// <summary>Nie verlangt, etwa weil die Auswertung ausgeschaltet war.</summary>
+    None = 0,
+    Waiting = 1,
+    Done = 2,
+    Failed = 3,
+}
+
 /// <summary>
 /// Ein Foto von Geräten im Schrank (Typenschild, Aufkleber, ganzes Rack). Die Bilddatei liegt im Ordner "photos" des
 /// Datenverzeichnisses und heißt nach ihrem Inhalt (<see cref="Hash"/>); dasselbe Bild gibt es deshalb nur einmal.
@@ -19,6 +29,15 @@ public class Photo
     public DateTime? TakenUtc { get; set; }
     public DateTime UploadedUtc { get; set; } = DateTime.UtcNow;
     public string? UploadedBy { get; set; }
+    public PhotoReadState ReadState { get; set; }
+    /// <summary>Wann die letzte Auswertung endete, mit oder ohne Ergebnis.</summary>
+    public DateTime? ReadUtc { get; set; }
+    /// <summary>Das Abgelesene als JSON (<see cref="PhotoReading"/>).</summary>
+    public string? ReadResult { get; set; }
+    /// <summary>Warum die Auswertung scheiterte, für die Anzeige.</summary>
+    public string? ReadError { get; set; }
+    /// <summary>Jemand hat die Hinweise dieses Fotos gesehen und ausgeblendet.</summary>
+    public bool HintsHidden { get; set; }
     public List<PhotoLink> Links { get; set; } = [];
 
     /// <summary>

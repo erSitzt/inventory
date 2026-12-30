@@ -1,0 +1,311 @@
+using Inventory.Core;
+using Inventory.Core.Abstractions;
+using Inventory.Core.Model;
+using Inventory.Data.Services;
+using Inventory.Remoting;
+using Inventory.Server.Chat;
+using Inventory.Server.Photos;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Inventory.Tests;
+
+/// <summary>Auslesen der Fotos durch die KI: Antwort verstehen, zuordnen, vergleichen, übernehmen.</summary>
+public sealed class PhotoReadingTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "inventory-reading-" + Guid.NewGuid().ToString("N"));
+    private readonly TestDb _db = new();
+    private readonly FakeModel _model = new();
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        SqliteConnection.ClearAllPools();
+        if (Directory.Exists(_root))
+            Directory.Delete(_root, recursive: true);
+    }
+
+    private PhotoService Photos => new(_db, Path.Combine(_root, "photos"));
+    private SettingsService Settings => new(_db);
+    private ChatSettingsStore Chat => new(Settings, new Protector());
+    private PhotoReadingStore Store => new(Settings, new Protector(), Chat);
+    private PhotoReader Reader() => new(Photos, Store, _model, new DeviceService(_db, new SimulatedDeviceProbe(), new Protector()),
+        new ComputerService(_db, new SimulatedHostProbe()), PassthroughLocalizer.Instance, NullLogger<PhotoReader>.Instance);
+
+    private const string OneDevice = """{"devices":[{"manufacturer":"Example","model":"EX-48","serialNumber":"CN 12-ABC","inventoryNumber":"INV-7","ipAddresses":["10.0.0.2"]}]}""";
+
+    private Task EnableAsync(string? endpoint = "http://ai.example/v1", string? model = "vision", string? key = null) =>
+        Store.SaveAsync(new PhotoReadingSettings(true, endpoint, model, false), key);
+
+    private async Task<int> DeviceAsync(Action<NetworkDevice>? change = null, string ip = "10.0.0.2")
+    {
+        await using var db = _db.CreateDbContext();
+        var device = new NetworkDevice { IpAddress = ip };
+        change?.Invoke(device);
+        db.NetworkDevices.Add(device);
+        await db.SaveChangesAsync();
+        return device.Id;
+    }
+
+    private static PhotoLink Link(NetworkDevice device) => new() { NetworkDevice = device };
+    private static Photo Read(PhotoReading reading, params PhotoLink[] links) =>
+        new() { Hash = "x", ReadState = PhotoReadState.Done, ReadResult = reading.ToJson(), Links = [.. links] };
+
+    [Theory]
+    [InlineData(OneDevice)]
+    [InlineData("Here is the result:\n```json\n" + OneDevice + "\n```")]
+    public void The_answer_is_read_with_text_around_it(string answer)
+    {
+        var label = Assert.Single(PhotoReading.Parse(answer).Devices);
+        Assert.Equal(("EX-48", "CN 12-ABC", "INV-7"), (label.Model, label.SerialNumber, label.InventoryNumber));
+        Assert.Equal(["10.0.0.2"], label.Ips);
+        Assert.Null(label.PartNumber);
+        // Gespeichert und wieder gelesen bleibt es dasselbe.
+        Assert.Equal(label.SerialNumber, PhotoReading.Parse(PhotoReading.Parse(answer).ToJson()).Devices[0].SerialNumber);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("I cannot see images.")]
+    [InlineData("{\"text\":\"S/N 1\"}")]
+    [InlineData("{\"devices\":[{]}")]
+    public void An_answer_without_a_list_is_refused(string? answer) => Assert.Throws<FormatException>(() => PhotoReading.Parse(answer));
+
+    [Fact]
+    public void Foreign_text_is_cut_and_cleaned()
+    {
+        var reading = PhotoReading.Parse($$"""
+            {"devices":[{"serialNumber":"{{new string('9', 900)}}","model":"A\u0000\nB","name":"unknown","ipAddresses":["not an address","10.0.0.9"],"macAddresses":"3c-52-82-4f-2a-10","inventoryNumber":4711},
+            {"model":null},"text"]}
+            """);
+        var label = Assert.Single(reading.Devices);
+        Assert.Equal(PhotoReading.MaxValue, label.SerialNumber!.Length);
+        Assert.DoesNotContain(label.Model!, char.IsControl);
+        Assert.Null(label.Name);
+        Assert.Equal("4711", label.InventoryNumber);
+        Assert.Equal(["10.0.0.9"], label.Ips);
+        Assert.Equal(["3C:52:82:4F:2A:10"], label.Macs);
+    }
+
+    [Fact]
+    public void Compared_with_the_inventory_a_value_is_new_equal_or_different()
+    {
+        var device = new NetworkDevice { IpAddress = "10.0.0.3", Name = "sw-02", Model = "2930F 48G PoE+ Switch", SerialNumber = "CN12ABC" };
+        var label = new PhotoLabel(Model: "Aruba 2930F-48G", SerialNumber: "cn12-a8c", InventoryNumber: "INV-7", Name: "sw-01", IpAddresses: ["10.0.0.2"]);
+
+        var findings = PhotoFindings.Compare(label, Link(device)).ToDictionary(f => f.Field);
+
+        Assert.Equal(PhotoFindingKind.Match, findings[PhotoField.Model].Kind);
+        // B und 8 sehen auf einem Aufkleber gleich aus: kein Widerspruch.
+        Assert.Equal(PhotoFindingKind.Match, findings[PhotoField.SerialNumber].Kind);
+        Assert.Equal((PhotoFindingKind.Addition, true), (findings[PhotoField.InventoryNumber].Kind, findings[PhotoField.InventoryNumber].CanTake));
+        Assert.Equal((PhotoFindingKind.Contradiction, false), (findings[PhotoField.IpAddress].Kind, findings[PhotoField.IpAddress].CanTake));
+        Assert.Equal(PhotoFindingKind.Contradiction, findings[PhotoField.Name].Kind);
+    }
+
+    [Fact]
+    public void A_computer_takes_only_the_inventory_number()
+    {
+        var computer = new Computer { Name = "SRV-01", SerialNumber = "OTHER1", Model = null };
+        var label = new PhotoLabel(Model: "PowerEdge R740", SerialNumber: "ABC1234", InventoryNumber: "INV-7");
+        // Auch über seinen Eintrag in der Geräteliste.
+        foreach (var link in new[] { new PhotoLink { Computer = computer }, Link(new NetworkDevice { IpAddress = "10.0.0.4", Computer = computer }) })
+        {
+            var findings = PhotoFindings.Compare(label, link);
+            Assert.Equal([PhotoField.SerialNumber, PhotoField.InventoryNumber], findings.Select(f => f.Field));
+            Assert.Equal((PhotoFindingKind.Contradiction, false), (findings[0].Kind, findings[0].CanTake));
+            Assert.True(findings[1].CanTake);
+        }
+    }
+
+    [Fact]
+    public void In_a_rack_each_label_goes_to_its_device_and_unknown_ones_stay_open()
+    {
+        var first = Link(new NetworkDevice { IpAddress = "10.0.0.2", SerialNumber = "SN-A1" });
+        var second = Link(new NetworkDevice { IpAddress = "10.0.0.3", Name = "sw-02" });
+        var photo = Read(new PhotoReading([new(Name: "sw-02", SerialNumber: "SN-B2"), new(SerialNumber: "SN-C3"), new(SerialNumber: "SNA1")]), first, second);
+
+        var matches = PhotoFindings.For(photo);
+
+        Assert.Equal([second, null, first], matches.Select(m => m.Link));
+        Assert.Empty(matches[1].Findings);
+        Assert.Equal(1, PhotoFindings.Open(photo));
+        photo.HintsHidden = true;
+        Assert.Equal(0, PhotoFindings.Open(photo));
+    }
+
+    [Fact]
+    public void One_label_and_one_device_belong_together_even_if_nothing_matches()
+    {
+        var link = Link(new NetworkDevice { IpAddress = "10.0.0.2", SerialNumber = "SN-A1" });
+        var match = Assert.Single(PhotoFindings.For(Read(new PhotoReading([new(SerialNumber: "SN-B2")]), link)));
+        Assert.Same(link, match.Link);
+        Assert.Equal(PhotoFindingKind.Contradiction, Assert.Single(match.Findings).Kind);
+    }
+
+    [Fact]
+    public async Task Switched_off_nothing_is_queued_or_sent()
+    {
+        var photo = await Photos.AddAsync(PhotoTests.Jpeg(), null, [PhotoTarget.Device(await DeviceAsync())]);
+        await Chat.SaveAsync(new ChatSettings("http://chat.example/v1", "chat", false, 5, 30, null, null), "chat-key");
+        var reader = Reader();
+
+        await reader.RequestAsync(photo.Id);
+        Assert.Equal(0, await reader.RequestUnreadAsync());
+        await Photos.QueueReadingAsync(photo.Id);
+        Assert.False(await reader.ReadNextAsync());
+        Assert.Empty(_model.Endpoints);
+    }
+
+    [Fact]
+    public async Task A_read_photo_changes_nothing_until_a_value_is_taken_over()
+    {
+        await EnableAsync();
+        var id = await DeviceAsync();
+        var photo = await Photos.AddAsync(PhotoTests.Jpeg(), null, [PhotoTarget.Device(id)]);
+        var reader = Reader();
+        var changed = new List<int>();
+        reader.Changed += changed.Add;
+        _model.Answer = OneDevice;
+
+        await reader.RequestAsync(photo.Id);
+        Assert.True(await reader.ReadNextAsync());
+        Assert.False(await reader.ReadNextAsync());
+
+        Assert.Equal([photo.Id, photo.Id], changed);
+        Assert.Equal(await File.ReadAllBytesAsync((await Photos.FileAsync(photo.Id, false))!), _model.Images.Single());
+        await using (var db = _db.CreateDbContext())
+            Assert.Null((await db.NetworkDevices.SingleAsync()).SerialNumber);
+
+        var match = Assert.Single(PhotoFindings.For((await Photos.GetAsync(photo.Id))!));
+        await reader.TakeAsync(match.Link!, [.. match.Findings.Where(f => f.Kind == PhotoFindingKind.Addition)]);
+
+        await using (var db = _db.CreateDbContext())
+        {
+            var device = await db.NetworkDevices.SingleAsync();
+            Assert.Equal(("CN 12-ABC", DeviceFactSource.Manual, "INV-7", "EX-48"), (device.SerialNumber, device.SerialNumberSource, device.InventoryNumber, device.Model));
+        }
+        Assert.Equal(0, PhotoFindings.Open((await Photos.GetAsync(photo.Id))!));
+    }
+
+    [Fact]
+    public async Task The_inventory_number_of_a_computer_leaves_its_other_values_alone()
+    {
+        int computer;
+        await using (var db = _db.CreateDbContext())
+        {
+            var pc = new Computer { Name = "SRV-01", Owner = "Team", Location = "Rack 3" };
+            db.Computers.Add(pc);
+            await db.SaveChangesAsync();
+            computer = pc.Id;
+        }
+        var device = await DeviceAsync(d => d.ComputerId = computer);
+        var photo = await Photos.AddAsync(PhotoTests.Jpeg(), null, [PhotoTarget.Device(device)]);
+        var link = (await Photos.GetAsync(photo.Id))!.Links.Single();
+
+        await Reader().TakeAsync(link, PhotoFindings.Compare(new PhotoLabel(InventoryNumber: "INV-7"), link));
+
+        await using var check = _db.CreateDbContext();
+        var saved = await check.Computers.SingleAsync();
+        Assert.Equal(("INV-7", "Team", "Rack 3"), (saved.InventoryNumber, saved.Owner, saved.Location));
+        Assert.Null((await check.NetworkDevices.SingleAsync()).InventoryNumber);
+    }
+
+    [Fact]
+    public async Task A_failure_is_kept_with_its_reason_and_can_be_repeated()
+    {
+        await EnableAsync();
+        var target = PhotoTarget.Device(await DeviceAsync());
+        var refused = await Photos.AddAsync(PhotoTests.Jpeg(seed: 1), null, [target]);
+        var lost = await Photos.AddAsync(PhotoTests.Jpeg(seed: 2), null, [target]);
+        File.Delete((await Photos.FileAsync(lost.Id, false))!);
+        var reader = Reader();
+        _model.Answer = "I cannot see images.";
+        Assert.Equal(2, await reader.RequestUnreadAsync());
+        while (await reader.ReadNextAsync())
+        {
+        }
+        Assert.All([refused.Id, lost.Id], id => Assert.Equal(PhotoReadState.Failed, Photos.GetAsync(id).Result!.ReadState));
+        Assert.Contains("read images", (await Photos.GetAsync(refused.Id))!.ReadError);
+        Assert.Contains("missing", (await Photos.GetAsync(lost.Id))!.ReadError);
+
+        _model.Answer = """{"devices":[]}""";
+        await reader.RequestAsync(refused.Id);
+        Assert.True(await reader.ReadNextAsync());
+        var again = (await Photos.GetAsync(refused.Id))!;
+        Assert.Equal((PhotoReadState.Done, null), (again.ReadState, again.ReadError));
+        Assert.Equal((1, 0), await Photos.CountUnreadAsync());
+    }
+
+    [Fact]
+    public async Task The_key_of_the_chat_never_goes_to_an_own_endpoint()
+    {
+        await Chat.SaveAsync(new ChatSettings("http://chat.example/v1", "chat", false, 5, 30, null, null), "chat-key");
+        await EnableAsync(endpoint: null, model: null);
+        Assert.Equal(new ChatEndpoint(new Uri("http://chat.example/v1"), "chat", "chat-key"), await Store.EndpointAsync());
+        await EnableAsync(endpoint: null, model: "vision");
+        Assert.Equal(new ChatEndpoint(new Uri("http://chat.example/v1"), "vision", "chat-key"), await Store.EndpointAsync());
+
+        await EnableAsync();
+        Assert.Equal(new ChatEndpoint(new Uri("http://ai.example/v1"), "vision", null), await Store.EndpointAsync());
+        await EnableAsync(key: "own-key");
+        Assert.Equal("own-key", (await Store.EndpointAsync())!.ApiKey);
+        Assert.NotEqual("own-key", await Settings.GetAsync(SettingKeys.PhotoReadingApiKey));
+
+        // Zurück zum Chat: Der eigene Schlüssel bleibt nicht liegen.
+        await EnableAsync(endpoint: null, model: null);
+        Assert.False((await Store.LoadAsync()).HasApiKey);
+        await EnableAsync(model: null);
+        Assert.Null(await Store.EndpointAsync());
+    }
+
+    [Theory]
+    [InlineData("""{"devices":[{"serialNumber":"TX48K7315"}]}""", true, true)]
+    [InlineData("""{"devices":[{"serialNumber":"12345"}]}""", true, false)]
+    [InlineData("I cannot see images.", true, false)]
+    [InlineData(null, false, false)]
+    public async Task The_test_tells_whether_the_model_reads_images(string? answer, bool reachable, bool reads)
+    {
+        _model.Answer = answer;
+        var result = await Reader().TestAsync(new ChatEndpoint(new Uri("http://ai.example/v1"), "vision", null));
+        Assert.Equal((reachable, reads), (result.Reachable, result.ReadsImages));
+        Assert.Equal(new byte[] { 0xFF, 0xD8 }, _model.Images.Single()[..2]);
+    }
+
+    private sealed class Protector : ISecretProtector
+    {
+        public string Protect(string plaintext) => "p:" + plaintext;
+        public string Unprotect(string protectedText) => protectedText[2..];
+    }
+
+    /// <summary>Gibt immer dieselbe Antwort und merkt sich die Bilder; ohne Antwort ist der Endpunkt nicht erreichbar.</summary>
+    private sealed class FakeModel : IChatClientFactory, IChatClient
+    {
+        public string? Answer { get; set; }
+        public List<byte[]> Images { get; } = [];
+        public List<ChatEndpoint> Endpoints { get; } = [];
+
+        public IChatClient Create(ChatEndpoint endpoint)
+        {
+            Endpoints.Add(endpoint);
+            return this;
+        }
+
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            Images.AddRange(messages.SelectMany(m => m.Contents).OfType<DataContent>().Select(c => c.Data.ToArray()));
+            return Answer is null ? throw new HttpRequestException("refused") : Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, Answer)));
+        }
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
+    }
+}

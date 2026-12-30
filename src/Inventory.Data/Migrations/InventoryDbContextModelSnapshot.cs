@@ -3087,7 +3087,22 @@ namespace Inventory.Data.Migrations
                     b.Property<int>("Height")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("HintsHidden")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("OriginalName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReadError")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReadResult")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ReadState")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ReadUtc")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("TakenUtc")
