@@ -128,6 +128,12 @@ public static partial class InventoryDiff
         // Wie die Hardware erst ab dem zweiten Scan, der sie liefert: sonst wäre beim ersten alles "neu".
         if (current.OptionalFeatures is { } optionalFeatures && previous.FeaturesScanUtc is not null)
             Set("Windows feature", previous.OptionalFeatures.Select(f => (f.Name, (string?)null)), optionalFeatures.Select(f => (f.Name, (string?)null)));
+        if (current.PrinterConnections is { } connections && previous.PrinterConnectionsScanUtc is not null)
+        {
+            Set("Network printer",
+                previous.PrinterConnections.Select(p => (NetworkPrinters.Label(p.Path, p.UserName, p.UserSid), NetworkPrinters.OriginLabel(p.GpoName, p.FormerGpo))),
+                connections.Select(p => (NetworkPrinters.Label(p.Path, p.UserName, p.UserSid), NetworkPrinters.OriginLabel(p.GpoName, p.FormerGpo))));
+        }
         if (current.Wsl is { } wsl && previous.WslScanUtc is not null)
         {
             // Ohne Paketversion ist es das in Windows enthaltene WSL.

@@ -33,6 +33,7 @@ namespace Inventory.Runner
             // Nach Apps, Profilen und Features: Das WSL aus dem Store ist ein App-Paket, das alte ein Feature, und die Distributionen
             // bekommen die Namen ihrer Benutzer.
             Section(data, "WSL", () => data.Wsl = WslCollector.Read(data));
+            Section(data, "Druckerverbindungen", () => data.PrinterConnections = PrinterConnectionCollector.Read(data));
             Section(data, "Lokale Benutzer", () => ReadLocalUsers(data));
             Section(data, "Lokale Administratoren", () => ReadLocalAdmins(data));
             data.Security = new SecurityStatus();
@@ -886,7 +887,7 @@ namespace Inventory.Runner
 
         private static void ReadPrinters(HardwareInfo hardware)
         {
-            // Sichtbar sind die für den ganzen Rechner eingerichteten Drucker; Verbindungen einzelner Benutzer nicht.
+            // Sichtbar sind die für den ganzen Rechner eingerichteten Drucker; die der Benutzer liest PrinterConnectionCollector.
             foreach (var o in Query("SELECT Name, DriverName, PortName, Network, Shared FROM Win32_Printer"))
             {
                 var name = Text(o, "Name");

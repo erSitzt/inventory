@@ -42,7 +42,7 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
                            .Include(c => c.Services).Include(c => c.LocalUsers).Include(c => c.LocalAdmins)
                            .Include(c => c.MemoryModules).Include(c => c.PhysicalDisks).Include(c => c.Volumes).Include(c => c.Monitors).Include(c => c.Printers)
                            .Include(c => c.ServerFeatures).Include(c => c.SqlInstances).Include(c => c.VirtualMachines)
-                           .Include(c => c.OptionalFeatures).Include(c => c.WslDistros).Include(c => c.UpdatePolicySettings)
+                           .Include(c => c.OptionalFeatures).Include(c => c.WslDistros).Include(c => c.PrinterConnections).Include(c => c.UpdatePolicySettings)
                            .FirstOrDefaultAsync(c => c.Id == computerId, ct)
                        ?? throw new KeyNotFoundException(L["Computer {0} not found", computerId]);
 
@@ -50,6 +50,7 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
         // Vor dem Vergleich: Programme abgemeldeter Benutzer sind nicht verschwunden, nur gerade nicht lesbar.
         PerUserSoftware.CarryOver(computer.Software, data);
         WslDistros.CarryOver(computer.WslDistros, data);
+        NetworkPrinters.CarryOver(computer.PrinterConnections, data);
         if (data.UpdatePolicy is { } updatePolicy)
             UpdatePolicies.CarryOrigin(computer.UpdatePolicySettings, updatePolicy);
         if (data.Hardware is not null)
@@ -292,6 +293,16 @@ public sealed class InventoryStore(IDbContextFactory<InventoryDbContext> dbFacto
             {
                 ComputerId = computerId, Name = d.Name, UserSid = d.UserSid, UserName = d.UserName, WslVersion = d.WslVersion,
                 LastUsedUtc = d.LastUsedUtc, SizeBytes = d.SizeBytes, CarriedOver = d.CarriedOver,
+            }));
+        }
+        if (data.PrinterConnections is { } connections)
+        {
+            computer.PrinterConnectionsScanUtc = now;
+            await db.PrinterConnections.Where(x => x.ComputerId == computerId).ExecuteDeleteAsync(ct);
+            db.PrinterConnections.AddRange(connections.Select(p => new ComputerPrinterConnection
+            {
+                ComputerId = computerId, Path = p.Path, UserSid = p.UserSid, UserName = p.UserName, Default = p.Default, Origin = p.Origin,
+                GpoName = p.GpoName, FormerGpo = p.FormerGpo, CarriedOver = p.CarriedOver,
             }));
         }
         if (data.UpdatePolicy is { } policy)

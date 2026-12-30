@@ -1,3 +1,5 @@
+using Inventory.Contracts;
+
 namespace Inventory.Core.Model;
 
 public class ComputerSoftware
@@ -208,6 +210,25 @@ public class ComputerWslDistro
     /// <summary>Letzte Änderung der virtuellen Festplatte (WSL 2), ungefähr die letzte Nutzung.</summary>
     public DateTime? LastUsedUtc { get; set; }
     public long? SizeBytes { get; set; }
+    /// <summary>Aus einem früheren Scan übernommen, weil der Benutzer nicht angemeldet war.</summary>
+    public bool CarriedOver { get; set; }
+}
+
+/// <summary>Netzwerkdrucker, mit dem ein Benutzer verbunden ist.</summary>
+public class ComputerPrinterConnection
+{
+    public int Id { get; set; }
+    public int ComputerId { get; set; }
+    /// <summary>\\server\freigabe.</summary>
+    public required string Path { get; set; }
+    public string? UserSid { get; set; }
+    public string? UserName { get; set; }
+    /// <summary>Standarddrucker des Benutzers.</summary>
+    public bool Default { get; set; }
+    public PrinterOrigin Origin { get; set; }
+    /// <summary>Richtlinie, aus der die Verbindung kommt oder (<see cref="FormerGpo"/>) früher kam.</summary>
+    public string? GpoName { get; set; }
+    public bool FormerGpo { get; set; }
     /// <summary>Aus einem früheren Scan übernommen, weil der Benutzer nicht angemeldet war.</summary>
     public bool CarriedOver { get; set; }
 }

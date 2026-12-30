@@ -161,6 +161,20 @@ internal static class SimulatedInventory
     }
 
     /// <summary>Wie die Apps ohne den Zufallsgenerator. Etwa jeder vierte Rechner hat WSL, einer davon noch das alte aus Windows.</summary>
+    private static void AddPrinterConnections(InventoryData data, string host)
+    {
+        data.PrinterConnections = [];
+        if (data.LoggedOnUser is not { } user)
+            return;
+        var sid = $"S-1-5-21-1000000000-2000000000-3000000000-{1100 + host.Sum(c => c) % 900}";
+        PrinterConnectionItem Printer(string path, PrinterOrigin origin, string? gpo, bool isDefault = false) =>
+            new() { Path = path, UserSid = sid, UserName = user, Origin = origin, GpoName = gpo, Default = isDefault };
+        data.PrinterConnections.Add(Printer(@"\\srv-print\Etage-2-MFP", PrinterOrigin.DeployedPrinters, "Drucker Etage 2", isDefault: true));
+        if (host.Length % 2 == 0)
+            data.PrinterConnections.Add(Printer(@"\\srv-print\Farblaser-Marketing", PrinterOrigin.Preferences, "Drucker Marketing"));
+        data.PrinterConnections.Add(Printer(@"\\srv-print-alt\Etikettendrucker", PrinterOrigin.Other, null));
+    }
+
     private static void AddFeaturesAndWsl(InventoryData data, string host)
     {
         var hash = StableHash(host);
@@ -304,6 +318,7 @@ internal static class SimulatedInventory
         if (host.Length % 2 == 0)
             data.Apps.Add(new AppItem { Name = "Microsoft.XboxGamingOverlay", DisplayName = "Game Bar", Version = "7.124.5142.0", Publisher = "Microsoft Corporation", Architecture = "x64", Provisioned = true });
         AddFeaturesAndWsl(data, host);
+        AddPrinterConnections(data, host);
         AddUpdatePolicy(data, host);
         var laptop = model.Contains("Book") || model.Contains("Latitude") || model.Contains("ThinkPad");
         var modules = memoryGb >= 16 ? 2 : 1;

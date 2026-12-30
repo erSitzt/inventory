@@ -108,6 +108,11 @@ public sealed class InventoryTools(McpCaller caller, IDbContextFactory<Inventory
             updatePolicy = c.UpdatePolicyScanUtc is null ? null : UpdatePolicy(c),
             // null = noch nicht erfasst (älterer Runner, Mac).
             windowsFeatures = c.FeaturesScanUtc is null ? null : c.OptionalFeatures.Select(f => f.Name).Order(StringComparer.OrdinalIgnoreCase),
+            // null = noch nicht erfasst (älterer Runner, Mac). Ohne gpo kam die Verbindung nicht aus einer Gruppenrichtlinie.
+            networkPrinters = c.PrinterConnectionsScanUtc is null ? null : c.PrinterConnections.Select(p => new
+            {
+                p.Path, user = p.UserName ?? p.UserSid, p.Default, gpo = p.FormerGpo ? null : p.GpoName, formerGpo = p.FormerGpo ? p.GpoName : null, fromEarlierScan = p.CarriedOver,
+            }),
             wsl = c.WslScanUtc is null ? null : new
             {
                 installed = c.WslInstalled, version = c.WslVersion,
