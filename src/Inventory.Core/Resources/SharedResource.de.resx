@@ -13154,6 +13154,15 @@
   <data name="Assigned just now" xml:space="preserve">
     <value>Eben zugeordnet</value>
   </data>
+  <data name="Undo assignment" xml:space="preserve">
+    <value>Zuordnung aufheben</value>
+  </data>
+  <data name="The photo is not deleted. It is in the photo inbox again." xml:space="preserve">
+    <value>Das Foto ist nicht gelöscht. Es steht wieder im Foto-Eingang.</value>
+  </data>
+  <data name="The photo was assigned to {0} in the meantime and was not deleted." xml:space="preserve">
+    <value>Das Foto wurde inzwischen {0} zugeordnet und nicht gelöscht.</value>
+  </data>
   <data name="Really delete this photo?" xml:space="preserve">
     <value>Dieses Foto wirklich löschen?</value>
   </data>

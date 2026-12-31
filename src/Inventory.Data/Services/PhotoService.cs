@@ -153,14 +153,14 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
     }
 
     /// <summary>
-    /// Nimmt eine Zuordnung weg, außer es ist die letzte: Ein Foto ohne Gerät fände niemand wieder. Geprüft wird im selben Befehl,
-    /// damit zwei gleichzeitige Aufrufe nicht beide durchkommen. false = nichts entfernt.
+    /// Nimmt eine Zuordnung weg; das Foto selbst bleibt. Nach der letzten steht es wieder im Foto-Eingang (<see cref="InboxAsync"/>).
+    /// false = nichts entfernt.
     /// </summary>
     public async Task<bool> UnlinkAsync(int id, PhotoTarget target, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await db.PhotoLinks.Where(l => l.PhotoId == id && l.NetworkDeviceId == target.DeviceId && l.ComputerId == target.ComputerId)
-            .Where(l => db.PhotoLinks.Count(o => o.PhotoId == id) > 1).ExecuteDeleteAsync(ct) > 0;
+            .ExecuteDeleteAsync(ct) > 0;
     }
 
     /// <summary>Stellt ein Foto für die Auswertung an, auch noch einmal.</summary>
@@ -228,18 +228,22 @@ public sealed class PhotoService(IDbContextFactory<InventoryDbContext> dbFactory
     }
 
     /// <summary>Löscht das Foto mit seinen Dateien, bei allen Geräten.</summary>
-    public async Task DeleteAsync(int id, CancellationToken ct = default)
+    /// <param name="id">Das Foto.</param>
+    /// <param name="onlyUnassigned">Nur, wenn es zu keinem Gerät gehört; geprüft im selben Befehl, damit keine Zuordnung dazwischenkommt.</param>
+    /// <param name="ct">Bricht ab.</param>
+    /// <returns>false = nicht gelöscht, weil es zugeordnet ist oder nicht mehr besteht.</returns>
+    public async Task<bool> DeleteAsync(int id, bool onlyUnassigned = false, CancellationToken ct = default)
     {
         await _files.WaitAsync(ct);
         try
         {
             await using var db = await dbFactory.CreateDbContextAsync(ct);
             var hash = await db.Photos.Where(p => p.Id == id).Select(p => p.Hash).FirstOrDefaultAsync(ct);
-            if (hash is null)
-                return;
-            await db.Photos.Where(p => p.Id == id).ExecuteDeleteAsync(ct);
+            if (hash is null || await db.Photos.Where(p => p.Id == id && (!onlyUnassigned || p.Links.Count == 0)).ExecuteDeleteAsync(ct) == 0)
+                return false;
             foreach (var path in new[] { ImagePath(hash), ThumbnailPath(hash) }.OfType<string>())
                 File.Delete(path);
+            return true;
         }
         finally
         {
