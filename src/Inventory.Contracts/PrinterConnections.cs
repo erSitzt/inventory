@@ -65,6 +65,16 @@ namespace Inventory.Contracts
         }
 
         /// <summary>
+        /// Der zugewiesene Drucker zu einer Verbindung: zuerst genau gleich geschrieben, sonst mit und ohne Domäne. Passen dann
+        /// Server aus verschiedenen Domänen, ist nicht zu sagen, welcher gemeint ist: null.
+        /// </summary>
+        public static string? Match(string path, IEnumerable<string> assigned)
+        {
+            var same = assigned.Where(a => Same(a, path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return same.FirstOrDefault(a => string.Equals(a, path, StringComparison.OrdinalIgnoreCase)) ?? (same.Count == 1 ? same[0] : null);
+        }
+
+        /// <summary>
         /// Freigegebene Drucker aus einer Printers.xml der Gruppenrichtlinieneinstellungen, ohne abgeschaltete Einträge und solche,
         /// die einen Drucker entfernen.
         /// </summary>

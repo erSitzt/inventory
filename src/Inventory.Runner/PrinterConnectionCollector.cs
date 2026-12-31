@@ -42,10 +42,10 @@ namespace Inventory.Runner
                     foreach (var path in paths)
                     {
                         var item = new PrinterConnectionItem { Path = path, UserSid = sid, UserName = userName, Default = PrinterConnections.Same(path, defaultPrinter) };
-                        var gpo = deployed.Where(d => PrinterConnections.Same(d.Path, path)).Select(d => d.Gpo).FirstOrDefault();
+                        var gpo = PolicyOf(path, deployed);
                         if (gpo != null)
                             item.Origin = PrinterOrigin.DeployedPrinters;
-                        else if ((gpo = preferences.Where(d => PrinterConnections.Same(d.Path, path)).Select(d => d.Gpo).FirstOrDefault()) != null)
+                        else if ((gpo = PolicyOf(path, preferences)) != null)
                             item.Origin = PrinterOrigin.Preferences;
                         if (gpo != null)
                             item.GpoName = policies.TryGetValue(gpo, out var name) || computerPolicies.TryGetValue(gpo, out name) ? name : gpo;
@@ -55,6 +55,10 @@ namespace Inventory.Runner
             }
             return result.OrderBy(p => p.UserName ?? p.UserSid, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Path, StringComparer.OrdinalIgnoreCase).ToList();
         }
+
+        private static string? PolicyOf(string path, List<(string Path, string Gpo)> assigned) =>
+            PrinterConnections.Match(path, assigned.Select(a => a.Path)) is { } match
+                ? assigned.First(a => string.Equals(a.Path, match, StringComparison.OrdinalIgnoreCase)).Gpo : null;
 
         /// <summary>"Bereitgestellte Drucker": je Drucker ein Schlüssel unter dem Satz, den Windows zuletzt angewendet hat.</summary>
         private static List<(string Path, string Gpo)> Deployed(RegistryKey hive, string key)

@@ -32,6 +32,29 @@ public class NetworkPrinterTests
         Assert.Equal(same, PrinterConnections.Same(b, a));
     }
 
+    [Fact]
+    public void A_short_server_name_is_matched_only_if_it_is_clear_which_server_is_meant()
+    {
+        string[] assigned = [@"\\print.a.example\Floor2", @"\\print.b.example\Floor2", @"\\srv.a.example\Floor2"];
+
+        Assert.Null(PrinterConnections.Match(@"\\print\Floor2", assigned));
+        Assert.Equal(assigned[1], PrinterConnections.Match(@"\\PRINT.b.example\floor2", assigned));
+        Assert.Equal(assigned[2], PrinterConnections.Match(@"\\srv\Floor2", [.. assigned, assigned[2]]));
+        Assert.Equal(@"\\print\Floor2", PrinterConnections.Match(@"\\print\Floor2", [.. assigned, @"\\print\Floor2"]));
+    }
+
+    [Fact]
+    public void A_user_name_that_cannot_be_resolved_is_no_change()
+    {
+        var stored = Stored(@"\\srv-print\Floor2", Ben);
+        stored.UserName = @"CORP\ben";
+        var computer = new Computer { Name = "PC-1", LastScanUtc = DateTime.UtcNow, PrinterConnectionsScanUtc = DateTime.UtcNow, PrinterConnections = [stored] };
+
+        var changes = InventoryDiff.Compare(computer, Scan(new PrinterConnectionItem { Path = stored.Path, UserSid = Ben, UserName = "ben" }), DateTime.UtcNow);
+
+        Assert.DoesNotContain(changes, c => c.Category == "Network printer");
+    }
+
     [Theory]
     [InlineData(@"\\srv-print\Floor2,winspool,Ne01:", @"\\srv-print\Floor2")]
     [InlineData("Microsoft Print to PDF,winspool,Ne02:", "Microsoft Print to PDF")]

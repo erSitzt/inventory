@@ -130,9 +130,13 @@ public static partial class InventoryDiff
             Set("Windows feature", previous.OptionalFeatures.Select(f => (f.Name, (string?)null)), optionalFeatures.Select(f => (f.Name, (string?)null)));
         if (current.PrinterConnections is { } connections && previous.PrinterConnectionsScanUtc is not null)
         {
+            // Unterwegs lässt sich ein Domänenkonto manchmal nicht auflösen: Mit dem bisherigen Namen bleibt es derselbe Eintrag.
+            var names = previous.PrinterConnections.Where(p => p.UserSid is not null).GroupBy(p => p.UserSid!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().UserName, StringComparer.OrdinalIgnoreCase);
+            string Label(string path, string? sid, string? name) => NetworkPrinters.Label(path, (sid is null ? null : names.GetValueOrDefault(sid)) ?? name, sid);
             Set("Network printer",
-                previous.PrinterConnections.Select(p => (NetworkPrinters.Label(p.Path, p.UserName, p.UserSid), NetworkPrinters.OriginLabel(p.Origin, p.GpoName, p.FormerGpo))),
-                connections.Select(p => (NetworkPrinters.Label(p.Path, p.UserName, p.UserSid), NetworkPrinters.OriginLabel(p.Origin, p.GpoName, p.FormerGpo))));
+                previous.PrinterConnections.Select(p => (Label(p.Path, p.UserSid, p.UserName), NetworkPrinters.OriginLabel(p.Origin, p.GpoName, p.FormerGpo))),
+                connections.Select(p => (Label(p.Path, p.UserSid, p.UserName), NetworkPrinters.OriginLabel(p.Origin, p.GpoName, p.FormerGpo))));
         }
         if (current.Wsl is { } wsl && previous.WslScanUtc is not null)
         {
