@@ -6059,8 +6059,38 @@
   <data name="Printers" xml:space="preserve">
     <value>Drucker</value>
   </data>
-  <data name="Printers set up for the whole computer; connections of individual users are not visible to the scan." xml:space="preserve">
-    <value>Für den ganzen Rechner eingerichtete Drucker; Verbindungen einzelner Benutzer sieht der Scan nicht.</value>
+  <data name="Printers set up for the whole computer." xml:space="preserve">
+    <value>Für den ganzen Rechner eingerichtete Drucker.</value>
+  </data>
+  <data name="Network printers of the users" xml:space="preserve">
+    <value>Netzwerkdrucker der Benutzer</value>
+  </data>
+  <data name="Network printer" xml:space="preserve">
+    <value>Netzwerkdrucker</value>
+  </data>
+  <data name="Default printer" xml:space="preserve">
+    <value>Standarddrucker</value>
+  </data>
+  <data name="Connected by" xml:space="preserve">
+    <value>Verbunden durch</value>
+  </data>
+  <data name="No network printers found for the users logged on during the scan." xml:space="preserve">
+    <value>Für die beim Scan angemeldeten Benutzer wurden keine Netzwerkdrucker gefunden.</value>
+  </data>
+  <data name="Windows does not record how a connection without a Group Policy was made: by the user, by a logon script or by a program." xml:space="preserve">
+    <value>Wie eine Verbindung ohne Gruppenrichtlinie entstand, hält Windows nicht fest: durch den Benutzer, ein Anmeldeskript oder ein Programm.</value>
+  </data>
+  <data name="without Group Policy" xml:space="preserve">
+    <value>ohne Gruppenrichtlinie</value>
+  </data>
+  <data name="formerly Group Policy {0}, no longer assigned there" xml:space="preserve">
+    <value>früher Gruppenrichtlinie {0}, dort nicht mehr zugewiesen</value>
+  </data>
+  <data name="Group Policy {0} (preferences)" xml:space="preserve">
+    <value>Gruppenrichtlinie {0} (Einstellungen)</value>
+  </data>
+  <data name="Group Policy {0}" xml:space="preserve">
+    <value>Gruppenrichtlinie {0}</value>
   </data>
   <data name="Printers that answer SNMP show their supplies and page count." xml:space="preserve">
     <value>Drucker, die auf SNMP antworten, zeigen Verbrauchsmaterial und Seitenzähler.</value>

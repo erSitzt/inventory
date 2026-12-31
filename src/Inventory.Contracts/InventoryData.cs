@@ -74,6 +74,9 @@ namespace Inventory.Contracts
         /// <summary>Windows-Subsystem für Linux; null = nicht gelesen (ältere Runner, Mac).</summary>
         public WslInfo? Wsl { get; set; }
 
+        /// <summary>Netzwerkdrucker der Benutzer, deren Profil geladen war; null = nicht gelesen (ältere Runner, Mac).</summary>
+        public List<PrinterConnectionItem>? PrinterConnections { get; set; }
+
         /// <summary>Wirksame Windows-Update-Richtlinie aus Gruppenrichtlinie und Intune; null = nicht gelesen (ältere Runner, Mac).</summary>
         public UpdatePolicyInfo? UpdatePolicy { get; set; }
 

@@ -29,7 +29,7 @@ public static class ComputerEndpoints
     public sealed record HardwareDto(string DeviceType, string? FirmwareType, bool? SecureBoot, DateTime? BiosDateUtc, bool? TpmPresent, string? TpmVersion, bool? TpmReady,
         string? Gpu, int? MemorySlots, bool? BatteryPresent, int? BatteryHealthPercent, int? BatteryCycleCount,
         IEnumerable<MemoryModuleDto> MemoryModules, IEnumerable<PhysicalDiskDto> PhysicalDisks, IEnumerable<VolumeDto> Volumes,
-        IEnumerable<MonitorDto> Monitors, IEnumerable<PrinterDto> Printers);
+        IEnumerable<MonitorDto> Monitors, IEnumerable<PrinterDto> Printers, IEnumerable<PrinterConnectionDto>? NetworkPrinters);
 
     public sealed record MemoryModuleDto(string Slot, string? Manufacturer, string? PartNumber, string? SerialNumber, long CapacityBytes, int? SpeedMhz, string? Type);
 
@@ -40,6 +40,8 @@ public static class ComputerEndpoints
     public sealed record MonitorDto(string? Manufacturer, string Model, string? SerialNumber, int? Year);
 
     public sealed record PrinterDto(string Name, string? Driver, string? Port, bool Network, bool Shared);
+    /// <summary>GpoName with FormerGpo: the policy the connection came from before, it does not assign it any more.</summary>
+    public sealed record PrinterConnectionDto(string Path, string? User, bool Default, PrinterOrigin Origin, string? GpoName, bool FormerGpo, bool FromEarlierScan);
 
     public sealed record PendingUpdateDto(string Title, string? KbIds, string? Classification, string? Severity, bool IsSecurity, bool IsDownloaded, long SizeBytes);
 
@@ -251,7 +253,9 @@ public static class ComputerEndpoints
                     c.PhysicalDisks.Select(d => new PhysicalDiskDto(d.Model, d.SerialNumber, d.MediaType, d.BusType, d.SizeBytes, d.Health)),
                     c.Volumes.Select(v => new VolumeDto(v.Drive, v.Protected, v.EncryptedPercent, v.Method)),
                     c.Monitors.Select(m => new MonitorDto(m.Manufacturer, m.Model, m.SerialNumber, m.Year)),
-                    c.Printers.Select(p => new PrinterDto(p.Name, p.Driver, p.Port, p.Network, p.Shared))))
+                    c.Printers.Select(p => new PrinterDto(p.Name, p.Driver, p.Port, p.Network, p.Shared)),
+                    // null = noch nicht erfasst (älterer Runner, Mac).
+                    c.PrinterConnectionsScanUtc is null ? null : c.PrinterConnections.Select(p => new PrinterConnectionDto(p.Path, p.UserName ?? p.UserSid, p.Default, p.Origin, p.GpoName, p.FormerGpo, p.CarriedOver))))
                 : Results.NotFound())
             .WithSummary("Hardware details").WithDescription("Chassis, firmware, Secure Boot, TPM, BitLocker per volume, memory modules, physical disks, monitors and printers from the last scan. deviceType: Unknown, Desktop, Laptop, Tablet, Server or VirtualMachine. Values are null when they could not be determined.").Produces<HardwareDto>().Produces(404);
 

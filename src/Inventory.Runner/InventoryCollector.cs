@@ -33,6 +33,7 @@ namespace Inventory.Runner
             // Nach Apps, Profilen und Features: Das WSL aus dem Store ist ein App-Paket, das alte ein Feature, und die Distributionen
             // bekommen die Namen ihrer Benutzer.
             Section(data, "WSL", () => data.Wsl = WslCollector.Read(data));
+            Section(data, "Druckerverbindungen", () => data.PrinterConnections = PrinterConnectionCollector.Read(data));
             Section(data, "Lokale Benutzer", () => ReadLocalUsers(data));
             Section(data, "Lokale Administratoren", () => ReadLocalAdmins(data));
             data.Security = new SecurityStatus();
@@ -162,14 +163,16 @@ namespace Inventory.Runner
                     ReadUninstall(data, users.OpenSubKey(sid + "\\" + UninstallKey), is64Bit: Environment.Is64BitOperatingSystem, perUser: true, userSid: sid);
 
                 // Welche Profile es gibt und welche davon lesbar waren: damit kann der Server Programme abgemeldeter Benutzer behalten.
-                data.UserProfiles = new List<UserProfileState>();
+                // Erst vollständig übernehmen: Was in der Liste fehlt, hält der Server für gelöscht.
+                var read = new List<UserProfileState>();
                 using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
                 using (var profiles = hklm.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList"))
                 {
                     var known = profiles?.GetSubKeyNames().Where(UserSids.IsUser) ?? Enumerable.Empty<string>();
                     foreach (var sid in known.Union(loaded, StringComparer.OrdinalIgnoreCase))
-                        data.UserProfiles.Add(new UserProfileState { Sid = sid, Loaded = loaded.Contains(sid, StringComparer.OrdinalIgnoreCase) });
+                        read.Add(new UserProfileState { Sid = sid, Loaded = loaded.Contains(sid, StringComparer.OrdinalIgnoreCase) });
                 }
+                data.UserProfiles = read;
             }
 
             data.Software = data.Software
@@ -216,7 +219,7 @@ namespace Inventory.Runner
         /// <summary>Ergänzt die Profile aus der Software-Erfassung um Namen und letzte Nutzung.</summary>
         private static void ReadUserProfiles(InventoryData data)
         {
-            var profiles = data.UserProfiles ?? (data.UserProfiles = new List<UserProfileState>());
+            var profiles = data.UserProfiles ?? new List<UserProfileState>();
             foreach (var o in Query("SELECT SID, LocalPath, LastUseTime, Loaded FROM Win32_UserProfile WHERE Special = FALSE"))
             {
                 var sid = Text(o, "SID");
@@ -232,6 +235,7 @@ namespace Inventory.Runner
                 profile.LastUseUtc = Date(o, "LastUseTime") ?? RegistryFileTime(Text(o, "LocalPath"));
                 profile.Name = AccountName(sid) ?? System.IO.Path.GetFileName((Text(o, "LocalPath") ?? "").TrimEnd('\\'));
             }
+            data.UserProfiles = profiles;
         }
 
         /// <summary>Eine Desktop-Shell läuft nur in interaktiven Sitzungen: ihre Besitzer sind die angemeldeten Benutzer, auch per Remotedesktop.</summary>
@@ -886,7 +890,7 @@ namespace Inventory.Runner
 
         private static void ReadPrinters(HardwareInfo hardware)
         {
-            // Sichtbar sind die für den ganzen Rechner eingerichteten Drucker; Verbindungen einzelner Benutzer nicht.
+            // Sichtbar sind die für den ganzen Rechner eingerichteten Drucker; die der Benutzer liest PrinterConnectionCollector.
             foreach (var o in Query("SELECT Name, DriverName, PortName, Network, Shared FROM Win32_Printer"))
             {
                 var name = Text(o, "Name");

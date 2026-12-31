@@ -121,6 +121,14 @@ Konten, Dienste und geplante Aufgaben zählen nie. Der Reiter *Profile* listet d
 TPM, BitLocker je Laufwerk, Grafik, Speichermodule und freie Steckplätze, physische Datenträger mit Typ und Zustand,
 Akkuzustand, Monitore und Drucker.
 
+**Netzwerkdrucker der Benutzer**: mit welchen freigegebenen Druckern jeder Benutzer verbunden ist, welcher der
+Standarddrucker ist und ob eine Gruppenrichtlinie sie zuweist – als *bereitgestellter Drucker* oder über die
+Einstellungen (Preferences) –, mit dem Namen der Richtlinie. Weist die Richtlinie einen Drucker nicht mehr zu, die
+Verbindung besteht aber noch, bleibt sichtbar, aus welcher sie früher kam; dafür braucht es einen Scan aus der Zeit der
+Zuweisung. Bei Verbindungen ohne Richtlinie hält Windows nicht fest, ob der Benutzer, ein Anmeldeskript oder ein Programm
+sie angelegt hat. Der Scan liest nur, was Windows auf dem Rechner selbst ablegt. Lesbar sind die Verbindungen nur, solange
+der Benutzer angemeldet ist; die der anderen bleiben aus einem früheren Scan erhalten.
+
 **Lizenzangaben** (Reiter *Lizenzierung*): Prozessorsockel und physische Kerne je Sockel, Windows-Edition und
 Lizenzkanal (OEM, Retail, MAK, KMS), Serverrollen und -features, SQL-Server-Instanzen mit Edition und Version und bei
 virtuellen Maschinen der Host, auf dem sie laufen. Ein Hyper-V-Host listet seine virtuellen Maschinen und bei
@@ -198,7 +206,7 @@ letzten Nutzung* und *WSL-Distribution* filtern, etwa nach allen Rechnern, auf d
 ![Änderungen](docs/screenshots/de/changes.png)
 
 Jeder Scan wird mit dem vorigen verglichen: installierte, entfernte und aktualisierte Software, Hotfixes, Dienste,
-lokale Administratoren, Windows-Features, WSL-Distributionen, die Windows-Update-Richtlinie, Hardware und Systemkonfiguration erscheinen als Änderungen mit Zeitpunkt – je Rechner im Reiter
+lokale Administratoren, Windows-Features, WSL-Distributionen, Netzwerkdrucker, die Windows-Update-Richtlinie, Hardware und Systemkonfiguration erscheinen als Änderungen mit Zeitpunkt – je Rechner im Reiter
 *Verlauf* und für alle Rechner unter *Änderungen*. Ein Hotfix, der aus der Liste fällt, erscheint als *ersetzt*: Windows
 führt vom kumulativen Update nur den aktuellen Stand, das des Vormonats verschwindet mit dem neuen.
 

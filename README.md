@@ -119,6 +119,13 @@ count. The *Profiles* tab lists the user profiles.
 BitLocker per volume, graphics, memory modules and free slots, physical disks with type and health, battery health,
 monitors and printers.
 
+**Network printers of the users**: which shared printers each user is connected to, which one is the default, and whether a
+Group Policy assigns them – as *deployed printer* or through the preferences – with the name of the policy. If a policy no
+longer assigns a printer but the connection is still there, the policy it came from before stays visible; that needs one
+scan from the time it was assigned. For connections without a policy, Windows does not record whether the user, a logon
+script or a program made them. The scan only reads what Windows keeps on the computer itself. Connections can only be read
+while the user is logged on; those of other users are kept from an earlier scan.
+
 **Licensing data** (tab *Licensing*): processor sockets and physical cores per socket, Windows edition and licence
 channel (OEM, retail, MAK, KMS), server roles and features, SQL Server instances with edition and version, and for
 virtual machines the host they run on. A Hyper-V host lists its virtual machines, and for running guests what their
@@ -192,7 +199,7 @@ last 30 days.
 ![Changes](docs/screenshots/en/changes.png)
 
 Every scan is compared with the previous one: installed, removed and updated software, hotfixes, services, local
-administrators, Windows features, WSL distributions, the Windows Update policy, hardware and system configuration appear as changes with time – per computer on its *History* tab and
+administrators, Windows features, WSL distributions, network printers, the Windows Update policy, hardware and system configuration appear as changes with time – per computer on its *History* tab and
 for all computers on *Changes*. A hotfix that drops out of the list is shown as *superseded*: Windows lists only the
 current cumulative update, so last month's one disappears with the new one.
 

@@ -682,6 +682,9 @@ namespace Inventory.Data.Migrations
                     b.Property<string>("PrimaryUser")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("PrinterConnectionsScanUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateOnly?>("PurchaseDate")
                         .HasColumnType("TEXT");
 
@@ -1307,6 +1310,47 @@ namespace Inventory.Data.Migrations
                     b.HasIndex("ComputerId");
 
                     b.ToTable("Printers");
+                });
+
+            modelBuilder.Entity("Inventory.Core.Model.ComputerPrinterConnection", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("CarriedOver")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ComputerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Default")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("FormerGpo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("GpoName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Origin")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserSid")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComputerId");
+
+                    b.ToTable("PrinterConnections");
                 });
 
             modelBuilder.Entity("Inventory.Core.Model.ComputerServerFeature", b =>
@@ -3761,6 +3805,15 @@ namespace Inventory.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Inventory.Core.Model.ComputerPrinterConnection", b =>
+                {
+                    b.HasOne("Inventory.Core.Model.Computer", null)
+                        .WithMany("PrinterConnections")
+                        .HasForeignKey("ComputerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Inventory.Core.Model.ComputerServerFeature", b =>
                 {
                     b.HasOne("Inventory.Core.Model.Computer", null)
@@ -4207,6 +4260,8 @@ namespace Inventory.Data.Migrations
                     b.Navigation("PendingUpdates");
 
                     b.Navigation("PhysicalDisks");
+
+                    b.Navigation("PrinterConnections");
 
                     b.Navigation("Printers");
 

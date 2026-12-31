@@ -269,6 +269,8 @@ public class Computer
     public bool? WslInstalled { get; set; }
     /// <summary>Version des WSL-Pakets (Store/MSI); null bei dem in Windows enthaltenen WSL oder ohne WSL.</summary>
     public string? WslVersion { get; set; }
+    /// <summary>Wann zuletzt ein Scan die Netzwerkdrucker der Benutzer geliefert hat; null = noch nie.</summary>
+    public DateTime? PrinterConnectionsScanUtc { get; set; }
 
     /// <summary>Wann zuletzt ein Scan die Windows-Update-Richtlinie geliefert hat; null = noch nie (älterer Runner, Mac oder nicht gescannt).</summary>
     public DateTime? UpdatePolicyScanUtc { get; set; }
@@ -352,6 +354,7 @@ public class Computer
     public List<ComputerOptionalFeature> OptionalFeatures { get; set; } = [];
     /// <summary>WSL-Distributionen der Benutzer.</summary>
     public List<ComputerWslDistro> WslDistros { get; set; } = [];
+    public List<ComputerPrinterConnection> PrinterConnections { get; set; } = [];
     /// <summary>Wirksame Werte der Windows-Update-Richtlinie (Gruppenrichtlinie und Intune).</summary>
     public List<ComputerUpdatePolicySetting> UpdatePolicySettings { get; set; } = [];
     /// <summary>Werte eigener Inventarfelder aus Plugins.</summary>
